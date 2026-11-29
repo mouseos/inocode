@@ -563,6 +563,175 @@ pub(crate) fn budget(
     }
 }
 
+/// A member an agent file describes (docs/evidence/claude-code-folders.md).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct AgentFile {
+    pub name: String,
+    pub description: String,
+    /// The file's body: what the member is told to do.
+    pub instructions: String,
+    /// The tools as the file names them; `None` for all of a member's.
+    pub tools: Option<Vec<String>>,
+    pub model: Option<String>,
+    pub provider: Option<String>,
+    pub effort: Option<String>,
+}
+
+/// The fields of an agent file's front matter, a list as `- item` lines
+/// or a `,` separated value, and its body.
+fn agent_front_matter(text: &str) -> (Vec<(String, Vec<String>)>, &str) {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let Some(rest) = text
+        .strip_prefix("---\r\n")
+        .or_else(|| text.strip_prefix("---\n"))
+    else {
+        return (Vec::new(), text);
+    };
+    let unquote = |value: &str| {
+        value
+            .trim()
+            .trim_matches(|c| c == '"' || c == '\'')
+            .to_string()
+    };
+    let mut fields: Vec<(String, Vec<String>)> = Vec::new();
+    let mut offset = 0;
+    for line in rest.split_inclusive('\n') {
+        offset += line.len();
+        let line = line.trim_end();
+        if line == "---" {
+            return (fields, &rest[offset..]);
+        }
+        if let Some(item) = line.trim_start().strip_prefix("- ") {
+            if line.starts_with([' ', '\t', '-']) {
+                if let Some((_, values)) = fields.last_mut() {
+                    values.push(unquote(item));
+                }
+            }
+            continue;
+        }
+        if let Some((key, value)) = line.split_once(':') {
+            let value = unquote(value);
+            let values = match value.is_empty() {
+                true => Vec::new(),
+                false => vec![value],
+            };
+            fields.push((key.trim().to_string(), values));
+        }
+    }
+    (Vec::new(), text)
+}
+
+impl AgentFile {
+    /// The agent file `name`.md holding `text`.
+    fn parse(file_name: &str, text: &str) -> Self {
+        let (fields, body) = agent_front_matter(text);
+        let field = |key: &str| -> Option<Vec<String>> {
+            fields
+                .iter()
+                .find(|(name, _)| name == key)
+                .map(|(_, values)| values.clone())
+        };
+        let one = |key: &str| {
+            field(key)
+                .map(|values| values.join(" "))
+                .filter(|value| !value.is_empty())
+        };
+        let tools = field("tools").map(|values| {
+            values
+                .iter()
+                .flat_map(|value| value.split(','))
+                .map(str::trim)
+                .filter(|tool| !tool.is_empty())
+                .map(str::to_string)
+                .collect()
+        });
+        Self {
+            name: one("name").unwrap_or_else(|| file_name.to_string()),
+            description: one("description").unwrap_or_default(),
+            instructions: body.trim().to_string(),
+            tools,
+            model: one("model").filter(|model| model != "inherit"),
+            provider: one("provider"),
+            effort: one("effort"),
+        }
+    }
+}
+
+/// The agent files in `folders`, project first, of two with one name the
+/// first; the names left out go to `warnings`.
+pub(crate) fn agent_files(
+    folders: &crate::plugins::Folders,
+    warnings: &mut Vec<String>,
+) -> Vec<AgentFile> {
+    let mut found: Vec<AgentFile> = Vec::new();
+    for folder in folders.project.iter().chain(&folders.user) {
+        let Ok(items) = std::fs::read_dir(folder) else {
+            continue;
+        };
+        let mut paths: Vec<std::path::PathBuf> = items
+            .flatten()
+            .map(|item| item.path())
+            .filter(|path| path.is_file() && path.extension().is_some_and(|ext| ext == "md"))
+            .collect();
+        paths.sort();
+        for path in paths {
+            let (Some(stem), Ok(text)) = (
+                path.file_stem().and_then(|stem| stem.to_str()),
+                std::fs::read_to_string(&path),
+            ) else {
+                continue;
+            };
+            let agent = AgentFile::parse(stem, &text);
+            if found.iter().any(|kept| kept.name == agent.name) {
+                warnings.push(format!(
+                    "the agent file {} is left out: an earlier one is also named {}",
+                    path.display(),
+                    agent.name
+                ));
+                continue;
+            }
+            found.push(agent);
+        }
+    }
+    found
+}
+
+/// The inocode tools an agent file's `tools` name: Claude Code's names
+/// read as inocode's, the others as they are. Names no tool has go to
+/// `unknown`.
+pub(crate) fn agent_tools(listed: &[String], unknown: &mut Vec<String>) -> Vec<String> {
+    let known: Vec<String> = crate::agent_tools::specs(true)
+        .into_iter()
+        .chain(crate::agent_tools::specs(false))
+        .map(|tool| tool.name)
+        .chain([REVIEW.to_string()])
+        .collect();
+    let mut tools = Vec::new();
+    for name in listed {
+        let mapped: &[&str] = match name.as_str() {
+            "Read" => &["read"],
+            "Write" => &["write"],
+            "Edit" => &["edit"],
+            "MultiEdit" => &["edits"],
+            "Bash" => &["shell", "job"],
+            "Grep" | "Glob" => &["find"],
+            "WebFetch" => &["fetch"],
+            "WebSearch" => &["search"],
+            _ => &[],
+        };
+        if !mapped.is_empty() {
+            tools.extend(mapped.iter().map(|tool| tool.to_string()));
+        } else if name.starts_with(crate::mcp::PREFIX) || known.contains(name) {
+            tools.push(name.clone());
+        } else {
+            unknown.push(name.clone());
+        }
+    }
+    tools.sort();
+    tools.dedup();
+    tools
+}
+
 /// A member ready to work: what is known of it and its client.
 #[derive(Clone)]
 pub(crate) struct Member {
@@ -570,6 +739,12 @@ pub(crate) struct Member {
     /// The effort the person chose for the member, if any.
     pub effort: Option<String>,
     pub llm: Arc<Llm>,
+    /// What an agent file tells the member to do; empty for a member of
+    /// the settings.
+    pub instructions: String,
+    /// The only tools the member's turns have, when an agent file names
+    /// them.
+    pub tools: Option<Vec<String>>,
 }
 
 /// The members a thread's turn may call, all on its allow list.
@@ -848,6 +1023,7 @@ async fn run_delegated(lead: &Lead<'_>, call_id: &str, arguments: &str) -> Deleg
         mode,
         company: Some(company.clone()),
         budget: Some(budget),
+        tools: member.tools.clone(),
         title: None,
     };
     let (_steer, steer) = mpsc::unbounded_channel();
@@ -873,7 +1049,7 @@ async fn run_delegated(lead: &Lead<'_>, call_id: &str, arguments: &str) -> Deleg
         })
     };
     let prompt = crate::turn::Prompt {
-        text: task_message(&lead.request, profile, &arguments),
+        text: task_message(&lead.request, &member, &arguments),
         ..Default::default()
     };
     let approvals = crate::turn::Approvals { mode: lead.mode };
@@ -978,7 +1154,8 @@ async fn start(
 
 /// The member's first message: the person's request, marked as the
 /// person's words, then the lead's task, which is not.
-fn task_message(request: &str, profile: &Profile, arguments: &DelegateArguments) -> String {
+fn task_message(request: &str, member: &Member, arguments: &DelegateArguments) -> String {
+    let profile = &member.profile;
     let asked: String = request
         .lines()
         .next()
@@ -995,6 +1172,12 @@ fn task_message(request: &str, profile: &Profile, arguments: &DelegateArguments)
         profile.name,
         arguments.task.trim()
     );
+    if !member.instructions.is_empty() {
+        text.push_str(&format!(
+            "\nYour instructions as this member:\n{}",
+            member.instructions
+        ));
+    }
     if !arguments.files.is_empty() {
         text.push_str(&format!("\nFiles: {}", arguments.files.join(", ")));
     }
@@ -1193,11 +1376,16 @@ impl Core {
     }
 
     /// The members a turn in the project `project` may call, with their
-    /// clients; `None` when none is allowed there.
+    /// clients: the allowed members of the settings, then the agent files'
+    /// members. An agent file without a provider or a model takes the
+    /// turn's, `lead` as chosen and `main` its model. `None` when there is
+    /// none.
     pub(crate) async fn company(
         &self,
         settings: &settings::Settings,
         project: Option<&str>,
+        lead: &crate::Choice,
+        main: &str,
     ) -> Result<Option<Arc<Company>>, ErrorInfo> {
         let Some(store) = &self.store else {
             return Ok(None);
@@ -1267,6 +1455,99 @@ impl Core {
                 },
                 effort: chosen.effort,
                 llm,
+                instructions: String::new(),
+                tools: None,
+            });
+        }
+        let folders = crate::plugins::Folders::of(
+            "agents",
+            &crate::plugins::data_folder(store),
+            crate::plugins::home().as_deref(),
+            project.map(Path::new),
+        );
+        for agent in agent_files(&folders, &mut warnings) {
+            if members
+                .iter()
+                .any(|member| member.profile.name == agent.name)
+            {
+                warnings.push(format!(
+                    "the agent file {} is left out: a member of the settings has its name",
+                    agent.name
+                ));
+                continue;
+            }
+            let provider = agent.provider.clone().or_else(|| lead.provider.clone());
+            let model = match (&agent.model, &agent.provider) {
+                (Some(model), _) => Some(model.clone()),
+                (None, None) => Some(main.to_string()),
+                // Another provider's own default model.
+                (None, Some(_)) => None,
+            };
+            let choice = crate::Choice {
+                provider: provider.clone(),
+                model,
+                effort: agent.effort.clone(),
+                summary: None,
+            };
+            let llm = match self.client(settings, &choice) {
+                Ok(llm) => llm,
+                Err(error) => {
+                    warnings.push(format!(
+                        "the agent file {} is left out: {}",
+                        agent.name, error.message
+                    ));
+                    continue;
+                }
+            };
+            let config = MemberConfig {
+                name: agent.name.clone(),
+                provider: provider.unwrap_or_else(|| "default".to_string()),
+                model: llm.model().to_string(),
+                effort: agent.effort.clone(),
+                role: agent.description.clone(),
+            };
+            if let Err(error) = check_member(&config) {
+                warnings.push(format!(
+                    "the agent file {} is left out: {error}",
+                    agent.name
+                ));
+                continue;
+            }
+            let tools = agent.tools.as_ref().map(|listed| {
+                let mut unknown = Vec::new();
+                let tools = agent_tools(listed, &mut unknown);
+                if !unknown.is_empty() {
+                    warnings.push(format!(
+                        "the agent file {} names tools inocode does not have: {}",
+                        agent.name,
+                        unknown.join(", ")
+                    ));
+                }
+                tools
+            });
+            let price = match llm.billing() {
+                "theos" => None,
+                _ => prices
+                    .as_ref()
+                    .and_then(|prices| crate::catalog::price(prices, &config.model))
+                    .map(|price| (price.input, price.output)),
+            };
+            let speed = store.model_speed(&config.model).await.unwrap_or_default();
+            members.push(Member {
+                profile: Profile {
+                    vendor: vendor(&config.model, &config.provider),
+                    quality: qualities(&crate::catalog::scores(&boards, &config.model)),
+                    name: config.name,
+                    role: config.role,
+                    provider: config.provider,
+                    model: config.model,
+                    price,
+                    tokens_per_second: speed.tokens_per_second,
+                },
+                effort: config.effort,
+                llm,
+                instructions: agent.instructions,
+                tools,
             });
         }
         if members.is_empty() && warnings.is_empty() {
@@ -1616,6 +1897,103 @@ fn write_allow(file: &mut serde_json::Map<String, Value>, config: &Config) -> Re
 mod tests {
     use super::*;
     use crate::estimate::Range;
+
+    #[test]
+    fn an_agent_file_gives_its_fields_and_tools_as_inocode_names_them() {
+        let agent = AgentFile::parse(
+            "file-name",
+            "---
+name: checker
+description: \"Checks the tests\"
+tools: Read, Bash, mcp__docs__find
+model: inherit
+provider: zai
+---
+Run the tests.
+",
+        );
+        assert_eq!(agent.name, "checker");
+        assert_eq!(agent.description, "Checks the tests");
+        assert_eq!(agent.instructions, "Run the tests.");
+        assert_eq!(agent.model, None);
+        assert_eq!(agent.provider.as_deref(), Some("zai"));
+        let mut unknown = Vec::new();
+        let tools = agent_tools(agent.tools.as_deref().expect("tools"), &mut unknown);
+        assert_eq!(tools, ["job", "mcp__docs__find", "read", "shell"]);
+        assert!(unknown.is_empty());
+        let listed = AgentFile::parse(
+            "plain",
+            "---
+tools:
+  - Grep
+  - write
+  - Teleport
+---
+body",
+        );
+        assert_eq!(listed.name, "plain");
+        let tools = agent_tools(listed.tools.as_deref().expect("tools"), &mut unknown);
+        assert_eq!(tools, ["find", "write"]);
+        assert_eq!(unknown, ["Teleport"]);
+        let bare = AgentFile::parse("bare", "Only instructions.");
+        assert_eq!(
+            (bare.tools, bare.instructions.as_str()),
+            (None, "Only instructions.")
+        );
+    }
+
+    #[test]
+    fn agent_files_of_the_project_come_first_and_a_name_is_kept_once() {
+        let root = tempfile::tempdir().expect("root");
+        let write = |path: &str, text: &str| {
+            let path = root.path().join(path);
+            std::fs::create_dir_all(path.parent().expect("parent")).expect("folder");
+            std::fs::write(path, text).expect("write");
+        };
+        write(
+            "home/.claude/agents/a.md",
+            "---
+description: user claude a
+---
+",
+        );
+        write(
+            "data/agents/b.md",
+            "---
+description: user b
+---
+",
+        );
+        write(
+            "project/.claude/agents/a.md",
+            "---
+description: project a
+---
+",
+        );
+        write("project/.inocode/agents/c.md", "c");
+        write("project/.claude/agents/notes.txt", "x");
+        let folders = crate::plugins::Folders::of(
+            "agents",
+            &root.path().join("data"),
+            Some(&root.path().join("home")),
+            Some(&root.path().join("project")),
+        );
+        let mut warnings = Vec::new();
+        let found: Vec<(String, String)> = agent_files(&folders, &mut warnings)
+            .into_iter()
+            .map(|agent| (agent.name, agent.description))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("c".to_string(), String::new()),
+                ("a".to_string(), "project a".to_string()),
+                ("b".to_string(), "user b".to_string()),
+            ]
+        );
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+    }
 
     #[test]
     fn named_files_overlap_however_they_are_written() {

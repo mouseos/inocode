@@ -26,6 +26,10 @@
 //! [provider-id]` lists a provider's models; `usage` prints the default
 //! account's usage (rate-limit windows or the DeepAI Theos allowance).
 //!
+//! `run [--json] [--mode M] [--thread N] [--project F] "<instruction>"`
+//! runs one turn without a person to ask and prints its answer
+//! (docs/evidence/run-command.md).
+//!
 //! Shell commands are confined to writing in the project folder and a
 //! temporary folder unless the settings or `--sandbox off` turn that off.
 //! `sandbox-run` is the confinement runner the server starts itself as, not
@@ -42,6 +46,8 @@ use inocode_core::sandbox;
 use inocode_core::settings::{self, Kind};
 use inocode_core::Core;
 use tokio::net::TcpListener;
+
+mod run;
 
 /// What the command line asked for besides the command.
 #[derive(Default)]
@@ -179,12 +185,16 @@ async fn command(words: Vec<String>, flags: Flags, server: settings::Server) -> 
         }
         Some("models") => models_command(words.next().as_deref()).await,
         Some("usage") => usage_command().await,
+        Some("run") => {
+            let port = flags.port.or(server.port).unwrap_or(settings::DEFAULT_PORT);
+            run::run(words.collect(), port, flags.sandbox).await
+        }
         None | Some("serve") => {
             let port = flags.port.or(server.port).unwrap_or(settings::DEFAULT_PORT);
             serve(port, flags.sandbox, &server).await
         }
         Some(other) => Err(invalid(format!(
-            "unknown command \"{other}\"; expected serve, login, key set, models or usage"
+            "unknown command \"{other}\"; expected serve, run, login, key set, models or usage"
         ))),
     }
 }
@@ -336,6 +346,16 @@ const TOKEN_FILE: &str = "server-token";
 
 /// Takes the lock that keeps a second server off the same database.
 fn lock_database(path: &std::path::Path) -> io::Result<std::fs::File> {
+    try_lock_database(path)?.ok_or_else(|| {
+        io::Error::other(format!(
+            "another inocode-server uses this database ({} is locked)",
+            path.display()
+        ))
+    })
+}
+
+/// The database's lock, or `None` when another process holds it.
+fn try_lock_database(path: &std::path::Path) -> io::Result<Option<std::fs::File>> {
     let file = std::fs::OpenOptions::new()
         .read(true)
         .write(true)
@@ -343,22 +363,24 @@ fn lock_database(path: &std::path::Path) -> io::Result<std::fs::File> {
         .truncate(false)
         .open(path)?;
     match file.try_lock() {
-        Ok(()) => Ok(file),
-        Err(std::fs::TryLockError::WouldBlock) => Err(io::Error::other(format!(
-            "another inocode-server uses this database ({} is locked)",
-            path.display()
-        ))),
+        Ok(()) => Ok(Some(file)),
+        Err(std::fs::TryLockError::WouldBlock) => Ok(None),
         Err(std::fs::TryLockError::Error(error)) => Err(error),
     }
+}
+
+/// A new random token.
+fn new_token() -> io::Result<String> {
+    let mut bytes = [0u8; 32];
+    getrandom::getrandom(&mut bytes).map_err(io::Error::other)?;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 /// Makes a new random token and writes it to `path`, readable only by this
 /// user (the user profile's permissions on Windows), replacing the token of
 /// an earlier start.
 fn write_token(path: &std::path::Path) -> io::Result<String> {
-    let mut bytes = [0u8; 32];
-    getrandom::getrandom(&mut bytes).map_err(io::Error::other)?;
-    let token: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+    let token = new_token()?;
     let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);

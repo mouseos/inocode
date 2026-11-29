@@ -50,6 +50,7 @@ fn settings(lead: &MockApi, member: &MockApi, reviewer: &MockApi) -> Value {
 }
 
 async fn core_with(folder: &std::path::Path, settings: Value) -> Arc<Core> {
+    isolate_home();
     std::fs::write(folder.join("settings.json"), settings.to_string()).expect("settings");
     let credentials = folder.join("auth.json");
     inocode_core::secrets::set_mode(inocode_core::secrets::StoreMode::Plaintext);
@@ -194,6 +195,78 @@ async fn request(client: &mut Client, id: u64, method: &str, params: Value) -> V
         json!({"id": id, "method": method, "params": params}),
     )
     .await
+}
+
+#[tokio::test]
+async fn an_agent_file_of_the_project_is_a_member_with_only_its_tools() {
+    with_timeout(async {
+        let folder = folder();
+        let project = folder.join("project");
+        let agents = project.join(".claude").join("agents");
+        std::fs::create_dir_all(&agents).expect("agents");
+        std::fs::write(
+            agents.join("scout.md"),
+            "---
+name: scout
+description: reads code and reports
+tools: Read
+             provider: second
+model: claude-scout
+---
+Only read; never write.
+",
+        )
+        .expect("agent file");
+        let lead = scripted(vec![
+            tool_turn(
+                "d1",
+                "delegate",
+                json!({"member": "scout", "task": "Look at a.txt."}),
+            ),
+            text_turn("all done"),
+        ])
+        .await;
+        let member = scripted(vec![
+            tool_turn("w1", "write", json!({"path": "a.txt", "content": "x"})),
+            text_turn("Read only."),
+        ])
+        .await;
+        let unused = scripted(Vec::new()).await;
+        let mut settings = settings(&lead, &member, &unused);
+        // No member of the settings is allowed: the agent file needs no
+        // allow list.
+        settings["allow"] = json!({"default": []});
+        let core = core_with(&folder, settings).await;
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let thread = project_thread(&mut client, &project).await;
+
+        let events = turn(&mut client, 2, thread, "look at a.txt").await;
+        assert_eq!(events.last().unwrap()["event"], "completed", "{events:?}");
+        let results = tool_results(&events);
+        assert!(
+            results[0].starts_with("member scout (second/claude-scout), thread "),
+            "{results:?}"
+        );
+        assert!(!project.join("a.txt").exists());
+        let tools = chats(&lead)[0].body["tools"].to_string();
+        assert!(
+            tools.contains("scout | reads code and reports | second/claude-scout"),
+            "{tools}"
+        );
+        let member_chats = chats(&member);
+        assert_eq!(member_chats[0].body["model"], "claude-scout");
+        assert_eq!(tool_names(&member_chats[0]), ["read"]);
+        let sent = member_chats[0].body["messages"].to_string();
+        assert!(sent.contains("Only read; never write."), "{sent}");
+        let refused = member_chats[1].body["messages"].to_string();
+        assert!(
+            refused.contains("does not list the tool write"),
+            "{refused}"
+        );
+        assert!(chats(&unused).is_empty());
+    })
+    .await;
 }
 
 #[tokio::test]

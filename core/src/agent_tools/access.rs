@@ -17,7 +17,7 @@ pub(crate) struct Places {
     /// Written and read: the project folder and the thread's temporary folder.
     writable: Vec<PathBuf>,
     /// Only read: the thread's logs, fetched pages, images and recordings,
-    /// and the installed plugins' files.
+    /// the installed plugins' files and the person's own skills.
     readable: Vec<PathBuf>,
     home: Option<PathBuf>,
     /// The folder of the database, the sign-ins and the settings.
@@ -35,10 +35,17 @@ impl Places {
             .map(|kind| files.join(kind).join(&thread))
             .collect();
         readable.push(crate::plugins::folder(store).join("installed"));
-        let home = std::env::var_os("USERPROFILE")
-            .or_else(|| std::env::var_os("HOME"))
-            .map(PathBuf::from)
-            .filter(|home| home.is_absolute());
+        let home = crate::plugins::home();
+        // The person's own skills, read as the installed plugins' are.
+        readable.extend(
+            crate::plugins::Folders::of(
+                "skills",
+                &crate::plugins::data_folder(store),
+                home.as_deref(),
+                None,
+            )
+            .user,
+        );
         Self {
             folder: folder.map(Path::to_path_buf),
             writable: writable.iter().filter_map(|path| real(path)).collect(),

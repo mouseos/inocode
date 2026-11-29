@@ -33,6 +33,7 @@ async fn core_for(mock: &MockApi) -> Arc<Core> {
 }
 
 async fn core_at(mock: &MockApi, database: std::path::PathBuf) -> Arc<Core> {
+    isolate_home();
     let llm = Llm::new(LlmConfig {
         provider: ProviderKind::OpenAi,
         auth: inocode_core::oauth::AuthKind::ApiKey,

@@ -33,6 +33,20 @@ pub async fn with_timeout_of<T>(timeout: Duration, future: impl Future<Output = 
         .expect("test timed out")
 }
 
+/// Points the home folder at an empty folder of this test binary, so the
+/// skills, commands and agents of the person running the tests (in
+/// `~/.claude`) stay out of what the tests see.
+pub fn isolate_home() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let home = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("inocode-home-{}", std::process::id()));
+        std::fs::create_dir_all(&home).expect("home folder");
+        std::env::set_var("USERPROFILE", &home);
+        std::env::set_var("HOME", &home);
+    });
+}
+
 /// The token the test servers are started with.
 pub const TEST_TOKEN: &str = "test-token-0123456789abcdef";
 
@@ -41,6 +55,10 @@ pub const TEST_TOKEN: &str = "test-token-0123456789abcdef";
 pub async fn start_server(
     core: Arc<Core>,
 ) -> (SocketAddr, oneshot::Sender<()>, JoinHandle<io::Result<()>>) {
+    // A live run signs in with the person's own stored credentials.
+    if std::env::var_os("INOCODE_TEST_PROVIDER").is_none() {
+        isolate_home();
+    }
     let listener = TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind loopback listener");

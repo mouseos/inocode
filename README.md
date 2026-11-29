@@ -111,6 +111,17 @@ cargo run --release -p inocode-server -- login deepai
 - ログインすると、その種類のプロバイダーが `providers` に無ければ足す（`default` が空ならそれにする）。
 - 認証情報の値は Debug 出力・ログに出ない。トークンは要求時に失効を確認し、期限切れなら更新トークンで自動更新する。
 
+### 1 回だけ実行する（`run`）
+
+```bash
+cargo run --release -p inocode-server -- run "テストを直して"              # 最後の答えを標準出力に出す
+cargo run --release -p inocode-server -- run --json --mode full "…"       # 出来事を 1 行に 1 つの JSON で出す
+```
+
+- 今いるフォルダ（`--project` で変えられる）で新しい会話を始め、1 回のターンを最後まで走らせる。`--thread N` で続きの会話にする。指示を書かなければ標準入力を読む。
+- 人に聞く問い（承認・計画・MCP の質問）はその場で断る。`--mode` で承認のモード（`ask`・`on-request`・`auto`・`full`）を選ぶ。
+- サーバーが同じデータベースで動いていればそこへ頼み、動いていなければこのプロセスの中で開く（`docs/evidence/run-command.md`）。
+
 > `gpt-oauth` のモデル一覧は ChatGPT アカウントごとに異なります（既定の `gpt-5.2-codex` が一覧にないアカウントでは `model_not_found` になります）。`inocode-server models gpt-oauth` で利用可能なモデルを確認し、`default_model` か会話の `model` で選んでください。
 
 ### 設定のプロトコル

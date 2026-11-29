@@ -47,6 +47,7 @@
 
 - 形：`{"name", "provider", "model", "effort"?, "role"}`。`provider` は `providers` に書いた ID、`model` はそのモデル、`effort` は思考の深さ（省けばプロバイダの既定）、`role` は自由記述の役割（2,000 文字まで）。名前は 1〜64 文字の英数字と `-`・`_`・`.`（道具の引数で名指すため）で、重ならない。
 - 例：`{"name": "glm-reviewer", "provider": "zai", "model": "glm-5.3", "role": "常に他社のコードを疑うレビュー役"}`。
+- 担当者ファイル（`.inocode/agents`・`.claude/agents`、利用者とプロジェクト）の担当者も、設定の社員の後に社員として並ぶ。許可リストは要らず、`tools` を書けばその道具だけを持つ（`claude-code-folders.md`）。
 - 「社員」とモデルの組の呼び名は `members` に統一した。`/profiles` は `/members` の別名として残した（同じコマンド）。
 
 ### 許可リスト（`settings.json` の `allow`）

@@ -1216,8 +1216,10 @@ impl Core {
         chosen_mode: watch::Receiver<Option<turn::Mode>>,
     ) -> Result<turn::Models, ErrorInfo> {
         let settings = self.settings().await?;
-        let company = self.company(&settings, project).await?;
         let current = main.borrow().clone();
+        let company = self
+            .company(&settings, project, conversation, current.model())
+            .await?;
         let roles = &settings.roles;
         // Made whatever the mode, since the person may switch to `auto`
         // while the turn runs.
@@ -1247,6 +1249,7 @@ impl Core {
             mode: chosen_mode,
             company,
             budget: None,
+            tools: None,
             title: None,
         })
     }

@@ -56,6 +56,12 @@ pub(crate) fn folder(store: &Store) -> PathBuf {
     store.files_folder().with_file_name("plugins")
 }
 
+/// The folder of the database and `settings.json` (`~/.inocode`).
+pub(crate) fn data_folder(store: &Store) -> PathBuf {
+    let files = store.files_folder();
+    files.parent().map(Path::to_path_buf).unwrap_or(files)
+}
+
 pub(crate) fn specs() -> Vec<ToolSpec> {
     vec![
         ToolSpec {
@@ -761,6 +767,7 @@ pub(crate) struct Server {
 /// The variables every plugin's settings may use: its own folder.
 const ROOT_VARIABLES: [&str; 2] = ["CLAUDE_PLUGIN_ROOT", "PLUGIN_ROOT"];
 
+#[derive(Clone)]
 pub(crate) struct Skill {
     pub name: String,
     pub description: String,
@@ -838,35 +845,7 @@ impl Installed {
         );
         folders.sort();
         folders.dedup();
-        let mut skills = Vec::new();
-        for folder in folders {
-            let Ok(found) = std::fs::read_dir(&folder) else {
-                continue;
-            };
-            let mut found: Vec<PathBuf> = found
-                .flatten()
-                .map(|item| item.path().join("SKILL.md"))
-                .filter(|path| path.is_file())
-                .collect();
-            found.sort();
-            for path in found {
-                let Ok(text) = std::fs::read_to_string(&path) else {
-                    continue;
-                };
-                let folder_name = path
-                    .parent()
-                    .and_then(Path::file_name)
-                    .map(|name| name.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                let (name, description) = front_matter(&text);
-                skills.push(Skill {
-                    name: format!("{}:{}", self.name, name.unwrap_or(folder_name)),
-                    description: description.unwrap_or_default(),
-                    path,
-                });
-            }
-        }
-        skills
+        skills_in(&folders, &self.name)
     }
 
     /// Its MCP servers as its files list them, by their own names.
@@ -1031,12 +1010,96 @@ fn front_matter(text: &str) -> (Option<String>, Option<String>) {
     (field("name"), field("description"))
 }
 
-/// The skills of the installed plugins, for the model; `None` when there
-/// are none.
-pub(crate) fn render_skills(root: &Path) -> Option<String> {
+/// The skills in `folders`, each `<folder>/<name>/SKILL.md`, named
+/// `<prefix>:<name>`.
+fn skills_in(folders: &[PathBuf], prefix: &str) -> Vec<Skill> {
+    let mut skills = Vec::new();
+    for folder in folders {
+        let Ok(found) = std::fs::read_dir(folder) else {
+            continue;
+        };
+        let mut found: Vec<PathBuf> = found
+            .flatten()
+            .map(|item| item.path().join("SKILL.md"))
+            .filter(|path| path.is_file())
+            .collect();
+        found.sort();
+        for path in found {
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            let folder_name = path
+                .parent()
+                .and_then(Path::file_name)
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let (name, description) = front_matter(&text);
+            skills.push(Skill {
+                name: format!("{prefix}:{}", name.unwrap_or(folder_name)),
+                description: description.unwrap_or_default(),
+                path,
+            });
+        }
+    }
+    skills
+}
+
+/// The home folder, from `USERPROFILE` or else `HOME`.
+pub(crate) fn home() -> Option<PathBuf> {
+    std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(PathBuf::from)
+        .filter(|home| home.is_absolute())
+}
+
+/// Where the person keeps things of `kind` (`skills`, `commands`,
+/// `agents`) outside plugins, `.inocode` before `.claude`: beside the
+/// database (`data`, `~/.inocode`) and under `home` for the person, then
+/// in the project folder.
+pub(crate) struct Folders {
+    pub user: Vec<PathBuf>,
+    pub project: Vec<PathBuf>,
+}
+
+impl Folders {
+    pub(crate) fn of(kind: &str, data: &Path, home: Option<&Path>, project: Option<&Path>) -> Self {
+        let mut user = vec![data.join(kind)];
+        user.extend(home.map(|home| home.join(".claude").join(kind)));
+        let project = project
+            .map(|project| {
+                vec![
+                    project.join(".inocode").join(kind),
+                    project.join(".claude").join(kind),
+                ]
+            })
+            .unwrap_or_default();
+        Self { user, project }
+    }
+}
+
+/// The person's and the project's own skills, named `user:<name>` and
+/// `project:<name>`; of two with one name, the first folder's.
+pub(crate) fn own_skills(folders: &Folders) -> Vec<Skill> {
+    let mut skills = Vec::new();
+    for (list, prefix) in [(&folders.user, "user"), (&folders.project, "project")] {
+        for folder in list {
+            for skill in skills_in(std::slice::from_ref(folder), prefix) {
+                if !skills.iter().any(|kept: &Skill| kept.name == skill.name) {
+                    skills.push(skill);
+                }
+            }
+        }
+    }
+    skills
+}
+
+/// The skills of the installed plugins and `own` skills, for the model;
+/// `None` when there are none.
+pub(crate) fn render_skills(root: &Path, own: &[Skill]) -> Option<String> {
     let lines: Vec<String> = Installed::all(root)
         .iter()
         .flat_map(Installed::skills)
+        .chain(own.iter().cloned())
         .map(|skill| {
             let description: String = skill.description.chars().take(DESCRIPTION_CHARS).collect();
             format!(
@@ -1049,8 +1112,8 @@ pub(crate) fn render_skills(root: &Path) -> Option<String> {
         .collect();
     (!lines.is_empty()).then(|| {
         format!(
-            "Skills of installed plugins. When one fits the task, read its SKILL.md with \
-             the read tool before you start, and follow it:\n{}",
+            "Skills. When one fits the task, read its SKILL.md with the read tool before \
+             you start, and follow it:\n{}",
             lines.join("\n")
         )
     })
@@ -1274,7 +1337,7 @@ mod tests {
                 .is_err()
         );
 
-        let skills = render_skills(&root).expect("skills");
+        let skills = render_skills(&root, &[]).expect("skills");
         assert!(
             skills.contains("- linter:lint: Lints Rust code with clippy."),
             "{skills}"

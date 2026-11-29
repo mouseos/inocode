@@ -1,0 +1,359 @@
+//! `run`: one instruction, run to its end without a person to ask
+//! (docs/evidence/run-command.md). It talks to the server over the
+//! protocol: the one that runs on this database, or, when none does, one
+//! started in this process on a loopback port of its own.
+
+use std::io::{self, Read, Write};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use inocode::{FrameReader, FrameWriter};
+use serde_json::{json, Value};
+use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
+use tokio::net::{TcpListener, TcpStream};
+
+use super::invalid;
+
+const USAGE: &str = "usage: inocode-server run [--json] [--mode ask|on-request|auto|full] \
+                     [--thread N] [--project <folder>] [instruction]";
+
+const MODES: [&str; 4] = ["ask", "on-request", "auto", "full"];
+
+/// What `run` was asked for.
+#[derive(Debug, Default, PartialEq)]
+struct Request {
+    json: bool,
+    mode: Option<String>,
+    thread: Option<i64>,
+    project: Option<PathBuf>,
+    prompt: String,
+}
+
+fn parse(words: Vec<String>) -> io::Result<Request> {
+    let mut request = Request::default();
+    let mut prompt = Vec::new();
+    let mut words = words.into_iter();
+    while let Some(word) = words.next() {
+        let mut value = |flag: &str| {
+            words
+                .next()
+                .ok_or_else(|| invalid(format!("{flag} needs a value; {USAGE}")))
+        };
+        match word.as_str() {
+            "--json" => request.json = true,
+            "--mode" => {
+                let mode = value("--mode")?;
+                if !MODES.contains(&mode.as_str()) {
+                    return Err(invalid(format!(
+                        "--mode must be one of {}",
+                        MODES.join(", ")
+                    )));
+                }
+                request.mode = Some(mode);
+            }
+            "--thread" => {
+                request.thread = Some(
+                    value("--thread")?
+                        .parse()
+                        .map_err(|_| invalid("--thread needs a thread number"))?,
+                );
+            }
+            "--project" => request.project = Some(PathBuf::from(value("--project")?)),
+            _ => prompt.push(word),
+        }
+    }
+    request.prompt = prompt.join(" ");
+    Ok(request)
+}
+
+type Connection = (FrameReader<OwnedReadHalf>, FrameWriter<OwnedWriteHalf>);
+
+/// Sends `request` on `stream` and returns the first frame of that stream.
+async fn call(connection: &mut Connection, stream: u64, request: Value) -> io::Result<Value> {
+    connection
+        .1
+        .write_json(stream, &request)
+        .await
+        .map_err(io::Error::other)?;
+    loop {
+        let (from, answer): (u64, Value) =
+            connection.0.read_json().await.map_err(io::Error::other)?;
+        if from == stream {
+            return Ok(answer);
+        }
+    }
+}
+
+fn result(answer: Value, what: &str) -> io::Result<Value> {
+    match answer.get("error") {
+        Some(error) if !error.is_null() => Err(io::Error::other(format!(
+            "{what}: {}",
+            error["message"].as_str().unwrap_or("failed")
+        ))),
+        _ => Ok(answer["result"].clone()),
+    }
+}
+
+async fn connect(port: u16, token: &str) -> io::Result<Connection> {
+    let stream = TcpStream::connect(("127.0.0.1", port)).await?;
+    stream.set_nodelay(true)?;
+    let (read, write) = stream.into_split();
+    let mut connection = (FrameReader::new(read), FrameWriter::new(write));
+    let answer = call(
+        &mut connection,
+        0,
+        json!({"id": 0, "method": "auth", "params": {"token": token}}),
+    )
+    .await?;
+    let answer = result(answer, "the server refused the token")?;
+    if answer["authenticated"] != true {
+        return Err(io::Error::other("the server refused the token"));
+    }
+    Ok(connection)
+}
+
+pub(super) async fn run(
+    words: Vec<String>,
+    port: u16,
+    sandbox_flag: Option<bool>,
+) -> io::Result<()> {
+    let mut request = parse(words)?;
+    if request.prompt.trim().is_empty() {
+        io::stdin().read_to_string(&mut request.prompt)?;
+    }
+    if request.prompt.trim().is_empty() {
+        return Err(invalid(format!("no instruction; {USAGE}")));
+    }
+    let folder = super::home_folder()?;
+    std::fs::create_dir_all(&folder)?;
+    let lock = super::try_lock_database(&folder.join("inocode.db.lock"))?;
+    let (port, token, _server) = match lock {
+        // Another process serves this database: ask it.
+        None => {
+            let token =
+                std::fs::read_to_string(folder.join(super::TOKEN_FILE)).map_err(|error| {
+                    io::Error::other(format!("the running server's token: {error}"))
+                })?;
+            (port, token.trim().to_string(), None)
+        }
+        Some(lock) => {
+            let (port, token, stop) = serve_here(&folder, sandbox_flag).await?;
+            (port, token, Some((lock, stop)))
+        }
+    };
+    let mut connection = connect(port, &token).await?;
+    let thread = match request.thread {
+        Some(thread) => thread,
+        None => {
+            let project = match request.project.take() {
+                Some(project) => project,
+                None => std::env::current_dir()?,
+            };
+            let project = std::fs::canonicalize(&project).map_err(|error| {
+                io::Error::other(format!("the project folder {}: {error}", project.display()))
+            })?;
+            let answer = call(
+                &mut connection,
+                1,
+                json!({"id": 1, "method": "thread/start",
+                       "params": {"project": project.to_string_lossy()}}),
+            )
+            .await?;
+            result(answer, "thread/start")?["thread_id"]
+                .as_i64()
+                .ok_or_else(|| io::Error::other("thread/start gave no thread"))?
+        }
+    };
+    let ended = turn(&mut connection, thread, &request).await?;
+    match ended {
+        Ended::Completed => Ok(()),
+        Ended::Stopped(why) => Err(io::Error::other(why)),
+    }
+}
+
+/// Starts the server in this process on a loopback port of its own, with a
+/// token only this process knows, as `serve` would start it. Dropping the
+/// returned sender stops it.
+async fn serve_here(
+    folder: &std::path::Path,
+    sandbox_flag: Option<bool>,
+) -> io::Result<(u16, String, tokio::sync::oneshot::Sender<()>)> {
+    super::prepare_settings().await?;
+    let core = super::open_core()
+        .await
+        .map_err(|error| io::Error::other(format!("the thread database: {error}")))?;
+    if let Some(store) = core.thread_store() {
+        store
+            .expire_elicitations()
+            .await
+            .map_err(|error| io::Error::other(error.message))?;
+    }
+    if let Err(error) = inocode_core::sandbox::hide(folder) {
+        eprintln!(
+            "sandbox: {} stays readable by commands: {error}",
+            folder.display()
+        );
+    }
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
+    let port = listener.local_addr()?.port();
+    let token = super::new_token()?;
+    let core = Arc::new(core.with_started(inocode_core::Started {
+        port: Some(port),
+        sandbox_flag,
+        remote_port: None,
+        remote_password_hash: None,
+    }));
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    tokio::spawn(inocode_server::run(listener, core, token.clone(), async {
+        let _ = stopped.await;
+    }));
+    Ok((port, token, stop))
+}
+
+enum Ended {
+    Completed,
+    Stopped(String),
+}
+
+/// Runs the turn, declining every question put to the person, and writes
+/// its answer, or with `--json` its events, to standard output.
+async fn turn(connection: &mut Connection, thread: i64, request: &Request) -> io::Result<Ended> {
+    const TURN: u64 = 2;
+    let mut params = json!({"thread_id": thread, "prompt": request.prompt});
+    if let Some(mode) = &request.mode {
+        params["mode"] = json!(mode);
+    }
+    connection
+        .1
+        .write_json(
+            TURN,
+            &json!({"id": TURN, "method": "turn/start", "params": params}),
+        )
+        .await
+        .map_err(io::Error::other)?;
+    let mut answers = TURN;
+    let mut last_answer = String::new();
+    let mut stdout = io::stdout();
+    loop {
+        let (from, event): (u64, Value) =
+            connection.0.read_json().await.map_err(io::Error::other)?;
+        if from != TURN {
+            continue;
+        }
+        if request.json {
+            writeln!(stdout, "{event}")?;
+            stdout.flush()?;
+        }
+        if let Some(error) = event.get("error").filter(|error| !error.is_null()) {
+            if event.get("event").is_none() {
+                return Ok(Ended::Stopped(format!(
+                    "turn/start: {}",
+                    error["message"].as_str().unwrap_or("failed")
+                )));
+            }
+        }
+        match event["event"].as_str().unwrap_or_default() {
+            "message" => {
+                if let Some(text) = assistant_text(&event["message"]["message"]["body"]) {
+                    last_answer = text;
+                }
+            }
+            "elicitation" => {
+                if let Some(id) = event["elicitation"]["id"].as_u64() {
+                    answers += 1;
+                    eprintln!(
+                        "declined: {}",
+                        event["elicitation"]["reason"]
+                            .as_str()
+                            .or_else(|| event["elicitation"]["message"].as_str())
+                            .unwrap_or("a question for the person")
+                    );
+                    connection
+                        .1
+                        .write_json(
+                            answers,
+                            &json!({"id": answers, "method": "turn/answer", "params": {
+                                "thread_id": thread, "elicitation": id, "action": "decline"
+                            }}),
+                        )
+                        .await
+                        .map_err(io::Error::other)?;
+                }
+            }
+            "completed" => {
+                if !request.json {
+                    writeln!(stdout, "{last_answer}")?;
+                    if let Some(questions) = event["questions"].as_array() {
+                        for question in questions {
+                            eprintln!("question left for the person: {question}");
+                        }
+                    }
+                }
+                return Ok(Ended::Completed);
+            }
+            "failed" => {
+                return Ok(Ended::Stopped(format!(
+                    "the turn failed: {}",
+                    event["error"]["message"]
+                        .as_str()
+                        .unwrap_or("unknown error")
+                )))
+            }
+            "cancelled" => return Ok(Ended::Stopped("the turn was cancelled".to_string())),
+            _ => {}
+        }
+    }
+}
+
+/// The text of an assistant message's body, if it has any.
+fn assistant_text(body: &Value) -> Option<String> {
+    if body["role"] != "assistant" {
+        return None;
+    }
+    let text: Vec<&str> = body["parts"]
+        .as_array()?
+        .iter()
+        .filter(|part| part["type"] == "text")
+        .filter_map(|part| part["text"].as_str())
+        .collect();
+    (!text.is_empty()).then(|| text.join(""))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_flags_and_the_instruction_are_read_in_any_order() {
+        let words = |list: &[&str]| list.iter().map(|word| word.to_string()).collect();
+        let request = parse(words(&[
+            "fix", "--json", "the", "--mode", "full", "--thread", "7", "tests",
+        ]))
+        .expect("parsed");
+        assert_eq!(
+            request,
+            Request {
+                json: true,
+                mode: Some("full".into()),
+                thread: Some(7),
+                project: None,
+                prompt: "fix the tests".into(),
+            }
+        );
+        assert!(parse(words(&["--mode", "yolo"])).is_err());
+        assert!(parse(words(&["--thread"])).is_err());
+    }
+
+    #[test]
+    fn only_an_assistant_message_gives_answer_text() {
+        let body = json!({"role": "assistant", "parts": [
+            {"type": "text", "text": "a"}, {"type": "tool_call", "name": "x"},
+            {"type": "text", "text": "b"}
+        ]});
+        assert_eq!(assistant_text(&body).as_deref(), Some("ab"));
+        assert_eq!(
+            assistant_text(&json!({"role": "user", "parts": ["x"]})),
+            None
+        );
+    }
+}

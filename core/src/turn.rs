@@ -385,6 +385,8 @@ pub struct Models {
     /// Set for a member's run of a delegated task: the tokens it may use.
     /// Such a run cannot delegate further.
     pub budget: Option<u64>,
+    /// The only tools the run has, when the member's agent file names them.
+    pub tools: Option<Vec<String>>,
     /// How the thread is named from the person's first message; `None`
     /// for a run that does not name its thread.
     pub title: Option<crate::title::Titling>,
@@ -749,6 +751,8 @@ struct Thread<'a> {
     company: Option<std::sync::Arc<crate::company::Company>>,
     /// See [`Models::budget`].
     budget: Option<u64>,
+    /// See [`Models::tools`].
+    tools: Option<Vec<String>>,
     over_budget: bool,
     /// No message of the thread before this turn is the person's.
     first: bool,
@@ -1155,7 +1159,13 @@ impl Thread<'_> {
         let promises = crate::promise::render(self.store, self.session, latest).await?;
         let jobs = shell::render_jobs(&self.store.files_folder().join("logs"), self.session);
         let language = self.language.as_deref().map(crate::language::instruction);
-        let skills = crate::plugins::render_skills(&crate::plugins::folder(self.store));
+        let own = crate::plugins::own_skills(&crate::plugins::Folders::of(
+            "skills",
+            &crate::plugins::data_folder(self.store),
+            crate::plugins::home().as_deref(),
+            self.folder.as_deref(),
+        ));
+        let skills = crate::plugins::render_skills(&crate::plugins::folder(self.store), &own);
         let mcp = crate::mcp::render_problems(self.store).await;
         let goal = self
             .goal
@@ -1207,6 +1217,16 @@ impl Thread<'_> {
         // The calls after the one the person stopped do not start.
         if *self.cancel.borrow() {
             return ("Not run: the turn was stopped.".to_string(), true);
+        }
+        if self
+            .tools
+            .as_ref()
+            .is_some_and(|tools| !tools.iter().any(|tool| tool == name))
+        {
+            return (
+                format!("Not run: this member's agent file does not list the tool {name}."),
+                true,
+            );
         }
         let tool_input = serde_json::from_str::<serde_json::Value>(arguments)
             .unwrap_or_else(|_| serde_json::json!(arguments));
@@ -2679,6 +2699,7 @@ pub async fn run(
             }
             thread.company = models.company.filter(|company| !company.members.is_empty());
             thread.budget = models.budget;
+            thread.tools = models.tools;
             if let Some(titling) = models.title {
                 thread.start_title(&llm, titling, &prompt.text).await;
             }
@@ -3149,6 +3170,7 @@ async fn open<'a>(
         forecast: None,
         company: None,
         budget: None,
+        tools: None,
         over_budget: false,
         first,
         proposed,
@@ -3302,6 +3324,9 @@ async fn steps(
             tools.push(crate::plan_mode::spec());
         }
         tools.extend(crate::mcp::specs(thread.store, &thread.conversation.messages).await);
+        if let Some(listed) = &thread.tools {
+            tools.retain(|tool| listed.contains(&tool.name));
+        }
         let compacted = tokio::select! {
             compacted = thread.compact_if_due(llm, &tools, usage) => Some(compacted),
             () = cancelled(cancel) => None,
@@ -3766,6 +3791,8 @@ mod tests {
                 },
                 effort: None,
                 llm: std::sync::Arc::new(llm),
+                instructions: String::new(),
+                tools: None,
             }],
             max_budget: 1_000,
             warnings: Vec::new(),

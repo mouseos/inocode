@@ -950,19 +950,31 @@ pub(crate) enum Origin {
     PluginCommand(String),
     /// A plugin's skill.
     PluginSkill(String),
-    /// `commands/<name>.md` beside the database (`~/.inocode/commands`).
+    /// `commands/<name>.md` beside the database (`~/.inocode/commands`) or
+    /// in `~/.claude/commands`.
     User,
-    /// `.inocode/commands/<name>.md` in the project folder.
+    /// `commands/<name>.md` in the project's `.inocode` or `.claude`.
     Project,
+    /// A skill of the person's own, not of a plugin.
+    UserSkill,
+    /// A skill in the project's `.inocode/skills` or `.claude/skills`.
+    ProjectSkill,
 }
 
 impl Origin {
     fn prefix(&self) -> &str {
         match self {
             Self::PluginCommand(plugin) | Self::PluginSkill(plugin) => plugin,
-            Self::User => "user",
-            Self::Project => "project",
+            Self::User | Self::UserSkill => "user",
+            Self::Project | Self::ProjectSkill => "project",
         }
+    }
+
+    fn is_skill(&self) -> bool {
+        matches!(
+            self,
+            Self::PluginSkill(_) | Self::UserSkill | Self::ProjectSkill
+        )
     }
 }
 
@@ -983,7 +995,7 @@ impl Custom {
 
     /// The prompt it sends for `arguments`.
     fn prompt(&self, arguments: &str) -> Result<String, ErrorInfo> {
-        if let Origin::PluginSkill(_) = self.origin {
+        if self.origin.is_skill() {
             let mut prompt = format!(
                 "Use the skill {}: read its instructions in {} with the read tool and follow them.",
                 self.full(),
@@ -1130,9 +1142,14 @@ impl Registry {
         self.prompts.iter().find(|prompt| prompt.name == name)
     }
 
-    /// The commands of the installed plugins under `plugins`, the user's in
-    /// `user` and the project's in `project`.
-    pub(crate) fn load(plugins: &Path, user: &Path, project: Option<&Path>) -> Self {
+    /// The commands of the installed plugins under `plugins`, and the
+    /// person's and the project's commands and skills in `commands` and
+    /// `skills`.
+    pub(crate) fn load(
+        plugins: &Path,
+        commands: &crate::plugins::Folders,
+        skills: &crate::plugins::Folders,
+    ) -> Self {
         let mut customs = Vec::new();
         for plugin in crate::plugins::Installed::all(plugins) {
             let origin = Origin::PluginCommand(plugin.name().to_string());
@@ -1155,10 +1172,37 @@ impl Registry {
                 }
             }
         }
-        customs.extend(markdown_commands(user, &Origin::User));
-        if let Some(project) = project {
-            customs.extend(markdown_commands(project, &Origin::Project));
+        let mut own: Vec<Custom> = Vec::new();
+        for (folders, origin) in [
+            (&commands.user, Origin::User),
+            (&commands.project, Origin::Project),
+        ] {
+            for folder in folders {
+                for found in markdown_commands(folder, &origin) {
+                    if !own.iter().any(|kept| kept.full() == found.full()) {
+                        own.push(found);
+                    }
+                }
+            }
         }
+        for skill in crate::plugins::own_skills(skills) {
+            let Some((prefix, name)) = skill.name.split_once(':') else {
+                continue;
+            };
+            if plain_name(name) {
+                own.push(Custom {
+                    name: name.to_string(),
+                    origin: match prefix {
+                        "user" => Origin::UserSkill,
+                        _ => Origin::ProjectSkill,
+                    },
+                    description: skill.description.clone(),
+                    hint: None,
+                    path: skill.path.clone(),
+                });
+            }
+        }
+        customs.extend(own);
         Self::new(customs)
     }
 
@@ -1243,6 +1287,8 @@ impl Registry {
             Origin::PluginSkill(plugin) => ("plugin", Some(plugin.as_str()), "skill"),
             Origin::User => ("user", None, "command"),
             Origin::Project => ("project", None, "command"),
+            Origin::UserSkill => ("user", None, "skill"),
+            Origin::ProjectSkill => ("project", None, "skill"),
         };
         let blocked = self.blocked(custom);
         json!({
@@ -1938,13 +1984,16 @@ impl Core {
             None => None,
         };
         let plugins = crate::plugins::folder(store);
-        let user = store.files_folder().with_file_name("commands");
-        let project = project.map(|(_, folder)| folder.join(".inocode").join("commands"));
-        let registry = tokio::task::spawn_blocking(move || {
-            Registry::load(&plugins, &user, project.as_deref())
-        })
-        .await
-        .map_err(|error| ErrorInfo::new("internal", error.to_string()))?;
+        let data = crate::plugins::data_folder(store);
+        let home = crate::plugins::home();
+        let project = project.map(|(_, folder)| folder);
+        let of =
+            |kind| crate::plugins::Folders::of(kind, &data, home.as_deref(), project.as_deref());
+        let (commands, skills) = (of("commands"), of("skills"));
+        let registry =
+            tokio::task::spawn_blocking(move || Registry::load(&plugins, &commands, &skills))
+                .await
+                .map_err(|error| ErrorInfo::new("internal", error.to_string()))?;
         Ok(match prompts {
             Some(start) => registry.with_prompts(crate::mcp::prompt_commands(store, start).await),
             None => registry,
@@ -2037,7 +2086,7 @@ impl Core {
                 // plugin's are not, and must not count as the person's to
                 // the reviewer.
                 let prompt = match custom.origin {
-                    Origin::User => prompt,
+                    Origin::User | Origin::UserSkill => prompt,
                     _ => crate::review::from_command_file(&custom.full(), arguments, &prompt),
                 };
                 Ok(Ran::Turn(TurnStart {
@@ -2470,7 +2519,7 @@ impl Core {
                 let skills: Vec<Value> = registry
                     .customs
                     .iter()
-                    .filter(|custom| matches!(custom.origin, Origin::PluginSkill(_)))
+                    .filter(|custom| custom.origin.is_skill())
                     .map(|skill| {
                         json!({
                             "name": skill.full(), "description": skill.description,
@@ -3207,6 +3256,68 @@ mod tests {
             found[1].prompt("main.rs").unwrap(),
             "Explain the code.\n\nARGUMENTS: main.rs"
         );
+    }
+
+    #[test]
+    fn own_commands_and_skills_are_read_from_inocode_then_claude_folders() {
+        let root = tempfile::tempdir().expect("root");
+        let write = |path: &str, text: &str| {
+            let path = root.path().join(path);
+            std::fs::create_dir_all(path.parent().expect("parent")).expect("folder");
+            std::fs::write(path, text).expect("write");
+        };
+        write("data/commands/fix.md", "inocode fix");
+        write("home/.claude/commands/fix.md", "claude fix");
+        write("home/.claude/commands/lint.md", "claude lint");
+        write("project/.claude/commands/ship.md", "ship it");
+        write(
+            "home/.claude/skills/notes/SKILL.md",
+            "---\nname: notes\ndescription: Keep notes\n---\nbody",
+        );
+        write("project/.inocode/skills/deploy/SKILL.md", "body");
+        write(
+            "project/.claude/skills/deploy/SKILL.md",
+            "---\ndescription: the other deploy\n---\nbody",
+        );
+        let of = |kind| {
+            crate::plugins::Folders::of(
+                kind,
+                &root.path().join("data"),
+                Some(&root.path().join("home")),
+                Some(&root.path().join("project")),
+            )
+        };
+        let registry = Registry::load(&root.path().join("plugins"), &of("commands"), &of("skills"));
+        let names: Vec<(String, &str)> = registry
+            .customs
+            .iter()
+            .map(|custom| (custom.full(), custom.description.as_str()))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                ("user:fix".to_string(), ""),
+                ("user:lint".to_string(), ""),
+                ("project:ship".to_string(), ""),
+                ("user:notes".to_string(), "Keep notes"),
+                ("project:deploy".to_string(), ""),
+            ]
+        );
+        assert_eq!(registry.customs[0].prompt("").unwrap(), "inocode fix");
+        assert!(registry.customs[3].origin.is_skill());
+        let prompt = registry.customs[4].prompt("").unwrap();
+        assert!(prompt.contains(".inocode"), "{prompt}");
+        let rendered = crate::plugins::render_skills(
+            &root.path().join("plugins"),
+            &crate::plugins::own_skills(&of("skills")),
+        )
+        .expect("skills");
+        assert!(
+            rendered.contains("- user:notes: Keep notes ("),
+            "{rendered}"
+        );
+        assert!(rendered.contains("- project:deploy: "), "{rendered}");
+        assert!(!rendered.contains("the other deploy"), "{rendered}");
     }
 
     #[test]
