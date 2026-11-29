@@ -3340,12 +3340,11 @@ async fn steps(
             Ok(state) => state,
             Err(error) => return Ending::Failed(error),
         };
-        let mut sent = Conversation {
-            system: thread.conversation.system.clone(),
-            messages: thread.conversation.messages.clone(),
-        };
+        // The state goes with this request only: it is taken off the history
+        // again right after the request is made, whatever its outcome.
+        let with_state = state.is_some();
         if let Some(state) = state {
-            sent.messages.push(Message {
+            thread.conversation.messages.push(Message {
                 id: "state".to_string(),
                 body: Body::User {
                     from: Speaker::Harness(crate::conversation::STATE.to_string()),
@@ -3355,9 +3354,17 @@ async fn steps(
             });
         }
         let started = tokio::select! {
-            started = llm.converse(&sent, &tools) => Some(started),
+            started = llm.converse(&thread.conversation, &tools) => Some(started),
             () = cancelled(cancel) => None,
         };
+        let sent_bytes = compaction::request_bytes(
+            thread.conversation.system.as_deref(),
+            &thread.conversation.messages,
+            &tools,
+        );
+        if with_state {
+            thread.conversation.messages.pop();
+        }
         let mut stream = match started {
             Some(Ok(stream)) => stream,
             Some(Err(error)) => return Ending::Failed(error),
@@ -3392,11 +3399,7 @@ async fn steps(
         thread.report_usage(llm, usage).await;
         thread.send_estimate(usage).await;
         if let Some(measured) = stream.usage() {
-            llm.measured(
-                thread.session.0,
-                compaction::request_bytes(sent.system.as_deref(), &sent.messages, &tools),
-                measured.input,
-            );
+            llm.measured(thread.session.0, sent_bytes, measured.input);
         }
         let mut body = stream.assistant();
         drop_cut_calls(&mut body);
@@ -3407,7 +3410,11 @@ async fn steps(
         let stop = *stop;
         let results = thread.results(llm, &body, usage).await;
         thread.report_usage(llm, usage).await;
-        let mut bodies = vec![body.clone()];
+        let sign = match &thread.colleague {
+            Some(_) => thread.monitor.step(&body),
+            None => None,
+        };
+        let mut bodies = vec![body];
         bodies.extend(results);
         let mut steered = false;
         while let Ok(text) = steer.try_recv() {
@@ -3425,10 +3432,6 @@ async fn steps(
                 images: Vec::new(),
             });
         }
-        let sign = match &thread.colleague {
-            Some(_) => thread.monitor.step(&body),
-            None => None,
-        };
         if let Err(error) = thread.record(bodies).await {
             return Ending::Failed(error);
         }
