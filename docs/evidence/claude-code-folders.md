@@ -50,5 +50,5 @@
 - 単体（`core/src/commands.rs`）：`own_commands_and_skills_are_read_from_inocode_then_claude_folders`（`.inocode` と `.claude` の両方、同じ名前は `.inocode`、スキルがコマンドになり状態の文に出る）。
 - 単体（`core/src/company.rs`）：`an_agent_file_gives_its_fields_and_tools_as_inocode_names_them`（front matter、`inherit`、`,` 区切りと `- ` の一覧、Claude Code の名前の読み替え、知らない名前）、`agent_files_of_the_project_come_first_and_a_name_is_kept_once`。
 - 結合（`server/tests/company_tcp.rs` の `an_agent_file_of_the_project_is_a_member_with_only_its_tools`）：プロジェクトの `.claude/agents/scout.md`（`provider`・`model`・`tools: Read`）が、許可リストが空でも社員として `delegate` の説明に載り、社員の要求は `read` の道具だけを持ち、本文の指示が最初のメッセージに入り、`write` の呼び出しは実行されない。
-- 試験では、試験を走らせる人の `~/.claude` が入らないよう、home を空のフォルダにする（`server/tests/support/mod.rs` の `isolate_home`。会社とコマンドの試験で使う）。
+- 試験では、試験を走らせる人の `~/.claude` が入らないよう、home を空のフォルダにする（`server/tests/support/mod.rs` の `isolate_home`。模擬の提供元で試験のサーバーを開くとき。本物の提供元の試験は人の認証情報を使うので除く）。
 - 未検証：本物のモデルでの動き。`sonnet` などの短いモデル名の読み替えはしていない（そのプロバイダが受け付けなければ要求が誤りになる）。
