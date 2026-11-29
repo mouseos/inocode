@@ -1023,21 +1023,25 @@ impl Thread<'_> {
     /// rate runs high, so then only a size over the whole window compacts.
     /// The stored history is kept; a compaction message is added and the
     /// history is assembled again from the store.
+    ///
+    /// Gives the state it measured when nothing was compacted, so the
+    /// request can send it without building it again; `None` when it has
+    /// to be built.
     async fn compact_if_due(
         &mut self,
         llm: &Llm,
         tools: &[ToolSpec],
         usage: &mut TurnUsage,
-    ) -> Result<(), ErrorInfo> {
+    ) -> Result<Option<Option<String>>, ErrorInfo> {
         let Some(window) = llm.context_window().await else {
-            return Ok(());
+            return Ok(None);
         };
         let state = self.state().await?;
         let bytes = compaction::request_bytes(
             self.conversation.system.as_deref(),
             &self.conversation.messages,
             tools,
-        ) + state.map_or(0, |state| state.len() as u64);
+        ) + state.as_ref().map_or(0, |state| state.len() as u64);
         let (input, due) = match llm.bytes_per_token(self.session.0) {
             Some(ratio) => {
                 let input = compaction::tokens(bytes, ratio);
@@ -1049,7 +1053,7 @@ impl Thread<'_> {
             }
         };
         if !due {
-            return Ok(());
+            return Ok(Some(state));
         }
         let settings = crate::settings::read(&self.thinking_translation.settings).await;
         let auto = settings
@@ -1057,7 +1061,7 @@ impl Thread<'_> {
             .and_then(|settings| crate::settings::Settings::from_value(&settings).ok())
             .is_none_or(|settings| settings.compaction.auto != Some(false));
         if !auto {
-            return Ok(());
+            return Ok(Some(state));
         }
         self.hook(
             "PreCompact",
@@ -1075,7 +1079,7 @@ impl Thread<'_> {
             serde_json::json!({"trigger": "auto"}),
         )
         .await;
-        compacted.map(drop)
+        compacted.map(|_| None)
     }
 
     /// The compaction [`Self::compact_if_due`] found due: the stored
@@ -3331,14 +3335,18 @@ async fn steps(
             compacted = thread.compact_if_due(llm, &tools, usage) => Some(compacted),
             () = cancelled(cancel) => None,
         };
-        match compacted {
-            Some(Ok(())) => thread.report_usage(llm, usage).await,
+        let measured = match compacted {
+            Some(Ok(measured)) => measured,
             Some(Err(error)) => return Ending::Failed(error),
             None => return Ending::Interrupted,
-        }
-        let state = match thread.state().await {
-            Ok(state) => state,
-            Err(error) => return Ending::Failed(error),
+        };
+        thread.report_usage(llm, usage).await;
+        let state = match measured {
+            Some(state) => state,
+            None => match thread.state().await {
+                Ok(state) => state,
+                Err(error) => return Ending::Failed(error),
+            },
         };
         // The state goes with this request only: it is taken off the history
         // again right after the request is made, whatever its outcome.
