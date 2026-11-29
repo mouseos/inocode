@@ -126,11 +126,7 @@ pub fn read_file(
     // read part by part; `length` says where the next part starts.
     let read_end = offset.min(size) + bytes.len() as u64;
     if !base64 && read_end < size {
-        if let Err(error) = std::str::from_utf8(&bytes) {
-            if error.error_len().is_none() {
-                bytes.truncate(error.valid_up_to());
-            }
-        }
+        bytes.truncate(crate::shell::complete_utf8(&bytes));
     }
     let mut answer = json!({ "size": size, "offset": offset.min(size), "length": bytes.len() });
     if base64 {
