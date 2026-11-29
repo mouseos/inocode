@@ -700,12 +700,8 @@ pub(crate) fn agent_files(
 /// read as inocode's, the others as they are. Names no tool has go to
 /// `unknown`.
 pub(crate) fn agent_tools(listed: &[String], unknown: &mut Vec<String>) -> Vec<String> {
-    let known: Vec<String> = crate::agent_tools::specs(true)
-        .into_iter()
-        .chain(crate::agent_tools::specs(false))
-        .map(|tool| tool.name)
-        .chain([REVIEW.to_string()])
-        .collect();
+    // Built only for a name that is not a Claude Code one.
+    let mut known: Option<Vec<String>> = None;
     let mut tools = Vec::new();
     for name in listed {
         let mapped: &[&str] = match name.as_str() {
@@ -721,7 +717,18 @@ pub(crate) fn agent_tools(listed: &[String], unknown: &mut Vec<String>) -> Vec<S
         };
         if !mapped.is_empty() {
             tools.extend(mapped.iter().map(|tool| tool.to_string()));
-        } else if name.starts_with(crate::mcp::PREFIX) || known.contains(name) {
+        } else if name.starts_with(crate::mcp::PREFIX)
+            || known
+                .get_or_insert_with(|| {
+                    crate::agent_tools::specs(true)
+                        .into_iter()
+                        .chain(crate::agent_tools::specs(false))
+                        .map(|tool| tool.name)
+                        .chain([REVIEW.to_string()])
+                        .collect()
+                })
+                .contains(name)
+        {
             tools.push(name.clone());
         } else {
             unknown.push(name.clone());
