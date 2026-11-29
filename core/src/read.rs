@@ -223,10 +223,7 @@ fn definition(
 }
 
 pub(crate) fn cut(text: &str) -> String {
-    match text.char_indices().nth(LINE_CHARS) {
-        Some((end, _)) => format!("{}…", &text[..end]),
-        None => text.to_string(),
-    }
+    crate::shell::cut(text, LINE_CHARS)
 }
 
 #[cfg(test)]

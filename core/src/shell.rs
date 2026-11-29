@@ -1713,7 +1713,8 @@ fn key_bytes(key: &str) -> Result<Vec<u8>, String> {
     Ok(bytes.to_vec())
 }
 
-fn cut(text: &str, chars: usize) -> String {
+/// `text` cut to its first `chars` characters, with `…` when it was longer.
+pub(crate) fn cut(text: &str, chars: usize) -> String {
     match text.char_indices().nth(chars) {
         Some((end, _)) => format!("{}…", &text[..end]),
         None => text.to_string(),

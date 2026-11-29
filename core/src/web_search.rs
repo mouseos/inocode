@@ -184,7 +184,10 @@ fn web(outcomes: &[EngineOutcome], limit: usize) -> String {
             item.url
         ));
         if let Some(snippet) = item.snippet.as_deref().filter(|s| !s.is_empty()) {
-            text.push_str(&format!("\n   {}", cut(snippet, SNIPPET_CHARS)));
+            text.push_str(&format!(
+                "\n   {}",
+                crate::shell::cut(snippet, SNIPPET_CHARS)
+            ));
         }
         text.push('\n');
     }
@@ -201,19 +204,12 @@ fn web(outcomes: &[EngineOutcome], limit: usize) -> String {
 
 fn payload<E: std::fmt::Display>(result: Result<Value, E>) -> Result<String, String> {
     let value = result.map_err(|error| format!("search failed: {error:#}"))?;
-    Ok(cut(&value.to_string(), PAYLOAD_CHARS))
+    Ok(crate::shell::cut(&value.to_string(), PAYLOAD_CHARS))
 }
 
 fn outcomes<T: serde::Serialize>(outcomes: Vec<T>) -> Result<String, String> {
     let value = serde_json::to_value(outcomes).map_err(|error| error.to_string())?;
-    Ok(cut(&value.to_string(), PAYLOAD_CHARS))
-}
-
-fn cut(text: &str, chars: usize) -> String {
-    match text.char_indices().nth(chars) {
-        Some((end, _)) => format!("{}…", &text[..end]),
-        None => text.to_string(),
-    }
+    Ok(crate::shell::cut(&value.to_string(), PAYLOAD_CHARS))
 }
 
 #[cfg(test)]

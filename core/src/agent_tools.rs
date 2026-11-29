@@ -536,10 +536,7 @@ async fn recall(context: &Context<'_>, arguments: &str) -> Result<String, String
 }
 
 fn cut(text: &str) -> String {
-    match text.char_indices().nth(RECALL_CHARS) {
-        Some((end, _)) => format!("{}…", &text[..end]),
-        None => text.to_string(),
-    }
+    crate::shell::cut(text, RECALL_CHARS)
 }
 
 /// `RECALL_CHARS` characters of message `seq`'s text `whole` from
