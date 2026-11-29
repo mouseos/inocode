@@ -258,6 +258,9 @@ fn new_syntax_errors(path: &Path, before: Option<&str>, after: &str) -> Result<(
     let Some(errors) = crate::outline::syntax_errors(path, after) else {
         return Ok(());
     };
+    if errors.is_empty() {
+        return Ok(());
+    }
     let had = before
         .and_then(|text| crate::outline::syntax_errors(path, text))
         .map_or(0, |lines| lines.len());
