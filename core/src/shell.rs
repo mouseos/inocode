@@ -1617,15 +1617,21 @@ impl LogEdges {
     }
 
     fn push(&mut self, line: &[u8]) {
-        let text = String::from_utf8_lossy(line).into_owned();
+        let text = String::from_utf8_lossy(line);
         self.count += 1;
         if self.first.len() < EDGE_LINES * 2 {
-            self.first.push(text.clone());
+            self.first.push(text.clone().into_owned());
         }
-        self.last.push_back(text);
-        if self.last.len() > EDGE_LINES {
-            self.last.pop_front();
-        }
+        // The line that falls out of the window holds the new one, so a
+        // long log is not one allocation per line.
+        let mut kept = if self.last.len() == EDGE_LINES {
+            self.last.pop_front().unwrap_or_default()
+        } else {
+            String::new()
+        };
+        kept.clear();
+        kept.push_str(&text);
+        self.last.push_back(kept);
     }
 }
 
