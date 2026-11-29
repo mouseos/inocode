@@ -153,6 +153,11 @@ pub(crate) async fn diff_trees(
         });
     }
     let counts = diff_tree(&["-z", "--numstat"]).await?;
+    let index: std::collections::HashMap<String, usize> = files
+        .iter()
+        .enumerate()
+        .map(|(at, file)| (file.path.clone(), at))
+        .collect();
     for entry in counts
         .split(|&byte| byte == 0)
         .filter(|entry| !entry.is_empty())
@@ -163,7 +168,8 @@ pub(crate) async fn diff_trees(
         else {
             continue;
         };
-        if let Some(file) = files.iter_mut().find(|file| file.path == path) {
+        if let Some(&at) = index.get(path) {
+            let file = &mut files[at];
             file.added = added.parse().ok();
             file.removed = removed.parse().ok();
         }
