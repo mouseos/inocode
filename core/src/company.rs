@@ -1408,8 +1408,11 @@ impl Core {
             _ => {}
         }
         let folder = store.files_folder().join("catalog");
-        let prices = crate::catalog::kept(&folder, "models-dev");
-        let boards = crate::catalog::kept_boards(&folder);
+        // Read when the first member needs them: most turns have none.
+        let prices = std::sync::OnceLock::new();
+        let prices = || prices.get_or_init(|| crate::catalog::kept(&folder, "models-dev"));
+        let boards = std::sync::OnceLock::new();
+        let boards = || boards.get_or_init(|| crate::catalog::kept_boards(&folder));
         let mut members = Vec::new();
         for entry in &effective.entries {
             let Some(chosen) = config.resolve(entry) else {
@@ -1436,7 +1439,7 @@ impl Core {
             };
             let price = match llm.billing() {
                 "theos" => None,
-                _ => prices
+                _ => prices()
                     .as_ref()
                     .and_then(|prices| crate::catalog::price(prices, &chosen.model))
                     .map(|price| (price.input, price.output)),
@@ -1445,7 +1448,7 @@ impl Core {
             members.push(Member {
                 profile: Profile {
                     vendor: vendor(&chosen.model, &chosen.provider),
-                    quality: qualities(&crate::catalog::scores(&boards, &chosen.model)),
+                    quality: qualities(&crate::catalog::scores(boards(), &chosen.model)),
                     name: chosen.name,
                     role: chosen.role,
                     provider: chosen.provider,
@@ -1527,7 +1530,7 @@ impl Core {
             });
             let price = match llm.billing() {
                 "theos" => None,
-                _ => prices
+                _ => prices()
                     .as_ref()
                     .and_then(|prices| crate::catalog::price(prices, &config.model))
                     .map(|price| (price.input, price.output)),
@@ -1536,7 +1539,7 @@ impl Core {
             members.push(Member {
                 profile: Profile {
                     vendor: vendor(&config.model, &config.provider),
-                    quality: qualities(&crate::catalog::scores(&boards, &config.model)),
+                    quality: qualities(&crate::catalog::scores(boards(), &config.model)),
                     name: config.name,
                     role: config.role,
                     provider: config.provider,
