@@ -20,6 +20,7 @@
 | モデルの答えが一定の時間なにも送ってこなければ、ターンを誤りで終える | 不具合の修正 | 設定 `server.stream_idle_seconds`（既定 300 秒）。誤りの種類は `provider_idle`（`account-pool.md`） |
 | ターンの最後に、質問をデータベースに書く | 不具合の修正（再起動で答えられなくなった） | 版 10 の `waiting` 表。`/answer` はそこから読む（`held` の列は承認をその場で聞く方式になって使わず、空を書く。`approval-modes.md`）。MCP のサーバーの質問も `elicitations` 表に書き、サーバーを起動し直すと「期限切れ」にする（待っていたターンがもう無いため）。`/answer` は期限切れの質問を `expired: true` で見せ、それに答えると `expired` の誤りを返してその質問を消す |
 | 仕事の外で起きた失敗を、ターンの終わりの `warnings` で知らせる | 不具合の修正（stderr だけだった） | 同僚に聞けなかった、使用量のログに書けなかった、issue に未完了を記録できなかった、承認待ちを保存できなかった、など。`completed` のイベントの `warnings`（文字列の配列。無ければ項目が無い） |
+| 読むのが遅い・読まないクライアントがいても、ターンは止まらない | 不具合の修正（ターンが送信待ちで止まり、別の接続から始める・止めることもできなかった） | ターンの出来事は、その要求の中継が送れるまで手元に溜める（そのターンの出来事の分だけ）。ターンが終わるとスレッドを空け、溜めた出来事と最後の出来事はその後に送る。接続が切れたら溜めたものを捨てる |
 
 ## 研究の状況（継続の規則）
 
@@ -44,5 +45,6 @@
 
 - `server/tests/turn_tcp.rs`（模擬プロバイダ）：文章の応答でターンが終わり、理由と使用量を返し、保存した履歴を次のターンで送る。ツール呼び出しの後は結果を付けて続け、2 回目の要求に `tool` メッセージが入る。同じスレッドの 2 つ目のターンは `turn_running`。`turn/steer` の入力は保存される。`cancel` で `cancelled` になり、途中までの応答は `aborted` として残る。存在しないスレッドや不正な引数はエラー。
 - 同じファイル：始めた接続を閉じたターンを、別の接続の `turn/interrupt` で止められる（`any_connection_interrupts_a_turn_whose_connection_closed`）。黙ったプロバイダでターンが `provider_idle` で終わる（`a_provider_that_goes_silent_ends_the_turn_with_an_error`）。プロジェクトに許した呼び出しがサーバーの起動し直しの後も残り、同じプロジェクトの別のスレッドでも聞かずに走る（`an_approval_for_the_project_outlives_a_restart_and_covers_its_other_threads`）。ゴールの判定中に止めたゴールは止まったまま、その間に届いた入力には次の要求で答える（`a_goal_stopped_while_checked_stays_stopped_and_late_steering_is_answered`）。
+- 同じファイル：読まなくなったクライアントのターンが終わり、別の接続が次のターンを始められる（`a_client_that_stops_reading_does_not_hold_up_the_turn`。直す前は時間切れで失敗）。
 - `core/src/turn.rs` の単体テスト：判定の表と、呼び出しへの答え。
 - 実プロバイダでの確認：未実施。

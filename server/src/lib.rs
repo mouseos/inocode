@@ -19,7 +19,7 @@
 //! concurrent requests never interleave and a client that stops reading cannot
 //! grow the queue without limit.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::future::Future;
 use std::sync::Arc;
 
@@ -2901,9 +2901,13 @@ async fn run_turn(
             return;
         }
     }
-    let _ = send_event(&queue, stream_id, EventPayload::started(id)).await;
     let (events, mut received) = mpsc::channel(SEND_QUEUE_CAPACITY);
     let relay = |event: TurnEvent| turn_event(id, event);
+    // Events wait here, not in the turn: a client that reads slowly or not
+    // at all must not hold up a turn that other connections watch, steer
+    // and interrupt. The wait holds no more than this turn's own events.
+    let mut waiting = VecDeque::from([EventPayload::started(id)]);
+    let mut connected = true;
     let outcome = {
         let run = core.run_turn(thread, prompt, approvals, claim, cancelled.clone(), events);
         tokio::pin!(run);
@@ -2911,19 +2915,43 @@ async fn run_turn(
             tokio::select! {
                 biased;
                 Some(event) = received.recv() => {
-                    let _ = send_event(&queue, stream_id, relay(event)).await;
+                    if connected {
+                        waiting.push_back(relay(event));
+                    }
                 }
+                permit = queue.reserve(), if connected && !waiting.is_empty() => match permit {
+                    Ok(permit) => {
+                        if let Some(event) = waiting.pop_front() {
+                            permit.send(Outgoing {
+                                stream_id,
+                                payload: Payload::Event(Box::new(event)),
+                            });
+                        }
+                    }
+                    Err(_) => {
+                        connected = false;
+                        waiting.clear();
+                    }
+                },
                 outcome = &mut run => break outcome,
             }
         }
     };
     while let Ok(event) = received.try_recv() {
-        let _ = send_event(&queue, stream_id, relay(event)).await;
+        if connected {
+            waiting.push_back(relay(event));
+        }
     }
-    // Released before the terminal event, so a client may start the next
-    // turn as soon as it reads it.
+    // Released before the rest of the events and the terminal one, so
+    // another client may start the next turn without waiting for this one
+    // to read, and this client as soon as it reads the terminal event.
     core.end_turn(thread);
     core.after_turn(thread, &outcome.ending);
+    for event in waiting {
+        if send_event(&queue, stream_id, event).await.is_err() {
+            break;
+        }
+    }
     let terminal = match &outcome.ending {
         Ending::Interrupted => Terminal::Cancelled,
         Ending::Failed(error) => Terminal::Failed(error.clone()),

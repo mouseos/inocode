@@ -2250,6 +2250,48 @@ async fn one_turn_runs_per_thread_and_it_can_be_steered_and_interrupted() {
 }
 
 #[tokio::test]
+async fn a_client_that_stops_reading_does_not_hold_up_the_turn() {
+    with_timeout(async {
+        // Far more than the connection's queue and the socket buffers hold.
+        let piece = "x".repeat(16 * 1024);
+        let mock = start_mock(move |_: &MockRequest| {
+            let mut chunks: Vec<Vec<u8>> = (0..400).map(|_| sse_delta(&piece)).collect();
+            chunks.push(sse_done());
+            MockReply::stream(chunks)
+        })
+        .await;
+        let (addr, _stop, _handle) = start_server(core_for(&mock).await).await;
+        let mut silent = connect(addr).await;
+        let thread = thread(&mut silent).await;
+        silent
+            .1
+            .write_json(
+                2,
+                &json!({"id": 2, "method": "turn/start",
+                        "params": {"thread_id": thread, "prompt": "long"}}),
+            )
+            .await
+            .expect("send");
+
+        // The silent client reads nothing more; another one starts the next
+        // turn once the first has ended.
+        let mut other = connect(addr).await;
+        let mut stream_id = 2;
+        loop {
+            let events = turn(&mut other, stream_id, thread, "next").await;
+            if events[0]["error"]["code"] != "turn_running" {
+                assert_eq!(kinds(&events).last(), Some(&"completed"), "{events:?}");
+                break;
+            }
+            stream_id += 2;
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        drop(silent);
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn thread_requests_report_their_errors() {
     with_timeout(async {
         let mock = start_mock(|_: &MockRequest| MockReply::stream(vec![sse_done()])).await;
