@@ -2096,33 +2096,34 @@ fn note_kind(db: &Connection, id: NoteId) -> Result<NoteKind, ErrorInfo> {
 }
 
 pub(crate) fn load_note(db: &Connection, id: NoteId) -> Result<Option<Note>, ErrorInfo> {
-    db.query_row(
+    // Called once per note of a list, so the statement is kept prepared.
+    db.prepare_cached(
         "SELECT id, project_id, kind, title, summary, keywords, condition, body, tags, status,
                 source, up, down, created, last_used, superseded_by
          FROM notes WHERE id = ?1",
-        [id.0],
-        |row| {
-            let tags: String = row.get(8)?;
-            Ok(Note {
-                id: NoteId(row.get(0)?),
-                project: row.get::<_, Option<i64>>(1)?.map(ProjectId),
-                kind: NoteKind::parse(&row.get::<_, String>(2)?).unwrap_or(NoteKind::Knowledge),
-                title: row.get(3)?,
-                summary: row.get(4)?,
-                keywords: row.get(5)?,
-                condition: row.get(6)?,
-                body: row.get(7)?,
-                tags: tags.split_whitespace().map(str::to_string).collect(),
-                status: row.get(9)?,
-                source: row.get(10)?,
-                up: row.get(11)?,
-                down: row.get(12)?,
-                created: row.get(13)?,
-                last_used: row.get(14)?,
-                superseded_by: row.get::<_, Option<i64>>(15)?.map(NoteId),
-            })
-        },
     )
+    .map_err(store_error)?
+    .query_row([id.0], |row| {
+        let tags: String = row.get(8)?;
+        Ok(Note {
+            id: NoteId(row.get(0)?),
+            project: row.get::<_, Option<i64>>(1)?.map(ProjectId),
+            kind: NoteKind::parse(&row.get::<_, String>(2)?).unwrap_or(NoteKind::Knowledge),
+            title: row.get(3)?,
+            summary: row.get(4)?,
+            keywords: row.get(5)?,
+            condition: row.get(6)?,
+            body: row.get(7)?,
+            tags: tags.split_whitespace().map(str::to_string).collect(),
+            status: row.get(9)?,
+            source: row.get(10)?,
+            up: row.get(11)?,
+            down: row.get(12)?,
+            created: row.get(13)?,
+            last_used: row.get(14)?,
+            superseded_by: row.get::<_, Option<i64>>(15)?.map(NoteId),
+        })
+    })
     .optional()
     .map_err(store_error)
 }
