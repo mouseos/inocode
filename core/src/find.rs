@@ -22,8 +22,10 @@ use crate::outline;
 pub(crate) const FIND: &str = "find";
 /// Results shown at once; SWE-agent capped its search at 50.
 const SHOWN: usize = 50;
-/// Results kept for sorting; beyond this only the count grows.
-const KEPT: usize = 10_000;
+/// Results kept for sorting; beyond this only the count grows. Only the
+/// first `SHOWN` by path and line are ever shown, and no two results share
+/// a path and line, so keeping more changes nothing.
+const KEPT: usize = SHOWN;
 const LINE_CHARS: usize = 300;
 
 pub(crate) fn spec() -> ToolSpec {
