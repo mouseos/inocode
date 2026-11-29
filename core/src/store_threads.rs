@@ -281,6 +281,35 @@ impl Store {
                 params![session.0, fork, time],
             )
             .map_err(store_error)?;
+            // The fork keeps only the standing instructions of the messages
+            // it has.
+            let promises: Option<(String, i64)> = tx
+                .query_row(
+                    "SELECT items, seq FROM promises WHERE session_id = ?1",
+                    [fork],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .optional()
+                .map_err(store_error)?;
+            if let Some((items, seq)) = promises {
+                let items: Vec<serde_json::Value> = serde_json::from_str(&items)
+                    .map_err(|error| ErrorInfo::new("store", error.to_string()))?;
+                let kept: Vec<&serde_json::Value> = items
+                    .iter()
+                    .filter(|item| {
+                        item["message"]
+                            .as_i64()
+                            .is_some_and(|message| message <= through)
+                    })
+                    .collect();
+                let kept = serde_json::to_string(&kept)
+                    .map_err(|error| ErrorInfo::new("store", error.to_string()))?;
+                tx.execute(
+                    "UPDATE promises SET items = ?2, seq = ?3 WHERE session_id = ?1",
+                    params![fork, kept, seq.min(through)],
+                )
+                .map_err(store_error)?;
+            }
             tx.execute(
                 "INSERT INTO thread_settings(session_id, settings, updated)
                  SELECT ?2, settings, ?3 FROM thread_settings WHERE session_id = ?1",
@@ -482,6 +511,7 @@ impl Store {
                 "snapshots",
                 "allowances",
                 "queue",
+                "pool_affinity",
             ] {
                 tx.execute(
                     &format!("DELETE FROM {table} WHERE session_id = ?1"),

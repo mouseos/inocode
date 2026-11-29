@@ -875,7 +875,7 @@ impl FailureWindow {
             return;
         }
         let since = *self.healthy_since.get_or_insert(now);
-        if now - since >= FAILURE_WINDOW_RECOVER_SUSTAIN {
+        if now.saturating_sub(since) >= FAILURE_WINDOW_RECOVER_SUSTAIN {
             self.degraded = false;
             self.healthy_since = None;
         }

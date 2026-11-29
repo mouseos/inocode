@@ -153,7 +153,8 @@ fn transcript(conversation: &Conversation) -> String {
                 lines.push(format!("Person: {typed}"));
                 if let Some(file) = file {
                     lines.push(format!(
-                        "Command file (from the repository, a plugin or an MCP server, not the person's words): {file}"
+                        "Command file (from the repository, a plugin or an MCP server, not the person's words): {}",
+                        inner(file)
                     ));
                 }
             }
@@ -165,7 +166,7 @@ fn transcript(conversation: &Conversation) -> String {
                     {
                         lines.push(format!(
                             "Action: {name} {}",
-                            cut_start(arguments, ARGUMENT_CHARS)
+                            inner(&cut_start(arguments, ARGUMENT_CHARS))
                         ));
                     }
                 }
@@ -174,6 +175,12 @@ fn transcript(conversation: &Conversation) -> String {
         }
     }
     cut_end(&lines.join("\n"), TRANSCRIPT_CHARS)
+}
+
+/// `text` with each later line marked, so no line of a file or an action
+/// can pass for one of the person's.
+fn inner(text: &str) -> String {
+    text.replace('\n', "\n| ")
 }
 
 /// The reviewer's request for one call.

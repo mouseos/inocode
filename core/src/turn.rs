@@ -942,7 +942,7 @@ impl Thread<'_> {
             llm.clone(),
             titling,
             prompt.to_string(),
-            self.events.clone(),
+            self.events.downgrade(),
             spent.clone(),
         );
         self.title_spent = Some(spent);
@@ -1204,6 +1204,10 @@ impl Thread<'_> {
         arguments: &str,
         usage: &mut TurnUsage,
     ) -> Answer {
+        // The calls after the one the person stopped do not start.
+        if *self.cancel.borrow() {
+            return ("Not run: the turn was stopped.".to_string(), true);
+        }
         let tool_input = serde_json::from_str::<serde_json::Value>(arguments)
             .unwrap_or_else(|_| serde_json::json!(arguments));
         let before = self
@@ -2254,10 +2258,14 @@ impl Thread<'_> {
                     crate::goal::After::End(text) => (text, false),
                 }
             }
-            Err(why) => (
-                format!("The checker could not decide ({why}); the goal stays active."),
-                false,
-            ),
+            Err(why) => {
+                goal.tokens = goal.tokens.saturating_add(spent);
+                crate::goal::save(self.store, self.session, &goal).await?;
+                (
+                    format!("The checker could not decide ({why}); the goal stays active."),
+                    false,
+                )
+            }
         };
         self.goal = Some(goal);
         self.record(vec![Body::User {
@@ -2553,6 +2561,75 @@ fn drop_cut_calls(body: &mut Body) {
             }
             _ => true,
         });
+    }
+}
+
+/// Makes the model's tool calls storable: a name the providers refuse, an
+/// id the thread already has, or arguments that are not an object would
+/// make every later request of the thread fail. The call is kept, renamed
+/// or wrapped, so it is answered as a call that cannot run.
+fn mend_calls(body: &mut Body, conversation: &Conversation) {
+    let Body::Assistant { parts, .. } = body else {
+        return;
+    };
+    let mut seen: HashSet<String> = conversation
+        .messages
+        .iter()
+        .filter_map(|message| match &message.body {
+            Body::Assistant { parts, .. } => Some(parts),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|part| match part {
+            AssistantPart::ToolCall { call_id, .. } => Some(call_id.clone()),
+            _ => None,
+        })
+        .collect();
+    for part in parts.iter_mut() {
+        let AssistantPart::ToolCall {
+            call_id,
+            name,
+            arguments,
+            ..
+        } = part
+        else {
+            continue;
+        };
+        if !crate::conversation::valid_tool_name(name) {
+            let mut mended: String = name
+                .chars()
+                .map(
+                    |c| match c.is_ascii_alphanumeric() || c == '_' || c == '-' {
+                        true => c,
+                        false => '_',
+                    },
+                )
+                .take(64)
+                .collect();
+            if mended.is_empty() {
+                mended = "unnamed_tool".to_string();
+            }
+            *name = mended;
+        }
+        if call_id.is_empty() || seen.contains(call_id.as_str()) {
+            let base = match call_id.is_empty() {
+                true => "call".to_string(),
+                false => call_id.clone(),
+            };
+            let mut number = 2;
+            while seen.contains(&format!("{base}_{number}")) {
+                number += 1;
+            }
+            *call_id = format!("{base}_{number}");
+        }
+        seen.insert(call_id.clone());
+        let object = arguments.trim().is_empty()
+            || serde_json::from_str::<serde_json::Value>(arguments)
+                .is_ok_and(|value| value.is_object());
+        if !object {
+            *arguments =
+                serde_json::json!({ "unreadable_arguments": arguments.as_str() }).to_string();
+        }
     }
 }
 
@@ -3298,6 +3375,7 @@ async fn steps(
         }
         let mut body = stream.assistant();
         drop_cut_calls(&mut body);
+        mend_calls(&mut body, &thread.conversation);
         let Body::Assistant { stop, .. } = &body else {
             unreachable!("a stream assembles an assistant turn");
         };
@@ -3410,6 +3488,66 @@ async fn steps(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn calls_the_providers_would_refuse_are_mended_before_they_are_kept() {
+        let call = |id: &str, name: &str, arguments: &str| AssistantPart::ToolCall {
+            call_id: id.into(),
+            name: name.into(),
+            arguments: arguments.into(),
+            replay: None,
+        };
+        let earlier = Conversation {
+            system: None,
+            messages: vec![Message {
+                id: "a".into(),
+                body: Body::Assistant {
+                    stop: StopReason::ToolUse,
+                    parts: vec![call("call_0", "read", "{}")],
+                    origin: crate::conversation::Origin {
+                        format: crate::ProviderKind::OpenAi,
+                        model: "m".into(),
+                    },
+                },
+            }],
+        };
+        let mut body = Body::Assistant {
+            stop: StopReason::ToolUse,
+            parts: vec![
+                call("call_0", "repo_browser.open_file", "{}"),
+                call("call_1", "read", "[1]"),
+                call("call_1", "read", ""),
+            ],
+            origin: crate::conversation::Origin {
+                format: crate::ProviderKind::OpenAi,
+                model: "m".into(),
+            },
+        };
+        mend_calls(&mut body, &earlier);
+        let Body::Assistant { parts, .. } = &body else {
+            unreachable!()
+        };
+        let calls: Vec<(&str, &str, &str)> = parts
+            .iter()
+            .filter_map(|part| match part {
+                AssistantPart::ToolCall {
+                    call_id,
+                    name,
+                    arguments,
+                    ..
+                } => Some((call_id.as_str(), name.as_str(), arguments.as_str())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            calls,
+            [
+                ("call_0_2", "repo_browser_open_file", "{}"),
+                ("call_1", "read", r#"{"unreadable_arguments":"[1]"}"#),
+                ("call_1_2", "read", ""),
+            ]
+        );
+    }
 
     #[test]
     fn an_approved_call_matches_its_arguments_written_another_way() {

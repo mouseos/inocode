@@ -46,10 +46,18 @@ pub(crate) fn git(folder: &Path, arguments: &[&str]) -> tokio::process::Command 
 /// status` runs on a file whose times changed to see whether its content
 /// did; `None` when git cannot say.
 async fn has_filters(folder: &Path) -> Option<bool> {
-    let mut command = git(
-        folder,
-        &["config", "--get-regexp", r"^filter\..*\.(clean|process)$"],
-    );
+    names_programs(folder, r"^filter\..*\.(clean|process)$").await
+}
+
+/// Whether the repository's settings name a filter program of any kind,
+/// which checking files out (`smudge`) or `git status` (`clean`) runs;
+/// `None` when git cannot say.
+pub(crate) async fn has_any_filter(folder: &Path) -> Option<bool> {
+    names_programs(folder, r"^filter\..*\.(clean|smudge|process)$").await
+}
+
+async fn names_programs(folder: &Path, pattern: &str) -> Option<bool> {
+    let mut command = git(folder, &["config", "--get-regexp", pattern]);
     let output = tokio::time::timeout(WAIT, command.output())
         .await
         .ok()?
@@ -290,6 +298,14 @@ fn compare(before: &Numstat, after: &Numstat) -> Changed {
 /// or unreadable one.
 async fn count_lines(path: &Path) -> u64 {
     use tokio::io::AsyncReadExt;
+    // Only a plain file: a link can lead to a terminal or a named pipe,
+    // whose read would never end.
+    if !tokio::fs::symlink_metadata(path)
+        .await
+        .is_ok_and(|metadata| metadata.is_file())
+    {
+        return 0;
+    }
     let Ok(file) = tokio::fs::File::open(path).await else {
         return 0;
     };

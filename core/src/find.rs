@@ -165,11 +165,25 @@ struct Collected {
 }
 
 impl Collected {
+    /// Keeps the first `KEPT` by path and line, whatever order the walk
+    /// found them in.
     fn add(&mut self, found: Found) {
         self.total += 1;
-        if self.found.len() < KEPT {
-            self.found.push(found);
+        self.found.push(found);
+        if self.found.len() >= 2 * KEPT {
+            self.trim();
         }
+    }
+
+    fn trim(&mut self) {
+        self.found
+            .sort_by(|a, b| (&a.path, a.line).cmp(&(&b.path, b.line)));
+        self.found.truncate(KEPT);
+    }
+
+    fn done(mut self) -> (Vec<Found>, usize) {
+        self.trim();
+        (self.found, self.total)
     }
 }
 
@@ -191,8 +205,10 @@ fn by_path(root: &Path, files: &globset::GlobMatcher) -> (Vec<Found>, usize) {
             }
         })
     });
-    let collected = collected.into_inner().unwrap_or_else(|e| e.into_inner());
-    (collected.found, collected.total)
+    collected
+        .into_inner()
+        .unwrap_or_else(|e| e.into_inner())
+        .done()
 }
 
 fn by_content(
@@ -242,39 +258,70 @@ fn by_content(
             }
         })
     });
-    let collected = collected.into_inner().unwrap_or_else(|e| e.into_inner());
-    Ok((collected.found, collected.total))
+    Ok(collected
+        .into_inner()
+        .unwrap_or_else(|e| e.into_inner())
+        .done())
 }
 
 /// Definitions named exactly `name`. Only files that contain the name are
-/// parsed.
+/// parsed, each where the walk finds it.
 fn by_name(
     root: &Path,
     files: Option<&globset::GlobMatcher>,
     name: &str,
 ) -> Result<(Vec<Found>, usize), String> {
-    let (candidates, _) = by_content(root, files, name, false, false)?;
-    let mut paths: Vec<PathBuf> = candidates.into_iter().map(|found| found.path).collect();
-    paths.sort();
-    paths.dedup();
-    let mut collected = Collected {
+    let matcher = RegexMatcherBuilder::new()
+        .fixed_strings(true)
+        .build(name)
+        .map_err(|error| format!("invalid name: {error}"))?;
+    let collected = Mutex::new(Collected {
         found: Vec::new(),
         total: 0,
-    };
-    for path in paths {
-        let Ok(Some(definitions)) = outline::file_definitions(&path) else {
-            continue;
-        };
-        for definition in definitions.into_iter().filter(|d| d.name == name) {
-            collected.add(Found {
-                path: path.clone(),
-                line: Some(definition.line as u64),
-                text: definition.text,
-                within: None,
-            });
-        }
-    }
-    Ok((collected.found, collected.total))
+    });
+    walk(root, files, || {
+        let matcher = matcher.clone();
+        let collected = &collected;
+        let mut searcher = SearcherBuilder::new()
+            .binary_detection(BinaryDetection::quit(0))
+            .build();
+        Box::new(move |path| {
+            let mut holds = false;
+            let _ = searcher.search_path(
+                &matcher,
+                path,
+                Lossy(|_, _| {
+                    holds = true;
+                    Ok(false)
+                }),
+            );
+            if !holds {
+                return;
+            }
+            let Ok(Some(definitions)) = outline::file_definitions(path) else {
+                return;
+            };
+            let here: Vec<Found> = definitions
+                .into_iter()
+                .filter(|definition| definition.name == name)
+                .map(|definition| Found {
+                    path: path.to_path_buf(),
+                    line: Some(definition.line as u64),
+                    text: definition.text,
+                    within: None,
+                })
+                .collect();
+            if let Ok(mut collected) = collected.lock() {
+                for found in here {
+                    collected.add(found);
+                }
+            }
+        })
+    });
+    Ok(collected
+        .into_inner()
+        .unwrap_or_else(|e| e.into_inner())
+        .done())
 }
 
 /// Sets `within` on each shown match from its file's definitions; files in

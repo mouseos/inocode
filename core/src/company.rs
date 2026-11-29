@@ -462,17 +462,56 @@ pub(crate) fn pick_reviewer<'a>(
         .map(|(profile, _)| profile)
 }
 
-/// A path as compared for overlap: `/` separators, no leading `./` or
-/// trailing `/`, lower case (a conservative match on any system).
+/// A path as compared for overlap: `/` separators, `.` and `..` resolved,
+/// no trailing `/`, lower case (a conservative match on any system); empty
+/// for the project folder itself.
 fn path_key(path: &str) -> String {
     let path = path.trim().replace('\\', "/").to_lowercase();
-    let path = path.trim_start_matches("./").trim_end_matches('/');
-    path.to_string()
+    let mut parts: Vec<&str> = Vec::new();
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            part => parts.push(part),
+        }
+    }
+    parts.join("/")
 }
 
+/// Whether two named files or folders can be the same or one inside the
+/// other. A full path is matched against a relative one by its end, since
+/// the project folder is not known here.
 fn overlap(a: &str, b: &str) -> bool {
+    let full = |path: &str| {
+        let path = path.trim();
+        path.starts_with(['/', '\\']) || path.get(1..2) == Some(":")
+    };
+    let (a_full, b_full) = (full(a), full(b));
     let (a, b) = (path_key(a), path_key(b));
-    a == b || a.starts_with(&format!("{b}/")) || b.starts_with(&format!("{a}/"))
+    if (a.is_empty() && !a_full) || (b.is_empty() && !b_full) {
+        return true;
+    }
+    let nested = |a: &str, b: &str| a == b || a.starts_with(&format!("{b}/"));
+    if nested(&a, &b) || nested(&b, &a) {
+        return true;
+    }
+    // Some end of the full path is where the relative one starts, or the
+    // relative one lies inside it.
+    let within = |whole: &str, part: &str| {
+        let whole: Vec<&str> = whole.split('/').collect();
+        let part: Vec<&str> = part.split('/').collect();
+        (0..whole.len()).any(|start| {
+            let tail = &whole[start..];
+            tail.starts_with(&part) || part.starts_with(tail)
+        })
+    };
+    match (a_full, b_full) {
+        (true, false) => within(&a, &b),
+        (false, true) => within(&b, &a),
+        _ => false,
+    }
 }
 
 /// Whether the delegate calls of one answer, each `(independent, files)`,
@@ -1577,6 +1616,19 @@ fn write_allow(file: &mut serde_json::Map<String, Value>, config: &Config) -> Re
 mod tests {
     use super::*;
     use crate::estimate::Range;
+
+    #[test]
+    fn named_files_overlap_however_they_are_written() {
+        assert!(overlap(".", "src/main.rs"));
+        assert!(overlap("", "a"));
+        assert!(overlap("src/x/../a.rs", "src/a.rs"));
+        assert!(overlap("./src/", "src/a.rs"));
+        assert!(overlap("/proj/src/a.rs", "src/a.rs"));
+        assert!(overlap("/proj/src", "src/a.rs"));
+        assert!(overlap("C:\\proj\\src\\a.rs", "src/a.rs"));
+        assert!(!overlap("src/a.rs", "src/b.rs"));
+        assert!(!overlap("/proj/src/a.rs", "lib/a.rs"));
+    }
 
     fn profile(
         name: &str,

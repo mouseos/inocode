@@ -385,13 +385,30 @@ fn render(steps: &[Message]) -> String {
             )),
         }
     }
-    let mut text = String::new();
+    // Newest first until the budget is spent; the newest step is kept, cut,
+    // even when it alone is over it.
+    let mut kept: Vec<String> = Vec::new();
+    let mut used = 0;
+    let mut left_out = false;
     for line in lines.iter().rev() {
-        if text.chars().count() + line.chars().count() > STEPS_CHARS {
-            text.insert_str(0, "[earlier steps left out]\n");
+        let size = line.chars().count() + 1;
+        if used + size > STEPS_CHARS {
+            if kept.is_empty() {
+                kept.push(cut(line, STEPS_CHARS.saturating_sub(1)));
+            }
+            left_out = true;
             break;
         }
-        text.insert_str(0, &format!("{line}\n"));
+        used += size;
+        kept.push(line.clone());
+    }
+    let mut text = String::new();
+    if left_out {
+        text.push_str("[earlier steps left out]\n");
+    }
+    for line in kept.iter().rev() {
+        text.push_str(line);
+        text.push('\n');
     }
     text
 }

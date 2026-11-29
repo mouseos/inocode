@@ -427,6 +427,9 @@ async fn recall(context: &Context<'_>, arguments: &str) -> Result<String, String
         offset: Option<usize>,
     }
     let arguments: Arguments = parse(arguments)?;
+    if arguments.from_seq.is_some_and(|from| from < 1) {
+        return Err("from_seq starts at 1".into());
+    }
     if let (Some(from), Some(offset)) = (arguments.from_seq, arguments.offset) {
         let messages = context
             .store
@@ -444,7 +447,7 @@ async fn recall(context: &Context<'_>, arguments: &str) -> Result<String, String
     }
     if let Some(from) = arguments.from_seq {
         let to = arguments.to_seq.unwrap_or(from).max(from);
-        let to = to.min(from + RECALL_RANGE - 1);
+        let to = to.min(from.saturating_add(RECALL_RANGE - 1));
         let messages = context
             .store
             .since(context.session, from - 1, (to - from + 1) as usize)

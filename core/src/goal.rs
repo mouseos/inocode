@@ -245,6 +245,9 @@ fn verdict(text: &str) -> Result<Verdict, String> {
     let (Some(start), Some(end)) = (start, end) else {
         return Err("the checker gave no verdict".into());
     };
+    if end < start {
+        return Err("the checker gave no verdict".into());
+    }
     let verdict: Verdict = serde_json::from_str(&text[start..=end])
         .map_err(|error| format!("the checker's verdict is not readable: {error}"))?;
     if verdict.reason.trim().is_empty() {
@@ -528,6 +531,11 @@ pub(crate) fn apply(goal: &mut Goal, verdict: Verdict, worked: bool, spent: u64)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_closing_brace_before_the_opening_one_is_no_verdict() {
+        assert!(verdict("ends with } and then {\"points\": [").is_err());
+    }
 
     fn goal() -> Goal {
         Goal::new("make the build pass", None, Some(5), Some(1_000), 3).expect("goal")

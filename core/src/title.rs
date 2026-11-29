@@ -59,7 +59,7 @@ pub(crate) fn start(
     main: Arc<Llm>,
     titling: Titling,
     message: String,
-    events: mpsc::Sender<TurnEvent>,
+    events: mpsc::WeakSender<TurnEvent>,
     spent: Spent,
 ) {
     tokio::spawn(crate::pool::in_thread(session, async move {
@@ -69,8 +69,12 @@ pub(crate) fn start(
             return;
         }
         match store.title_untitled(session, &title).await {
+            // Held weakly, so the turn can end while the title is made;
+            // the store tells the thread's watchers either way.
             Ok(true) => {
-                let _ = events.send(TurnEvent::Title(title)).await;
+                if let Some(events) = events.upgrade() {
+                    let _ = events.send(TurnEvent::Title(title)).await;
+                }
             }
             Ok(false) => {}
             Err(error) => eprintln!("inocode: the thread title was not saved: {}", error.message),

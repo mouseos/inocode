@@ -39,6 +39,21 @@ async fn run(folder: &Path, arguments: &[&str]) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
 }
 
+/// Refuses a repository whose settings name a filter program: these git
+/// calls run outside the sandbox, and a command in it can write the
+/// repository's settings.
+async fn no_filters(folder: &Path) -> Result<(), String> {
+    match crate::git::has_any_filter(folder).await {
+        Some(false) => Ok(()),
+        Some(true) => Err(
+            "the repository's settings name a filter program, which git would run outside \
+             the sandbox; remove it from .git/config to use a worktree"
+                .into(),
+        ),
+        None => Err("git could not read the repository's settings".into()),
+    }
+}
+
 /// Adds a worktree of the repository at `repo` in `target`, on a new
 /// `branch` started from `base` (the repository's `HEAD` when `None`).
 pub(crate) async fn add(
@@ -48,6 +63,7 @@ pub(crate) async fn add(
     base: Option<&str>,
 ) -> Result<(), ErrorInfo> {
     let failed = |message: String| ErrorInfo::new("worktree_failed", message);
+    no_filters(repo).await.map_err(failed)?;
     if let Some(parent) = target.parent() {
         tokio::fs::create_dir_all(parent)
             .await
@@ -73,6 +89,7 @@ pub(crate) async fn add(
 /// Removes the worktree at `target` when it has no changes and no files git
 /// does not track; its branch is kept. `Err` says why it was kept.
 pub(crate) async fn remove_if_clean(target: &Path) -> Result<(), String> {
+    no_filters(target).await?;
     let changes = run(target, &["status", "--porcelain", "--untracked-files=all"]).await?;
     if !changes.is_empty() {
         return Err("it has changes that are not committed".into());

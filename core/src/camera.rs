@@ -964,34 +964,46 @@ fn video(
     let mut count = 0usize;
     let mut written = 0u64;
     let mut kept: Vec<RgbImage> = Vec::new();
-    while started.elapsed() < Duration::from_secs_f64(seconds) {
-        if stop.load(std::sync::atomic::Ordering::Relaxed) {
-            break;
+    let mut record = || -> Result<(), String> {
+        while started.elapsed() < Duration::from_secs_f64(seconds) {
+            if stop.load(std::sync::atomic::Ordering::Relaxed) {
+                break;
+            }
+            let frame = match frames.pop() {
+                Some(frame) => frame,
+                None => grab(&mut camera)?,
+            };
+            if frame.dimensions() != (width, height) {
+                continue;
+            }
+            // The file plays at `fps`: a camera that delivers fewer frames
+            // has each one repeated, and one that delivers more has some
+            // left out, so that the video lasts as long as the recording did.
+            for _ in 0..frames_due(started.elapsed(), fps, written) {
+                input
+                    .write_all(frame.as_raw())
+                    .map_err(|error| format!("ffmpeg stopped taking frames: {error}"))?;
+                written += 1;
+            }
+            // A frame every quarter of the time is kept to be shown.
+            let wanted = kept.len() as f64 * seconds / FRAMES_SHOWN as f64;
+            if started.elapsed().as_secs_f64() >= wanted && kept.len() < FRAMES_SHOWN {
+                kept.push(frame);
+            }
+            count += 1;
         }
-        let frame = match frames.pop() {
-            Some(frame) => frame,
-            None => grab(&mut camera)?,
-        };
-        if frame.dimensions() != (width, height) {
-            continue;
-        }
-        // The file plays at `fps`: a camera that delivers fewer frames has
-        // each one repeated, and one that delivers more has some left out,
-        // so that the video lasts as long as the recording did.
-        for _ in 0..frames_due(started.elapsed(), fps, written) {
-            input
-                .write_all(frame.as_raw())
-                .map_err(|error| format!("ffmpeg stopped taking frames: {error}"))?;
-            written += 1;
-        }
-        // A frame every quarter of the time is kept to be shown.
-        let wanted = kept.len() as f64 * seconds / FRAMES_SHOWN as f64;
-        if started.elapsed().as_secs_f64() >= wanted && kept.len() < FRAMES_SHOWN {
-            kept.push(frame);
-        }
-        count += 1;
-    }
+        Ok(())
+    };
+    let recorded = record();
     let _ = camera.stop_stream();
+    if let Err(error) = recorded {
+        // No half-written video is left, and ffmpeg is not left running.
+        drop(input);
+        let _ = ffmpeg.kill();
+        let _ = ffmpeg.wait();
+        let _ = std::fs::remove_file(&path);
+        return Err(error);
+    }
     drop(input);
     let output = ffmpeg
         .wait_with_output()

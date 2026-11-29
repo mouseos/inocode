@@ -19,6 +19,11 @@ const MAX_SECONDS: f64 = 600.0;
 /// Supported input formats listed per device at most.
 const FORMATS_LISTED: usize = 12;
 
+/// The highest sample rate and channel count a recording is converted to;
+/// more would only make a file too large to keep in memory.
+const MAX_SAMPLE_RATE: u32 = 384_000;
+const MAX_CHANNELS: u16 = 32;
+
 pub(crate) fn spec() -> ToolSpec {
     ToolSpec {
         name: AUDIO.into(),
@@ -254,9 +259,17 @@ fn wanted(arguments: &Arguments, default: &SupportedStreamConfig) -> Result<Want
     if flac && (float || bits == 32) {
         return Err("flac holds 8, 16 or 24-bit integer samples".to_string());
     }
+    let sample_rate = arguments.sample_rate.unwrap_or(default.sample_rate());
+    if !(1..=MAX_SAMPLE_RATE).contains(&sample_rate) {
+        return Err(format!("the sample rate must be 1 to {MAX_SAMPLE_RATE}"));
+    }
+    let channels = arguments.channels.unwrap_or(default.channels());
+    if !(1..=MAX_CHANNELS).contains(&channels) {
+        return Err(format!("the channels must be 1 to {MAX_CHANNELS}"));
+    }
     Ok(Wanted {
-        sample_rate: arguments.sample_rate.unwrap_or(default.sample_rate()),
-        channels: arguments.channels.unwrap_or(default.channels()),
+        sample_rate,
+        channels,
         bits,
         float,
         flac,

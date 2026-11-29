@@ -157,6 +157,8 @@ pub(crate) async fn gather(
             let path = inside(folder.as_deref(), given)?;
             if path.is_dir() {
                 attached.parts.push(listing(given, &path)?);
+            } else if path.exists() && !path.is_file() {
+                return Err(invalid(format!("{given} is not a file or a folder")));
             } else {
                 from_path(given, &path, Intro::Mentioned, &mut attached)?;
             }
@@ -424,17 +426,33 @@ fn head(mut reader: impl BufRead, name: &str, path: Option<&str>) -> Result<Stri
             return Err(unsupported(name));
         }
         total += 1;
-        if shown_lines + 1 == total {
-            let text = String::from_utf8_lossy(&line);
-            let numbered = format!(
-                "{total}: {}\n",
-                crate::read::cut(text.trim_end_matches(['\n', '\r']))
-            );
-            if shown.len() + numbered.len() <= budget {
-                shown.push_str(&numbered);
-                shown_lines = total;
+        let text = String::from_utf8_lossy(&line);
+        let numbered = format!(
+            "{total}: {}\n",
+            crate::read::cut(text.trim_end_matches(['\n', '\r']))
+        );
+        if shown.len() + numbered.len() > budget {
+            // The rest is only counted, a buffer at a time.
+            let mut ends_line = true;
+            loop {
+                let buffer = reader
+                    .fill_buf()
+                    .map_err(|error| invalid(format!("cannot read {name}: {error}")))?;
+                if buffer.is_empty() {
+                    break;
+                }
+                total += buffer.iter().filter(|&&byte| byte == b'\n').count();
+                ends_line = buffer.last() == Some(&b'\n');
+                let length = buffer.len();
+                reader.consume(length);
             }
+            if !ends_line {
+                total += 1;
+            }
+            break;
         }
+        shown.push_str(&numbered);
+        shown_lines = total;
     }
     if total == 0 {
         return Ok(format!("{name} is empty."));

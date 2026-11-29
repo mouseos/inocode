@@ -165,14 +165,10 @@ where
         &mut self,
         header: &FrameHeader,
     ) -> Result<Vec<u8>, ProtocolError> {
-        let mut out = Vec::with_capacity(header.payload_len);
-        let mut remaining = header.payload_len;
-        while remaining > 0 {
-            let take = remaining.min(self.buf.len());
-            read_exact_checked(&mut self.inner, &mut self.buf[..take]).await?;
-            out.extend_from_slice(&self.buf[..take]);
-            remaining -= take;
-        }
+        // Read straight into the result; the header was already checked
+        // against the payload bound.
+        let mut out = vec![0; header.payload_len];
+        read_exact_checked(&mut self.inner, &mut out).await?;
         Ok(out)
     }
 

@@ -43,13 +43,20 @@ pub(super) fn confine(
         confined.push("bwrap".to_string());
         confined.extend(BWRAP_BASE.map(String::from));
         confined.extend(["--tmpfs".to_string(), "/tmp".to_string()]);
-        // An empty folder over inocode's own; the roots inside it are bound
-        // back after it.
-        if let Some(hidden) = super::hidden() {
-            confined.extend(["--tmpfs".to_string(), canonical(hidden)?]);
-        }
+        // Later mounts cover earlier ones: the roots, then an empty folder
+        // over inocode's own (also when a root holds it), then the roots
+        // inside it bound back.
         for root in [&folder, &temp] {
             confined.extend(["--bind".to_string(), root.clone(), root.clone()]);
+        }
+        if let Some(hidden) = super::hidden() {
+            let hidden = canonical(hidden)?;
+            confined.extend(["--tmpfs".to_string(), hidden.clone()]);
+            for root in [&folder, &temp] {
+                if Path::new(root).starts_with(&hidden) {
+                    confined.extend(["--bind".to_string(), root.clone(), root.clone()]);
+                }
+            }
         }
     } else {
         let runner = runner

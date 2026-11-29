@@ -547,8 +547,9 @@ impl Vault {
                 {
                     continue;
                 }
-                check_name(provider)?;
-                check_name(account)?;
+                if provider.is_empty() || account.is_empty() {
+                    return Err("an empty name cannot name a stored account".into());
+                }
                 let name = entry_name(&prefix, provider, account);
                 let bytes = Zeroizing::new(serde_json::to_vec(value).map_err(|e| e.to_string())?);
                 let result = put_secret(&*self.keyring, &name, &bytes).and_then(|()| {
@@ -888,15 +889,30 @@ fn header_aad(kdf: &Kdf, nonce: &str) -> Vec<u8> {
 }
 
 fn entry_name(prefix: &str, provider: &str, account: &str) -> String {
-    format!("{prefix}{provider}/{account}")
+    format!("{prefix}{}/{}", entry_part(provider), entry_part(account))
 }
 
-/// Provider and account names must not contain the separators of entry names.
-fn check_name(name: &str) -> Result<(), String> {
-    if name.is_empty() || name.contains(['/', '#']) || name.chars().any(char::is_whitespace) {
-        return Err(format!("\"{name}\" cannot name a stored account"));
+/// A provider or account name as part of an entry name. A name without the
+/// separators `/` and `#` or white space stands as it is; any other starts
+/// with `#`, which a plain name never holds, and has `%`, the separators
+/// and white space written as `%XX` (provider keys are `api-key/<id>`).
+fn entry_part(name: &str) -> std::borrow::Cow<'_, str> {
+    let special = |c: char| c == '/' || c == '#' || c.is_whitespace();
+    if !name.contains(special) {
+        return std::borrow::Cow::Borrowed(name);
     }
-    Ok(())
+    let mut part = String::from("#");
+    for c in name.chars() {
+        if special(c) || c == '%' {
+            let mut bytes = [0; 4];
+            for byte in c.encode_utf8(&mut bytes).bytes() {
+                part.push_str(&format!("%{byte:02X}"));
+            }
+        } else {
+            part.push(c);
+        }
+    }
+    std::borrow::Cow::Owned(part)
 }
 
 /// A secret is stored as a manifest entry, `inocode-secret-v1 <generation>

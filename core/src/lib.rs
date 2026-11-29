@@ -1723,6 +1723,34 @@ impl Core {
         })
     }
 
+    /// [`Self::thread_status`] of a thread known to exist, given its saved
+    /// waiting questions.
+    pub(crate) fn listed_status(
+        &self,
+        thread: SessionId,
+        questions: Option<&str>,
+    ) -> Result<ThreadStatus, ErrorInfo> {
+        if self.turn_running(thread) {
+            return Ok(if self.store()?.elicitations(thread).is_empty() {
+                ThreadStatus::Running
+            } else {
+                ThreadStatus::Waiting
+            });
+        }
+        let waiting = match questions {
+            None => false,
+            Some(questions) => !serde_json::from_str::<Vec<turn::Asked>>(questions)
+                .map_err(|error| {
+                    ErrorInfo::new("store", format!("the waiting questions: {error}"))
+                })?
+                .is_empty(),
+        };
+        Ok(match waiting {
+            true => ThreadStatus::Waiting,
+            false => ThreadStatus::Idle,
+        })
+    }
+
     /// `thread/subscribe` and `thread/status/subscribe`: what happens in
     /// every thread from now on, until the value returned is dropped.
     pub fn activity(&self) -> tokio::sync::broadcast::Receiver<(SessionId, Activity)> {
@@ -2726,6 +2754,7 @@ impl Core {
         let bytes = shell::typed(input, keys)
             .map_err(|message| ErrorInfo::new("invalid_params", message))?;
         shell::write_to(&logs, thread, id, &bytes)
+            .await
             .map_err(|message| ErrorInfo::new("job_failed", message))?;
         Ok(bytes.len())
     }
@@ -2867,7 +2896,10 @@ impl Core {
                 if let Some(status) = status {
                     let _ = activity.send((thread, Activity::Status(status)));
                 }
-                let _ = activity.send((thread, Activity::Event(Clone::clone(&event))));
+                // A copy only for someone who watches.
+                if activity.receiver_count() > 0 {
+                    let _ = activity.send((thread, Activity::Event(Clone::clone(&event))));
+                }
                 if let TurnEvent::Answered(id) = &event {
                     if open.remove(id) && open.is_empty() {
                         let _ = activity.send((thread, Activity::Status(ThreadStatus::Running)));

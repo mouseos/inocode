@@ -353,26 +353,28 @@ fn cosines(documents: &[Vec<String>], query: &[String]) -> Vec<f64> {
         }
     }
     let total = documents.len() as f64 + 1.0;
-    let weights = |terms: &[String]| -> HashMap<String, f64> {
-        let mut counts: HashMap<String, f64> = HashMap::new();
+    // Borrowed terms: no copy of a word per document.
+    fn weights<'a>(
+        terms: &'a [String],
+        frequency: &HashMap<&str, f64>,
+        total: f64,
+    ) -> HashMap<&'a str, f64> {
+        let mut counts: HashMap<&str, f64> = HashMap::new();
         for term in terms {
-            *counts.entry(term.clone()).or_default() += 1.0;
+            *counts.entry(term.as_str()).or_default() += 1.0;
+        }
+        for (term, count) in counts.iter_mut() {
+            let df = frequency.get(term).copied().unwrap_or(1.0);
+            *count *= ((total + 1.0) / (df + 1.0)).ln() + 1.0;
         }
         counts
-            .into_iter()
-            .map(|(term, count)| {
-                let df = frequency.get(term.as_str()).copied().unwrap_or(1.0);
-                let idf = ((total + 1.0) / (df + 1.0)).ln() + 1.0;
-                (term, count * idf)
-            })
-            .collect()
-    };
-    let query = weights(query);
+    }
+    let query = weights(query, &frequency, total);
     let query_norm = query.values().map(|w| w * w).sum::<f64>().sqrt();
     documents
         .iter()
         .map(|terms| {
-            let document = weights(terms);
+            let document = weights(terms, &frequency, total);
             let norm = document.values().map(|w| w * w).sum::<f64>().sqrt();
             if norm == 0.0 || query_norm == 0.0 {
                 return 0.0;

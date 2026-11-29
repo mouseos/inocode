@@ -451,18 +451,21 @@ async fn entries(root: &Path, catalogs: &[Catalog]) -> (Vec<Entry>, Vec<String>)
     for catalog in catalogs {
         let checkout = root.join("catalogs").join(catalog.folder);
         let fetched = FETCHED.lock().expect("fetched lock").contains(&checkout);
+        let mut failed = false;
         if !fetched {
             match fetch(&catalog.repository, &catalog.reference, &checkout).await {
                 Ok(()) => FETCHED.lock().expect("fetched lock").push(checkout.clone()),
-                Err(error) => unavailable.push(format!("{}: {error}", catalog.repository)),
+                Err(error) => {
+                    failed = true;
+                    unavailable.push(format!("{}: {error}", catalog.repository));
+                }
             }
         }
         match read_catalog(&checkout, catalog.file) {
             Ok(listed) => entries.extend(listed),
-            Err(error) if fetched || unavailable.is_empty() => {
-                unavailable.push(format!("{}: {error}", catalog.repository));
-            }
-            Err(_) => {}
+            // A catalog whose fetch failed is reported once, for the fetch.
+            Err(_) if failed => {}
+            Err(error) => unavailable.push(format!("{}: {error}", catalog.repository)),
         }
     }
     (entries, unavailable)
@@ -530,6 +533,12 @@ fn read_catalog(checkout: &Path, file: &str) -> Result<Vec<Entry>, String> {
 
 /// Takes `reference` of `repository` into `folder` with git.
 async fn fetch(repository: &str, reference: &str, folder: &Path) -> Result<(), String> {
+    // A catalog's values must not pass for git options.
+    if repository.starts_with('-') || reference.starts_with('-') {
+        return Err(format!(
+            "{repository} {reference} is not a git repository and reference"
+        ));
+    }
     std::fs::create_dir_all(folder)
         .map_err(|error| format!("cannot make {}: {error}", folder.display()))?;
     if !folder.join(".git").exists() {
@@ -584,18 +593,21 @@ fn copy_folder(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// `path` under `base`, refused when it would lead out of it.
+/// `path` under `base`, refused when it would lead out of it, also through
+/// a link in the repository.
 fn inside(base: &Path, path: &str) -> Result<PathBuf, String> {
+    let outside = || format!("the plugin path {path} leads outside its repository");
     let mut joined = base.to_path_buf();
     for part in Path::new(path).components() {
         match part {
             Component::Normal(part) => joined.push(part),
             Component::CurDir => {}
-            _ => {
-                return Err(format!(
-                    "the plugin path {path} leads outside its repository"
-                ))
-            }
+            _ => return Err(outside()),
+        }
+    }
+    if let (Ok(real), Ok(real_base)) = (joined.canonicalize(), base.canonicalize()) {
+        if !real.starts_with(&real_base) {
+            return Err(outside());
         }
     }
     Ok(joined)

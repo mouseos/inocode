@@ -214,7 +214,7 @@ pub(crate) fn from_muse(value: &Value) -> Result<Usage, ErrorInfo> {
             window_seconds: window
                 .get("window_duration_mins")
                 .and_then(Value::as_u64)
-                .map(|minutes| minutes * 60),
+                .and_then(|minutes| minutes.checked_mul(60)),
         });
     }
     if let Some(weekly) = usage

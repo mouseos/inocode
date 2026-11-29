@@ -604,6 +604,18 @@ impl TurnBuilder {
         self.keyed.contains_key(&key)
     }
 
+    /// The id of the tool call started at `key`.
+    pub(crate) fn call_id(&self, key: u64) -> Option<&str> {
+        match self
+            .keyed
+            .get(&key)
+            .and_then(|&index| self.parts.get(index))
+        {
+            Some(AssistantPart::ToolCall { call_id, .. }) => Some(call_id),
+            _ => None,
+        }
+    }
+
     /// Appends to the reasoning text or call arguments started at `key`.
     pub(crate) fn append(&mut self, key: u64, delta: &str) {
         match self
@@ -762,7 +774,7 @@ fn call_id(part: &AssistantPart) -> Option<&str> {
 }
 
 /// The name rule every one of the three formats accepts.
-fn valid_tool_name(name: &str) -> bool {
+pub(crate) fn valid_tool_name(name: &str) -> bool {
     (1..=64).contains(&name.len())
         && name
             .bytes()

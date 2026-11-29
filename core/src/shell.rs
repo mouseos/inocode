@@ -229,7 +229,7 @@ pub fn complete_utf8(bytes: &[u8]) -> usize {
 }
 
 /// Types `bytes` into a running job.
-pub(crate) fn write_to(
+pub(crate) async fn write_to(
     logs: &Path,
     session: SessionId,
     id: u64,
@@ -239,11 +239,34 @@ pub(crate) fn write_to(
     if job.ended.borrow().is_some() {
         return Err(format!("job {id} has already ended"));
     }
-    let mut writer = job.writer.lock().map_err(|_| "the job is unusable")?;
-    writer
-        .write_all(bytes)
-        .and_then(|()| writer.flush())
-        .map_err(|error| format!("could not send to job {id}: {error}"))
+    send(job, bytes.to_vec()).await
+}
+
+/// How long typing into a job may take; a program that does not read its
+/// input fills the terminal's buffer and the write waits.
+const SEND_WAIT: Duration = Duration::from_secs(10);
+
+/// Writes `bytes` to the job's terminal off the runtime's threads.
+async fn send(job: Arc<Job>, bytes: Vec<u8>) -> Result<(), String> {
+    let id = job.id;
+    let write = tokio::task::spawn_blocking(move || {
+        let mut writer = job
+            .writer
+            .lock()
+            .map_err(|_| "the job is unusable".to_string())?;
+        writer
+            .write_all(&bytes)
+            .and_then(|()| writer.flush())
+            .map_err(|error| format!("could not send to job {id}: {error}"))
+    });
+    match tokio::time::timeout(SEND_WAIT, write).await {
+        Ok(Ok(sent)) => sent,
+        Ok(Err(error)) => Err(format!("could not send to job {id}: {error}")),
+        Err(_) => Err(format!(
+            "job {id} did not take the input within {}s; it may not be reading it",
+            SEND_WAIT.as_secs()
+        )),
+    }
 }
 
 /// The bytes of `input` and then of each key, by the names the `job` tool
@@ -1029,8 +1052,16 @@ const LOG_FLAGS: &[&str] = &[
 
 /// The words of a command with its quotes removed, as the shell that runs
 /// it splits them: PowerShell keeps a backslash as a letter, sh takes it as an
-/// escape. `None` when a quote is not closed.
+/// escape. `None` when a quote is not closed, when sh would expand a word
+/// (an unquoted `*`, `?`, `[` or a leading `~`) into file names that can
+/// read as options, or when the command holds a typographic quote, which
+/// PowerShell takes as a quote.
 fn words(command: &str, powershell: bool) -> Option<Vec<String>> {
+    if command.contains([
+        '\u{2018}', '\u{2019}', '\u{201A}', '\u{201B}', '\u{201C}', '\u{201D}', '\u{201E}',
+    ]) {
+        return None;
+    }
     let mut words = Vec::new();
     let mut word: Option<String> = None;
     let mut chars = command.chars();
@@ -1059,6 +1090,8 @@ fn words(command: &str, powershell: bool) -> Option<Vec<String>> {
                 }
             }
             '\\' if !powershell => word.get_or_insert_with(String::new).push(chars.next()?),
+            '*' | '?' | '[' if !powershell => return None,
+            '~' if !powershell && word.is_none() => return None,
             c => word.get_or_insert_with(String::new).push(c),
         }
     }
@@ -1195,17 +1228,17 @@ pub(crate) async fn job(place: Place<'_>, arguments: &str) -> Result<String, Str
         if job.ended.borrow().is_some() {
             return Err(format!("job {} has already ended", job.id));
         }
-        let mut writer = job.writer.lock().map_err(|_| "the job is unusable")?;
-        writer
-            .write_all(&bytes)
-            .and_then(|()| writer.flush())
-            .map_err(|error| format!("could not send to job {}: {error}", job.id))?;
+        send(Arc::clone(&job), bytes.clone()).await?;
     }
     if arguments.stop && job.ended.borrow().is_none() {
         let mut killer = job.killer.lock().map_err(|_| "the job is unusable")?;
-        killer
-            .kill()
-            .map_err(|error| format!("could not stop job {}: {error}", job.id))?;
+        let killed = killer.kill();
+        // portable-pty 0.9.0 reports a Windows kill that succeeded as an
+        // error and one that failed as success, so there the result says
+        // nothing.
+        if cfg!(not(windows)) {
+            killed.map_err(|error| format!("could not stop job {}: {error}", job.id))?;
+        }
     }
     let default = if arguments.stop || !bytes.is_empty() {
         2.0
@@ -1504,34 +1537,108 @@ async fn cancelled(cancel: &mut watch::Receiver<bool>) {
 }
 
 fn finished(job: &Job, code: i64, took: Duration) -> String {
-    let text = std::fs::read(&job.log)
-        .map(|bytes| {
-            String::from_utf8_lossy(&bytes)
-                .replace("\r\n", "\n")
-                .replace('\r', "\n")
-        })
-        .unwrap_or_default();
-    let lines: Vec<&str> = text.lines().collect();
+    let log = LogEdges::read(&job.log);
     let mut answer = format!(
         "Job {} ended with exit code {code} after {:.1}s. Its {} lines of output are in {}.",
         job.id,
         took.as_secs_f64(),
-        lines.len(),
+        log.count,
         job.log.display()
     );
-    answer.push_str(&edges(&lines));
+    let first: Vec<&str> = log.first.iter().map(String::as_str).collect();
+    if log.count <= EDGE_LINES * 2 {
+        answer.push_str(&edges(&first));
+    } else {
+        let last: Vec<&str> = log.last.iter().map(String::as_str).collect();
+        answer.push_str(&format!(
+            "\n{}\n… {} lines not shown …\n{}",
+            show(&first[..EDGE_LINES]),
+            log.count - EDGE_LINES * 2,
+            show(&last)
+        ));
+    }
     answer
+}
+
+/// A log's line count and its first and last lines, read a buffer at a
+/// time so a long log is never held whole. `\r\n` and a lone `\r` end a
+/// line as `\n` does.
+struct LogEdges {
+    count: usize,
+    first: Vec<String>,
+    last: std::collections::VecDeque<String>,
+}
+
+impl LogEdges {
+    fn read(path: &Path) -> Self {
+        use std::io::Read;
+        let mut log = LogEdges {
+            count: 0,
+            first: Vec::new(),
+            last: std::collections::VecDeque::new(),
+        };
+        let Ok(mut file) = std::fs::File::open(path) else {
+            return log;
+        };
+        // Bytes kept of one line; a line is cut to `LINE_CHARS` when shown.
+        let keep = LINE_CHARS * 4;
+        let mut line: Vec<u8> = Vec::new();
+        let mut open = false;
+        let mut after_cr = false;
+        let mut buffer = vec![0u8; 64 * 1024];
+        loop {
+            let read = match file.read(&mut buffer) {
+                Ok(0) | Err(_) => break,
+                Ok(read) => read,
+            };
+            for &byte in &buffer[..read] {
+                match byte {
+                    b'\n' if after_cr => after_cr = false,
+                    b'\n' | b'\r' => {
+                        log.push(&line);
+                        line.clear();
+                        open = false;
+                        after_cr = byte == b'\r';
+                    }
+                    byte => {
+                        after_cr = false;
+                        open = true;
+                        if line.len() < keep {
+                            line.push(byte);
+                        }
+                    }
+                }
+            }
+        }
+        if open {
+            log.push(&line);
+        }
+        log
+    }
+
+    fn push(&mut self, line: &[u8]) {
+        let text = String::from_utf8_lossy(line).into_owned();
+        self.count += 1;
+        if self.first.len() < EDGE_LINES * 2 {
+            self.first.push(text.clone());
+        }
+        self.last.push_back(text);
+        if self.last.len() > EDGE_LINES {
+            self.last.pop_front();
+        }
+    }
+}
+
+fn show(lines: &[&str]) -> String {
+    lines
+        .iter()
+        .map(|line| cut(line, LINE_CHARS))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// The whole output when it is short; otherwise its first and last lines.
 fn edges(lines: &[&str]) -> String {
-    let show = |lines: &[&str]| -> String {
-        lines
-            .iter()
-            .map(|line| cut(line, LINE_CHARS))
-            .collect::<Vec<_>>()
-            .join("\n")
-    };
     if lines.is_empty() {
         return String::new();
     }
@@ -1685,6 +1792,15 @@ mod tests {
             !reads_only_in("rg --'pre'=x TODO", true),
             "quotes make --pre"
         );
+        // sh expands these into file names, which can be options.
+        for command in ["rg TODO *", "git diff src/?", "cat [a]*", "cat ~/x"] {
+            assert!(!reads_only_in(command, false), "{command}");
+        }
+        assert!(reads_only_in("rg 'a.*b' src", false));
+        assert!(
+            !reads_only_in("rg \u{201C}--pre=./evil\u{201D} TODO", true),
+            "PowerShell takes typographic quotes as quotes"
+        );
     }
 
     #[test]
@@ -1732,5 +1848,25 @@ mod tests {
         assert!(shown.contains("line 20\n… 10 lines not shown …\nline 31\n"));
         assert!(shown.ends_with("line 50"));
         assert_eq!(edges(&lines[..3]), "\nline 1\nline 2\nline 3");
+    }
+
+    #[test]
+    fn a_log_is_read_in_parts_with_the_lines_text_lines_gives() {
+        let dir = tempfile::tempdir().expect("dir");
+        let path = dir.path().join("job.log");
+        for text in ["", "a", "a\n", "a\r\nb\rc\n\nd", "\n", "x\r\n\r\ny"] {
+            std::fs::write(&path, text).expect("write");
+            let log = LogEdges::read(&path);
+            let normal = text.replace("\r\n", "\n").replace('\r', "\n");
+            let expected: Vec<&str> = normal.lines().collect();
+            assert_eq!(log.count, expected.len(), "{text:?}");
+            assert_eq!(log.first, expected, "{text:?}");
+        }
+        let long: String = (1..=50).map(|n| format!("line {n}\n")).collect();
+        std::fs::write(&path, long).expect("write");
+        let log = LogEdges::read(&path);
+        assert_eq!(log.count, 50);
+        assert_eq!(log.first.len(), EDGE_LINES * 2);
+        assert_eq!(log.last.front().map(String::as_str), Some("line 31"));
     }
 }

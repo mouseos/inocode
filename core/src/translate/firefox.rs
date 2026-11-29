@@ -201,12 +201,17 @@ fn source_language(text: &str) -> &'static str {
     super::script_language(text).unwrap_or("en")
 }
 
-/// `to` as the catalog writes languages: Chinese by script.
+/// `to` as the catalog writes languages: Chinese by script, any other
+/// language without its region.
 fn model_language(to: &str) -> String {
     match to {
         "zh" | "zh-CN" | "zh-SG" | "zh-Hans" => "zh-Hans".into(),
         "zh-TW" | "zh-HK" | "zh-MO" | "zh-Hant" => "zh-Hant".into(),
-        other => other.to_string(),
+        other => other
+            .split(['-', '_'])
+            .next()
+            .unwrap_or(other)
+            .to_ascii_lowercase(),
     }
 }
 

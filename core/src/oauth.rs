@@ -1086,10 +1086,13 @@ fn pasted_callback(pasted: &str, expected_state: &str) -> Result<Callback, Strin
 /// Runs the localhost callback listeners (IPv4 and, where supported, IPv6 —
 /// the advertised redirect is `localhost`, which browsers may resolve to
 /// either, reference `loopbackBindHostnames`) and returns the browser
-/// redirect carrying a code.
+/// redirect carrying a code. Only a redirect carrying `state` counts: any
+/// other hit on the address, such as a page another site opens, is answered
+/// and the wait goes on.
 pub(crate) async fn await_callback(
     port: u16,
     path: &str,
+    state: &str,
     shutdown: Duration,
 ) -> Result<Callback, String> {
     let path = path.to_string();
@@ -1128,19 +1131,34 @@ pub(crate) async fn await_callback(
     }
     drop(sender);
     let deadline = tokio::time::Instant::now() + shutdown;
-    match tokio::time::timeout_at(deadline, receiver.recv()).await {
-        Ok(Some(result)) => result,
-        _ => Err("the browser approval did not arrive in time".to_string()),
+    loop {
+        match tokio::time::timeout_at(deadline, receiver.recv()).await {
+            Ok(Some((given, result))) if same_state(&given, state) => return result,
+            Ok(Some(_)) => {}
+            _ => return Err("the browser approval did not arrive in time".to_string()),
+        }
     }
 }
 
-/// Handles one callback connection. `None` keeps waiting (wrong path, a
-/// missing code, or a foreign error whose state does not match — the
-/// reference only consumes the flow when the state matches).
+/// Compares two `state` values in time that does not depend on where they
+/// differ.
+fn same_state(given: &str, expected: &str) -> bool {
+    given.len() == expected.len()
+        && given
+            .bytes()
+            .zip(expected.bytes())
+            .fold(0u8, |difference, (a, b)| difference | (a ^ b))
+            == 0
+}
+
+/// Handles one callback connection: the state it carried and what it
+/// brought. `None` keeps waiting (wrong path or a missing code); the caller
+/// keeps waiting too when the state does not match, as the reference only
+/// consumes the flow when the state matches.
 async fn handle_callback_connection(
     socket: &mut tokio::net::TcpStream,
     path: &str,
-) -> Option<Result<Callback, String>> {
+) -> Option<(String, Result<Callback, String>)> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     // The request line and headers fit in a small fixed read for a browser GET.
     let mut buffer = vec![0u8; 4096];
@@ -1180,15 +1198,15 @@ async fn handle_callback_connection(
             _ => {}
         }
     }
+    let state = state.unwrap_or_default();
     if let Some(code) = code {
-        return Some(Ok(Callback {
-            code,
-            state: state.unwrap_or_default(),
-            iss,
-        }));
+        return Some((state.clone(), Ok(Callback { code, state, iss })));
     }
     if denied {
-        return Some(Err("the login was denied in the browser".to_string()));
+        return Some((
+            state,
+            Err("the login was denied in the browser".to_string()),
+        ));
     }
     None
 }
@@ -1449,6 +1467,7 @@ pub async fn claude_login_finish(
             await_callback(
                 start.callback_port,
                 &endpoints.callback_path,
+                &start.state,
                 Duration::from_secs(300),
             )
             .await?
@@ -1576,6 +1595,7 @@ pub async fn gpt_login_finish(
             await_callback(
                 start.callback_port,
                 &endpoints.callback_path,
+                &start.state,
                 Duration::from_secs(300),
             )
             .await?

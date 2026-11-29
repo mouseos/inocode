@@ -122,6 +122,16 @@ pub fn read_file(
     file.take(limit)
         .read_to_end(&mut bytes)
         .map_err(|error| failed(path, error))?;
+    // A part that ends inside a character ends before it, so text can be
+    // read part by part; `length` says where the next part starts.
+    let read_end = offset.min(size) + bytes.len() as u64;
+    if !base64 && read_end < size {
+        if let Err(error) = std::str::from_utf8(&bytes) {
+            if error.error_len().is_none() {
+                bytes.truncate(error.valid_up_to());
+            }
+        }
+    }
     let mut answer = json!({ "size": size, "offset": offset.min(size), "length": bytes.len() });
     if base64 {
         answer["data"] = json!(base64::engine::general_purpose::STANDARD.encode(&bytes));
@@ -200,6 +210,22 @@ pub fn remove(path: &Path, recursive: bool) -> Result<Value, ErrorInfo> {
 /// copied as the files they point to.
 pub fn copy(from: &Path, to: &Path, recursive: bool, overwrite: bool) -> Result<Value, ErrorInfo> {
     let meta = std::fs::metadata(from).map_err(|error| failed(from, error))?;
+    let real_from = from.canonicalize().map_err(|error| failed(from, error))?;
+    // The target as it will be, also when it does not exist yet.
+    let real_to = match (to.parent(), to.file_name()) {
+        (Some(parent), Some(name)) => parent
+            .canonicalize()
+            .map(|parent| parent.join(name))
+            .unwrap_or_else(|_| to.to_path_buf()),
+        _ => to.to_path_buf(),
+    };
+    let real_to = real_to.canonicalize().unwrap_or(real_to);
+    if real_to == real_from {
+        return Err(ErrorInfo::new(
+            "invalid_params",
+            format!("{} and {} are the same", from.display(), to.display()),
+        ));
+    }
     if !overwrite && std::fs::symlink_metadata(to).is_ok() {
         return Err(ErrorInfo::new(
             "already_exists",
@@ -213,7 +239,7 @@ pub fn copy(from: &Path, to: &Path, recursive: bool, overwrite: bool) -> Result<
                 format!("{} is a folder; copy it with \"recursive\"", from.display()),
             ));
         }
-        if to.starts_with(from) {
+        if real_to.starts_with(&real_from) {
             return Err(ErrorInfo::new(
                 "invalid_params",
                 format!("{} is inside {}", to.display(), from.display()),

@@ -336,7 +336,9 @@ impl Http {
                         "the MCP server closed the stream before answering".into(),
                     ));
                 };
-                let wait = parser.retry().map_or(BACKOFF, Duration::from_millis);
+                let wait = parser.retry().map_or(BACKOFF, |millis| {
+                    Duration::from_millis(millis.clamp(100, 60_000))
+                });
                 tokio::time::sleep(wait).await;
                 response = self.get_stream(Some(resume)).await?;
                 parser = SseParser::new();
@@ -493,10 +495,9 @@ impl Http {
             }
         });
         let handle = task.abort_handle();
-        self.tasks
-            .lock()
-            .expect("tasks lock")
-            .push(task.abort_handle());
+        let mut tasks = self.tasks.lock().expect("tasks lock");
+        tasks.retain(|task| !task.is_finished());
+        tasks.push(task.abort_handle());
         handle
     }
 

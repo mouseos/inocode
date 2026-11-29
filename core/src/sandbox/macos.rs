@@ -43,8 +43,9 @@ fn canonical(root: &Path) -> Result<String, String> {
         .map_err(|path| format!("{} is not valid UTF-8", Path::new(&path).display()))
 }
 
-/// The later of two matching rules wins, so the roots are readable again
-/// after the hidden folder that holds them is denied.
+/// The later of two matching rules wins, so the roots inside the hidden
+/// folder are readable and writable again after it is denied; a root that
+/// holds the hidden folder (a project at the home folder) does not open it.
 fn profile(roots: &[String], hidden: Option<&str>) -> String {
     let mut forms = vec![
         "(version 1)".to_string(),
@@ -63,12 +64,19 @@ fn profile(roots: &[String], hidden: Option<&str>) -> String {
         forms.push(format!("(allow file-write* {})", subpaths.join(" ")));
     }
     if let Some(hidden) = hidden {
-        forms.push(format!(
-            "(deny file-read* (subpath {}))",
-            sbpl_string(hidden)
-        ));
-        if !subpaths.is_empty() {
-            forms.push(format!("(allow file-read* {})", subpaths.join(" ")));
+        let hidden_subpath = format!("(subpath {})", sbpl_string(hidden));
+        forms.push(format!("(deny file-read* {hidden_subpath})"));
+        forms.push(format!("(deny file-write* {hidden_subpath})"));
+        let mut inside: Vec<String> = Vec::new();
+        for root in roots {
+            let subpath = format!("(subpath {})", sbpl_string(root));
+            if Path::new(root).starts_with(hidden) && !inside.contains(&subpath) {
+                inside.push(subpath);
+            }
+        }
+        if !inside.is_empty() {
+            forms.push(format!("(allow file-read* {})", inside.join(" ")));
+            forms.push(format!("(allow file-write* {})", inside.join(" ")));
         }
     }
     forms.join(" ")
@@ -101,7 +109,16 @@ mod tests {
         let roots = ["/home/a/.inocode/t".to_string()];
         assert_eq!(
             profile(&roots, Some("/home/a/.inocode")),
-            r#"(version 1) (allow default) (deny file-write*) (allow file-write* (literal "/dev/null")) (allow file-write* (subpath "/home/a/.inocode/t")) (deny file-read* (subpath "/home/a/.inocode")) (allow file-read* (subpath "/home/a/.inocode/t"))"#
+            r#"(version 1) (allow default) (deny file-write*) (allow file-write* (literal "/dev/null")) (allow file-write* (subpath "/home/a/.inocode/t")) (deny file-read* (subpath "/home/a/.inocode")) (deny file-write* (subpath "/home/a/.inocode")) (allow file-read* (subpath "/home/a/.inocode/t")) (allow file-write* (subpath "/home/a/.inocode/t"))"#
+        );
+    }
+
+    #[test]
+    fn a_root_holding_the_hidden_folder_does_not_open_it() {
+        let roots = ["/home/a".to_string()];
+        assert_eq!(
+            profile(&roots, Some("/home/a/.inocode")),
+            r#"(version 1) (allow default) (deny file-write*) (allow file-write* (literal "/dev/null")) (allow file-write* (subpath "/home/a")) (deny file-read* (subpath "/home/a/.inocode")) (deny file-write* (subpath "/home/a/.inocode"))"#
         );
     }
 

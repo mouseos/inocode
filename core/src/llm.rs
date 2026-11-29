@@ -44,6 +44,9 @@ const USAGE_TIMEOUT: Duration = Duration::from_secs(8);
 /// Bound for the Muse key-mint read that carries the subscription usage
 /// (reference `meta-muse-device.ts`).
 const MUSE_USAGE_TIMEOUT: Duration = Duration::from_secs(20);
+/// How long a DeepAI request keeps waiting while its session answers
+/// `session_busy` before the attempt gives up.
+const SESSION_BUSY_LIMIT: Duration = Duration::from_secs(300);
 /// Largest usage body read (reference `quota-wire.ts`).
 const USAGE_BODY_MAX_BYTES: usize = 512 * 1024;
 const CLAUDE_USAGE_BETA: &str = "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14,context-management-2025-06-27,prompt-caching-scope-2026-01-05";
@@ -1222,6 +1225,7 @@ impl Llm {
         if let Some(choice) = choice {
             tool_choice(&mut body, format, choice);
         }
+        let busy_until = Instant::now() + SESSION_BUSY_LIMIT;
         loop {
             session
                 .ensure_checked_in(&self.client, base, &api_key)
@@ -1258,6 +1262,15 @@ impl Llm {
                         ChatStream::new(format, &self.config.model, response, self.stream_idle);
                     stream.slot = slot;
                     return Ok(stream);
+                }
+                crate::deepai::Admission::Busy(_) if Instant::now() >= busy_until => {
+                    return Err(Attempt::Unsent(ErrorInfo::new(
+                        "provider_busy",
+                        format!(
+                            "the DeepAI session stayed busy for {} seconds",
+                            SESSION_BUSY_LIMIT.as_secs()
+                        ),
+                    )))
                 }
                 crate::deepai::Admission::Busy(delay) => tokio::time::sleep(delay).await,
                 crate::deepai::Admission::Refused(error) => return Err(Attempt::Unsent(error)),
@@ -2350,6 +2363,10 @@ impl ChatStream {
                         return Ok(Some(Piece::Text(text)));
                     }
                     StreamItem::Thinking(text) => return Ok(Some(Piece::Thinking(text))),
+                    // `[DONE]` and `response.completed` are the last events:
+                    // whatever the connection does afterwards cannot spoil
+                    // the answer.
+                    StreamItem::Skip if self.done => return Ok(None),
                     StreamItem::Skip => continue,
                     StreamItem::Finish => {
                         self.done = true;
@@ -2471,7 +2488,7 @@ fn openai_delta(
     let value: Value = serde_json::from_str(data).map_err(|error| {
         ErrorInfo::new("provider_protocol", format!("invalid SSE payload: {error}"))
     })?;
-    if let Some(error) = value.get("error") {
+    if let Some(error) = value.get("error").filter(|error| !error.is_null()) {
         let message = error
             .get("message")
             .and_then(Value::as_str)
@@ -2519,10 +2536,25 @@ fn openai_delta(
             .flatten()
             .enumerate()
         {
-            let key = call
-                .get("index")
-                .and_then(Value::as_u64)
-                .unwrap_or(position as u64);
+            let key = match call.get("index").and_then(Value::as_u64) {
+                Some(index) => index,
+                // Without an index, a call with an id of its own is a new
+                // call even when an earlier chunk used the same position.
+                None => {
+                    let id = call
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .filter(|id| !id.is_empty());
+                    let mut key = position as u64;
+                    while let Some(id) = id {
+                        match turn.call_id(key) {
+                            Some(started) if started != id => key += 1,
+                            _ => break,
+                        }
+                    }
+                    key
+                }
+            };
             let function = call.get("function");
             let arguments = function
                 .and_then(|function| function.get("arguments"))

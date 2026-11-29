@@ -1189,6 +1189,7 @@ impl Connection {
         let mut items = Vec::new();
         let mut fresh: Option<Duration> = None;
         let mut cursor: Option<String> = None;
+        let mut seen = std::collections::HashSet::new();
         loop {
             let params = match &cursor {
                 Some(cursor) => json!({"cursor": cursor}),
@@ -1209,8 +1210,9 @@ impl Connection {
                     .unwrap_or_default(),
             );
             match page.get("nextCursor").and_then(Value::as_str) {
-                Some(next) => cursor = Some(next.to_string()),
-                None => break,
+                // A cursor given twice would list the same pages forever.
+                Some(next) if seen.insert(next.to_string()) => cursor = Some(next.to_string()),
+                Some(_) | None => break,
             }
         }
         Ok((items, fresh))

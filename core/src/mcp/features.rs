@@ -491,7 +491,12 @@ pub async fn request(store: &Store, method: &str, params: &Value) -> Result<Valu
             let mut result = read(store, &tools, server, uri, None, &cancel)
                 .await
                 .map_err(failed)?;
-            result["server"] = json!(server);
+            match result.as_object_mut() {
+                Some(object) => {
+                    object.insert("server".into(), json!(server));
+                }
+                None => result = json!({ "server": server, "result": result }),
+            }
             Ok(result)
         }
         "mcp/complete" => {

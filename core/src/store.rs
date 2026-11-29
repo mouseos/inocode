@@ -844,6 +844,23 @@ impl Store {
         .await
     }
 
+    /// The waiting questions of every thread that has some saved, read at
+    /// once for a list of threads.
+    pub(crate) async fn all_waiting(
+        &self,
+    ) -> Result<std::collections::HashMap<i64, String>, ErrorInfo> {
+        self.read(Duration::from_secs(5), move |db| {
+            let mut statement = db
+                .prepare("SELECT session_id, questions FROM waiting")
+                .map_err(store_error)?;
+            let rows = statement
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+                .map_err(store_error)?;
+            rows.collect::<Result<_, _>>().map_err(store_error)
+        })
+        .await
+    }
+
     pub(crate) async fn waiting(&self, session: SessionId) -> Result<Option<String>, ErrorInfo> {
         self.read(Duration::from_secs(5), move |db| {
             db.query_row(

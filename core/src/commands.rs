@@ -1776,10 +1776,13 @@ impl Core {
             .store()?
             .sessions(project.map(str::to_string), Some(archived), limit)
             .await?;
+        // One read of the waiting questions for the whole list.
+        let waiting = self.store()?.all_waiting().await?;
         let mut threads = Vec::with_capacity(summaries.len());
         for summary in &summaries {
             let mut view = summary_view(summary);
-            view["status"] = json!(self.thread_status(summary.id).await?);
+            let questions = waiting.get(&summary.id.0).map(String::as_str);
+            view["status"] = json!(self.listed_status(summary.id, questions)?);
             threads.push(view);
         }
         Ok(json!({ "threads": threads }))
@@ -2766,6 +2769,12 @@ impl Core {
             }
             Some("edit") => {
                 let old = self.method_note(project, value(0)).await?;
+                if let Some(newer) = old.superseded_by {
+                    return Err(invalid(format!(
+                        "note {} was already replaced by {}; edit that one",
+                        old.id.0, newer.0
+                    )));
+                }
                 let new = store
                     .add_note(NewNote {
                         project: old.project,

@@ -763,7 +763,9 @@ pub async fn sign_in_finish(
     endpoints: &SignInEndpoints,
     start: SignInStart,
 ) -> Result<Credential, String> {
-    let callback = crate::oauth::await_callback(start.port, "/auth-callback", SIGN_IN_WAIT).await?;
+    let callback =
+        crate::oauth::await_callback(start.port, "/auth-callback", &start.state, SIGN_IN_WAIT)
+            .await?;
     if !same_secret(&callback.state, &start.state) {
         return Err("state mismatch - possible CSRF attack".to_string());
     }

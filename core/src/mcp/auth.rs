@@ -1325,7 +1325,7 @@ async fn finish(
     scope: Option<String>,
     id: &str,
 ) -> Result<(), String> {
-    let callback = crate::oauth::await_callback(port, CALLBACK_PATH, LOGIN_WAIT).await?;
+    let callback = crate::oauth::await_callback(port, CALLBACK_PATH, state, LOGIN_WAIT).await?;
     if callback.state != state {
         return Err("the browser came back with another sign-in's state; it was not used".into());
     }

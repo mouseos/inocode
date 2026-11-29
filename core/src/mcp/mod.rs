@@ -284,15 +284,29 @@ impl Slot {
             Ok(Ok(listing)) => {
                 *self.listing.lock().expect("listing lock") = (listing, Instant::now());
             }
-            Ok(Err(fault)) => eprintln!(
-                "MCP: the tools of server {} could not be listed again: {fault}",
-                self.server
-            ),
-            Err(_) => eprintln!(
-                "MCP: the tools of server {} were not listed again within {timeout:?}",
-                self.server
-            ),
+            Ok(Err(fault)) => {
+                eprintln!(
+                    "MCP: the tools of server {} could not be listed again: {fault}",
+                    self.server
+                );
+                self.relist_later();
+            }
+            Err(_) => {
+                eprintln!(
+                    "MCP: the tools of server {} were not listed again within {timeout:?}",
+                    self.server
+                );
+                self.relist_later();
+            }
         }
+    }
+
+    /// Keeps the server's notice that its tools changed for the next try.
+    fn relist_later(&self) {
+        self.current()
+            .shared
+            .tools_changed
+            .store(true, Ordering::SeqCst);
     }
 }
 
@@ -554,22 +568,29 @@ pub(crate) fn bm25(documents: &[Vec<String>], query: &[String]) -> Vec<usize> {
     let mut terms: Vec<&String> = query.iter().collect();
     terms.sort_unstable();
     terms.dedup();
+    // Each term's weight once, from how many documents hold it, rather
+    // than counted again for every document.
+    let weights: Vec<(&String, f64)> = terms
+        .into_iter()
+        .filter_map(|term| {
+            let holding = documents
+                .iter()
+                .filter(|document| document.contains(term))
+                .count() as f64;
+            (holding > 0.0).then(|| (term, ((count - holding + 0.5) / (holding + 0.5) + 1.0).ln()))
+        })
+        .collect();
     let mut scored: Vec<(usize, f64)> = documents
         .iter()
         .enumerate()
         .filter_map(|(index, document)| {
+            let length = document.len() as f64 / average.max(1.0);
             let mut score = 0.0;
-            for term in &terms {
+            for (term, idf) in &weights {
                 let frequency = document.iter().filter(|word| word == term).count() as f64;
                 if frequency == 0.0 {
                     continue;
                 }
-                let holding = documents
-                    .iter()
-                    .filter(|other| other.contains(term))
-                    .count() as f64;
-                let idf = ((count - holding + 0.5) / (holding + 0.5) + 1.0).ln();
-                let length = document.len() as f64 / average.max(1.0);
                 score += idf * frequency * (K1 + 1.0) / (frequency + K1 * (1.0 - B + B * length));
             }
             (score > 0.0).then_some((index, score))
@@ -738,6 +759,7 @@ impl Call<'_> {
         let mut cancel = cancel.clone();
         let mut retry = serde_json::Map::new();
         let (mut rounds, mut sent_again, mut listed_again) = (0, false, false);
+        let mut renewed = false;
         loop {
             let mut params = base.clone();
             if let Some(token) = &token {
@@ -760,6 +782,12 @@ impl Call<'_> {
                 Ok(result) => result,
                 Err(Fault::Broken) if !sent_again => {
                     sent_again = true;
+                    continue;
+                }
+                // The server ended the session: a new one is made once.
+                Err(Fault::SessionEnded) if !renewed => {
+                    renewed = true;
+                    connection.initialize().await?;
                     continue;
                 }
                 // The tool's headers may have changed: they are listed again.
@@ -1112,8 +1140,11 @@ impl Call<'_> {
         cancel: &tokio::sync::watch::Receiver<bool>,
     ) -> bool {
         for visit in visits {
-            let mut params = visit;
-            params["mode"] = json!("url");
+            let Value::Object(mut params) = visit else {
+                return false;
+            };
+            params.insert("mode".into(), json!("url"));
+            let params = Value::Object(params);
             let answer = self.question(params, cancel).await;
             if answer.get("action").and_then(Value::as_str) != Some("accept") {
                 return false;

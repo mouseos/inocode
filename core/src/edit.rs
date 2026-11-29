@@ -159,7 +159,15 @@ pub(crate) async fn edits(folder: Option<&Path>, arguments: &str) -> Result<Stri
         let mut report = Vec::new();
         for (index, (path, edit)) in planned.into_iter().enumerate() {
             let number = index + 1;
-            let slot = match files.iter().position(|(known, _, _)| *known == path) {
+            // Two spellings of one file share its slot.
+            let same = |known: &std::path::Path| {
+                known == path
+                    || matches!(
+                        (std::fs::canonicalize(known), std::fs::canonicalize(&path)),
+                        (Ok(a), Ok(b)) if a == b
+                    )
+            };
+            let slot = match files.iter().position(|(known, _, _)| same(known)) {
                 Some(slot) => slot,
                 None => {
                     let text = read_text(&path).map_err(|problem| {
@@ -349,12 +357,15 @@ fn replace(text: &str, old: &str, new: &str, all: bool) -> Result<Replaced, Stri
         return Err("was not changed: `old` and `new` are the same".into());
     }
     let crlf = |value: &str| value.replace("\r\n", "\n").replace('\n', "\r\n");
-    let (exact_old, exact_new) =
-        if !text.contains(old) && text.contains("\r\n") && text.contains(&crlf(old)) {
-            (crlf(old), crlf(new))
-        } else {
-            (old.to_string(), new.to_string())
-        };
+    let exact_old = if !text.contains(old) && text.contains("\r\n") && text.contains(&crlf(old)) {
+        crlf(old)
+    } else {
+        old.to_string()
+    };
+    let exact_new = match text.contains("\r\n") {
+        true => crlf(new),
+        false => new.to_string(),
+    };
     let (old, new) = (exact_old.as_str(), exact_new.as_str());
     let count = text.matches(old).count();
     match count {
@@ -404,13 +415,10 @@ fn loose_replace(text: &str, old: &str, new: &str) -> Result<Option<Replaced>, S
     }
     let lines: Vec<&str> = text.split_inclusive('\n').collect();
     let bare = |line: &str| line.trim_end_matches(['\n', '\r']).to_string();
+    // Each line of the file normalized once, not once per place tried.
+    let plain: Vec<String> = lines.iter().map(|line| normalized(&bare(line))).collect();
     let starts: Vec<usize> = (0..(lines.len() + 1).saturating_sub(wanted.len()))
-        .filter(|&start| {
-            wanted
-                .iter()
-                .enumerate()
-                .all(|(offset, want)| normalized(&bare(lines[start + offset])) == *want)
-        })
+        .filter(|&start| plain[start..start + wanted.len()] == wanted[..])
         .collect();
     let start = match starts.as_slice() {
         [] => return Ok(None),
@@ -460,6 +468,13 @@ fn loose_replace(text: &str, old: &str, new: &str) -> Result<Option<Replaced>, S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn new_lines_follow_a_crlf_file_also_when_old_matches_as_given() {
+        let text = "a();\r\nfoo();\r\nb();\r\n";
+        let done = replace(text, "foo();", "foo();\nbar();", false).expect("replaced");
+        assert_eq!(done.text, "a();\r\nfoo();\r\nbar();\r\nb();\r\n");
+    }
 
     #[test]
     fn an_edit_needs_one_exact_occurrence_unless_all_is_set() {

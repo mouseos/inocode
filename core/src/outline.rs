@@ -131,6 +131,13 @@ fn definitions(configuration: &TagsConfiguration, source: &[u8]) -> Vec<Definiti
         }
         range.end
     };
+    // Where each line ends, so a definition's last line is found by binary
+    // search instead of counting from the start of the file each time.
+    let newlines: Vec<usize> = source
+        .iter()
+        .enumerate()
+        .filter_map(|(at, &byte)| (byte == b'\n').then_some(at))
+        .collect();
     let mut found: Vec<Definition> = tags
         .filter_map(Result::ok)
         .filter(|tag| tag.is_definition)
@@ -151,12 +158,7 @@ fn definitions(configuration: &TagsConfiguration, source: &[u8]) -> Vec<Definiti
                 name: String::from_utf8_lossy(&source[tag.name_range.clone()]).into_owned(),
                 line,
                 text: cut(text.trim_end()),
-                end: (source[..last_byte]
-                    .iter()
-                    .filter(|&&byte| byte == b'\n')
-                    .count()
-                    + 1)
-                .max(line),
+                end: (newlines.partition_point(|&at| at < last_byte) + 1).max(line),
             }
         })
         .collect();

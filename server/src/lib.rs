@@ -515,8 +515,14 @@ async fn authenticate(
     let accepted = match (given, admission) {
         (None, _) | (_, Admission::Open) => false,
         (Some(given), Admission::Token(token)) => same_secret(given.as_bytes(), token.as_bytes()),
+        (Some(given), _) if given.len() > inocode_core::remote_password::MAX_LEN => false,
         (Some(given), Admission::Password(hash)) => {
-            // Slow on purpose: off the runtime's threads.
+            // Slow on purpose: off the runtime's threads, and only a few at
+            // once, so many connections guessing cannot take every core.
+            static CHECKING: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+            let Ok(_turn) = CHECKING.acquire().await else {
+                return true;
+            };
             let (hash, given) = (Arc::clone(hash), given.to_string());
             tokio::task::spawn_blocking(move || {
                 inocode_core::remote_password::verify(&hash, &given)
@@ -1612,11 +1618,16 @@ async fn ask_aside(
             Delivery::ConnectionGone => gone = true,
             Delivery::Cancelled => stopped = true,
         }
+        // Once the connection is gone the answer is dropped, which stops
+        // its model request.
         let answered = loop {
+            if gone {
+                break None;
+            }
             tokio::select! {
-                answered = &mut answer => break answered,
+                answered = &mut answer => break Some(answered),
                 Some(text) = texts.recv() => {
-                    if gone || stopped {
+                    if stopped {
                         continue;
                     }
                     match deliver(&queue, stream_id, EventPayload::delta(id, text), &mut cancelled).await {
@@ -1627,10 +1638,10 @@ async fn ask_aside(
                 }
             }
         };
-        if gone {
+        let Some(answered) = answered else {
             abandon(&in_flight, id).await;
             return;
-        }
+        };
         while let Ok(text) = texts.try_recv() {
             if stopped {
                 break;
@@ -2439,12 +2450,11 @@ async fn relay_titles(
         Delivery::Sent => loop {
             tokio::select! {
                 change = changes.recv() => {
-                    let (thread, title) = match change {
-                        Ok(change) => change,
-                        Err(RecvError::Lagged(_)) => continue,
+                    let event = match change {
+                        Ok((thread, title)) => EventPayload::thread_title(id, thread, title),
+                        Err(RecvError::Lagged(_)) => EventPayload::named(id, "lagged"),
                         Err(RecvError::Closed) => break Some(Terminal::Cancelled),
                     };
-                    let event = EventPayload::thread_title(id, thread, title);
                     match deliver(&queue, stream_id, event, &mut cancelled).await {
                         Delivery::Sent => {}
                         Delivery::ConnectionGone => break None,

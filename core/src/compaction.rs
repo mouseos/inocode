@@ -507,10 +507,14 @@ pub(crate) async fn compact_reporting(
 ) -> Option<(Body, Vec<RequestRecord>, Option<String>)> {
     let start = cut(messages, input, window)?;
     let replaced = &messages[..start];
+    // An earlier summary stands for what it replaced, not for its own
+    // position, which comes after the tail it kept.
     let up_to = replaced
         .iter()
-        .filter(|(_, message)| !is_person(message))
-        .map(|(seq, _)| *seq)
+        .filter_map(|(seq, message)| match replaced_up_to(message) {
+            Some(earlier) => Some(earlier),
+            None => (!is_person(message)).then_some(*seq),
+        })
         .max()
         .unwrap_or(0);
     let previous_record = replaced

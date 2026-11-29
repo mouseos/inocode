@@ -278,10 +278,17 @@ async fn run_one(hook: &Hook, folder: Option<&Path>, input: &Value, said: &mut S
             return;
         }
     };
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(input.to_string().as_bytes()).await;
-    }
-    let output = match tokio::time::timeout(hook.timeout, child.wait_with_output()).await {
+    // Fed while the output is read, so a hook that writes before it reads
+    // cannot block on a full pipe.
+    let stdin = child.stdin.take();
+    let input = input.to_string();
+    let feed = async move {
+        if let Some(mut stdin) = stdin {
+            let _ = stdin.write_all(input.as_bytes()).await;
+        }
+    };
+    let run = async move { tokio::join!(feed, child.wait_with_output()).1 };
+    let output = match tokio::time::timeout(hook.timeout, run).await {
         Ok(Ok(output)) => output,
         Ok(Err(error)) => {
             said.messages.push(format!("a {name} hook failed: {error}"));

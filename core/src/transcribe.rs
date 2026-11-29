@@ -92,6 +92,9 @@ pub(crate) async fn run(
     let path = Path::new(&arguments.path);
     let path = match project {
         Some(project) if path.is_relative() => project.join(path),
+        None if path.is_relative() => {
+            return Err("a relative path needs a project folder; give the full path".into())
+        }
         _ => path.to_path_buf(),
     };
     let language = match arguments.language.as_deref().map(str::trim) {
@@ -105,7 +108,7 @@ pub(crate) async fn run(
             // Claude's service takes the language alone, without a region.
             let language = language
                 .as_deref()
-                .and_then(|tag| tag.split('-').next())
+                .and_then(|tag| tag.split(['-', '_']).next())
                 .unwrap_or("en")
                 .to_ascii_lowercase();
             claude(&hosts.claude, headers, &language, &audio).await?
@@ -178,6 +181,11 @@ async fn pcm(path: &Path) -> Result<Vec<u8>, String> {
         let reader = hound::WavReader::open(&path)
             .map_err(|error| format!("cannot read {} as wav: {error}", path.display()))?;
         let spec = reader.spec();
+        // Checked before the samples are read, which a long file would
+        // need much memory for.
+        if f64::from(reader.duration()) / f64::from(spec.sample_rate.max(1)) > MAX_SECONDS {
+            return Err(format!("the audio is longer than {MAX_SECONDS} seconds"));
+        }
         let failed = |error: hound::Error| format!("cannot read {}: {error}", path.display());
         let samples: Vec<f32> = match spec.sample_format {
             hound::SampleFormat::Float => reader
