@@ -2008,6 +2008,15 @@ fn decode(
     db: &Connection,
     (seq, created, body): (i64, i64, String),
 ) -> Result<StoredMessage, ErrorInfo> {
+    // Only a message whose content was moved to `blobs` needs the step
+    // through a JSON tree; a text without the field's name cannot have it.
+    if !body.contains("\"content_blob\"") {
+        return Ok(StoredMessage {
+            seq,
+            created,
+            message: serde_json::from_str(&body).map_err(json_error)?,
+        });
+    }
     let mut value: Value = serde_json::from_str(&body).map_err(json_error)?;
     if let Some(hash) = value["body"]["content_blob"].as_str().map(str::to_string) {
         let data = get_blob(db, &hash)?
