@@ -3215,15 +3215,9 @@ fn over_budget(budget: Option<u64>, usage: &TurnUsage, step: Option<&Step>) -> b
     budget.is_some_and(|budget| going_on && usage.input + usage.output >= budget)
 }
 
-async fn steps(
-    main: watch::Receiver<std::sync::Arc<Llm>>,
-    mut mode: watch::Receiver<Option<Mode>>,
-    thread: &mut Thread<'_>,
-    prompt: Prompt,
-    steer: &mut mpsc::UnboundedReceiver<String>,
-    cancel: &mut watch::Receiver<bool>,
-    usage: &mut TurnUsage,
-) -> Ending {
+/// The harness's own tools for the turn: what the goal, the company and
+/// a member's run allow.
+fn turn_tools(thread: &Thread<'_>) -> Vec<ToolSpec> {
     let mut harness: Vec<ToolSpec> = agent_tools::specs(thread.sandboxed());
     // Under a goal the model does not ask the person; it can claim instead.
     if thread.goal_active() {
@@ -3239,6 +3233,18 @@ async fn steps(
     if thread.budget.is_none() {
         harness.push(crate::title::spec());
     }
+    harness
+}
+
+/// Records what opens the turn: the first turn's notes, a quoted reply,
+/// the person's command and prompt, and what hooks add to it. `Err` is how
+/// the turn ends without a request.
+async fn open_turn(
+    thread: &mut Thread<'_>,
+    prompt: Prompt,
+    cancel: &mut watch::Receiver<bool>,
+    usage: &mut TurnUsage,
+) -> Result<(), Ending> {
     let unused = std::mem::take(&mut thread.hooks.warnings);
     thread.warnings.extend(unused);
     let mut opening = Vec::new();
@@ -3255,13 +3261,13 @@ async fn steps(
         match open_issues(thread.store, thread.project).await {
             Ok(Some(issues)) => opening.push(issues),
             Ok(None) => {}
-            Err(error) => return Ending::Failed(error),
+            Err(error) => return Err(Ending::Failed(error)),
         }
     }
     if let Some(seq) = prompt.reply_to {
         match quote(thread.store, thread.session, seq).await {
             Ok(quoted) => opening.push(quoted),
-            Err(error) => return Ending::Failed(error),
+            Err(error) => return Err(Ending::Failed(error)),
         }
     }
     let mut prompt = prompt;
@@ -3270,11 +3276,11 @@ async fn steps(
             Ok((text, false)) => prompt.text = text,
             Ok((text, true)) => {
                 if let Err(error) = thread.record(vec![person(text)]).await {
-                    return Ending::Failed(error);
+                    return Err(Ending::Failed(error));
                 }
-                return Ending::Interrupted;
+                return Err(Ending::Interrupted);
             }
-            Err(error) => return Ending::Failed(error),
+            Err(error) => return Err(Ending::Failed(error)),
         }
     }
     let submitted = thread
@@ -3285,10 +3291,10 @@ async fn steps(
         )
         .await;
     if let Some(why) = submitted.block {
-        return Ending::Failed(ErrorInfo::new(
+        return Err(Ending::Failed(ErrorInfo::new(
             "hook_blocked",
             format!("a UserPromptSubmit hook blocked the prompt: {why}"),
-        ));
+        )));
     }
     after_prompt.extend(Thread::hook_note("UserPromptSubmit", &submitted.context));
     thread.request = prompt.text.clone();
@@ -3300,14 +3306,65 @@ async fn steps(
         .join(format!("thread-{}", thread.session.0));
     match crate::attach::message(prompt.text, prompt.attached, images).await {
         Ok(message) => opening.push(message),
-        Err(error) => return Ending::Failed(error),
+        Err(error) => return Err(Ending::Failed(error)),
     }
     opening.extend(after_prompt);
     if let Err(error) = thread.record(opening).await {
-        return Ending::Failed(error);
+        return Err(Ending::Failed(error));
     }
     if let Err(error) = thread.check_issue(cancel, usage).await {
-        return Ending::Failed(error);
+        return Err(Ending::Failed(error));
+    }
+    Ok(())
+}
+
+/// Passes the answer on as it streams in, until it ends, fails or the turn
+/// is stopped; the failure, if any.
+async fn stream_answer(
+    thread: &mut Thread<'_>,
+    stream: &mut crate::llm::ChatStream,
+    cancel: &mut watch::Receiver<bool>,
+) -> Option<ErrorInfo> {
+    let mut failure = None;
+    thread.thinking_translation.refresh().await;
+    loop {
+        tokio::select! {
+            next = stream.next_piece() => match next {
+                Ok(Some(crate::llm::Piece::Text(text))) => {
+                    let _ = thread.events.send(TurnEvent::Delta(text)).await;
+                }
+                Ok(Some(crate::llm::Piece::Thinking(text))) => {
+                    // Turned on or off while the model thinks: from
+                    // this piece on.
+                    thread.thinking_translation.refresh().await;
+                    thread.thinking_translation.push(&text);
+                    let _ = thread.events.send(TurnEvent::Thinking(text)).await;
+                }
+                Ok(None) => break,
+                Err(error) => {
+                    failure = Some(error);
+                    break;
+                }
+            },
+            () = cancelled(cancel) => break,
+        }
+    }
+    thread.thinking_translation.answer_ended();
+    failure
+}
+
+async fn steps(
+    main: watch::Receiver<std::sync::Arc<Llm>>,
+    mut mode: watch::Receiver<Option<Mode>>,
+    thread: &mut Thread<'_>,
+    prompt: Prompt,
+    steer: &mut mpsc::UnboundedReceiver<String>,
+    cancel: &mut watch::Receiver<bool>,
+    usage: &mut TurnUsage,
+) -> Ending {
+    let harness = turn_tools(thread);
+    if let Err(ending) = open_turn(thread, prompt, cancel, usage).await {
+        return ending;
     }
     let mut cuts = 0;
     loop {
@@ -3378,31 +3435,7 @@ async fn steps(
             Some(Err(error)) => return Ending::Failed(error),
             None => return Ending::Interrupted,
         };
-        let mut failure = None;
-        thread.thinking_translation.refresh().await;
-        loop {
-            tokio::select! {
-                next = stream.next_piece() => match next {
-                    Ok(Some(crate::llm::Piece::Text(text))) => {
-                        let _ = thread.events.send(TurnEvent::Delta(text)).await;
-                    }
-                    Ok(Some(crate::llm::Piece::Thinking(text))) => {
-                        // Turned on or off while the model thinks: from
-                        // this piece on.
-                        thread.thinking_translation.refresh().await;
-                        thread.thinking_translation.push(&text);
-                        let _ = thread.events.send(TurnEvent::Thinking(text)).await;
-                    }
-                    Ok(None) => break,
-                    Err(error) => {
-                        failure = Some(error);
-                        break;
-                    }
-                },
-                () = cancelled(cancel) => break,
-            }
-        }
-        thread.thinking_translation.answer_ended();
+        let failure = stream_answer(thread, &mut stream, cancel).await;
         usage.add_stream(&stream, "turn");
         thread.report_usage(llm, usage).await;
         thread.send_estimate(usage).await;
