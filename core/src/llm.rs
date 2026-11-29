@@ -553,7 +553,7 @@ impl Llm {
                             .await
                     }
                     None => {
-                        let response = self.send(account.as_deref(), body.clone()).await?;
+                        let response = self.send(account.as_deref(), body).await?;
                         Ok(ChatStream::new(
                             format,
                             &self.config.model,
@@ -835,19 +835,19 @@ impl Llm {
 
     /// Sends `body` on `account` (the fixed or only account when `None`)
     /// and returns the answer once its status is a success.
-    async fn send(&self, account: Option<&str>, body: Value) -> Result<reqwest::Response, Attempt> {
+    async fn send(&self, account: Option<&str>, body: &Value) -> Result<reqwest::Response, Attempt> {
         let key = match self.config.auth {
             AuthKind::ApiKey => self.api_key_of(account).map_err(Attempt::Unsent)?,
             _ => String::new(),
         };
         let (request, signed_in) = match self.config.provider {
-            ProviderKind::OpenAi => (self.openai_request(&key, &body), None),
+            ProviderKind::OpenAi => (self.openai_request(&key, body), None),
             ProviderKind::Anthropic => self
                 .anthropic_request(account, &key, body)
                 .await
                 .map_err(Attempt::Unsent)?,
             ProviderKind::Responses => self
-                .responses_request(account, &key, &body)
+                .responses_request(account, &key, body)
                 .await
                 .map_err(Attempt::Unsent)?,
         };
@@ -1117,12 +1117,13 @@ impl Llm {
         &self,
         account: Option<&str>,
         key: &str,
-        mut body: Value,
+        body: &Value,
     ) -> Result<(reqwest::RequestBuilder, Option<Credential>), ErrorInfo> {
         let destination = destination(ProviderKind::Anthropic, &self.config);
         let summary = self.config.reasoning.summary;
         let mut request = self.client.post(self.anthropic_url());
         let mut signed_in = None;
+        let mut identified = None;
         if self.config.auth == AuthKind::ClaudeOauth {
             // OAuth bearers are only accepted with the beta opt-in and the
             // Claude Code identity block ahead of the conversation.
@@ -1134,7 +1135,9 @@ impl Llm {
             if let Some(Value::Array(blocks)) = body.get("system") {
                 system.extend(blocks.iter().cloned());
             }
-            body["system"] = Value::Array(system);
+            let mut copy = body.clone();
+            copy["system"] = Value::Array(system);
+            identified = Some(copy);
             let beta = match crate::reasoning::anthropic_beta(&destination, summary) {
                 Some(extra) => format!("{},{extra}", crate::oauth::CLAUDE_CODE_BETA),
                 None => crate::oauth::CLAUDE_CODE_BETA.to_string(),
@@ -1152,7 +1155,7 @@ impl Llm {
         let request = request
             .header("anthropic-version", ANTHROPIC_VERSION)
             .header("accept", "text/event-stream")
-            .json(&body);
+            .json(identified.as_ref().unwrap_or(body));
         Ok((request, signed_in))
     }
 
