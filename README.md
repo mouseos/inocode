@@ -305,4 +305,22 @@ INOCODE_TEST_PROVIDER=claude-oauth INOCODE_TEST_MODEL=claude-haiku-5-5 cargo tes
 
 ## 現状の範囲
 
-実装済み: フレームプロトコル、Server / Core、OpenAI 互換 API 接続と逐次配送、Anthropic Messages 互換接続、Responses 接続、Claude OAuth・GPT OAuth・Muse Code・DeepAI Code のログインと要求時認証、使用量の取得、モデル一覧取得（全方式。思考の深さの一覧と既定値を含む）、中断、複数クライアント。core のみ: 会話の型と 3 形式への変換、ツール定義の送信とストリームからのツール呼び出しの組み立て、思考の指定、SQLite の保存層（履歴・記憶・検索・連想）、規則（AGENTS.md からの取り込み・必須の規則の判定・適用の記録）とローカル issue。MCP は stdio のサーバーの道具だけ対応（上の「MCP サーバー」）。未実装: TCP での会話・ツールの公開、エージェントループとツールの実行、MCP の HTTP 接続、GUI、製品用 CLI。
+エンジン（`inocode-server` と `core`）は、画面から使うのに必要な部分がそろっている。画面は TCP か WebSocket でつなぎ、要求を送って出来事を受け取る。
+
+実装済み:
+
+- **接続:** フレームプロトコル、合言葉の認証、任意のパスワード付きのリモート操作（WebSocket）、複数のクライアント、別の接続からのスレッドの購読
+- **モデル:** OpenAI 互換・Anthropic Messages・Responses の接続、Claude OAuth・GPT OAuth・Muse Code・DeepAI Code のログイン、アカウントのプール、モデル一覧と価格、使用量
+- **ターン:** サーバー側のエージェントループ、ファイル・シェル・検索・Web 取得などの道具、承認の 4 つのモード、サンドボックス、プランモード、圧縮、中断と方向の修正、質問への答え（`turn/answer`）
+- **スレッド:** 保存・題名・分岐・巻き戻し（ファイルも戻す）・差分・検索・書き出し・グループ、ターンの間に並べる文の列、裏で動くコマンド
+- **広げる仕組み:** MCP（stdio と Streamable HTTP）、コネクタとプラグイン、スキル・スラッシュコマンド・担当者（`.inocode/` と `.claude/`）、フック、会社の社員への委任とレビュー、goal
+- **そのほか:** 規則とローカル issue、記憶、画像・PDF・音声、翻訳、非対話の `run`
+
+未実装:
+
+- GUI
+- 対話式の製品用 CLI（今あるのは `run`・`login`・`key`・`models`・`usage`）
+- 編集の後の LSP の診断、ファイルの種類を返す道具（どちらも研究の裏付けが無く、承認待ち）
+- モデルの自動の割り振り
+
+機能ごとの設計と根拠の状態は [docs/evidence/README.md](docs/evidence/README.md) の一覧にある。
