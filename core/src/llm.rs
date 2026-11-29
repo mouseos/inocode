@@ -835,7 +835,11 @@ impl Llm {
 
     /// Sends `body` on `account` (the fixed or only account when `None`)
     /// and returns the answer once its status is a success.
-    async fn send(&self, account: Option<&str>, body: &Value) -> Result<reqwest::Response, Attempt> {
+    async fn send(
+        &self,
+        account: Option<&str>,
+        body: &Value,
+    ) -> Result<reqwest::Response, Attempt> {
         let key = match self.config.auth {
             AuthKind::ApiKey => self.api_key_of(account).map_err(Attempt::Unsent)?,
             _ => String::new(),
