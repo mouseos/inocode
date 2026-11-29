@@ -42,6 +42,16 @@ use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::WebSocketStream;
 
+/// The answer to request `id`: its result, or the error it ended with.
+macro_rules! reply {
+    ($id:expr, $outcome:expr) => {
+        match $outcome {
+            Ok(result) => json!({ "id": $id, "result": result }),
+            Err(error) => json!({ "id": $id, "error": error }),
+        }
+    };
+}
+
 /// Frames buffered per connection before a slow client blocks its senders.
 const SEND_QUEUE_CAPACITY: usize = 64;
 
@@ -773,10 +783,7 @@ async fn dispatch(
                 } else {
                     list_threads(&params, &core).await
                 };
-                let payload = match result {
-                    Ok(result) => json!({ "id": id, "result": result }),
-                    Err(error) => json!({ "id": id, "error": error }),
-                };
+                let payload = reply!(id, result);
                 let _ = send(&queue, stream_id, payload).await;
             });
             true
@@ -796,10 +803,7 @@ async fn dispatch(
             let method = request.method.clone();
             let params = request.params.clone().unwrap_or_else(|| json!({}));
             tokio::spawn(async move {
-                let payload = match core.mcp_request(&method, &params).await {
-                    Ok(result) => json!({ "id": id, "result": result }),
-                    Err(error) => json!({ "id": id, "error": error }),
-                };
+                let payload = reply!(id, core.mcp_request(&method, &params).await);
                 let _ = send(&queue, stream_id, payload).await;
             });
             true
@@ -822,10 +826,7 @@ async fn dispatch(
                 let params = request.params.clone().unwrap_or_else(|| json!({}));
                 let provider = params["provider"].as_str();
                 let include_hidden = params["include_hidden"].as_bool().unwrap_or(false);
-                let payload = match core.model_catalog(provider, include_hidden).await {
-                    Ok(catalog) => json!({ "id": id, "result": catalog }),
-                    Err(error) => json!({ "id": id, "error": error }),
-                };
+                let payload = reply!(id, core.model_catalog(provider, include_hidden).await);
                 let _ = send(&queue, stream_id, payload).await;
             });
             true
@@ -835,10 +836,7 @@ async fn dispatch(
             let (id, core, queue) = (request.id, Arc::clone(core), queue.clone());
             let patch = request.params.clone().unwrap_or_else(|| json!({}));
             tokio::spawn(async move {
-                let payload = match core.set_translation(&patch).await {
-                    Ok(settings) => json!({ "id": id, "result": settings }),
-                    Err(error) => json!({ "id": id, "error": error }),
-                };
+                let payload = reply!(id, core.set_translation(&patch).await);
                 let _ = send(&queue, stream_id, payload).await;
             });
             true
@@ -854,10 +852,7 @@ async fn dispatch(
                     "translation/models/remove" => core.remove_translation_model(&params).await,
                     _ => core.translation_languages(&params).await,
                 };
-                let payload = match result {
-                    Ok(result) => json!({ "id": id, "result": result }),
-                    Err(error) => json!({ "id": id, "error": error }),
-                };
+                let payload = reply!(id, result);
                 let _ = send(&queue, stream_id, payload).await;
             });
             true
@@ -1031,10 +1026,7 @@ async fn settings_request(
                 Err(error) => Err(error),
             },
         };
-        match result {
-            Ok(result) => json!({ "id": request.id, "result": result }),
-            Err(error) => json!({ "id": request.id, "error": error }),
-        }
+        reply!(request.id, result)
     };
     // A closed connection has nobody to answer.
     let _ = send(&queue, stream_id, payload).await;
@@ -1101,10 +1093,7 @@ async fn thread_request(
         },
         _ => read_thread(&request, &core).await,
     };
-    let payload = match result {
-        Ok(result) => json!({ "id": request.id, "result": result }),
-        Err(error) => json!({ "id": request.id, "error": error }),
-    };
+    let payload = reply!(request.id, result);
     // A closed connection has nobody to answer.
     let _ = send(&queue, stream_id, payload).await;
 }
@@ -2255,18 +2244,12 @@ async fn estimate(
             "\"text\" must be a string",
         )),
     };
-    let payload = match result {
-        Ok(result) => json!({ "id": id, "result": result }),
-        Err(error) => json!({ "id": id, "error": error }),
-    };
+    let payload = reply!(id, result);
     let _ = send(&queue, stream_id, payload).await;
 }
 
 async fn read_usage(id: u64, stream_id: u64, core: Arc<Core>, queue: mpsc::Sender<Outgoing>) {
-    let payload = match core.usage().await {
-        Ok(usage) => json!({ "id": id, "result": usage }),
-        Err(error) => json!({ "id": id, "error": error }),
-    };
+    let payload = reply!(id, core.usage().await);
     // A closed connection has nobody to answer.
     let _ = send(&queue, stream_id, payload).await;
 }
