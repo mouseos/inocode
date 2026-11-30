@@ -554,17 +554,52 @@ pub struct Roles {
     /// Advises when the work looks stuck; none when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colleague: Option<Role>,
+    /// Answers a turn the conversation's model refused; none when absent
+    /// (docs/evidence/refusal-fallback.md).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<Refused>,
 }
 
+/// The models that answer a turn the conversation's model refused.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Refused {
+    /// Tried in this order until one answers.
+    #[serde(default)]
+    pub models: Vec<Role>,
+    /// The turns of a thread refused one after another after which the
+    /// thread stays on the model that answered; [`DEFAULT_STAY_AFTER`]
+    /// when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stay_after: Option<u32>,
+}
+
+/// [`Refused::stay_after`] when absent.
+pub const DEFAULT_STAY_AFTER: u32 = 2;
+
 impl Roles {
-    fn each(&self) -> [(&'static str, Option<&Role>); 5] {
-        [
+    /// Every role that is set, by its name in the settings.
+    fn each(&self) -> Vec<(String, &Role)> {
+        let mut each: Vec<(String, &Role)> = [
             ("review", self.review.as_ref()),
             ("compact", self.compact.as_ref()),
             ("explore", self.explore.as_ref()),
             ("check", self.check.as_ref()),
             ("colleague", self.colleague.as_ref()),
         ]
+        .into_iter()
+        .filter_map(|(name, role)| Some((name.to_string(), role?)))
+        .collect();
+        if let Some(refused) = &self.refused {
+            each.extend(
+                refused
+                    .models
+                    .iter()
+                    .enumerate()
+                    .map(|(index, role)| (format!("refused.models[{index}]"), role)),
+            );
+        }
+        each
     }
 }
 
@@ -730,7 +765,6 @@ impl Settings {
             .and_then(|()| check_summary(self.default.summary.as_deref()))
             .map_err(|error| format!("\"default\": {error}"))?;
         for (name, role) in self.roles.each() {
-            let Some(role) = role else { continue };
             if let Some(id) = &role.provider {
                 known(id, &format!("\"roles.{name}\""))?;
             }
@@ -779,7 +813,7 @@ impl Settings {
             uses.push("default".to_string());
         }
         for (name, role) in self.roles.each() {
-            if role.and_then(|role| role.provider.as_deref()) == Some(id) {
+            if role.provider.as_deref() == Some(id) {
                 uses.push(format!("roles.{name}"));
             }
         }
@@ -1282,6 +1316,13 @@ mod tests {
                 .await
                 .is_err()
         );
+        assert!(set_sections(
+            &path,
+            &json!({"roles": {"refused": {"models": [{"model": "a"}, {"provider": "nowhere"}]}}})
+        )
+        .await
+        .unwrap_err()
+        .contains("\"roles.refused.models[1]\" names the unknown provider nowhere"));
         assert!(set_sections(&path, &json!({"providers": {}}))
             .await
             .unwrap_err()

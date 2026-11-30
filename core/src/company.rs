@@ -1032,6 +1032,8 @@ async fn run_delegated(lead: &Lead<'_>, call_id: &str, arguments: &str) -> Deleg
         budget: Some(budget),
         tools: member.tools.clone(),
         title: None,
+        refused: Vec::new(),
+        stay_after: crate::settings::DEFAULT_STAY_AFTER,
     };
     let (_steer, steer) = mpsc::unbounded_channel();
     let _ = lead

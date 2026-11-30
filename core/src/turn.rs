@@ -390,6 +390,12 @@ pub struct Models {
     /// How the thread is named from the person's first message; `None`
     /// for a run that does not name its thread.
     pub title: Option<crate::title::Titling>,
+    /// The models that answer a turn the main model refused, in order,
+    /// each with the role that chose it (docs/evidence/refusal-fallback.md).
+    pub refused: Vec<(crate::settings::Role, std::sync::Arc<Llm>)>,
+    /// The turns refused one after another after which the thread stays
+    /// on the model that answered.
+    pub stay_after: u32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -404,6 +410,9 @@ pub struct Outcome {
     pub edited: Vec<String>,
     /// The turn was stopped for using up its token budget.
     pub over_budget: bool,
+    /// The model the thread stays on from now on, after turns refused one
+    /// after another were answered by it.
+    pub stay_on: Option<crate::settings::Role>,
 }
 
 /// Questions the model asked the person with `ask`, as the form they make.
@@ -573,6 +582,136 @@ fn next_step(stop: StopReason, steered: bool, cuts: u32) -> Step {
     }
 }
 
+/// The answers before the last of which call outputs are given to a model
+/// answering a refused turn (docs/evidence/refusal-fallback.md).
+const KEPT_ANSWERS: usize = 10;
+
+/// What a call output left out of such a request says instead.
+const LEFT_OUT: &str = "(The output of this earlier call is left out of this request; \
+                        run the call again if it is needed.)";
+
+/// How a turn goes on after the main model refused it.
+#[derive(Default)]
+struct Refusal {
+    /// The model of [`Thread::refused`] answering the turn.
+    answering: Option<usize>,
+    /// The history before the turn as that model is given it, and where
+    /// the turn starts in the thread's history.
+    before: Option<Vec<Message>>,
+    from: usize,
+    /// The models that refused it.
+    by: Vec<String>,
+}
+
+impl Refusal {
+    /// Moves the turn to the next model after `llm` refused it, or ends it
+    /// when none is left. `first` is the id of the turn's first message.
+    fn next(
+        &mut self,
+        thread: &mut Thread<'_>,
+        first: Option<&str>,
+        llm: &Llm,
+    ) -> Result<(), Ending> {
+        self.by.push(llm.model().to_string());
+        let next = self.answering.map_or(0, |index| index + 1);
+        let Some((role, model)) = thread.refused.get(next) else {
+            thread.stay_on = None;
+            return Err(Ending::Failed(ErrorInfo::new(
+                crate::llm::REFUSED,
+                format!(
+                    "the safety checks of {} refused this turn",
+                    self.by.join(", then ")
+                ),
+            )));
+        };
+        if self.before.is_none() {
+            let messages = &thread.conversation.messages;
+            // A compaction may have taken the turn's first message in.
+            self.from = first
+                .and_then(|first| messages.iter().position(|message| message.id == first))
+                .unwrap_or(0);
+            self.before = Some(masked(&messages[..self.from]));
+            if refused_turns(&messages[..self.from]) + 1 >= thread.stay_after {
+                thread.stay_on = Some(role.clone());
+            }
+        }
+        if thread.stay_on.is_some() {
+            thread.stay_on = Some(role.clone());
+        }
+        thread.warnings.push(format!(
+            "{} refused this turn; {} answers it",
+            llm.model(),
+            model.model()
+        ));
+        self.answering = Some(next);
+        Ok(())
+    }
+}
+
+/// `messages` as a model other than their own is given them: the outputs
+/// of the calls before the last [`KEPT_ANSWERS`] answers are left out.
+fn masked(messages: &[Message]) -> Vec<Message> {
+    let answers: Vec<usize> = messages
+        .iter()
+        .enumerate()
+        .filter(|(_, message)| matches!(message.body, Body::Assistant { .. }))
+        .map(|(index, _)| index)
+        .collect();
+    let from = answers
+        .len()
+        .checked_sub(KEPT_ANSWERS)
+        .map_or(0, |skip| answers[skip]);
+    messages
+        .iter()
+        .enumerate()
+        .map(|(index, message)| match &message.body {
+            Body::ToolResult {
+                call_id,
+                name,
+                is_error,
+                ..
+            } if index < from => Message {
+                id: message.id.clone(),
+                body: Body::ToolResult {
+                    call_id: call_id.clone(),
+                    name: name.clone(),
+                    content: LEFT_OUT.to_string(),
+                    is_error: *is_error,
+                    images: Vec::new(),
+                },
+            },
+            _ => message.clone(),
+        })
+        .collect()
+}
+
+/// The person's turns at the end of `messages` that were refused, one
+/// after another.
+fn refused_turns(messages: &[Message]) -> u32 {
+    let mut turns = 0;
+    let mut refused = false;
+    for message in messages.iter().rev() {
+        match &message.body {
+            Body::Assistant {
+                stop: StopReason::Refused,
+                ..
+            } => refused = true,
+            Body::User {
+                from: Speaker::Person,
+                ..
+            } => {
+                if !refused {
+                    break;
+                }
+                turns += 1;
+                refused = false;
+            }
+            _ => {}
+        }
+    }
+    turns
+}
+
 /// Resolves once `cancel` reads `true`. A dropped sender never cancels: the
 /// turn outlives the connection that started it.
 pub(crate) async fn cancelled(cancel: &mut watch::Receiver<bool>) {
@@ -719,6 +858,11 @@ struct Thread<'a> {
     explorer: Option<std::sync::Arc<Llm>>,
     /// The colleague the person set up, asked when the work looks stuck.
     colleague: Option<std::sync::Arc<Llm>>,
+    /// [`Models::refused`] and [`Models::stay_after`].
+    refused: Vec<(crate::settings::Role, std::sync::Arc<Llm>)>,
+    stay_after: u32,
+    /// [`Outcome::stay_on`].
+    stay_on: Option<crate::settings::Role>,
     monitor: crate::colleague::Monitor,
     /// The person's request of this turn, for the colleague.
     request: String,
@@ -2729,6 +2873,8 @@ pub async fn run(
             thread.explorer = models.explorer;
             thread.checker = models.checker.or_else(|| models.colleague.clone());
             thread.colleague = models.colleague;
+            thread.refused = models.refused;
+            thread.stay_after = models.stay_after;
             if let Some(company) = &models.company {
                 thread.warnings.extend(company.warnings.iter().cloned());
             }
@@ -2751,6 +2897,7 @@ pub async fn run(
                 warnings: Vec::new(),
                 edited: Vec::new(),
                 over_budget: false,
+                stay_on: None,
             }
         }
     };
@@ -2832,6 +2979,7 @@ pub async fn run(
         warnings: thread.warnings,
         edited,
         over_budget: thread.over_budget,
+        stay_on: thread.stay_on,
     }
 }
 
@@ -3187,6 +3335,9 @@ async fn open<'a>(
         compactor: None,
         explorer: None,
         colleague: None,
+        refused: Vec::new(),
+        stay_after: crate::settings::DEFAULT_STAY_AFTER,
+        stay_on: None,
         monitor: Default::default(),
         request: String::new(),
         advised_from: 0,
@@ -3394,10 +3545,18 @@ async fn steps(
     usage: &mut TurnUsage,
 ) -> Ending {
     let harness = turn_tools(thread);
+    let opened = thread.conversation.messages.len();
     if let Err(ending) = open_turn(thread, prompt, cancel, usage).await {
         return ending;
     }
+    // The first message of this turn, found again after a compaction.
+    let first = thread
+        .conversation
+        .messages
+        .get(opened)
+        .map(|message| message.id.clone());
     let mut cuts = 0;
+    let mut refusal = Refusal::default();
     loop {
         if mode.has_changed().unwrap_or(false) {
             if let Some(chosen) = *mode.borrow_and_update() {
@@ -3408,7 +3567,10 @@ async fn steps(
             Ok(on) => thread.plan = on,
             Err(error) => return Ending::Failed(error),
         }
-        let llm = main.borrow().clone();
+        let llm = match refusal.answering {
+            Some(index) => thread.refused[index].1.clone(),
+            None => main.borrow().clone(),
+        };
         let llm = llm.as_ref();
         // MCP tools found by a search are offered from the next request on.
         let mut tools = harness.clone();
@@ -3419,9 +3581,14 @@ async fn steps(
         if let Some(listed) = &thread.tools {
             tools.retain(|tool| listed.contains(&tool.name));
         }
-        let compacted = tokio::select! {
-            compacted = thread.compact_if_due(llm, &tools, usage) => Some(compacted),
-            () = cancelled(cancel) => None,
+        // A model answering a refused turn gets the history as it was at
+        // the refusal, so its own cache holds from request to request.
+        let compacted = match refusal.answering {
+            Some(_) => Some(Ok(None)),
+            None => tokio::select! {
+                compacted = thread.compact_if_due(llm, &tools, usage) => Some(compacted),
+                () = cancelled(cancel) => None,
+            },
         };
         let measured = match compacted {
             Some(Ok(measured)) => measured,
@@ -3449,6 +3616,11 @@ async fn steps(
                 },
             });
         }
+        let whole = refusal.before.as_ref().map(|before| {
+            let mut sent = before.clone();
+            sent.extend_from_slice(&thread.conversation.messages[refusal.from..]);
+            std::mem::replace(&mut thread.conversation.messages, sent)
+        });
         let started = tokio::select! {
             started = llm.converse(&thread.conversation, &tools) => Some(started),
             () = cancelled(cancel) => None,
@@ -3458,11 +3630,28 @@ async fn steps(
             &thread.conversation.messages,
             &tools,
         );
+        if let Some(whole) = whole {
+            thread.conversation.messages = whole;
+        }
         if with_state {
             thread.conversation.messages.pop();
         }
         let mut stream = match started {
             Some(Ok(stream)) => stream,
+            Some(Err(error)) if error.code == crate::llm::REFUSED => {
+                let refused = Body::Assistant {
+                    origin: llm.origin(),
+                    stop: StopReason::Refused,
+                    parts: Vec::new(),
+                };
+                if let Err(error) = thread.record(vec![refused]).await {
+                    return Ending::Failed(error);
+                }
+                match refusal.next(thread, first.as_deref(), llm) {
+                    Ok(()) => continue,
+                    Err(ending) => return ending,
+                }
+            }
             Some(Err(error)) => return Ending::Failed(error),
             None => return Ending::Interrupted,
         };
@@ -3476,10 +3665,26 @@ async fn steps(
         let mut body = stream.assistant();
         drop_cut_calls(&mut body);
         mend_calls(&mut body, &thread.conversation);
-        let Body::Assistant { stop, .. } = &body else {
+        let Body::Assistant { stop, .. } = &mut body else {
             unreachable!("a stream assembles an assistant turn");
         };
+        if failure
+            .as_ref()
+            .is_some_and(|failure| failure.code == crate::llm::REFUSED)
+        {
+            *stop = StopReason::Refused;
+        }
         let stop = *stop;
+        if stop == StopReason::Refused {
+            // Kept for the person to see, never sent again, its calls not run.
+            if let Err(error) = thread.record(vec![body]).await {
+                return Ending::Failed(error);
+            }
+            match refusal.next(thread, first.as_deref(), llm) {
+                Ok(()) => continue,
+                Err(ending) => return ending,
+            }
+        }
         let results = thread.results(llm, &body, usage).await;
         thread.report_usage(llm, usage).await;
         let sign = match &thread.colleague {
@@ -3588,6 +3793,87 @@ async fn steps(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_model_answering_a_refused_turn_gets_the_recent_outputs_and_the_refusals_are_counted() {
+        let origin = crate::conversation::Origin {
+            format: crate::ProviderKind::OpenAi,
+            model: "m".to_string(),
+        };
+        let answer = |stop| Body::Assistant {
+            origin: origin.clone(),
+            stop,
+            parts: Vec::new(),
+        };
+        let output = |n: usize| Body::ToolResult {
+            call_id: format!("c{n}"),
+            name: "read".to_string(),
+            content: format!("output {n}"),
+            is_error: false,
+            images: Vec::new(),
+        };
+        let mut bodies = vec![person("start".to_string())];
+        for n in 0..12 {
+            bodies.push(answer(StopReason::ToolUse));
+            bodies.push(output(n));
+        }
+        let messages: Vec<Message> = bodies
+            .into_iter()
+            .enumerate()
+            .map(|(id, body)| Message {
+                id: id.to_string(),
+                body,
+            })
+            .collect();
+        let contents: Vec<String> = masked(&messages)
+            .iter()
+            .filter_map(|message| match &message.body {
+                Body::ToolResult { content, .. } => Some(content.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(&contents[..2], [LEFT_OUT, LEFT_OUT]);
+        assert_eq!(contents[2], "output 2");
+        assert_eq!(contents[11], "output 11");
+        assert_eq!(masked(&messages[..9]), messages[..9].to_vec());
+
+        let turns = |bodies: Vec<Body>| {
+            let messages: Vec<Message> = bodies
+                .into_iter()
+                .enumerate()
+                .map(|(id, body)| Message {
+                    id: id.to_string(),
+                    body,
+                })
+                .collect();
+            refused_turns(&messages)
+        };
+        let asked = || person("ask".to_string());
+        assert_eq!(
+            turns(vec![
+                asked(),
+                answer(StopReason::Refused),
+                answer(StopReason::Completed),
+                asked(),
+                answer(StopReason::Completed),
+                asked(),
+                answer(StopReason::Refused),
+                answer(StopReason::Completed),
+            ]),
+            1
+        );
+        assert_eq!(
+            turns(vec![
+                asked(),
+                answer(StopReason::Refused),
+                asked(),
+                answer(StopReason::Refused),
+                answer(StopReason::Completed),
+            ]),
+            2
+        );
+        assert_eq!(turns(vec![asked(), answer(StopReason::Completed)]), 0);
+    }
 
     #[test]
     fn calls_the_providers_would_refuse_are_mended_before_they_are_kept() {

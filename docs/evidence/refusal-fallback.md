@@ -40,4 +40,9 @@
 
 ## 検証
 
+- `core/src/llm.rs` の `refusals_are_told_apart_in_every_format`：Anthropic の `stop_reason: "refusal"`、Chat の `finish_reason: "content_filter"` と `delta.refusal`（後の `stop` でも断りのまま）、Responses の `response.refusal.delta` と `incomplete_details.reason: "content_filter"` が断りになり、ふつうの終わりは断りにならない。`response.failed` の `cyber_policy` が断りの誤り、ほかの誤りは今まで通り。
+- `core/src/conversation.rs` の送らない答えの試験に `Refused` を足した。
+- `core/src/turn.rs` の `a_model_answering_a_refused_turn_gets_the_recent_outputs_and_the_refusals_are_counted`：最近の 10 回の答えより古い道具の出力だけが伏せられ、10 回以下なら何も変わらない。続けて断られたターンの数え方。
+- `core/src/settings.rs`：`roles.refused.models` の知らないプロバイダーが誤りになる。
+- `server/tests/turn_tcp.rs` の `a_refused_turn_is_answered_by_the_model_for_refusals_and_the_thread_goes_back`（模擬サーバー）：断られたターンを代わりのモデルが答え、次のターンは元のモデルに戻る。2 回続けて断られると、その次のターンから代わりのモデルになる。断りの文はどの要求にも送られない。断られた発言は代わりのモデルに届き、その答えは元のモデルに届く。
 - 未検証：実際の提供元での断り（模擬サーバーでの形だけ確かめる）、費用の実測（本物のモデルでの実行は承認が要る）、戻ったあとに元のモデルが断る割合。

@@ -82,7 +82,7 @@ TCP 上で動く JSON / 生バイナリ混在のフレームプロトコルラ�
   - `translation`：英語などしか話せないモデル向けに、送る文を訳す設定（`outgoing`、`model_language`）。値は保存するが、送る文の翻訳はまだ実装していない。
   - `disabled`：`true` で使わない。`client_version`：ChatGPT のモデル一覧に名乗る版（既定は全部が見える `99.0.0`）。
 - `default`：新しい会話のプロバイダー・モデル・思考の深さ・要約。会話は始めたときの `default` を持ち続け、`thread/settings` で会話ごとに変えられる。
-- `roles`：補助役のモデル。`review`（`auto` モードの審査）、`compact`（圧縮の要約）、`explore`（道具 `explore`）、`check`（ゴールの判定。省くと同僚、なければ会話のモデル）、`colleague`（行き詰まったときの同僚。省くと同僚なし）。各 `{provider, model, effort}`。`provider` を省くと会話と同じプロバイダー、`model` を省くと会話と同じモデル（`provider` を書いたときはそのプロバイダーの既定）。役ごと省くと会話のモデルが行う。
+- `roles`：補助役のモデル。`review`（`auto` モードの審査）、`compact`（圧縮の要約）、`explore`（道具 `explore`）、`check`（ゴールの判定。省くと同僚、なければ会話のモデル）、`colleague`（行き詰まったときの同僚。省くと同僚なし）。`refused`（断られたターンを答えるモデルの `models` と `stay_after`。下の「断られたターン」）。各 `{provider, model, effort}`。`provider` を省くと会話と同じプロバイダー、`model` を省くと会話と同じモデル（`provider` を書いたときはそのプロバイダーの既定）。役ごと省くと会話のモデルが行う。
 - `server`：`port`（既定 `8787`、待ち受けは常に `127.0.0.1`）、`sandbox`（既定 `true`）。起動時の `--port N`・`--sandbox on|off` がこれより優先する。
 
 最初に起動したとき `providers` が無ければ、保存済みの認証情報から作る：`logfare` の API キーがあれば `logfare`（`openai`、`https://logfare.ai/v1`、`logfare/auto`）、ログイン済みの種類ごとにその種類の名前の項目。`default` は最初のもの。
@@ -210,6 +210,19 @@ Claude でサインインしていれば claude.ai のコネクタ、ChatGPT で
 - `provider` を省くと、作業中のモデルと同じプロバイダー。`provider` は `providers` の id。
 - 前からの書き方 `{"colleague": {"model": …, "provider": …, "base_url": …}}` も、`roles.colleague` が無いときに読む。この `provider` は `providers` の id か、ログインの種類の名前（`claude-oauth` など）。
 - 設計と根拠：[docs/evidence/colleague-review.md](docs/evidence/colleague-review.md)。
+
+### 断られたターン
+
+提供元の安全の判定で断られた答え（Claude の `stop_reason: refusal`、`content_filter`、`refusal`、`cyber_policy` などのエラー）は、保存するが以後の要求には送らない。断られたやり取りでスレッドが断られ続けることはない。`roles.refused` に代わりのモデルを優先順に書くと、断られたターンをそのモデルで答える。全部に断られたら、断られたとしてターンを終える:
+
+```json
+{"roles": {"refused": {"models": [{"provider": "deepseek", "model": "deepseek-v4-pro"}], "stay_after": 2}}}
+```
+
+- 代わりのモデルには、このターンより前の履歴を、最近の 10 回の答えより古い道具の出力を伏せて渡す（圧縮済みなら要約と最近の部分）。このターンの中はそのまま。
+- 次のターンは元のモデルに戻る。断られたターンが `stay_after`（既定 2）回続くと、そのスレッドは答えたモデルに切り替わる。
+- 同じ提供元の判定を言い換えなどですり抜けることはしない。
+- 設計と根拠：[docs/evidence/refusal-fallback.md](docs/evidence/refusal-fallback.md)。
 
 ### 画像とカメラ
 

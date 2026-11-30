@@ -6505,3 +6505,93 @@ async fn plan_mode_is_switched_by_command_and_settings_and_exit_plan_is_offered_
     })
     .await;
 }
+
+#[tokio::test]
+async fn a_refused_turn_is_answered_by_the_model_for_refusals_and_the_thread_goes_back() {
+    with_timeout(async {
+        let refusal = || {
+            vec![
+                sse_delta("I can't help with that."),
+                finish("content_filter"),
+                sse_done(),
+            ]
+        };
+        let mock = scripted(vec![
+            refusal(),
+            text_turn("one"),
+            text_turn("back"),
+            refusal(),
+            text_turn("three"),
+            refusal(),
+            text_turn("four"),
+            text_turn("five"),
+        ])
+        .await;
+        let database = database();
+        std::fs::write(
+            database.with_file_name("settings.json"),
+            json!({"language": LANGUAGE,
+                   "roles": {"refused": {"models": [{"model": "fallback-model"}]}}})
+            .to_string(),
+        )
+        .expect("settings");
+        let llm = Llm::new(LlmConfig {
+            provider: ProviderKind::OpenAi,
+            auth: inocode_core::oauth::AuthKind::ApiKey,
+            base_url: mock.base_url.clone(),
+            model: "test-model".to_string(),
+            api_key: "test-key".to_string(),
+            auth_store_path: None,
+            reasoning: Default::default(),
+        })
+        .expect("client");
+        let store = Store::open(database).await.expect("store");
+        let (addr, _stop, _handle) =
+            start_server(Arc::new(Core::with_llm(llm).with_store(store))).await;
+        let mut client = connect(addr).await;
+        let thread = thread(&mut client).await;
+
+        for (id, prompt) in [
+            (2, "fix my phone"),
+            (3, "next"),
+            (4, "again"),
+            (5, "more"),
+            (6, "last"),
+        ] {
+            let events = turn(&mut client, id, thread, prompt).await;
+            assert_eq!(events.last().unwrap()["event"], "completed", "{events:?}");
+        }
+        let chats = chats(&mock);
+        let models: Vec<&str> = chats
+            .iter()
+            .map(|chat| chat.body["model"].as_str().unwrap_or(""))
+            .collect();
+        // Back on the thread's model after one refused turn; after two in a
+        // row the thread stays on the model that answered them.
+        assert_eq!(
+            models,
+            [
+                "test-model",
+                "fallback-model",
+                "test-model",
+                "test-model",
+                "fallback-model",
+                "test-model",
+                "fallback-model",
+                "fallback-model",
+            ]
+        );
+        for chat in &chats[1..] {
+            let sent = chat.body["messages"].to_string();
+            assert!(
+                !sent.contains("I can't help"),
+                "a refusal was sent again: {sent}"
+            );
+        }
+        let answered = chats[1].body["messages"].to_string();
+        assert!(answered.contains("fix my phone"), "{answered}");
+        let returned = chats[2].body["messages"].to_string();
+        assert!(returned.contains("one"), "{returned}");
+    })
+    .await;
+}

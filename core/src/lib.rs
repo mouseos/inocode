@@ -1229,6 +1229,13 @@ impl Core {
             Some(role) => Some(self.client(&settings, &conversation.role(role))?),
             None => None,
         };
+        let mut refused = Vec::new();
+        for role in roles.refused.iter().flat_map(|refused| &refused.models) {
+            refused.push((
+                role.clone(),
+                self.client(&settings, &conversation.role(role))?,
+            ));
+        }
         Ok(turn::Models {
             reviewer,
             compactor: self.role_client(
@@ -1251,6 +1258,12 @@ impl Core {
             budget: None,
             tools: None,
             title: None,
+            refused,
+            stay_after: roles
+                .refused
+                .as_ref()
+                .and_then(|refused| refused.stay_after)
+                .unwrap_or(settings::DEFAULT_STAY_AFTER),
         })
     }
 
@@ -2840,6 +2853,7 @@ impl Core {
             warnings: Vec::new(),
             edited: Vec::new(),
             over_budget: false,
+            stay_on: None,
         };
         let store = match self.store() {
             Ok(store) => store,
@@ -2955,6 +2969,23 @@ impl Core {
         let _ = finish.send(());
         if let Some(differ) = differ {
             let _ = differ.await;
+        }
+        if let Some(role) = &outcome.stay_on {
+            // Turns refused one after another: the thread stays on the model
+            // that answered them (docs/evidence/refusal-fallback.md).
+            let stays = conversation.role(role);
+            let patch = json!({
+                "provider": stays.provider,
+                "model": stays.model,
+                "effort": stays.effort,
+            });
+            if let Err(error) = self.set_thread_settings(thread, &patch).await {
+                outcome.warnings.push(format!(
+                    "the thread could not be moved to the model that answered its refused \
+                     turns: {}",
+                    error.message
+                ));
+            }
         }
         let waiting = Waiting {
             questions: outcome.questions.clone(),
