@@ -863,6 +863,9 @@ struct Thread<'a> {
     stay_after: u32,
     /// [`Outcome::stay_on`].
     stay_on: Option<crate::settings::Role>,
+    /// The project's `.inocode/mcp.json` as last put to the person in this
+    /// turn, so a question nobody could answer is not put again.
+    project_mcp_asked: Option<String>,
     monitor: crate::colleague::Monitor,
     /// The person's request of this turn, for the colleague.
     request: String,
@@ -1345,7 +1348,7 @@ impl Thread<'_> {
             self.folder.as_deref(),
         ));
         let skills = crate::plugins::render_skills(&crate::plugins::folder(self.store), &own);
-        let mcp = crate::mcp::render_problems(self.store).await;
+        let mcp = crate::mcp::render_problems(self.store, self.folder.as_deref()).await;
         let goal = self
             .goal
             .as_ref()
@@ -1796,6 +1799,50 @@ impl Thread<'_> {
                 false
             }
         }
+    }
+
+    /// Asks the person, once for each content of the project's
+    /// `.inocode/mcp.json`, whether its servers may start: they run
+    /// programs the project names (docs/evidence/mcp-client.md). Asked in
+    /// every mode; the answer is kept, and only a stopped turn ends here.
+    async fn allow_project_mcp(&mut self) -> Result<(), Ending> {
+        use crate::mcp::trust;
+        let Some(folder) = self.folder.clone() else {
+            return Ok(());
+        };
+        let Some((text, servers)) = trust::servers(&folder) else {
+            return Ok(());
+        };
+        if trust::answered(self.store, &folder, &text) != trust::Answered::Not
+            || self.project_mcp_asked.as_deref() == Some(text.as_str())
+        {
+            return Ok(());
+        }
+        self.project_mcp_asked = Some(text.clone());
+        let question = serde_json::json!({
+            "mode": APPROVAL_MODE,
+            "tool": "project_mcp_servers",
+            "arguments": serde_json::Value::Object(servers).to_string(),
+            "reason": format!(
+                "{} starts these MCP servers, which run the programs it names, for this \
+                 project's threads",
+                trust::file(&folder).display()
+            ),
+            "rules": [],
+        });
+        let allowed = match self.put_to_person(question).await {
+            Heard::Answer(answer) => {
+                answer.get("action").and_then(serde_json::Value::as_str) == Some("accept")
+            }
+            Heard::Nobody => return Ok(()),
+            Heard::Stopped => return Err(Ending::Interrupted),
+        };
+        if let Err(error) = trust::answer(self.store, &folder, &text, allowed) {
+            self.warnings.push(format!(
+                "the answer on the project's MCP servers was not kept: {error}"
+            ));
+        }
+        Ok(())
     }
 
     /// Asks the person whether the call may run, as an `elicitation` event
@@ -3338,6 +3385,7 @@ async fn open<'a>(
         refused: Vec::new(),
         stay_after: crate::settings::DEFAULT_STAY_AFTER,
         stay_on: None,
+        project_mcp_asked: None,
         monitor: Default::default(),
         request: String::new(),
         advised_from: 0,
@@ -3577,7 +3625,17 @@ async fn steps(
         if thread.plan {
             tools.push(crate::plan_mode::spec());
         }
-        tools.extend(crate::mcp::specs(thread.store, &thread.conversation.messages).await);
+        if let Err(ending) = thread.allow_project_mcp().await {
+            return ending;
+        }
+        tools.extend(
+            crate::mcp::specs(
+                thread.store,
+                thread.folder.as_deref(),
+                &thread.conversation.messages,
+            )
+            .await,
+        );
         if let Some(listed) = &thread.tools {
             tools.retain(|tool| listed.contains(&tool.name));
         }

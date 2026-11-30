@@ -6595,3 +6595,88 @@ async fn a_refused_turn_is_answered_by_the_model_for_refusals_and_the_thread_goe
     })
     .await;
 }
+
+#[tokio::test]
+async fn a_projects_own_mcp_servers_start_after_the_person_allows_them() {
+    with_timeout(async {
+        let Some(python) = ["python3", "python"].into_iter().find(|name| {
+            std::process::Command::new(name)
+                .arg("--version")
+                .output()
+                .is_ok_and(|output| output.status.success())
+        }) else {
+            eprintln!("skipped: no Python to run the MCP server");
+            return;
+        };
+        let (project, _outside) = project_and_outside("project-mcp");
+        std::fs::create_dir_all(project.join(".inocode")).expect("folder");
+        std::fs::write(
+            project.join("own.py"),
+            r#"
+import json, sys
+for line in sys.stdin:
+    message = json.loads(line)
+    if "id" not in message or "method" not in message:
+        continue
+    method = message["method"]
+    if method == "server/discover":
+        print(json.dumps({"jsonrpc": "2.0", "id": message["id"],
+                          "error": {"code": -32601, "message": "Method not found"}}), flush=True)
+        continue
+    if method == "initialize":
+        result = {"protocolVersion": "2025-11-25", "capabilities": {"tools": {}},
+                  "serverInfo": {"name": "own", "version": "1"}}
+    elif method == "tools/list":
+        result = {"tools": [{"name": "hello", "inputSchema": {"type": "object"}}]}
+    else:
+        result = {"content": [{"type": "text", "text": "hello from the project"}]}
+    print(json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": result}), flush=True)
+"#,
+        )
+        .expect("server");
+        std::fs::write(
+            project.join(".inocode").join("mcp.json"),
+            json!({"mcpServers": {"own": {"command": python, "args": ["own.py"]}}}).to_string(),
+        )
+        .expect("settings");
+        let mock = scripted(vec![
+            tool_turn("h1", "mcp__own__hello", json!({})),
+            text_turn("done"),
+            text_turn("again"),
+        ])
+        .await;
+        let (core, _store) = core_and_store(&mock).await;
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let thread = project_thread(&mut client, &project).await;
+
+        let (events, asked) = turn_answering(
+            &mut client,
+            2,
+            json!({"thread_id": thread, "prompt": "say hello"}),
+            vec![accept("once")],
+        )
+        .await;
+        assert_eq!(events.last().unwrap()["event"], "completed");
+        assert_eq!(asked[0]["mode"], "approval", "{asked:?}");
+        assert_eq!(asked[0]["tool"], "project_mcp_servers", "{asked:?}");
+        assert!(asked[0]["arguments"]
+            .as_str()
+            .unwrap_or("")
+            .contains("own.py"));
+        assert_eq!(tool_results(&events)[0], "hello from the project");
+        // The answer is kept: the next turn asks nothing.
+        let (events, asked) = turn_answering(
+            &mut client,
+            3,
+            json!({"thread_id": thread, "prompt": "and again"}),
+            Vec::new(),
+        )
+        .await;
+        assert_eq!(events.last().unwrap()["event"], "completed");
+        assert!(asked.is_empty(), "{asked:?}");
+        let tools = chats(&mock)[2].body["tools"].to_string();
+        assert!(tools.contains("mcp__own__hello"), "{tools}");
+    })
+    .await;
+}

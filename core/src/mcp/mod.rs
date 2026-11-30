@@ -10,6 +10,7 @@ mod features;
 mod http;
 #[cfg(test)]
 mod tests;
+pub(crate) mod trust;
 
 #[cfg(test)]
 pub(crate) use features::PromptArgument;
@@ -400,7 +401,7 @@ async fn loaded(store: &Store) -> Arc<Tools> {
     let accounts = crate::connectors::store_beside(store);
     let plugins = crate::plugins::folder(store);
     let stamp = modified(&config);
-    let prints: Vec<(String, Print)> = sources(&config, &accounts, &plugins)
+    let prints: Vec<(String, Print)> = sources(&config, &accounts, &plugins, None)
         .1
         .into_iter()
         .map(|(name, _, print)| (name, print))
@@ -427,6 +428,7 @@ async fn loaded(store: &Store) -> Arc<Tools> {
         &plugins,
         &crate::connectors::Hosts::default(),
         reused,
+        None,
     )
     .await;
     tools.stamp = stamp;
@@ -435,11 +437,65 @@ async fn loaded(store: &Store) -> Arc<Tools> {
     tools
 }
 
+/// The servers of [`loaded`] with those of `project`'s `.inocode/mcp.json`
+/// when the person allowed them to start (a project's server takes the
+/// place of one of the same name), kept with the store for the project.
+/// The servers of `mcp.json`, the plugins and the connectors are the ones
+/// [`loaded`] started, shared.
+async fn loaded_in(store: &Store, project: Option<&Path>) -> Arc<Tools> {
+    let global = loaded(store).await;
+    let Some(project) = project.filter(|project| trust::allowed(store, project)) else {
+        return global;
+    };
+    let config: PathBuf = store.files_folder().with_file_name("mcp.json");
+    let accounts = crate::connectors::store_beside(store);
+    let plugins = crate::plugins::folder(store);
+    let prints: Vec<(String, Print)> = sources(&config, &accounts, &plugins, Some(project))
+        .1
+        .into_iter()
+        .map(|(name, _, print)| (name, print))
+        .collect();
+    let mut kept = store.mcp_projects().lock().await;
+    if let Some(tools) = kept
+        .get(project)
+        .filter(|tools| tools.stamp == global.stamp && tools.prints == prints)
+    {
+        return tools.clone();
+    }
+    let mut reused: HashMap<String, Served> = global
+        .servers
+        .iter()
+        .map(|served| (served.name.clone(), served.clone()))
+        .collect();
+    if let Some(old) = kept.remove(project) {
+        if old.stamp == global.stamp {
+            reused.extend(
+                old.servers
+                    .iter()
+                    .map(|served| (served.name.clone(), served.clone())),
+            );
+        }
+    }
+    let mut tools = load_reusing(
+        &config,
+        &accounts,
+        &plugins,
+        &crate::connectors::Hosts::default(),
+        reused,
+        Some(project),
+    )
+    .await;
+    tools.stamp = global.stamp;
+    let tools = Arc::new(tools);
+    kept.insert(project.to_path_buf(), tools.clone());
+    tools
+}
+
 /// The loaded tools, with the tools of each server that said they changed,
 /// or whose list is no longer fresh, listed again. Only done before a model
 /// request, so the list stays the same within one.
-async fn refreshed(store: &Store) -> Arc<Tools> {
-    let tools = loaded(store).await;
+async fn refreshed(store: &Store, project: Option<&Path>) -> Arc<Tools> {
+    let tools = loaded_in(store, project).await;
     let stale: Vec<&Served> = tools
         .servers
         .iter()
@@ -463,25 +519,44 @@ async fn refreshed(store: &Store) -> Arc<Tools> {
     if kept.as_ref().is_some_and(|kept| Arc::ptr_eq(kept, &tools)) {
         *kept = Some(rebuilt.clone());
     }
+    drop(kept);
+    if let Some(project) = project {
+        let mut kept = store.mcp_projects().lock().await;
+        if let Some(entry) = kept
+            .get_mut(project)
+            .filter(|entry| Arc::ptr_eq(entry, &tools))
+        {
+            *entry = rebuilt.clone();
+        }
+    }
     rebuilt
 }
 
 /// What went wrong when the MCP servers started, for the model; `None`
 /// when nothing did or they have not started.
-pub(crate) async fn render_problems(store: &Store) -> Option<String> {
-    let kept = store.mcp().lock().await;
-    let problems = &kept.as_ref()?.problems;
+pub(crate) async fn render_problems(store: &Store, project: Option<&Path>) -> Option<String> {
+    let in_project = match project {
+        Some(project) => store.mcp_projects().lock().await.get(project).cloned(),
+        None => None,
+    };
+    let tools = match in_project {
+        Some(tools) => tools,
+        None => store.mcp().lock().await.clone()?,
+    };
+    let problems = &tools.problems;
     (!problems.is_empty()).then(|| format!("MCP servers:\n- {}", problems.join("\n- ")))
 }
 
 /// The MCP tools to offer the model in a request after `messages`: all of
 /// them when there are fewer than `DEFER_AT`, otherwise `SEARCH` and the
 /// tools an earlier search in `messages` found.
+/// With `project`, the folder of the turn's project, its own servers too.
 pub(crate) async fn specs(
     store: &Store,
+    project: Option<&Path>,
     messages: &[crate::conversation::Message],
 ) -> Vec<ToolSpec> {
-    refreshed(store).await.offered(messages)
+    refreshed(store, project).await.offered(messages)
 }
 
 impl Tools {
@@ -718,18 +793,19 @@ const ANSWER_WAIT: Duration = Duration::from_secs(600);
 /// waits for the answer, and its progress and logs are shown.
 pub(crate) async fn call(
     store: &Store,
+    project: Option<&Path>,
     name: &str,
     arguments: &str,
     cancel: tokio::sync::watch::Receiver<bool>,
     asking: Option<Asking<'_>>,
 ) -> Option<Result<String, String>> {
     if name == SEARCH {
-        return Some(loaded(store).await.search(arguments));
+        return Some(loaded_in(store, project).await.search(arguments));
     }
     if !name.starts_with(PREFIX) {
         return None;
     }
-    let tools = loaded(store).await;
+    let tools = loaded_in(store, project).await;
     let (slot, tool) = tools.routes.get(name)?;
     let arguments: Value = if arguments.trim().is_empty() {
         json!({})
@@ -1966,7 +2042,7 @@ async fn load(
     plugins: &Path,
     hosts: &crate::connectors::Hosts,
 ) -> Tools {
-    load_reusing(config, accounts, plugins, hosts, HashMap::new()).await
+    load_reusing(config, accounts, plugins, hosts, HashMap::new(), None).await
 }
 
 /// The configuration of `mcp.json`, and its servers and those of the
@@ -1976,6 +2052,7 @@ fn sources(
     config: &Path,
     accounts: &Path,
     plugins: &Path,
+    project: Option<&Path>,
 ) -> (Config, Vec<(String, Source, Print)>, Vec<String>) {
     let mut problems = Vec::new();
     let mut config = configured(config);
@@ -2016,6 +2093,25 @@ fn sources(
             }
         }
     }
+    if let Some((_, servers)) = project.and_then(trust::servers) {
+        let project = project.expect("servers come from a project");
+        for (name, written) in servers {
+            let text = written.to_string();
+            match serde_json::from_value::<ServerConfig>(written) {
+                Ok(mut settings) => {
+                    settings.folder = Some(project.to_path_buf());
+                    settings.sign_ins = Some(accounts.to_path_buf());
+                    let print = Print::of(Some(text), &settings);
+                    sources.retain(|(other, _, _)| *other != name);
+                    sources.push((name, Source::Configured(settings), print));
+                }
+                Err(error) => problems.push(format!(
+                    "server {name} of {} is not valid: {error}",
+                    trust::file(project).display()
+                )),
+            }
+        }
+    }
     (config, sources, problems)
 }
 
@@ -2027,9 +2123,10 @@ async fn load_reusing(
     plugins: &Path,
     hosts: &crate::connectors::Hosts,
     reused: HashMap<String, Served>,
+    project: Option<&Path>,
 ) -> Tools {
     let mut tools = Tools::default();
-    let (config, configured, problems) = sources(config, accounts, plugins);
+    let (config, configured, problems) = sources(config, accounts, plugins, project);
     tools.problems = problems;
     tools.prints = configured
         .iter()

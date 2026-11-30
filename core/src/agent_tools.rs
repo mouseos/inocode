@@ -307,6 +307,7 @@ pub(crate) async fn run(context: &Context<'_>, name: &str, arguments: &str) -> O
                 .join(format!("thread-{}", context.session.0));
             mcp::resource_tool(
                 context.store,
+                context.folder,
                 name,
                 arguments,
                 asking(context),
@@ -322,6 +323,7 @@ pub(crate) async fn run(context: &Context<'_>, name: &str, arguments: &str) -> O
         _ => {
             mcp::call(
                 context.store,
+                context.folder,
                 name,
                 arguments,
                 context.cancel.clone(),

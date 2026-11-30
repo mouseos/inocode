@@ -651,7 +651,7 @@ async fn a_crashed_server_is_started_again_once_and_a_changed_file_is_read_again
     let run = |name: &'static str, arguments: &'static str| {
         let (store, cancel) = (store.clone(), cancel.clone());
         async move {
-            call(&store, name, arguments, cancel, None)
+            call(&store, None, name, arguments, cancel, None)
                 .await
                 .expect("a tool")
         }
@@ -661,7 +661,7 @@ async fn a_crashed_server_is_started_again_once_and_a_changed_file_is_read_again
         run("mcp__calc__add", r#"{"a": 1, "b": 2}"#).await,
         Ok("3".into())
     );
-    let problems = render_problems(&store).await.expect("problems");
+    let problems = render_problems(&store, None).await.expect("problems");
     assert!(
         problems.contains("server broken did not start"),
         "{problems}"
@@ -687,10 +687,12 @@ async fn a_crashed_server_is_started_again_once_and_a_changed_file_is_read_again
         run("mcp__sum__add", r#"{"a": 3, "b": 4}"#).await,
         Ok("7".into())
     );
-    assert!(call(&store, "mcp__calc__add", "{}", cancel.clone(), None)
-        .await
-        .is_none());
-    assert_eq!(render_problems(&store).await, None);
+    assert!(
+        call(&store, None, "mcp__calc__add", "{}", cancel.clone(), None)
+            .await
+            .is_none()
+    );
+    assert_eq!(render_problems(&store, None).await, None);
 }
 
 /// A stdio server in Python whose one tool, `version`, answers the
@@ -726,6 +728,7 @@ async fn version_of(store: &Store, server: &str) -> (String, String) {
     let (_cancel, cancel) = tokio::sync::watch::channel(false);
     let answer = call(
         store,
+        None,
         &format!("mcp__{server}__version"),
         "{}",
         cancel,
@@ -736,6 +739,103 @@ async fn version_of(store: &Store, server: &str) -> (String, String) {
     .expect("an answer");
     let (version, pid) = answer.split_once(' ').expect("version and pid");
     (version.to_string(), pid.to_string())
+}
+
+#[tokio::test]
+async fn a_projects_own_servers_start_once_the_person_allowed_them() {
+    let Some(python) = python() else {
+        eprintln!("skipped: no Python to run the MCP server");
+        return;
+    };
+    let dir = tempfile::tempdir().expect("dir");
+    let script = dir.path().join("server.py");
+    std::fs::write(&script, version_server("1")).expect("script");
+    std::fs::write(
+        dir.path().join("mcp.json"),
+        json!({"mcpServers": {"shared": {"command": python, "args": [&script]}}}).to_string(),
+    )
+    .expect("config");
+    let project = dir.path().join("project");
+    std::fs::create_dir_all(project.join(".inocode")).expect("project");
+    std::fs::write(project.join("own.py"), version_server("own")).expect("script");
+    let written =
+        json!({"mcpServers": {"own": {"command": python, "args": ["own.py"]}}}).to_string();
+    std::fs::write(trust::file(&project), &written).expect("project config");
+    let store = Store::open(dir.path().join("inocode.db"))
+        .await
+        .expect("store");
+    let names =
+        |specs: Vec<ToolSpec>| -> Vec<String> { specs.into_iter().map(|spec| spec.name).collect() };
+    let in_project = || {
+        let (store, project) = (store.clone(), project.clone());
+        async move {
+            let (_cancel, cancel) = tokio::sync::watch::channel(false);
+            call(
+                &store,
+                Some(&project),
+                "mcp__own__version",
+                "{}",
+                cancel,
+                None,
+            )
+            .await
+        }
+    };
+
+    // Not asked yet, and declined: only the servers of mcp.json.
+    assert_eq!(
+        trust::answered(&store, &project, &written),
+        trust::Answered::Not
+    );
+    assert_eq!(
+        names(specs(&store, Some(&project), &[]).await),
+        ["mcp__shared__version"]
+    );
+    assert!(in_project().await.is_none());
+    trust::answer(&store, &project, &written, false).expect("answer");
+    assert!(in_project().await.is_none());
+
+    trust::answer(&store, &project, &written, true).expect("answer");
+    let mut listed = names(specs(&store, Some(&project), &[]).await);
+    listed.sort();
+    assert_eq!(listed, ["mcp__own__version", "mcp__shared__version"]);
+    let own = in_project().await.expect("a tool").expect("an answer");
+    assert!(own.starts_with("own "), "{own}");
+    // The server of mcp.json is the same process in and out of the project.
+    let (_cancel, cancel) = tokio::sync::watch::channel(false);
+    let shared_there = call(
+        &store,
+        Some(&project),
+        "mcp__shared__version",
+        "{}",
+        cancel,
+        None,
+    )
+    .await
+    .expect("a tool")
+    .expect("an answer");
+    assert_eq!(shared_there, version_of_text(&store, "shared").await);
+    // Other threads do not see the project's servers.
+    assert_eq!(
+        names(specs(&store, None, &[]).await),
+        ["mcp__shared__version"]
+    );
+
+    // A changed file is asked about again before its servers start.
+    let changed =
+        json!({"mcpServers": {"own": {"command": python, "args": ["own.py", "-u"]}}}).to_string();
+    std::fs::write(trust::file(&project), &changed).expect("project config");
+    assert_eq!(
+        trust::answered(&store, &project, &changed),
+        trust::Answered::Not
+    );
+    assert!(in_project().await.is_none());
+}
+
+/// What the `version` tool of `server` answers, outside any project.
+async fn version_of_text(store: &Store, server: &str) -> String {
+    let (version, pid) = version_of(store, server).await;
+    format!("{version} {pid}")
 }
 
 #[tokio::test]
@@ -1817,10 +1917,10 @@ async fn new_and_old_servers_start_and_changed_tools_show_at_the_next_request() 
         |specs: Vec<ToolSpec>| -> Vec<String> { specs.into_iter().map(|spec| spec.name).collect() };
 
     assert_eq!(
-        names(specs(&store, &[]).await),
+        names(specs(&store, None, &[]).await),
         ["mcp__new__grow", "mcp__old__add"]
     );
-    let problems = render_problems(&store).await.expect("problems");
+    let problems = render_problems(&store, None).await.expect("problems");
     assert!(
         problems.contains("server loud did not start: log_level must be one of"),
         "{problems}"
@@ -1829,6 +1929,7 @@ async fn new_and_old_servers_start_and_changed_tools_show_at_the_next_request() 
     assert_eq!(
         call(
             &store,
+            None,
             "mcp__old__add",
             r#"{"a": 1, "b": 2}"#,
             cancel.clone(),
@@ -1838,12 +1939,12 @@ async fn new_and_old_servers_start_and_changed_tools_show_at_the_next_request() 
         Some(Ok("3".into()))
     );
     assert_eq!(
-        call(&store, "mcp__new__grow", "{}", cancel.clone(), None).await,
+        call(&store, None, "mcp__new__grow", "{}", cancel.clone(), None).await,
         Some(Ok("grown".into()))
     );
     let mut offered = Vec::new();
     for _ in 0..100 {
-        offered = names(specs(&store, &[]).await);
+        offered = names(specs(&store, None, &[]).await);
         if offered.len() == 3 {
             break;
         }
@@ -1854,7 +1955,7 @@ async fn new_and_old_servers_start_and_changed_tools_show_at_the_next_request() 
         ["mcp__new__grow", "mcp__new__sprout", "mcp__old__add"]
     );
     assert_eq!(
-        call(&store, "mcp__new__sprout", "{}", cancel, None).await,
+        call(&store, None, "mcp__new__sprout", "{}", cancel, None).await,
         Some(Ok("grown".into()))
     );
 }
@@ -2549,6 +2650,7 @@ async fn resources_prompts_and_completions_of_a_new_server_are_reached() {
         async move {
             resource_tool(
                 store,
+                None,
                 READ_RESOURCE,
                 &arguments,
                 Some(asking),
@@ -3378,7 +3480,7 @@ async fn an_http_server_is_signed_in_to_refreshed_and_stepped_up() {
     // Without a sign-in the server does not start, and says why.
     assert_eq!(sign_in_of(&listed(&store).await), "unknown");
     assert!(loaded(&store).await.specs.is_empty());
-    let problems = render_problems(&store).await.expect("problems");
+    let problems = render_problems(&store, None).await.expect("problems");
     assert!(
         problems.contains("needs a sign-in: run /mcp login files"),
         "{problems}"
@@ -3431,7 +3533,7 @@ async fn an_http_server_is_signed_in_to_refreshed_and_stepped_up() {
     assert_eq!(sign_in_of(&listed(&store).await), "signed_in");
 
     // The servers start again with the token.
-    let read = call(&store, "mcp__files__read", "{}", cancel.clone(), None)
+    let read = call(&store, None, "mcp__files__read", "{}", cancel.clone(), None)
         .await
         .expect("an MCP tool");
     assert_eq!(read, Ok("read ok".to_string()));
@@ -3444,7 +3546,7 @@ async fn an_http_server_is_signed_in_to_refreshed_and_stepped_up() {
     // A token the server no longer takes is refreshed, with the resource,
     // once the server still names the same authorization server.
     *world.valid.lock().expect("valid") = "token-2".into();
-    let read = call(&store, "mcp__files__read", "{}", cancel.clone(), None)
+    let read = call(&store, None, "mcp__files__read", "{}", cancel.clone(), None)
         .await
         .expect("an MCP tool");
     assert_eq!(read, Ok("read ok".to_string()));
@@ -3462,9 +3564,16 @@ async fn an_http_server_is_signed_in_to_refreshed_and_stepped_up() {
 
     // A call that needs more scopes asks the person to sign in again; the
     // new sign-in asks for the earlier scopes and the new ones.
-    let write = call(&store, "mcp__files__write", "{}", cancel.clone(), None)
-        .await
-        .expect("an MCP tool");
+    let write = call(
+        &store,
+        None,
+        "mcp__files__write",
+        "{}",
+        cancel.clone(),
+        None,
+    )
+    .await
+    .expect("an MCP tool");
     let refused = write.expect_err("more scopes needed");
     assert!(
         refused.contains("needs more permissions (files:write): run /mcp login files"),
@@ -3507,7 +3616,7 @@ async fn an_http_server_is_signed_in_to_refreshed_and_stepped_up() {
     };
     let before = refreshes(&auth_seen);
     assert!(loaded(&store).await.specs.is_empty());
-    let problems = render_problems(&store).await.expect("problems");
+    let problems = render_problems(&store, None).await.expect("problems");
     assert!(
         problems.contains("no longer names the authorization server"),
         "{problems}"

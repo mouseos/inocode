@@ -645,6 +645,8 @@ struct Inner {
     /// stopped when they are forgotten or the last copy of the store is
     /// dropped.
     mcp: tokio::sync::Mutex<Option<Arc<crate::mcp::Tools>>>,
+    /// The MCP servers of each project folder whose own servers are allowed.
+    mcp_projects: tokio::sync::Mutex<HashMap<PathBuf, Arc<crate::mcp::Tools>>>,
     /// Questions waiting for the person's answer, by id, with the thread
     /// whose turn asked and the question as it was reported.
     elicitations: Mutex<HashMap<u64, Waiting>>,
@@ -686,10 +688,17 @@ impl Store {
         &self.inner.mcp
     }
 
+    pub(crate) fn mcp_projects(
+        &self,
+    ) -> &tokio::sync::Mutex<HashMap<PathBuf, Arc<crate::mcp::Tools>>> {
+        &self.inner.mcp_projects
+    }
+
     /// Lets the MCP servers start anew at their next use, as after a plugin
     /// is installed.
     pub(crate) async fn forget_mcp(&self) {
         *self.inner.mcp.lock().await = None;
+        self.inner.mcp_projects.lock().await.clear();
     }
 
     /// Registers a question for the person: its id, and where the answer
@@ -1023,6 +1032,7 @@ impl Store {
                 writer: Mutex::new(writer),
                 readers: Mutex::new(Vec::new()),
                 mcp: tokio::sync::Mutex::new(None),
+                mcp_projects: tokio::sync::Mutex::new(HashMap::new()),
                 elicitations: Mutex::new(HashMap::new()),
                 next_elicitation: std::sync::atomic::AtomicU64::new(last_elicitation),
                 titles: tokio::sync::broadcast::channel(TITLES_KEPT).0,

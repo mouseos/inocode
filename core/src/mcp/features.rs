@@ -68,6 +68,7 @@ pub(super) fn resource_specs() -> Vec<ToolSpec> {
 /// resource holds are saved in `images` and returned to be shown.
 pub(crate) async fn resource_tool(
     store: &Store,
+    project: Option<&Path>,
     name: &str,
     arguments: &str,
     asking: Option<Asking<'_>>,
@@ -92,7 +93,7 @@ pub(crate) async fn resource_tool(
         Ok(arguments) => arguments,
         Err(error) => return Some(Err(format!("invalid arguments: {error}"))),
     };
-    let tools = loaded(store).await;
+    let tools = super::loaded_in(store, project).await;
     if method != "resources/read" {
         let listed = listed(&tools, arguments.server.as_deref(), method, key).await;
         return Some(listed.map(|listed| (listed.to_string(), Vec::new())));
