@@ -1,6 +1,8 @@
-//! `inocode-server import mcp` as a process: the servers of Claude Code
+//! `inocode-server import` as a process: the MCP servers of Claude Code
 //! and Codex copied into `mcp.json`, a project's into its own file, and a
-//! server of the same name replaced only when the person says so
+//! server of the same name replaced only when the person says so; the
+//! plugins of Claude Code copied on or off, one inocode has at another
+//! version replaced only when the person says so
 //! (docs/evidence/harness-import.md).
 
 use std::io::Write;
@@ -115,5 +117,75 @@ fn servers_are_copied_and_one_of_the_same_name_is_replaced_only_when_asked() {
     assert_eq!(
         servers(&target)["files"],
         json!({"command": "other-files-mcp"})
+    );
+}
+
+fn plugin(folder: &Path, name: &str, version: &str) {
+    std::fs::create_dir_all(folder.join(".claude-plugin")).expect("plugin");
+    std::fs::write(
+        folder.join(".claude-plugin").join("plugin.json"),
+        json!({"name": name, "version": version}).to_string(),
+    )
+    .expect("manifest");
+}
+
+#[test]
+fn plugins_are_copied_on_or_off_and_another_version_is_replaced_only_when_asked() {
+    let home = home("plugins");
+    let cache = home
+        .join(".claude")
+        .join("plugins")
+        .join("cache")
+        .join("official");
+    plugin(&cache.join("notes"), "notes", "2.0.0");
+    plugin(&cache.join("lint"), "lint", "1.0.0");
+    std::fs::write(
+        home.join(".claude")
+            .join("plugins")
+            .join("installed_plugins.json"),
+        json!({"version": 2, "plugins": {
+            "notes@official": [{"scope": "user", "installPath": cache.join("notes")}],
+            "lint@official": [{"scope": "user", "installPath": cache.join("lint")}]
+        }})
+        .to_string(),
+    )
+    .expect("installed");
+    std::fs::write(
+        home.join(".claude").join("settings.json"),
+        json!({"enabledPlugins": {"lint@official": false}}).to_string(),
+    )
+    .expect("settings");
+    let root = home.join(".inocode").join("plugins");
+    plugin(
+        &root.join("installed").join("official").join("notes"),
+        "notes",
+        "1.0.0",
+    );
+
+    let said = import(&home, &["plugins"], "n\n");
+    assert!(said.contains("Replace it?"), "{said}");
+    let version = |name: &str| -> Value {
+        let text = std::fs::read_to_string(
+            root.join("installed")
+                .join("official")
+                .join(name)
+                .join(".claude-plugin")
+                .join("plugin.json"),
+        )
+        .expect("manifest");
+        serde_json::from_str::<Value>(&text).expect("json")["version"].clone()
+    };
+    assert_eq!(version("notes"), "1.0.0", "{said}");
+    assert_eq!(version("lint"), "1.0.0", "{said}");
+    let off: Value =
+        serde_json::from_str(&std::fs::read_to_string(root.join("disabled.json")).expect("off"))
+            .expect("json");
+    assert_eq!(off, json!(["lint@official"]));
+
+    let said = import(&home, &["plugins"], "y\n");
+    assert_eq!(version("notes"), "2.0.0", "{said}");
+    assert!(
+        said.contains("lint@official: already installed at version 1.0.0"),
+        "{said}"
     );
 }

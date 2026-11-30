@@ -1,7 +1,9 @@
 //! Copying what other harnesses set up into inocode
 //! (docs/evidence/harness-import.md): the MCP servers of Claude Code, Codex
 //! and Claude Desktop, written once into `mcp.json`, or a project's
-//! `.inocode/mcp.json` for the servers Claude Code keeps for that project.
+//! `.inocode/mcp.json` for the servers Claude Code keeps for that project;
+//! and the plugins Claude Code and Codex installed, copied with whether
+//! they are on.
 
 use std::path::{Path, PathBuf};
 
@@ -322,6 +324,144 @@ pub fn write(path: &Path, servers: &[(String, Value)]) -> Result<String, String>
     Ok(text)
 }
 
+/// A plugin another harness installed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Plugin {
+    /// The harness it was installed in.
+    pub source: &'static str,
+    pub catalog: String,
+    pub name: String,
+    pub version: Option<String>,
+    /// Where its files are.
+    pub folder: PathBuf,
+    pub enabled: bool,
+}
+
+/// The catalogs of Codex's own plugins, which rely on the Codex app.
+const CODEX_OWN: [&str; 2] = ["openai-bundled", "openai-primary-runtime"];
+
+/// The plugins Claude Code and Codex installed under `home`, and what was
+/// left out or could not be read.
+pub fn plugins(home: &Path) -> (Vec<Plugin>, Vec<String>) {
+    let mut found = Vec::new();
+    let mut notes = Vec::new();
+    let claude = home.join(".claude");
+    let installed = claude.join("plugins").join("installed_plugins.json");
+    let enabled = read_json(&claude.join("settings.json"), &mut notes)
+        .and_then(|settings| settings.get("enabledPlugins").cloned())
+        .unwrap_or(Value::Null);
+    if let Some(installed) = read_json(&installed, &mut notes) {
+        let listed = installed
+            .get("plugins")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        for (id, entries) in listed {
+            let Some((name, catalog)) = id.rsplit_once('@') else {
+                continue;
+            };
+            let entries = entries.as_array().cloned().unwrap_or_default();
+            let Some(entry) = entries
+                .iter()
+                .find(|entry| entry["scope"].as_str() != Some("project"))
+            else {
+                notes.push(format!(
+                    "Claude Code's plugin {id} is installed for one project only, so it is \
+                     not copied"
+                ));
+                continue;
+            };
+            let Some(folder) = entry["installPath"].as_str() else {
+                continue;
+            };
+            found.push(Plugin {
+                source: "Claude Code",
+                catalog: catalog.to_string(),
+                name: name.to_string(),
+                version: crate::plugins::version(Path::new(folder))
+                    .or_else(|| entry["version"].as_str().map(str::to_string)),
+                folder: PathBuf::from(folder),
+                enabled: enabled.get(&id).and_then(Value::as_bool) != Some(false),
+            });
+        }
+    }
+    let codex = home.join(".codex");
+    let config = codex.join("config.toml");
+    let listed = std::fs::read_to_string(&config)
+        .ok()
+        .and_then(|text| text.parse::<toml_edit::DocumentMut>().ok())
+        .and_then(|document| document.get("plugins").and_then(toml_json));
+    for (id, settings) in listed
+        .as_ref()
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+    {
+        let Some((name, catalog)) = id.rsplit_once('@') else {
+            continue;
+        };
+        if CODEX_OWN.contains(&catalog) {
+            notes.push(format!(
+                "Codex's plugin {id} relies on the Codex app, so it is not copied"
+            ));
+            continue;
+        }
+        let versions = codex.join("plugins").join("cache").join(catalog).join(name);
+        let Some(folder) = newest_version(&versions) else {
+            notes.push(format!(
+                "Codex's plugin {id} has no files in {}, so it is not copied",
+                versions.display()
+            ));
+            continue;
+        };
+        found.push(Plugin {
+            source: "Codex",
+            catalog: catalog.to_string(),
+            name: name.to_string(),
+            version: crate::plugins::version(&folder).or_else(|| {
+                folder
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+            }),
+            folder,
+            enabled: settings.get("enabled").and_then(Value::as_bool) != Some(false),
+        });
+    }
+    (found, notes)
+}
+
+/// The version folder of a Codex plugin changed last, leaving out the
+/// `latest` that names one of the others.
+fn newest_version(versions: &Path) -> Option<PathBuf> {
+    std::fs::read_dir(versions)
+        .ok()?
+        .flatten()
+        .filter(|item| item.file_name() != "latest")
+        .filter(|item| item.file_type().is_ok_and(|kind| kind.is_dir()))
+        .filter_map(|item| Some((item.metadata().ok()?.modified().ok()?, item.path())))
+        .max()
+        .map(|(_, path)| path)
+}
+
+/// The version of the plugin `name@catalog` installed in inocode's plugin
+/// folder `root`; `None` when it is not installed.
+pub fn installed_version(root: &Path, catalog: &str, name: &str) -> Option<Option<String>> {
+    crate::plugins::installed_version(root, catalog, name)
+}
+
+/// Installs `plugin` in inocode's plugin folder `root` (`~/.inocode/plugins`),
+/// in the place of the one of the same name and catalog, turned on or off
+/// as it was.
+pub fn install(root: &Path, plugin: &Plugin) -> Result<(), String> {
+    crate::plugins::place(
+        root,
+        &plugin.catalog,
+        &plugin.name,
+        &plugin.folder,
+        plugin.enabled,
+    )
+}
+
 /// `project`'s own `.inocode/mcp.json`.
 pub fn project_file(project: &Path) -> PathBuf {
     crate::mcp::trust::file(project)
@@ -342,6 +482,93 @@ pub fn write_project(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_plugins_of_claude_code_and_codex_are_found_and_installed_on_or_off() {
+        let home = tempfile::tempdir().expect("home");
+        let claude = home.path().join(".claude").join("plugins");
+        let notes_folder = claude
+            .join("cache")
+            .join("official")
+            .join("notes")
+            .join("1.0.0");
+        std::fs::create_dir_all(notes_folder.join(".claude-plugin")).expect("plugin");
+        std::fs::write(
+            notes_folder.join(".claude-plugin").join("plugin.json"),
+            r#"{"name": "notes", "version": "1.0.0"}"#,
+        )
+        .expect("manifest");
+        std::fs::create_dir_all(notes_folder.join(".git")).expect("git");
+        std::fs::write(
+            claude.join("installed_plugins.json"),
+            json!({"version": 2, "plugins": {
+                "notes@official": [{"scope": "user", "installPath": notes_folder, "version": "1.0.0"}],
+                "local@official": [{"scope": "project", "installPath": "x", "projectPath": "y"}]
+            }})
+            .to_string(),
+        )
+        .expect("installed");
+        std::fs::write(
+            home.path().join(".claude").join("settings.json"),
+            json!({"enabledPlugins": {"notes@official": false}}).to_string(),
+        )
+        .expect("settings");
+        let codex = home.path().join(".codex");
+        let lint = codex
+            .join("plugins")
+            .join("cache")
+            .join("curated")
+            .join("lint");
+        std::fs::create_dir_all(lint.join("0.1.0").join(".codex-plugin")).expect("old");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::create_dir_all(lint.join("0.2.0").join(".codex-plugin")).expect("new");
+        std::fs::write(
+            lint.join("0.2.0").join(".codex-plugin").join("plugin.json"),
+            r#"{"name": "lint", "version": "0.2.0"}"#,
+        )
+        .expect("manifest");
+        std::fs::write(
+            codex.join("config.toml"),
+            "[plugins.\"lint@curated\"]\nenabled = true\n\n\
+             [plugins.\"browser@openai-bundled\"]\nenabled = true\n",
+        )
+        .expect("config");
+
+        let (found, notes) = plugins(home.path());
+        assert_eq!(found.len(), 2, "{found:?}");
+        let notes_plugin = found
+            .iter()
+            .find(|plugin| plugin.name == "notes")
+            .expect("notes");
+        assert!(!notes_plugin.enabled);
+        assert_eq!(notes_plugin.version.as_deref(), Some("1.0.0"));
+        let lint_plugin = found
+            .iter()
+            .find(|plugin| plugin.name == "lint")
+            .expect("lint");
+        assert!(lint_plugin.enabled);
+        assert_eq!(lint_plugin.folder, lint.join("0.2.0"));
+        assert!(notes.iter().any(|note| note.contains("local@official")));
+        assert!(notes
+            .iter()
+            .any(|note| note.contains("browser@openai-bundled")));
+
+        let root = home.path().join(".inocode").join("plugins");
+        assert_eq!(installed_version(&root, "official", "notes"), None);
+        for plugin in &found {
+            install(&root, plugin).expect("installed");
+        }
+        assert_eq!(
+            installed_version(&root, "official", "notes"),
+            Some(Some("1.0.0".to_string()))
+        );
+        assert!(!root.join("installed/official/notes/.git").exists());
+        let on: Vec<String> = crate::plugins::Installed::all(&root)
+            .iter()
+            .map(crate::plugins::Installed::id)
+            .collect();
+        assert_eq!(on, ["lint@curated"]);
+    }
 
     #[test]
     fn the_servers_of_claude_code_codex_and_claude_desktop_are_found_and_written() {

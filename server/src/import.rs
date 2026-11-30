@@ -3,7 +3,9 @@
 //! `--project` the servers Claude Code keeps for that folder into its
 //! `.inocode/mcp.json` (docs/evidence/harness-import.md). A server whose
 //! name the file already has with other settings is replaced only when the
-//! person says so.
+//! person says so. `import plugins` copies the plugins Claude Code and Codex
+//! installed, on or off as there; one inocode has at another version is
+//! replaced only when the person says so.
 
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -16,10 +18,11 @@ pub(crate) fn run(words: Vec<String>, data: &Path) -> io::Result<()> {
     let project = match words.as_slice() {
         ["mcp"] => None,
         ["mcp", "--project", folder] => Some(PathBuf::from(folder)),
+        ["plugins"] => return plugins(data),
         _ => {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "usage: inocode-server import mcp [--project <folder>]",
+                "usage: inocode-server import mcp [--project <folder>] | import plugins",
             ))
         }
     };
@@ -98,6 +101,54 @@ fn choose(
         chosen.push((server.name, server.settings));
     }
     Ok(chosen)
+}
+
+fn plugins(data: &Path) -> io::Result<()> {
+    let home = home().ok_or_else(|| io::Error::other("no home folder"))?;
+    let (found, notes) = import::plugins(&home);
+    for note in &notes {
+        println!("{note}");
+    }
+    let root = data.join("plugins");
+    let mut answers = io::stdin().lock();
+    let mut copied = 0;
+    for plugin in found {
+        let id = format!("{}@{}", plugin.name, plugin.catalog);
+        let shown = |version: &Option<String>| version.clone().unwrap_or_else(|| "unknown".into());
+        match import::installed_version(&root, &plugin.catalog, &plugin.name) {
+            Some(version) if version.is_some() && version == plugin.version => {
+                println!("{id}: already installed at version {}", shown(&version));
+                continue;
+            }
+            Some(version) => {
+                println!(
+                    "{id} of {} is version {}; inocode has version {}",
+                    plugin.source,
+                    shown(&plugin.version),
+                    shown(&version)
+                );
+                print!("Replace it? [y/N] ");
+                io::stdout().flush()?;
+                let mut answer = String::new();
+                answers.read_line(&mut answer)?;
+                if !matches!(answer.trim(), "y" | "Y" | "yes") {
+                    println!("{id}: kept as it is");
+                    continue;
+                }
+            }
+            None => {}
+        }
+        import::install(&root, &plugin).map_err(io::Error::other)?;
+        println!(
+            "{id}: from {}, version {}, {}",
+            plugin.source,
+            shown(&plugin.version),
+            if plugin.enabled { "on" } else { "off" }
+        );
+        copied += 1;
+    }
+    println!("{copied} plugins copied into {}", root.display());
+    Ok(())
 }
 
 /// The person's home folder, where the other harnesses keep their files.

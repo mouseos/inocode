@@ -27,7 +27,8 @@
 //! account's usage (rate-limit windows or the DeepAI Theos allowance).
 //!
 //! `import mcp [--project <folder>]` copies the MCP servers of Claude Code,
-//! Codex and Claude Desktop into inocode (docs/evidence/harness-import.md).
+//! Codex and Claude Desktop into inocode, `import plugins` the plugins of
+//! Claude Code and Codex (docs/evidence/harness-import.md).
 //!
 //! `run [--json] [--mode M] [--thread N] [--project F] "<instruction>"`
 //! runs one turn without a person to ask and prints its answer

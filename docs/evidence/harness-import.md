@@ -19,8 +19,20 @@
 - 同じ名前：書く先に同じ名前で同じ設定があれば何もしない。違う設定なら、両方を見せて置き換えるか聞く（`[y/N]`、答えがなければ置き換えない）。読む元どうしで同じ名前のときも、先に写したものとして同じように聞く（読む順は Claude Code、Codex、Claude Desktop）。
 - 依存：Codex の TOML を読むために `toml_edit`（0.25、`parse` だけ）を足した。もともと別の依存を通して `Cargo.lock` にあり、新しく取ってくるものはない。
 
+## プラグイン
+
+- コマンド：`inocode-server import plugins`。入れ済みのフォルダーを `~/.inocode/plugins/installed/<カタログ>/<名前>` に写す（`.git` とリンクは写さない。inocode の入れ方と同じ）。通信はしない。
+- 読む元：
+  - Claude Code：`~/.claude/plugins/installed_plugins.json` の `plugins`（`名前@カタログ` ごとの `installPath`）。オンかオフかは `~/.claude/settings.json` の `enabledPlugins`（`false` と書かれたものだけオフ）。1 つのプロジェクトだけに入れたもの（`scope: "project"`）は写さず、そう伝える（inocode のプラグインはプロジェクトごとでないため）。
+  - Codex：`~/.codex/config.toml` の `[plugins."名前@カタログ"]`（`enabled`）と、`~/.codex/plugins/cache/<カタログ>/<名前>/` の版のフォルダーのうち最後に変わったもの（`latest` は除く）。`openai-bundled`・`openai-primary-runtime` のものは Codex アプリの中の仕組みを前提にするので写さず、そう伝える。
+- オンとオフ：向こうと同じにする（オフは inocode の `disabled.json` に入れる）。
+- 同じプラグイン：inocode に同じ名前とカタログがあり、マニフェストの版が同じなら何もしない。版が違うか分からなければ、両方の版を見せて置き換えるか聞く（答えがなければ置き換えない）。
+- ユーザーの承認：2026-11-30、入れ方の質問で「フォルダーを写す」、対象の質問で「全部、オンオフも写す」、Codex 内蔵の質問で「入れない」、同じものの質問で「人に聞く」。
+
 ## 検証
 
 - `core/src/import.rs` の `the_servers_of_claude_code_codex_and_claude_desktop_are_found_and_written`：3 つのハーネスの形からの変換、写さない項目と `${NAME}`・`bearer_token_env_var` の知らせ、`enabled = false` を写さないこと、プロジェクトの分（`.mcp.json` と `~/.claude.json` の `projects`）、ほかの項目を残す書き込み、プロジェクトのファイルが承認済みになること。
 - `server/tests/import_command.rs`（プロセスとして）：同じ名前で違う設定を `y` で置き換え、`n` で残す。プロジェクトの分がそのフォルダーの `.inocode/mcp.json` に書かれ、承認済みになる。答えがなければ置き換えない。
+- `core/src/import.rs` の `the_plugins_of_claude_code_and_codex_are_found_and_installed_on_or_off`：Claude Code のオフのプラグインとプロジェクトだけのものの扱い、Codex の新しい版のフォルダーと内蔵カタログを写さないこと、`.git` を写さないこと、オンオフの写し。
+- `server/tests/import_command.rs` の `plugins_are_copied_on_or_off_and_another_version_is_replaced_only_when_asked`：別の版を `n` で残し `y` で置き換える、オフがオフのまま、同じ版は何もしない。
 - 未検証：本物の Claude Code・Codex・Claude Desktop のファイルからの取り込み（形は公式の説明と手元のファイルの形で確かめた）。

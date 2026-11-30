@@ -654,6 +654,58 @@ fn write_disabled(root: &Path, ids: &std::collections::BTreeSet<String>) -> Resu
         .map_err(|error| format!("cannot write {}: {error}", path.display()))
 }
 
+/// The version the manifest of the installed plugin `name@catalog` under
+/// `root` names; `None` when it is not installed.
+pub(crate) fn installed_version(root: &Path, catalog: &str, name: &str) -> Option<Option<String>> {
+    let folder = installed_at(root, catalog, name);
+    folder.is_dir().then(|| version(&folder))
+}
+
+/// The version the manifest of the plugin in `folder` names.
+pub(crate) fn version(folder: &Path) -> Option<String> {
+    manifest(folder)
+        .get("version")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+}
+
+/// Installs a copy of the folder `from` as the plugin `name@catalog` under
+/// `root`, in the place of the one there, turned on or off.
+pub(crate) fn place(
+    root: &Path,
+    catalog: &str,
+    name: &str,
+    from: &Path,
+    enabled: bool,
+) -> Result<(), String> {
+    if !plain(catalog) || !plain(name) {
+        return Err(format!(
+            "{name}@{catalog} is not a plugin name inocode keeps"
+        ));
+    }
+    let target = installed_at(root, catalog, name);
+    let partial = target.with_file_name(format!(".{name}.partial"));
+    let _ = std::fs::remove_dir_all(&partial);
+    copy_folder(from, &partial)
+        .map_err(|error| format!("cannot copy {}: {error}", from.display()))?;
+    if target.exists() {
+        std::fs::remove_dir_all(&target)
+            .map_err(|error| format!("cannot remove {}: {error}", target.display()))?;
+    }
+    std::fs::rename(&partial, &target)
+        .map_err(|error| format!("cannot put {} in place: {error}", target.display()))?;
+    let id = format!("{name}@{catalog}");
+    let mut off = disabled(root);
+    let changed = match enabled {
+        true => off.remove(&id),
+        false => off.insert(id),
+    };
+    if changed {
+        write_disabled(root, &off)?;
+    }
+    Ok(())
+}
+
 /// `name@catalog`, split, for an installed plugin.
 fn installed_id<'a>(root: &Path, plugin: &'a str) -> Result<(&'a str, &'a str), String> {
     let (name, catalog) = plugin
