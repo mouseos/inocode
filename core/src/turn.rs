@@ -566,6 +566,10 @@ fn next_step(stop: StopReason, steered: bool, cuts: u32) -> Step {
         StopReason::Length if cuts < RESUMES => Step::Resume,
         StopReason::Length => Step::Finish(Ending::Length),
         StopReason::Error | StopReason::Aborted => Step::Finish(Ending::Interrupted),
+        StopReason::Refused => Step::Finish(Ending::Failed(ErrorInfo::new(
+            crate::llm::REFUSED,
+            "the model's safety checks refused this turn",
+        ))),
     }
 }
 
@@ -2579,7 +2583,7 @@ impl Thread<'_> {
                         .to_string(),
                     true,
                 ),
-                StopReason::Error | StopReason::Aborted => continue,
+                StopReason::Error | StopReason::Aborted | StopReason::Refused => continue,
             };
             let images = std::mem::take(&mut *self.shown.lock().expect("shown lock"));
             results.push(Body::ToolResult {

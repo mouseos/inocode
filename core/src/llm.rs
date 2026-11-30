@@ -918,8 +918,12 @@ impl Llm {
             }
         }
         let message = format!("provider returned HTTP {status}: {}", snippet(&body));
+        let code = match serde_json::from_str::<Value>(&body) {
+            Ok(body) if safety_block(&body) => REFUSED,
+            _ => "provider_http",
+        };
         Err(Attempt::Refused {
-            error: ErrorInfo::new("provider_http", message.clone()),
+            error: ErrorInfo::new(code, message.clone()),
             outcome: crate::pool::Outcome::Status {
                 status,
                 retry_after,
@@ -2178,6 +2182,21 @@ pub(crate) async fn require_success(
     Ok(response)
 }
 
+/// The code of the error a provider's safety checks refused a request
+/// with (docs/evidence/refusal-fallback.md).
+pub(crate) const REFUSED: &str = "refused";
+
+/// Whether an error payload (`{"error": {"code": ...}}`, or a failed
+/// response holding one) is a block of OpenAI's safety checks, as its
+/// Codex client tells them apart.
+fn safety_block(payload: &Value) -> bool {
+    let error = payload.get("error").unwrap_or(payload);
+    matches!(
+        error.get("code").and_then(Value::as_str),
+        Some("cyber_policy" | "bio_policy" | "misalignment_policy_violation")
+    )
+}
+
 fn snippet(body: &str) -> String {
     const LIMIT: usize = 300;
     let trimmed = body.trim();
@@ -2521,10 +2540,18 @@ fn openai_delta(
         turn.stop(match reason.as_str() {
             Some("length") => StopReason::Length,
             Some("tool_calls" | "function_call") => StopReason::ToolUse,
+            Some("content_filter") => StopReason::Refused,
             _ => StopReason::Completed,
         });
     }
     let delta = choice.and_then(|choice| choice.get("delta"));
+    if delta
+        .and_then(|delta| delta.get("refusal"))
+        .and_then(Value::as_str)
+        .is_some_and(|refusal| !refusal.is_empty())
+    {
+        turn.refuse();
+    }
     let mut thinking = None;
     if let Some(delta) = delta {
         // DeepSeek-style `reasoning_content`, or OpenRouter-style `reasoning`.
@@ -2697,6 +2724,7 @@ fn anthropic_event(data: &str, turn: &mut TurnBuilder) -> Result<AnthropicEvent,
                 turn.stop(match reason {
                     "max_tokens" => StopReason::Length,
                     "tool_use" => StopReason::ToolUse,
+                    "refusal" => StopReason::Refused,
                     _ => StopReason::Completed,
                 });
             }
@@ -2742,6 +2770,10 @@ fn responses_delta(
     }
     match value.get("type").and_then(Value::as_str) {
         // The only event carrying answer text.
+        Some("response.refusal.delta" | "response.refusal.done") => {
+            turn.refuse();
+            Ok(None)
+        }
         Some("response.output_text.delta") => {
             let text = value.get("delta").and_then(Value::as_str).unwrap_or("");
             Ok(if text.is_empty() {
@@ -2806,14 +2838,15 @@ fn responses_delta(
                         .and_then(Value::as_u64),
                 );
             }
-            if value
+            match value
                 .get("response")
                 .and_then(|response| response.get("incomplete_details"))
                 .and_then(|details| details.get("reason"))
                 .and_then(Value::as_str)
-                == Some("max_output_tokens")
             {
-                turn.stop(StopReason::Length);
+                Some("max_output_tokens") => turn.stop(StopReason::Length),
+                Some("content_filter") => turn.refuse(),
+                _ => {}
             }
             *done = true;
             *signalled = true;
@@ -2826,10 +2859,11 @@ fn responses_delta(
                 value.clone()
             };
             *done = true;
-            Err(ErrorInfo::new(
-                "provider_stream",
-                responses_error_message(&inner),
-            ))
+            let code = match safety_block(&inner) {
+                true => REFUSED,
+                false => "provider_stream",
+            };
+            Err(ErrorInfo::new(code, responses_error_message(&inner)))
         }
         // `response.created`, `response.output_item.*`,
         // `response.content_part.*`, `response.output_text.done`,
@@ -3587,6 +3621,94 @@ mod tests {
             model: "m".to_string(),
         };
         (text, thinking, turn.finish(origin, false, true))
+    }
+
+    #[test]
+    fn refusals_are_told_apart_in_every_format() {
+        let stop = |format, events: &[&str]| match assemble(format, events).1 {
+            Body::Assistant { stop, .. } => stop,
+            other => panic!("not an answer: {other:?}"),
+        };
+        assert_eq!(
+            stop(
+                ProviderKind::Anthropic,
+                &[
+                    r#"{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"I"}}"#,
+                    r#"{"type":"message_delta","delta":{"stop_reason":"refusal","stop_details":{"type":"refusal","category":"cyber"}}}"#,
+                ]
+            ),
+            StopReason::Refused
+        );
+        assert_eq!(
+            stop(
+                ProviderKind::OpenAi,
+                &[r#"{"choices":[{"delta":{},"finish_reason":"content_filter"}]}"#]
+            ),
+            StopReason::Refused
+        );
+        // A refusal in the message stays though the answer ends as usual.
+        assert_eq!(
+            stop(
+                ProviderKind::OpenAi,
+                &[
+                    r#"{"choices":[{"delta":{"refusal":"I can't help with that."}}]}"#,
+                    r#"{"choices":[{"delta":{},"finish_reason":"stop"}]}"#,
+                ]
+            ),
+            StopReason::Refused
+        );
+        assert_eq!(
+            stop(
+                ProviderKind::Responses,
+                &[
+                    r#"{"type":"response.refusal.delta","delta":"I can't"}"#,
+                    r#"{"type":"response.completed","response":{}}"#,
+                ]
+            ),
+            StopReason::Refused
+        );
+        assert_eq!(
+            stop(
+                ProviderKind::Responses,
+                &[
+                    r#"{"type":"response.incomplete","response":{"incomplete_details":{"reason":"content_filter"}}}"#
+                ]
+            ),
+            StopReason::Refused
+        );
+        assert_eq!(
+            stop(
+                ProviderKind::OpenAi,
+                &[r#"{"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}"#]
+            ),
+            StopReason::Completed
+        );
+
+        let (mut done, mut signalled) = (false, false);
+        let failed = interpret(
+            ProviderKind::Responses,
+            r#"{"type":"response.failed","response":{"error":{"code":"cyber_policy","message":"blocked"}}}"#,
+            &mut done,
+            &mut signalled,
+            &mut TurnBuilder::default(),
+        )
+        .err()
+        .expect("a block");
+        assert_eq!(failed.code, REFUSED);
+        let failed = interpret(
+            ProviderKind::Responses,
+            r#"{"type":"response.failed","response":{"error":{"code":"server_error","message":"x"}}}"#,
+            &mut done,
+            &mut signalled,
+            &mut TurnBuilder::default(),
+        )
+        .err()
+        .expect("a failure");
+        assert_eq!(failed.code, "provider_stream");
+        assert!(safety_block(
+            &json!({"error": {"code": "bio_policy", "message": "no"}})
+        ));
+        assert!(!safety_block(&json!({"error": {"code": "rate_limit"}})));
     }
 
     #[test]

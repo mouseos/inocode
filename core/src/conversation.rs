@@ -92,7 +92,8 @@ pub struct Origin {
     pub model: String,
 }
 
-/// Why an assistant turn ended. `Error` and `Aborted` turns are never sent.
+/// Why an assistant turn ended. `Error`, `Aborted` and `Refused` turns are
+/// never sent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StopReason {
@@ -101,6 +102,9 @@ pub enum StopReason {
     ToolUse,
     Error,
     Aborted,
+    /// The provider's safety checks refused the answer. A turn sent again
+    /// with it keeps being refused (docs/evidence/refusal-fallback.md).
+    Refused,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -637,8 +641,16 @@ impl TurnBuilder {
         }
     }
 
+    /// The provider's reason; a refusal already seen stays.
     pub(crate) fn stop(&mut self, reason: StopReason) {
-        self.stop = Some(reason);
+        if self.stop != Some(StopReason::Refused) {
+            self.stop = Some(reason);
+        }
+    }
+
+    /// The provider refused the answer, whatever reason it ends with.
+    pub(crate) fn refuse(&mut self) {
+        self.stop = Some(StopReason::Refused);
     }
 
     /// The turn so far. A failed stream ends in `Error`, one that never
@@ -706,7 +718,7 @@ impl<'a> Target<'a> {
     }
 }
 
-/// The turns to send: assistant turns that ended in an error or abort are
+/// The turns to send: assistant turns that ended in an error, abort or refusal are
 /// dropped with any results answering their calls, then every call must be
 /// answered by the results directly after it, and every result must answer
 /// such a call.
@@ -716,7 +728,7 @@ fn prepare(conversation: &Conversation) -> Result<Vec<&Body>, ErrorInfo> {
     for message in &conversation.messages {
         match &message.body {
             Body::Assistant {
-                stop: StopReason::Error | StopReason::Aborted,
+                stop: StopReason::Error | StopReason::Aborted | StopReason::Refused,
                 parts,
                 ..
             } => dropped_calls.extend(parts.iter().filter_map(call_id)),
@@ -1158,7 +1170,7 @@ mod tests {
 
     #[test]
     fn errored_and_aborted_turns_are_dropped_with_their_results() {
-        for stop in [StopReason::Error, StopReason::Aborted] {
+        for stop in [StopReason::Error, StopReason::Aborted, StopReason::Refused] {
             let conversation = Conversation {
                 system: None,
                 messages: vec![
