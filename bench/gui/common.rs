@@ -142,29 +142,39 @@ pub fn list_rows() -> Vec<(String, String)> {
         .collect()
 }
 
+fn mean_p95(values: &[f64]) -> (f64, f64) {
+    if values.is_empty() {
+        return (0.0, 0.0);
+    }
+    let mut sorted = values.to_vec();
+    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let mean = sorted.iter().sum::<f64>() / sorted.len() as f64;
+    let p95 = sorted[((sorted.len() as f64 * 0.95).ceil() as usize).clamp(1, sorted.len()) - 1];
+    (mean, p95)
+}
+
 #[derive(Default)]
 pub struct PhaseStats {
-    pub frames: Vec<f64>,
+    /// Start-to-start time between consecutive frames of the phase (paced to at least 16 ms).
+    pub intervals: Vec<f64>,
+    /// Time the toolkit spends on one frame; see each bench for what it covers.
+    pub busy: Vec<f64>,
     pub wall_ms: f64,
     pub cpu_ms: f64,
 }
 
 impl PhaseStats {
     pub fn json(&self, extra: &str) -> String {
-        let mut sorted = self.frames.clone();
-        sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
-        let mean = if sorted.is_empty() { 0.0 } else { sorted.iter().sum::<f64>() / sorted.len() as f64 };
-        let p95 = if sorted.is_empty() {
-            0.0
-        } else {
-            sorted[((sorted.len() as f64 * 0.95).ceil() as usize).clamp(1, sorted.len()) - 1]
-        };
+        let (interval_mean, interval_p95) = mean_p95(&self.intervals);
+        let (busy_mean, busy_p95) = mean_p95(&self.busy);
         format!(
-            "{{{extra}\"frames\":{},\"wall_ms\":{:.1},\"frame_mean_ms\":{:.2},\"frame_p95_ms\":{:.2},\"cpu_ms\":{:.1}}}",
-            sorted.len(),
+            "{{{extra}\"frames\":{},\"wall_ms\":{:.1},\"interval_mean_ms\":{:.2},\"interval_p95_ms\":{:.2},\"busy_mean_ms\":{:.2},\"busy_p95_ms\":{:.2},\"cpu_ms\":{:.1}}}",
+            self.busy.len(),
             self.wall_ms,
-            mean,
-            p95,
+            interval_mean,
+            interval_p95,
+            busy_mean,
+            busy_p95,
             self.cpu_ms
         )
     }
@@ -174,6 +184,8 @@ impl PhaseStats {
 pub struct Report {
     pub toolkit: &'static str,
     pub renderer: String,
+    /// What actually drew the frames (graphics API / adapter / GL renderer string), as reported at runtime.
+    pub renderer_detail: String,
     pub startup_ms: f64,
     pub main_to_first_frame_ms: f64,
     pub stream: PhaseStats,
@@ -187,10 +199,11 @@ impl Report {
     pub fn print(&self) {
         let (peak, _) = rss_mb();
         println!(
-            "{{\"toolkit\":\"{}\",\"toolkit_version\":\"{}\",\"renderer\":\"{}\",\"os\":\"{}\",\"startup_ms\":{:.1},\"main_to_first_frame_ms\":{:.1},\"stream\":{},\"list\":{},\"idle\":{{\"ms\":{},\"frames\":{},\"cpu_ms\":{:.1}}},\"peak_rss_mb\":{:.1},\"final_rss_mb\":{:.1}}}",
+            "{{\"toolkit\":\"{}\",\"toolkit_version\":\"{}\",\"renderer\":\"{}\",\"renderer_detail\":\"{}\",\"os\":\"{}\",\"startup_ms\":{:.1},\"main_to_first_frame_ms\":{:.1},\"stream\":{},\"list\":{},\"idle\":{{\"ms\":{},\"frames\":{},\"cpu_ms\":{:.1}}},\"peak_rss_mb\":{:.1},\"final_rss_mb\":{:.1}}}",
             self.toolkit,
             env!("TOOLKIT_VERSION"),
             self.renderer,
+            self.renderer_detail.replace('\\', "\\\\").replace('"', "\\\""),
             std::env::consts::OS,
             self.startup_ms,
             self.main_to_first_frame_ms,

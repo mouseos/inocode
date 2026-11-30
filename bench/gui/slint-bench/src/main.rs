@@ -91,6 +91,7 @@ struct State {
     shown: Vec<(bool, String)>,
     list_offset: f32,
     frame_start: Option<Instant>,
+    prev_frame: Option<(Phase, Instant)>,
     phase_start: Instant,
     phase_cpu: f64,
     idle_frames: usize,
@@ -98,8 +99,22 @@ struct State {
 
 impl State {
     /// Runs once a frame has been rendered; mutates the UI for the next frame.
-    fn after_frame(&mut self, frame_ms: f64) {
+    fn after_frame(&mut self, start: Instant) {
+        let busy_ms = ms_since(start);
         let ui = self.ui.upgrade().unwrap();
+        let interval = match self.prev_frame.replace((self.phase, start)) {
+            Some((phase, prev)) if phase == self.phase => Some((start - prev).as_secs_f64() * 1000.0),
+            _ => None,
+        };
+        let stats = match self.phase {
+            Phase::Stream => Some(&mut self.report.stream),
+            Phase::List => Some(&mut self.report.list),
+            _ => None,
+        };
+        if let Some(stats) = stats {
+            stats.busy.push(busy_ms);
+            stats.intervals.extend(interval);
+        }
         match self.phase {
             Phase::Startup => {
                 self.report.startup_ms = process_age_ms();
@@ -110,7 +125,6 @@ impl State {
                 self.stream_step();
             }
             Phase::Stream => {
-                self.report.stream.frames.push(frame_ms);
                 if self.stream.done() {
                     self.report.stream.wall_ms = ms_since(self.phase_start);
                     self.report.stream.cpu_ms = cpu_ms() - self.phase_cpu;
@@ -123,7 +137,6 @@ impl State {
                 }
             }
             Phase::List => {
-                self.report.list.frames.push(frame_ms);
                 if self.list_offset >= LIST_MAX_OFFSET {
                     self.report.list.wall_ms = ms_since(self.phase_start);
                     self.report.list.cpu_ms = cpu_ms() - self.phase_cpu;
@@ -153,6 +166,37 @@ impl State {
 
 thread_local! {
     static STATE: RefCell<Option<State>> = const { RefCell::new(None) };
+    static RENDERER_DETAIL: RefCell<String> = const { RefCell::new(String::new()) };
+}
+
+/// Slint falls back to another renderer when the requested one cannot start, so the renderer that
+/// actually drew is read back here: the software renderer has no rendering notifier, the GPU ones report
+/// their graphics API, and for OpenGL the GL_RENDERER / GL_VERSION strings are queried.
+fn watch_renderer(window: &slint::Window) {
+    let result = window.set_rendering_notifier(|state, api| {
+        if !matches!(state, slint::RenderingState::RenderingSetup) {
+            return;
+        }
+        let mut detail = format!("{api:?}");
+        if let slint::GraphicsAPI::NativeOpenGL { get_proc_address } = api {
+            let f = get_proc_address(c"glGetString");
+            if !f.is_null() {
+                let gl_get_string: extern "system" fn(u32) -> *const std::ffi::c_char =
+                    unsafe { std::mem::transmute(f) };
+                for name in [0x1F01u32, 0x1F02] {
+                    let p = gl_get_string(name);
+                    if !p.is_null() {
+                        detail.push_str(" / ");
+                        detail.push_str(&unsafe { std::ffi::CStr::from_ptr(p) }.to_string_lossy());
+                    }
+                }
+            }
+        }
+        RENDERER_DETAIL.with(|d| *d.borrow_mut() = detail);
+    });
+    if let Err(e) = result {
+        RENDERER_DETAIL.with(|d| *d.borrow_mut() = format!("no rendering notifier ({e:?}): software renderer"));
+    }
 }
 
 fn start_idle() {
@@ -172,8 +216,8 @@ fn start_idle() {
     });
 }
 
-/// Frame time = from winit's RedrawRequested (Slint renders and presents inside it) to the next
-/// about_to_wait, because the software renderer does not support `set_rendering_notifier`.
+/// Busy time of a frame = from winit's RedrawRequested (Slint renders and presents inside it) to the
+/// next about_to_wait, because the software renderer does not support `set_rendering_notifier`.
 struct Hook;
 
 impl CustomApplicationHandler for Hook {
@@ -199,7 +243,7 @@ impl CustomApplicationHandler for Hook {
         STATE.with(|s| {
             if let Some(s) = s.borrow_mut().as_mut() {
                 if let Some(start) = s.frame_start.take() {
-                    s.after_frame(ms_since(start));
+                    s.after_frame(start);
                 }
             }
         });
@@ -218,6 +262,7 @@ fn main() {
         .expect("select backend");
 
     let ui = BenchWindow::new().expect("create window");
+    watch_renderer(ui.window());
     let blocks = Rc::new(VecModel::<BlockData>::default());
     ui.set_blocks(blocks.clone().into());
     let rows: Vec<RowData> = list_rows()
@@ -237,6 +282,7 @@ fn main() {
             shown: Vec::new(),
             list_offset: 0.0,
             frame_start: None,
+            prev_frame: None,
             phase_start: Instant::now(),
             phase_cpu: 0.0,
             idle_frames: 0,
@@ -244,6 +290,7 @@ fn main() {
     });
 
     ui.run().expect("run event loop");
-    let state = STATE.with(|s| s.borrow_mut().take().unwrap());
+    let mut state = STATE.with(|s| s.borrow_mut().take().unwrap());
+    state.report.renderer_detail = RENDERER_DETAIL.with(|d| d.borrow().clone());
     state.report.print();
 }

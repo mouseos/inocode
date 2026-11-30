@@ -13,13 +13,17 @@ columns = [
     ("main to 1st frame ms", lambda r: r["main_to_first_frame_ms"]),
     ("stream wall ms", lambda r: r["stream"]["wall_ms"]),
     ("stream frames", lambda r: r["stream"]["frames"]),
-    ("stream frame mean ms", lambda r: r["stream"]["frame_mean_ms"]),
-    ("stream frame p95 ms", lambda r: r["stream"]["frame_p95_ms"]),
+    ("stream frame interval mean ms", lambda r: r["stream"]["interval_mean_ms"]),
+    ("stream frame interval p95 ms", lambda r: r["stream"]["interval_p95_ms"]),
+    ("stream busy/frame mean ms", lambda r: r["stream"]["busy_mean_ms"]),
+    ("stream busy/frame p95 ms", lambda r: r["stream"]["busy_p95_ms"]),
     ("stream CPU ms", lambda r: r["stream"]["cpu_ms"]),
     ("list wall ms", lambda r: r["list"]["wall_ms"]),
     ("list frames", lambda r: r["list"]["frames"]),
-    ("list frame mean ms", lambda r: r["list"]["frame_mean_ms"]),
-    ("list frame p95 ms", lambda r: r["list"]["frame_p95_ms"]),
+    ("list frame interval mean ms", lambda r: r["list"]["interval_mean_ms"]),
+    ("list frame interval p95 ms", lambda r: r["list"]["interval_p95_ms"]),
+    ("list busy/frame mean ms", lambda r: r["list"]["busy_mean_ms"]),
+    ("list busy/frame p95 ms", lambda r: r["list"]["busy_p95_ms"]),
     ("list CPU ms", lambda r: r["list"]["cpu_ms"]),
     ("idle frames (5 s)", lambda r: r["idle"]["frames"]),
     ("idle CPU ms (5 s)", lambda r: r["idle"]["cpu_ms"]),
@@ -41,6 +45,11 @@ for name, get in columns:
         v = statistics.median(get(r) for r in groups[k])
         cells.append(f"{v:.1f}" if isinstance(v, float) else str(v))
     lines.append(f"| {name} | " + " | ".join(cells) + " |")
+
+lines += ["", "### Renderer that actually drew", ""]
+for k in keys:
+    details = sorted({r.get("renderer_detail", "") for r in groups[k]})
+    lines.append(f"- {k[2]} / {k[3]} ({k[0]}): " + "; ".join(f"`{d}`" for d in details))
 
 if failures:
     lines += ["", "### Renderers that did not run", ""]

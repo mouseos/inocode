@@ -47,12 +47,12 @@ impl App {
     fn advance(&mut self, ctx: &egui::Context, prev_frame_ms: f64) -> Phase {
         let now = Instant::now();
         let prev = self.last_frame.take();
-        if let Some((phase, start)) = prev {
-            let end = start + Duration::from_secs_f64(prev_frame_ms / 1000.0);
+        if let Some((phase, _)) = prev {
+            // The previous frame was presented before this call, so the phase's wall time runs to now.
             let phase_start = self.phase_start;
             if let Some(stats) = self.stats(phase) {
-                stats.frames.push(prev_frame_ms);
-                stats.wall_ms = (end - phase_start).as_secs_f64() * 1000.0;
+                stats.busy.push(prev_frame_ms);
+                stats.wall_ms = (now - phase_start).as_secs_f64() * 1000.0;
             }
         }
         match self.phase {
@@ -106,6 +106,13 @@ impl App {
             }
             Phase::Done => {}
         }
+        if let Some((phase, start)) = prev {
+            if phase == self.phase {
+                if let Some(stats) = self.stats(phase) {
+                    stats.intervals.push((now - start).as_secs_f64() * 1000.0);
+                }
+            }
+        }
         match self.phase {
             Phase::Stream | Phase::List => {
                 // Same pacing as Slint's 16 ms redraw throttle timer.
@@ -124,6 +131,9 @@ impl App {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let start = Instant::now();
+        if self.report.renderer_detail.is_empty() {
+            self.report.renderer_detail = renderer_detail(frame);
+        }
         let prev_frame_ms = frame.info().cpu_usage.unwrap_or(0.0) as f64 * 1000.0;
         let ctx = ui.ctx().clone();
         let phase = self.advance(&ctx, prev_frame_ms);
@@ -206,6 +216,22 @@ impl eframe::App for App {
             }
         });
     }
+}
+
+/// What actually draws: the wgpu adapter and backend, or the GL_RENDERER / GL_VERSION strings.
+fn renderer_detail(frame: &eframe::Frame) -> String {
+    if let Some(rs) = frame.wgpu_render_state() {
+        let info = rs.adapter.get_info();
+        return format!("wgpu {:?} / {} / {:?} / {}", info.backend, info.name, info.device_type, info.driver);
+    }
+    if let Some(gl) = frame.gl() {
+        use eframe::glow::HasContext;
+        let (renderer, version) = unsafe {
+            (gl.get_parameter_string(eframe::glow::RENDERER), gl.get_parameter_string(eframe::glow::VERSION))
+        };
+        return format!("OpenGL / {renderer} / {version}");
+    }
+    "unknown".to_string()
 }
 
 /// Hands the finished report out of `run_native`, which owns the app.
