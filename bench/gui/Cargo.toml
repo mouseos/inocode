@@ -1,0 +1,6 @@
+[workspace]
+members = ["slint-bench", "egui-bench"]
+resolver = "2"
+
+[profile.release]
+debug = false

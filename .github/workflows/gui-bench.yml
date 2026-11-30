@@ -1,0 +1,75 @@
+name: gui-bench
+
+# Temporary Slint vs egui measurement; lives only on the gui-bench branch.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gui-bench:
+    name: gui bench (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install X11, Mesa and font packages
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb pkg-config libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-0 \
+            libx11-xcb1 libxcursor1 libxrandr2 libxi6 libgl1-mesa-dri libegl1 libegl-mesa0 libgles2 \
+            mesa-vulkan-drivers libvulkan1 fonts-dejavu-core
+
+      - name: Install stable Rust
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: bench/gui
+
+      - name: Build (release)
+        shell: bash
+        working-directory: bench/gui
+        run: cargo build --release --locked
+
+      - name: Run benchmarks (Linux, Xvfb)
+        if: runner.os == 'Linux'
+        shell: bash
+        working-directory: bench/gui
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" ./run.sh
+
+      - name: Run benchmarks (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        working-directory: bench/gui
+        run: ./run.sh
+
+      - name: Summarize
+        if: always()
+        shell: bash
+        working-directory: bench/gui
+        run: |
+          PY=python3
+          python3 -c "" 2>/dev/null || PY=python
+          "$PY" summarize.py out | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gui-bench-${{ matrix.os }}
+          path: bench/gui/out/
