@@ -28,7 +28,8 @@
 //!
 //! `import mcp [--project <folder>]` copies the MCP servers of Claude Code,
 //! Codex and Claude Desktop into inocode, `import plugins` the plugins of
-//! Claude Code and Codex (docs/evidence/harness-import.md).
+//! Claude Code and Codex, `import history` the conversations of Claude Code
+//! and Codex the person chooses (docs/evidence/harness-import.md).
 //!
 //! `run [--json] [--mode M] [--thread N] [--project F] "<instruction>"`
 //! runs one turn without a person to ask and prints its answer
@@ -190,7 +191,7 @@ async fn command(words: Vec<String>, flags: Flags, server: settings::Server) -> 
         }
         Some("models") => models_command(words.next().as_deref()).await,
         Some("usage") => usage_command().await,
-        Some("import") => import::run(words.collect(), &home_folder()?),
+        Some("import") => import::run(words.collect(), &home_folder()?).await,
         Some("run") => {
             let port = flags.port.or(server.port).unwrap_or(settings::DEFAULT_PORT);
             run::run(words.collect(), port, flags.sandbox).await

@@ -5,7 +5,9 @@
 //! name the file already has with other settings is replaced only when the
 //! person says so. `import plugins` copies the plugins Claude Code and Codex
 //! installed, on or off as there; one inocode has at another version is
-//! replaced only when the person says so.
+//! replaced only when the person says so. `import history` lists the
+//! conversations of Claude Code and Codex and makes a thread of each one
+//! the person chooses by number.
 
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -13,16 +15,17 @@ use std::path::{Path, PathBuf};
 use inocode_core::import::{self, Found};
 use serde_json::Value;
 
-pub(crate) fn run(words: Vec<String>, data: &Path) -> io::Result<()> {
+pub(crate) async fn run(words: Vec<String>, data: &Path) -> io::Result<()> {
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
     let project = match words.as_slice() {
         ["mcp"] => None,
         ["mcp", "--project", folder] => Some(PathBuf::from(folder)),
         ["plugins"] => return plugins(data),
+        ["history"] => return history(data).await,
         _ => {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "usage: inocode-server import mcp [--project <folder>] | import plugins",
+                "usage: inocode-server import mcp [--project <folder>] | import plugins | import history",
             ))
         }
     };
@@ -149,6 +152,103 @@ fn plugins(data: &Path) -> io::Result<()> {
     }
     println!("{copied} plugins copied into {}", root.display());
     Ok(())
+}
+
+async fn history(data: &Path) -> io::Result<()> {
+    use inocode_core::import_history;
+    let home = home().ok_or_else(|| io::Error::other("no home folder"))?;
+    let store = inocode_core::store::Store::open(data.join("inocode.db"))
+        .await
+        .map_err(|error| io::Error::other(error.message))?;
+    let imported = store
+        .imported()
+        .await
+        .map_err(|error| io::Error::other(error.message))?;
+    let found = import_history::list(&home);
+    if found.is_empty() {
+        println!("no conversations of Claude Code or Codex were found");
+        return Ok(());
+    }
+    for (number, conversation) in found.iter().enumerate() {
+        let done = imported.contains(&(
+            conversation.harness.id().to_string(),
+            conversation.id.clone(),
+        ));
+        println!(
+            "{:>4}. {} {:<11} {}  {}{}",
+            number + 1,
+            conversation
+                .started
+                .as_deref()
+                .unwrap_or("?")
+                .get(..10)
+                .unwrap_or("?"),
+            conversation.harness.name(),
+            conversation
+                .folder
+                .as_ref()
+                .map(|folder| folder.display().to_string())
+                .unwrap_or_default(),
+            conversation.first,
+            if done { "  (imported)" } else { "" }
+        );
+    }
+    print!("Numbers to import (such as 1,3,5-9), all, or nothing to stop: ");
+    io::stdout().flush()?;
+    let mut answer = String::new();
+    io::stdin().lock().read_line(&mut answer)?;
+    let chosen = chosen(answer.trim(), found.len()).map_err(io::Error::other)?;
+    let mut made = 0;
+    for index in chosen {
+        let conversation = &found[index];
+        let key = (
+            conversation.harness.id().to_string(),
+            conversation.id.clone(),
+        );
+        if imported.contains(&key) {
+            println!("{}: imported before", index + 1);
+            continue;
+        }
+        match import_history::import(&store, conversation).await {
+            Ok(thread) => {
+                println!("{}: thread {}", index + 1, thread.0);
+                made += 1;
+            }
+            Err(error) => println!("{}: not imported: {}", index + 1, error.message),
+        }
+    }
+    println!("{made} conversations imported");
+    Ok(())
+}
+
+/// The indexes `answer` names among `count` numbered items: numbers and
+/// ranges joined by commas, or `all`.
+fn chosen(answer: &str, count: usize) -> Result<Vec<usize>, String> {
+    if answer.is_empty() {
+        return Ok(Vec::new());
+    }
+    if answer.eq_ignore_ascii_case("all") {
+        return Ok((0..count).collect());
+    }
+    let number = |text: &str| -> Result<usize, String> {
+        match text.trim().parse::<usize>() {
+            Ok(number) if (1..=count).contains(&number) => Ok(number - 1),
+            _ => Err(format!("{} is not a number from 1 to {count}", text.trim())),
+        }
+    };
+    let mut chosen = Vec::new();
+    for part in answer.split(',').filter(|part| !part.trim().is_empty()) {
+        match part.split_once('-') {
+            Some((from, to)) => {
+                let (from, to) = (number(from)?, number(to)?);
+                chosen.extend(from.min(to)..=from.max(to));
+            }
+            None => chosen.push(number(part)?),
+        }
+    }
+    chosen.sort_unstable();
+    chosen.dedup();
+    Ok(chosen)
 }
 
 /// The person's home folder, where the other harnesses keep their files.

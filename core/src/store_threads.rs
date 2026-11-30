@@ -512,6 +512,7 @@ impl Store {
                 "allowances",
                 "queue",
                 "pool_affinity",
+                "imports",
             ] {
                 tx.execute(
                     &format!("DELETE FROM {table} WHERE session_id = ?1"),

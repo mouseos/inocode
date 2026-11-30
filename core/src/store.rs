@@ -18,7 +18,7 @@ pub use crate::store_pool::{PoolBinding, PoolCooldown};
 pub use crate::store_threads::{Queued, SessionUsage, ThreadSummary};
 use crate::ErrorInfo;
 
-const SCHEMA_VERSION: i64 = 19;
+const SCHEMA_VERSION: i64 = 20;
 /// Tool results above this size are stored once in `blobs` and referenced.
 const BLOB_THRESHOLD: usize = 16 * 1024;
 /// Text indexed per message; the rest stays readable but unsearchable.
@@ -412,11 +412,25 @@ ALTER TABLE projects ADD COLUMN group_id INTEGER REFERENCES groups(id);
 ALTER TABLE sessions ADD COLUMN group_id INTEGER REFERENCES groups(id);
 "#;
 
+/// Threads made from another harness's conversations: where each came
+/// from, and whether lessons and rules are drawn from it
+/// (docs/evidence/harness-import.md).
+const SCHEMA_V20: &str = r#"
+CREATE TABLE imports(
+    session_id INTEGER PRIMARY KEY REFERENCES sessions(id),
+    source TEXT NOT NULL,
+    origin TEXT NOT NULL,
+    extraction TEXT NOT NULL,
+    created INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX imports_origin ON imports(source, origin);
+"#;
+
 /// Schema steps; step `i` brings the database to version `i + 1`.
-const MIGRATIONS: [&str; 19] = [
+const MIGRATIONS: [&str; 20] = [
     SCHEMA, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9,
     SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17,
-    SCHEMA_V18, SCHEMA_V19,
+    SCHEMA_V18, SCHEMA_V19, SCHEMA_V20,
 ];
 
 /// A thread id never given before (`SCHEMA_V10`).

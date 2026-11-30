@@ -34,6 +34,17 @@
 - 写さずにそのまま読む（Claude Code の `.claude` と同じ扱い）。人のスキルは `~/.inocode/skills`、`~/.claude/skills` の後に `~/.codex/skills`、`~/.agents/skills`。プロジェクトのスキルは `.inocode/skills`、`.claude/skills` の後に `.agents/skills`。同じ名前なら先のフォルダーのもの。モデルの道具も、人のスキルのフォルダーとして読める。
 - Codex の決まりの場所（`~/.agents/skills` とリポジトリの `.agents/skills`、前からの `~/.codex/skills`）は、Codex の公式の説明と手元のフォルダーに合わせた。
 
+## 会話の履歴
+
+- 一覧と選び方：`inocode-server import history` が Claude Code（`~/.claude/projects/*/*.jsonl`）と Codex（`~/.codex/sessions` と `~/.codex/archived_sessions` の `rollout-*`、そのままか zstd）の会話を新しい順に番号つきで出し（日付、ハーネス、作業したフォルダー、人の最初の発言 80 文字、取り込み済みの印）、番号（`1,3,5-9`）か `all` で選ばせる。GUI 向けに、プロトコルの `import/history/list`（同じ一覧と `imported`）と `import/history {conversations: [{harness, id}]}`（会話ごとに `thread_id` か `error`）。人の発言がない会話は出さない。
+- 取り込み：会話 1 つが 1 つのスレッドになる。作業したフォルダーがまだあればそのプロジェクトに入れ、題は人の最初の発言。どこから取り込んだかを `imports` の表（スキーマ 20）に残し、同じ会話は二度取り込まない。スレッドを消すと表からも消える。
+- 形の変換：
+  - 人の発言と答えの文はそのまま。Claude Code の `isMeta`・`isSidechain`（下請けの会話）・`isCompactSummary` の行、Codex が自分で足す発言（`<environment_context>`・`<user_instructions>`・`# AGENTS.md instructions` で始まるもの）と `developer` の発言は入れない。Claude Code が 1 つの答えを行に分けて書いたもの（同じ `message.id`）は 1 つの答えにまとめる。
+  - 思考は入れない（書いたモデルに書いたとおりにしか返せない）。
+  - 道具の呼び出し：inocode に同じ働きの道具があるものは、その名前と引数の形にして呼び出しのまま入れる（Claude Code の `Bash`→`shell`、`Read`→`read`、`Write`→`write`、`Edit`→`edit`、`MultiEdit`→`edits`、`Grep`→`find`、`WebFetch`→`fetch`、`WebSearch`→`search`。Codex の `shell`（`bash -lc` などの中身）・`shell_command`・`exec_command`→`shell`）。ないもの（Codex の `apply_patch`・`exec`、Claude Code の `TodoWrite`・`Task` など）は、答えの中の「(Called 名前 with 引数)」「(The result of 名前: 結果)」という文にする。結果のない呼び出しには「結果が残っていない」誤りの結果を足し、呼び出しのない結果は捨てる（どの提供元にも送れる形にするため）。
+- ユーザーの承認：2026-11-30、対象の質問で「選ばせる。GUIならチェックボックス式。全洗濯もできる」、道具の質問で「Bashじゃなくてもコマンド呼び出しはあるでしょ。互換あるものに名前変えて。ないものに関しては文でいい」。
+- 手元での確認（2026-11-30、この機械の会話で。中身は出さず数だけ）：見つかった 580 件すべてが変換でき、Anthropic と Responses の両方の形にできた（合わせて 114,495 件の発言）。
+
 ## 検証
 
 - `core/src/import.rs` の `the_servers_of_claude_code_codex_and_claude_desktop_are_found_and_written`：3 つのハーネスの形からの変換、写さない項目と `${NAME}`・`bearer_token_env_var` の知らせ、`enabled = false` を写さないこと、プロジェクトの分（`.mcp.json` と `~/.claude.json` の `projects`）、ほかの項目を残す書き込み、プロジェクトのファイルが承認済みになること。
@@ -41,4 +52,6 @@
 - `core/src/import.rs` の `the_plugins_of_claude_code_and_codex_are_found_and_installed_on_or_off`：Claude Code のオフのプラグインとプロジェクトだけのものの扱い、Codex の新しい版のフォルダーと内蔵カタログを写さないこと、`.git` を写さないこと、オンオフの写し。
 - `server/tests/import_command.rs` の `plugins_are_copied_on_or_off_and_another_version_is_replaced_only_when_asked`：別の版を `n` で残し `y` で置き換える、オフがオフのまま、同じ版は何もしない。
 - `core/src/commands.rs` の `own_commands_and_skills_are_read_from_inocode_then_claude_folders`：`~/.codex/skills`・`~/.agents/skills`・プロジェクトの `.agents/skills` のスキルが読まれ、同じ名前なら先のフォルダーのものになる。
+- `core/src/import_history.rs` の `a_claude_code_conversation_becomes_inocodes_messages`・`a_codex_conversation_unpacked_becomes_inocodes_messages`：一覧（フォルダー、最初の発言）、入れない行、答えのまとめ、呼び出しの名前と引数の変換、文にする呼び出しと結果、結果のない呼び出し、zstd の展開、どちらの提供元の形にもできること。`core/src/store_imports.rs`：取り込みの記録、二度目の取り込みを断ること、スレッドを消すと記録も消えること。
+- `server/tests/import_command.rs` の `chosen_conversations_become_threads_once`（プロセス）：番号で選ぶ、`all`、取り込み済みを飛ばす、何も選ばない。`server/tests/commands_tcp.rs` の `conversations_of_other_harnesses_are_listed_and_imported_as_threads`：`import/history/list` と `import/history`、二度目は `imported before`、スレッドに発言が入る。
 - 未検証：本物の Claude Code・Codex・Claude Desktop のファイルからの取り込み（形は公式の説明と手元のファイルの形で確かめた）。

@@ -698,6 +698,8 @@ async fn dispatch(
         | "plugins/disable"
         | "fs/readFile"
         | "fs/writeFile"
+        | "import/history/list"
+        | "import/history"
         | "fs/createDirectory"
         | "fs/getMetadata"
         | "fs/readDirectory"
@@ -1047,6 +1049,8 @@ async fn thread_request(
             thread_operation(&request, &core).await
         }
         "goal/set" => set_goal(&request, &core).await,
+        "import/history/list" => core.history_list().await,
+        "import/history" => import_history(&request, &core).await,
         "files/search" => search_files(&request, &core).await,
         method if method.starts_with("thread/queue/") => queue_request(&request, &core).await,
         method if method.starts_with("thread/jobs/") => job_request(&request, &core).await,
@@ -1857,6 +1861,31 @@ async fn start_thread(request: &Request, core: &Core) -> Result<Value, ErrorInfo
 /// all its messages, of those before the person's message numbered
 /// `before`, or of those through the person's message numbered `through`
 /// and what followed it until the person's next message.
+/// `import/history {conversations: [{harness, id}, ...]}`.
+async fn import_history(request: &Request, core: &Core) -> Result<Value, ErrorInfo> {
+    let invalid = || {
+        ErrorInfo::new(
+            "invalid_params",
+            "requires \"conversations\", a list of {harness, id}",
+        )
+    };
+    let listed = request
+        .params
+        .as_ref()
+        .and_then(|params| params.get("conversations"))
+        .and_then(Value::as_array)
+        .ok_or_else(invalid)?;
+    let wanted = listed
+        .iter()
+        .map(|conversation| {
+            let text = |key: &str| conversation.get(key).and_then(Value::as_str);
+            Some((text("harness")?.to_string(), text("id")?.to_string()))
+        })
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(invalid)?;
+    core.import_history(&wanted).await
+}
+
 async fn fork_thread(request: &Request, core: &Core) -> Result<Value, ErrorInfo> {
     use inocode_core::ForkCut;
     let thread = request.thread()?;

@@ -189,3 +189,41 @@ fn plugins_are_copied_on_or_off_and_another_version_is_replaced_only_when_asked(
         "{said}"
     );
 }
+
+/// A conversation of Claude Code in `home`, in `folder`, beginning with
+/// `first`.
+fn claude_conversation(home: &Path, id: &str, folder: &Path, first: &str) {
+    let lines = [
+        json!({"type": "user", "cwd": folder, "timestamp": format!("2026-11-0{}T00:00:00Z", id.len()),
+               "message": {"role": "user", "content": first}}),
+        json!({"type": "assistant", "cwd": folder,
+               "message": {"id": "m1", "model": "claude-x", "role": "assistant",
+                           "content": [{"type": "text", "text": "done"}]}}),
+    ];
+    let file = home
+        .join(".claude")
+        .join("projects")
+        .join("work")
+        .join(format!("{id}.jsonl"));
+    std::fs::create_dir_all(file.parent().unwrap()).expect("folder");
+    let text: String = lines.iter().map(|line| format!("{line}\n")).collect();
+    std::fs::write(file, text).expect("conversation");
+}
+
+#[test]
+fn chosen_conversations_become_threads_once() {
+    let home = home("history");
+    let project = home.join("work");
+    claude_conversation(&home, "a", &project, "first thing");
+    claude_conversation(&home, "bb", &project, "second thing");
+
+    let said = import(&home, &["history"], "2\n");
+    assert!(said.contains("second thing"), "{said}");
+    assert!(said.contains("1 conversations imported"), "{said}");
+    let said = import(&home, &["history"], "all\n");
+    assert!(said.contains("(imported)"), "{said}");
+    assert!(said.contains("imported before"), "{said}");
+    assert!(said.contains("1 conversations imported"), "{said}");
+    let said = import(&home, &["history"], "\n");
+    assert!(said.contains("0 conversations imported"), "{said}");
+}

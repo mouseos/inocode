@@ -1357,3 +1357,104 @@ async fn projects_and_threads_sit_in_groups_nested_to_any_depth() {
     })
     .await;
 }
+
+/// Writes a conversation of Claude Code in the test's home folder, its
+/// id unique to this run, worked in `folder`; its id.
+fn claude_conversation(folder: &std::path::Path, first: &str) -> String {
+    let home = std::path::PathBuf::from(
+        std::env::var_os("USERPROFILE")
+            .or_else(|| std::env::var_os("HOME"))
+            .expect("home"),
+    );
+    let id = format!(
+        "conversation-{}",
+        folder.file_name().unwrap().to_string_lossy()
+    );
+    let lines = [
+        json!({"type": "user", "cwd": folder, "timestamp": "2026-11-01T00:00:00Z",
+               "message": {"role": "user", "content": first}}),
+        json!({"type": "assistant", "cwd": folder,
+               "message": {"id": "m1", "model": "claude-x", "role": "assistant",
+                           "content": [{"type": "text", "text": "fixed"}]}}),
+    ];
+    let file = home
+        .join(".claude")
+        .join("projects")
+        .join("work")
+        .join(format!("{id}.jsonl"));
+    std::fs::create_dir_all(file.parent().unwrap()).expect("folder");
+    let text: String = lines.iter().map(|line| format!("{line}\n")).collect();
+    std::fs::write(file, text).expect("conversation");
+    id
+}
+
+#[tokio::test]
+async fn conversations_of_other_harnesses_are_listed_and_imported_as_threads() {
+    with_timeout(async {
+        let mock = scripted(Vec::new()).await;
+        let database = database();
+        let core = core_for(&mock, &database).await;
+        let folder = database.parent().unwrap().to_path_buf();
+        let id = claude_conversation(&folder, "fix the build please");
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+
+        let mine = |listed: &Value| {
+            listed["result"]["conversations"]
+                .as_array()
+                .expect("conversations")
+                .iter()
+                .find(|conversation| conversation["id"] == id)
+                .cloned()
+                .expect("listed")
+        };
+        let listed = call(
+            &mut client,
+            2,
+            json!({"id": 2, "method": "import/history/list"}),
+        )
+        .await;
+        let conversation = mine(&listed);
+        assert_eq!(conversation["harness"], "claude-code");
+        assert_eq!(conversation["first"], "fix the build please");
+        assert_eq!(conversation["imported"], false);
+
+        let wanted = json!({"conversations": [{"harness": "claude-code", "id": id}]});
+        let imported = call(
+            &mut client,
+            3,
+            json!({"id": 3, "method": "import/history", "params": wanted}),
+        )
+        .await;
+        let thread = imported["result"]["conversations"][0]["thread_id"]
+            .as_i64()
+            .unwrap_or_else(|| panic!("a thread: {imported}"));
+        let again = call(
+            &mut client,
+            4,
+            json!({"id": 4, "method": "import/history", "params": wanted}),
+        )
+        .await;
+        assert_eq!(
+            again["result"]["conversations"][0]["error"],
+            "imported before"
+        );
+        let listed = call(
+            &mut client,
+            5,
+            json!({"id": 5, "method": "import/history/list"}),
+        )
+        .await;
+        assert_eq!(mine(&listed)["imported"], true);
+        let read = call(
+            &mut client,
+            6,
+            json!({"id": 6, "method": "thread/read", "params": {"thread_id": thread}}),
+        )
+        .await
+        .to_string();
+        assert!(read.contains("fix the build please"), "{read}");
+        assert!(read.contains("fixed"), "{read}");
+    })
+    .await;
+}
