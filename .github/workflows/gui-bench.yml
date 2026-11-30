@@ -50,7 +50,11 @@ jobs:
       - name: Build (release)
         shell: bash
         working-directory: bench/gui
-        run: cargo build --release --locked
+        # Built one at a time: in one invocation Cargo unifies the features of the shared
+        # yeslogic-fontconfig-sys (eframe wants dlopen, Slint links it), which breaks fontique on Linux.
+        run: |
+          cargo build --release --locked -p slint-bench
+          cargo build --release --locked -p egui-bench
 
       - name: Run benchmarks (Linux, Xvfb)
         if: runner.os == 'Linux'
