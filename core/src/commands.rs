@@ -3289,6 +3289,12 @@ mod tests {
             "project/.claude/skills/deploy/SKILL.md",
             "---\ndescription: the other deploy\n---\nbody",
         );
+        write(
+            "home/.codex/skills/review/SKILL.md",
+            "---\ndescription: Codex review\n---\nbody",
+        );
+        write("home/.agents/skills/notes/SKILL.md", "the other notes");
+        write("project/.agents/skills/test/SKILL.md", "body");
         let of = |kind| {
             crate::plugins::Folders::of(
                 kind,
@@ -3310,12 +3316,14 @@ mod tests {
                 ("user:lint".to_string(), ""),
                 ("project:ship".to_string(), ""),
                 ("user:notes".to_string(), "Keep notes"),
+                ("user:review".to_string(), "Codex review"),
                 ("project:deploy".to_string(), ""),
+                ("project:test".to_string(), ""),
             ]
         );
         assert_eq!(registry.customs[0].prompt("").unwrap(), "inocode fix");
         assert!(registry.customs[3].origin.is_skill());
-        let prompt = registry.customs[4].prompt("").unwrap();
+        let prompt = registry.customs[5].prompt("").unwrap();
         assert!(prompt.contains(".inocode"), "{prompt}");
         let rendered = crate::plugins::render_skills(
             &root.path().join("plugins"),

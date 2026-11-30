@@ -199,6 +199,7 @@ Claude でサインインしていれば claude.ai のコネクタ、ChatGPT で
 `inocode-server import plugins` で、Claude Code と Codex で入れ済みのプラグインのフォルダーを、オンオフもそのまま写す（Codex アプリ内蔵の `openai-bundled`・`openai-primary-runtime` は写さない）。inocode に別の版があれば置き換えるか聞く。根拠：[docs/evidence/harness-import.md](docs/evidence/harness-import.md)。
 
 - 入れ先は `~/.inocode/plugins/installed/<カタログ>/<名前>/`。
+- 人とプロジェクトのスキルは `.inocode/skills`・`.claude/skills` に加えて、Codex の `~/.codex/skills`・`~/.agents/skills`・プロジェクトの `.agents/skills` からも読む（同じ名前なら先のもの）。
 - 入れたプラグインのスキルは、名前と説明と場所を要求ごとにモデルに見せる。MCP サーバーは `plugin_<プラグイン>_<サーバー>` として次の要求から使える。
 - コマンド、フック、エージェント定義、アカウント側のストアはまだ使わない。
 - 設計と根拠：[docs/evidence/plugin-mechanism.md](docs/evidence/plugin-mechanism.md)。
@@ -332,7 +333,7 @@ INOCODE_TEST_PROVIDER=claude-oauth INOCODE_TEST_MODEL=claude-haiku-5-5 cargo tes
 - **モデル:** OpenAI 互換・Anthropic Messages・Responses の接続、Claude OAuth・GPT OAuth・Muse Code・DeepAI Code のログイン、アカウントのプール、モデル一覧と価格、使用量
 - **ターン:** サーバー側のエージェントループ、ファイル・シェル・検索・Web 取得などの道具、承認の 4 つのモード、サンドボックス、プランモード、圧縮、中断と方向の修正、質問への答え（`turn/answer`）
 - **スレッド:** 保存・題名・分岐・巻き戻し（ファイルも戻す）・差分・検索・書き出し・グループ、ターンの間に並べる文の列、裏で動くコマンド
-- **広げる仕組み:** MCP（stdio と Streamable HTTP）、コネクタとプラグイン、スキル・スラッシュコマンド・担当者（`.inocode/` と `.claude/`）、フック、会社の社員への委任とレビュー、goal
+- **広げる仕組み:** MCP（stdio と Streamable HTTP）、コネクタとプラグイン、スキル・スラッシュコマンド・担当者（`.inocode/` と `.claude/`。スキルは Codex の `~/.codex/skills`・`.agents/skills` も）、ほかのハーネスの MCP とプラグインの取り込み（`import mcp`・`import plugins`）、フック、会社の社員への委任とレビュー、goal
 - **そのほか:** 規則とローカル issue、記憶、画像・PDF・音声、翻訳、非対話の `run`
 
 未実装:

@@ -1107,7 +1107,9 @@ pub(crate) fn home() -> Option<PathBuf> {
 /// Where the person keeps things of `kind` (`skills`, `commands`,
 /// `agents`) outside plugins, `.inocode` before `.claude`: beside the
 /// database (`data`, `~/.inocode`) and under `home` for the person, then
-/// in the project folder.
+/// in the project folder. Skills are also read where Codex keeps them,
+/// after those (`~/.codex/skills`, `~/.agents/skills` and the project's
+/// `.agents/skills`; docs/evidence/harness-import.md).
 pub(crate) struct Folders {
     pub user: Vec<PathBuf>,
     pub project: Vec<PathBuf>,
@@ -1117,7 +1119,7 @@ impl Folders {
     pub(crate) fn of(kind: &str, data: &Path, home: Option<&Path>, project: Option<&Path>) -> Self {
         let mut user = vec![data.join(kind)];
         user.extend(home.map(|home| home.join(".claude").join(kind)));
-        let project = project
+        let mut in_project: Vec<PathBuf> = project
             .map(|project| {
                 vec![
                     project.join(".inocode").join(kind),
@@ -1125,7 +1127,17 @@ impl Folders {
                 ]
             })
             .unwrap_or_default();
-        Self { user, project }
+        if kind == "skills" {
+            if let Some(home) = home {
+                user.push(home.join(".codex").join(kind));
+                user.push(home.join(".agents").join(kind));
+            }
+            in_project.extend(project.map(|project| project.join(".agents").join(kind)));
+        }
+        Self {
+            user,
+            project: in_project,
+        }
     }
 }
 

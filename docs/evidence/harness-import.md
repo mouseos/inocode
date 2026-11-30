@@ -29,10 +29,16 @@
 - 同じプラグイン：inocode に同じ名前とカタログがあり、マニフェストの版が同じなら何もしない。版が違うか分からなければ、両方の版を見せて置き換えるか聞く（答えがなければ置き換えない）。
 - ユーザーの承認：2026-11-30、入れ方の質問で「フォルダーを写す」、対象の質問で「全部、オンオフも写す」、Codex 内蔵の質問で「入れない」、同じものの質問で「人に聞く」。
 
+## Codex のスキル
+
+- 写さずにそのまま読む（Claude Code の `.claude` と同じ扱い）。人のスキルは `~/.inocode/skills`、`~/.claude/skills` の後に `~/.codex/skills`、`~/.agents/skills`。プロジェクトのスキルは `.inocode/skills`、`.claude/skills` の後に `.agents/skills`。同じ名前なら先のフォルダーのもの。モデルの道具も、人のスキルのフォルダーとして読める。
+- Codex の決まりの場所（`~/.agents/skills` とリポジトリの `.agents/skills`、前からの `~/.codex/skills`）は、Codex の公式の説明と手元のフォルダーに合わせた。
+
 ## 検証
 
 - `core/src/import.rs` の `the_servers_of_claude_code_codex_and_claude_desktop_are_found_and_written`：3 つのハーネスの形からの変換、写さない項目と `${NAME}`・`bearer_token_env_var` の知らせ、`enabled = false` を写さないこと、プロジェクトの分（`.mcp.json` と `~/.claude.json` の `projects`）、ほかの項目を残す書き込み、プロジェクトのファイルが承認済みになること。
 - `server/tests/import_command.rs`（プロセスとして）：同じ名前で違う設定を `y` で置き換え、`n` で残す。プロジェクトの分がそのフォルダーの `.inocode/mcp.json` に書かれ、承認済みになる。答えがなければ置き換えない。
 - `core/src/import.rs` の `the_plugins_of_claude_code_and_codex_are_found_and_installed_on_or_off`：Claude Code のオフのプラグインとプロジェクトだけのものの扱い、Codex の新しい版のフォルダーと内蔵カタログを写さないこと、`.git` を写さないこと、オンオフの写し。
 - `server/tests/import_command.rs` の `plugins_are_copied_on_or_off_and_another_version_is_replaced_only_when_asked`：別の版を `n` で残し `y` で置き換える、オフがオフのまま、同じ版は何もしない。
+- `core/src/commands.rs` の `own_commands_and_skills_are_read_from_inocode_then_claude_folders`：`~/.codex/skills`・`~/.agents/skills`・プロジェクトの `.agents/skills` のスキルが読まれ、同じ名前なら先のフォルダーのものになる。
 - 未検証：本物の Claude Code・Codex・Claude Desktop のファイルからの取り込み（形は公式の説明と手元のファイルの形で確かめた）。
