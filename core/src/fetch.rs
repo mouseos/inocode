@@ -130,13 +130,28 @@ struct Page {
     body: Vec<u8>,
 }
 
-async fn download(url: reqwest::Url) -> Result<Page, String> {
+/// One client for every fetch, so a connection to a host is kept from one
+/// fetch to the next; a client that could not be built is tried again at
+/// the next fetch.
+fn client() -> Result<reqwest::Client, String> {
+    static CLIENT: std::sync::Mutex<Option<reqwest::Client>> = std::sync::Mutex::new(None);
+    let mut kept = CLIENT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(client) = kept.as_ref() {
+        return Ok(client.clone());
+    }
     let client = reqwest::Client::builder()
         .timeout(TIMEOUT)
         .user_agent("Mozilla/5.0 (compatible; inocode)")
         .build()
         .map_err(|error| format!("could not build the client: {error}"))?;
-    let mut response = client
+    *kept = Some(client.clone());
+    Ok(client)
+}
+
+async fn download(url: reqwest::Url) -> Result<Page, String> {
+    let mut response = client()?
         .get(url)
         .send()
         .await
@@ -339,5 +354,57 @@ options, and the many ways the installer can be adjusted for a team.</p>
         assert!(shown.starts_with("line 1\n"));
         assert!(shown.contains("line 100\n… lines 1-100 of 150 shown; read page.md for the rest …"));
         assert!(!shown.contains("line 101"));
+    }
+
+    #[tokio::test]
+    async fn fetches_of_one_host_share_a_connection() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("listener");
+        let address = listener.local_addr().expect("address");
+        let connections = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = connections.clone();
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                tokio::spawn(async move {
+                    let mut received = Vec::new();
+                    let mut buffer = [0u8; 4096];
+                    while let Ok(read) = socket.read(&mut buffer).await {
+                        if read == 0 {
+                            break;
+                        }
+                        received.extend_from_slice(&buffer[..read]);
+                        while let Some(end) =
+                            received.windows(4).position(|window| window == b"\r\n\r\n")
+                        {
+                            received.drain(..end + 4);
+                            let reply = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 2\r\n\r\nok";
+                            if socket.write_all(reply.as_bytes()).await.is_err() {
+                                return;
+                            }
+                        }
+                    }
+                });
+            }
+        });
+        let folder = tempfile::tempdir().expect("folder");
+        let arguments = json!({ "url": format!("http://{address}/page") }).to_string();
+        for _ in 0..2 {
+            let fetched = run(folder.path(), &arguments).await.expect("fetched");
+            assert!(
+                fetched.contains(
+                    "Status: 200
+"
+                ),
+                "{fetched}"
+            );
+        }
+        assert_eq!(
+            connections.load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "the second fetch used the connection of the first"
+        );
     }
 }
