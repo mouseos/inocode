@@ -634,6 +634,34 @@ impl Store {
 
     /// Notes of `kinds` in `project` and the shared scope, the latest
     /// first, the retired ones included; superseded notes are left out.
+    /// The lessons, procedures and rules waiting as candidates for the
+    /// person, of every project, newest first.
+    pub async fn candidates(&self, limit: usize) -> Result<Vec<Note>, ErrorInfo> {
+        self.read(Duration::from_secs(30), move |db| {
+            let mut statement = db
+                .prepare_cached(
+                    "SELECT id FROM notes
+                     WHERE status = 'candidate' AND superseded_by IS NULL
+                       AND kind IN ('lesson', 'procedure', 'rule')
+                     ORDER BY id DESC LIMIT ?1",
+                )
+                .map_err(store_error)?;
+            let ids = statement
+                .query_map([limit as i64], |row| row.get::<_, i64>(0))
+                .map_err(store_error)?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(store_error)?;
+            let mut notes = Vec::with_capacity(ids.len());
+            for id in ids {
+                if let Some(note) = load_note(db, NoteId(id))? {
+                    notes.push(note);
+                }
+            }
+            Ok(notes)
+        })
+        .await
+    }
+
     pub async fn notes_of(
         &self,
         project: Option<ProjectId>,

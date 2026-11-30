@@ -352,14 +352,23 @@ impl crate::Core {
             return;
         }
         let store = store.clone();
+        let activity = self.activity.clone();
         tokio::spawn(async move {
-            if let Err(error) = draw(&store, thread, project, &llm).await {
-                eprintln!(
-                    "inocode: lessons and rules of thread {} were not drawn: {}",
-                    thread.0, error.message
-                );
-                let _ = store.set_extraction(thread, Extraction::Undecided).await;
-            }
+            let told = match draw(&store, thread, project, &llm).await {
+                Ok(drawn) => json!({
+                    "kind": "extraction", "state": "done",
+                    "lessons": drawn.lessons, "rules": drawn.rules,
+                }),
+                Err(error) => {
+                    eprintln!(
+                        "inocode: lessons and rules of thread {} were not drawn: {}",
+                        thread.0, error.message
+                    );
+                    let _ = store.set_extraction(thread, Extraction::Undecided).await;
+                    json!({ "kind": "extraction", "state": "failed", "error": error.message })
+                }
+            };
+            let _ = activity.send((thread, crate::Activity::Background(told)));
         });
     }
 }

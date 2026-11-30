@@ -98,6 +98,9 @@ pub enum TurnEvent {
     /// Plan mode of the thread is now on or off
     /// (docs/evidence/plan-mode.md).
     PlanMode(bool),
+    /// The model refused the turn: who refused, who answers it and whether
+    /// the thread stays on that model (docs/evidence/refusal-fallback.md).
+    Refused(serde_json::Value),
 }
 
 /// Why a turn ended.
@@ -609,7 +612,10 @@ struct Refusal {
 impl Refusal {
     /// Moves the turn to the next model after `llm` refused it, or ends it
     /// when none is left. `first` is the id of the turn's first message.
-    fn next(
+    /// Each step is told as a `refused` event: the model that refused,
+    /// the one that answers (`null` when none is left) and whether the
+    /// thread stays on it (docs/evidence/gui-protocol.md).
+    async fn next(
         &mut self,
         thread: &mut Thread<'_>,
         first: Option<&str>,
@@ -619,6 +625,14 @@ impl Refusal {
         let next = self.answering.map_or(0, |index| index + 1);
         let Some((role, model)) = thread.refused.get(next) else {
             thread.stay_on = None;
+            let _ = thread
+                .events
+                .send(TurnEvent::Refused(serde_json::json!({
+                    "by": llm.model(),
+                    "answered_by": serde_json::Value::Null,
+                    "stays": false,
+                })))
+                .await;
             return Err(Ending::Failed(ErrorInfo::new(
                 crate::llm::REFUSED,
                 format!(
@@ -641,11 +655,19 @@ impl Refusal {
         if thread.stay_on.is_some() {
             thread.stay_on = Some(role.clone());
         }
+        let answered_by = model.model().to_string();
         thread.warnings.push(format!(
-            "{} refused this turn; {} answers it",
-            llm.model(),
-            model.model()
+            "{} refused this turn; {answered_by} answers it",
+            llm.model()
         ));
+        let _ = thread
+            .events
+            .send(TurnEvent::Refused(serde_json::json!({
+                "by": llm.model(),
+                "answered_by": answered_by,
+                "stays": thread.stay_on.is_some(),
+            })))
+            .await;
         self.answering = Some(next);
         Ok(())
     }
@@ -3769,7 +3791,7 @@ async fn steps(
                 if let Err(error) = thread.record(vec![refused]).await {
                     return Ending::Failed(error);
                 }
-                match refusal.next(thread, first.as_deref(), llm) {
+                match refusal.next(thread, first.as_deref(), llm).await {
                     Ok(()) => continue,
                     Err(ending) => return ending,
                 }
@@ -3802,7 +3824,7 @@ async fn steps(
             if let Err(error) = thread.record(vec![body]).await {
                 return Ending::Failed(error);
             }
-            match refusal.next(thread, first.as_deref(), llm) {
+            match refusal.next(thread, first.as_deref(), llm).await {
                 Ok(()) => continue,
                 Err(ending) => return ending,
             }

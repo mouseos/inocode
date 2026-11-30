@@ -814,6 +814,29 @@ async fn dispatch(
         "mcp/resources/subscribe" => {
             watch_resource(request, stream_id, core, queue, in_flight).await
         }
+        "notes/candidates"
+        | "notes/approve"
+        | "notes/reject"
+        | "mcp/list"
+        | "mcp/restart"
+        | "mcp/project/allow"
+        | "import/mcp/list"
+        | "import/mcp"
+        | "import/plugins/list"
+        | "import/plugins"
+        | "thread/plan"
+        | "thread/promises" => {
+            // Store reads and file work, off the read loop like the thread
+            // requests (docs/evidence/gui-protocol.md).
+            let (id, core, queue) = (request.id, Arc::clone(core), queue.clone());
+            let method = request.method.clone();
+            let params = request.params.clone().unwrap_or_else(|| json!({}));
+            tokio::spawn(async move {
+                let payload = reply!(id, screen_request(&method, &params, &core).await);
+                let _ = send(&queue, stream_id, payload).await;
+            });
+            true
+        }
         "thread/titles/subscribe" => watch_titles(request, stream_id, core, queue, in_flight).await,
         "thread/subscribe" | "thread/status/subscribe" => {
             watch_threads(request, stream_id, core, queue, in_flight).await
@@ -1863,6 +1886,38 @@ async fn start_thread(request: &Request, core: &Core) -> Result<Value, ErrorInfo
 /// all its messages, of those before the person's message numbered
 /// `before`, or of those through the person's message numbered `through`
 /// and what followed it until the person's next message.
+/// The requests a screen makes for what the slash commands and the command
+/// line give as text.
+async fn screen_request(method: &str, params: &Value, core: &Core) -> Result<Value, ErrorInfo> {
+    let thread = || {
+        params
+            .get("thread_id")
+            .and_then(Value::as_i64)
+            .map(inocode_core::store::SessionId)
+            .ok_or_else(|| ErrorInfo::new("invalid_params", "requires a \"thread_id\""))
+    };
+    match method {
+        "notes/candidates" => core.note_candidates(params).await,
+        "notes/approve" => core.decide_candidate(params, true).await,
+        "notes/reject" => core.decide_candidate(params, false).await,
+        "mcp/list" => {
+            let thread = match params.get("thread_id") {
+                None | Some(Value::Null) => None,
+                Some(_) => Some(thread()?),
+            };
+            core.mcp_list(thread).await
+        }
+        "mcp/restart" => core.mcp_restart().await,
+        "mcp/project/allow" => core.mcp_project_allow(params).await,
+        "import/mcp/list" => core.import_mcp_list(params).await,
+        "import/mcp" => core.import_mcp(params).await,
+        "import/plugins/list" => core.import_plugins_list().await,
+        "import/plugins" => core.import_plugins(params).await,
+        "thread/plan" => core.thread_plan(thread()?).await,
+        _ => core.thread_promises(thread()?).await,
+    }
+}
+
 /// `thread/extract {thread_id, extract, model?}`.
 async fn extract_imported(request: &Request, core: &Core) -> Result<Value, ErrorInfo> {
     let thread = request.thread()?;
@@ -2702,6 +2757,9 @@ async fn relay_threads(
                             (Some(_), Activity::Rewound(from)) => EventPayload::rewound(id, from),
                             (Some(_), Activity::Queue(queue)) => EventPayload::queue(id, &queue),
                             (Some(_), Activity::Jobs(jobs)) => EventPayload::jobs(id, &jobs),
+                            (Some(_), Activity::Background(work)) => {
+                                EventPayload::carrying(id, "background", work)
+                            }
                         },
                         Err(RecvError::Lagged(_)) => EventPayload::named(id, "lagged"),
                         Err(RecvError::Closed) => break Some(Terminal::Cancelled),
@@ -2749,6 +2807,7 @@ fn turn_event(id: u64, event: TurnEvent) -> EventPayload {
         TurnEvent::TitleProposed(title) => EventPayload::title(id, "title_proposed", title),
         TurnEvent::Diff(diff) => EventPayload::diff(id, diff),
         TurnEvent::PlanMode(on) => EventPayload::plan_mode(id, on),
+        TurnEvent::Refused(refused) => EventPayload::carrying(id, "refused", refused),
     }
 }
 

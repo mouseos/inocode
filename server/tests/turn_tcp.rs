@@ -6853,3 +6853,351 @@ async fn an_imported_threads_lessons_are_drawn_by_method_or_declined() {
     })
     .await;
 }
+
+#[tokio::test]
+async fn a_screen_reads_and_decides_candidates_plans_and_promises() {
+    with_timeout(async {
+        let mock = scripted(Vec::new()).await;
+        let (core, store) = core_and_store(&mock).await;
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let thread = thread(&mut client).await;
+        let lesson = store
+            .add_note(inocode_core::store::NewNote {
+                project: None,
+                kind: inocode_core::store::NoteKind::Lesson,
+                title: "run fmt".into(),
+                summary: "CI checks it".into(),
+                keywords: "fmt".into(),
+                condition: "before a commit".into(),
+                body: "When: before a commit\nDo: run fmt\nBecause: CI checks it".into(),
+                source: inocode_core::store::Source::Model,
+                tags: Vec::new(),
+            })
+            .await
+            .expect("lesson");
+        let rule = store
+            .propose_rule(None, "Always run cargo fmt.")
+            .await
+            .expect("rule");
+
+        let listed = call(
+            &mut client,
+            2,
+            json!({"id": 2, "method": "notes/candidates", "params": {}}),
+        )
+        .await;
+        let ids: Vec<i64> = listed["result"]["notes"]
+            .as_array()
+            .expect("notes")
+            .iter()
+            .filter_map(|note| note["id"].as_i64())
+            .collect();
+        assert_eq!(ids, [rule.0, lesson.0], "{listed}");
+        assert_eq!(listed["result"]["notes"][1]["condition"], "before a commit");
+        let approved = call(
+            &mut client,
+            3,
+            json!({"id": 3, "method": "notes/approve", "params": {"id": lesson.0}}),
+        )
+        .await;
+        assert_eq!(approved["result"]["status"], "active", "{approved}");
+        let rejected = call(
+            &mut client,
+            4,
+            json!({"id": 4, "method": "notes/reject", "params": {"id": rule.0}}),
+        )
+        .await;
+        assert_eq!(rejected["result"]["status"], "retired", "{rejected}");
+        let again = call(
+            &mut client,
+            5,
+            json!({"id": 5, "method": "notes/approve", "params": {"id": lesson.0}}),
+        )
+        .await;
+        assert_eq!(again["error"]["code"], "invalid_params", "{again}");
+        let listed = call(
+            &mut client,
+            6,
+            json!({"id": 6, "method": "notes/candidates", "params": {}}),
+        )
+        .await;
+        assert_eq!(listed["result"]["notes"], json!([]));
+
+        let session = inocode_core::store::SessionId(thread);
+        let plan = call(
+            &mut client,
+            7,
+            json!({"id": 7, "method": "thread/plan", "params": {"thread_id": thread}}),
+        )
+        .await;
+        assert_eq!(plan["result"]["plan"], Value::Null, "{plan}");
+        store
+            .set_plan(
+                session,
+                json!([{"step": "build", "status": "done"}]).to_string(),
+            )
+            .await
+            .expect("plan");
+        let plan = call(
+            &mut client,
+            8,
+            json!({"id": 8, "method": "thread/plan", "params": {"thread_id": thread}}),
+        )
+        .await;
+        assert_eq!(plan["result"]["plan"][0]["step"], "build", "{plan}");
+        let promises = call(
+            &mut client,
+            9,
+            json!({"id": 9, "method": "thread/promises", "params": {"thread_id": thread}}),
+        )
+        .await;
+        assert_eq!(promises["result"]["promises"], Value::Null, "{promises}");
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_screen_lists_mcp_servers_and_allows_a_projects_own() {
+    with_timeout(async {
+        let mock = scripted(Vec::new()).await;
+        let (core, _store) = core_and_store(&mock).await;
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let (project, _outside) = project_and_outside("screen-mcp");
+        std::fs::create_dir_all(project.join(".inocode")).expect("folder");
+        std::fs::write(
+            project.join(".inocode").join("mcp.json"),
+            json!({"mcpServers": {"own": {"command": "own-mcp"}}}).to_string(),
+        )
+        .expect("settings");
+        let thread = project_thread(&mut client, &project).await;
+        let own = |listed: &Value| -> Value {
+            listed["result"]["servers"]
+                .as_array()
+                .expect("servers")
+                .iter()
+                .find(|server| server["name"] == "own")
+                .cloned()
+                .unwrap_or(Value::Null)
+        };
+
+        let listed = call(
+            &mut client,
+            2,
+            json!({"id": 2, "method": "mcp/list", "params": {"thread_id": thread}}),
+        )
+        .await;
+        assert_eq!(own(&listed)["allowed"], "not_asked", "{listed}");
+        let outside = call(&mut client, 3, json!({"id": 3, "method": "mcp/list"})).await;
+        assert_eq!(own(&outside), Value::Null, "{outside}");
+        let allowed = call(
+            &mut client,
+            4,
+            json!({"id": 4, "method": "mcp/project/allow",
+                   "params": {"project": project.to_string_lossy(), "allowed": true}}),
+        )
+        .await;
+        assert_eq!(allowed["result"]["allowed"], true, "{allowed}");
+        let listed = call(
+            &mut client,
+            5,
+            json!({"id": 5, "method": "mcp/list", "params": {"thread_id": thread}}),
+        )
+        .await;
+        assert_eq!(own(&listed)["allowed"], "allowed", "{listed}");
+        call(
+            &mut client,
+            6,
+            json!({"id": 6, "method": "mcp/project/allow",
+                   "params": {"project": project.to_string_lossy(), "allowed": false}}),
+        )
+        .await;
+        let listed = call(
+            &mut client,
+            7,
+            json!({"id": 7, "method": "mcp/list", "params": {"thread_id": thread}}),
+        )
+        .await;
+        assert_eq!(own(&listed)["allowed"], "declined", "{listed}");
+        let restarted = call(&mut client, 8, json!({"id": 8, "method": "mcp/restart"})).await;
+        assert_eq!(restarted["result"]["restarted"], true);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_screen_copies_mcp_servers_and_plugins_it_chose() {
+    with_timeout(async {
+        let mock = scripted(Vec::new()).await;
+        let (core, _store) = core_and_store(&mock).await;
+        let data = core
+            .settings_path()
+            .expect("settings path")
+            .parent()
+            .unwrap()
+            .to_path_buf();
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let home = std::path::PathBuf::from(
+            std::env::var_os("USERPROFILE")
+                .or_else(|| std::env::var_os("HOME"))
+                .expect("home"),
+        );
+        let name = format!("screen-{}", std::process::id());
+        std::fs::write(
+            home.join(".claude.json"),
+            json!({"mcpServers": {&name: {"command": "theirs"}}}).to_string(),
+        )
+        .expect("claude");
+        std::fs::write(
+            data.join("mcp.json"),
+            json!({"mcpServers": {&name: {"command": "mine"}}}).to_string(),
+        )
+        .expect("mcp.json");
+
+        let listed = call(
+            &mut client,
+            2,
+            json!({"id": 2, "method": "import/mcp/list"}),
+        )
+        .await;
+        let found = listed["result"]["servers"]
+            .as_array()
+            .expect("servers")
+            .iter()
+            .find(|server| server["name"] == name.as_str())
+            .cloned()
+            .unwrap_or_else(|| panic!("{listed}"));
+        assert_eq!(found["existing"], "different");
+        assert_eq!(found["target"], "everywhere");
+        let source = found["source"].clone();
+        let kept = call(
+            &mut client,
+            3,
+            json!({"id": 3, "method": "import/mcp",
+                   "params": {"servers": [{"source": source, "name": name}]}}),
+        )
+        .await;
+        assert!(kept["result"]["servers"][0]["error"].is_string(), "{kept}");
+        let replaced = call(
+            &mut client,
+            4,
+            json!({"id": 4, "method": "import/mcp",
+                   "params": {"servers": [{"source": source, "name": name, "replace": true}]}}),
+        )
+        .await;
+        assert_eq!(
+            replaced["result"]["servers"][0]["written"], true,
+            "{replaced}"
+        );
+        let written: Value = serde_json::from_str(
+            &std::fs::read_to_string(data.join("mcp.json")).expect("mcp.json"),
+        )
+        .expect("json");
+        assert_eq!(written["mcpServers"][&name]["command"], "theirs");
+
+        let plugin = home
+            .join(".claude")
+            .join("plugins")
+            .join("cache")
+            .join(&name);
+        std::fs::create_dir_all(plugin.join(".claude-plugin")).expect("plugin");
+        std::fs::write(
+            plugin.join(".claude-plugin").join("plugin.json"),
+            json!({"name": "notes", "version": "1.0.0"}).to_string(),
+        )
+        .expect("manifest");
+        std::fs::write(
+            home.join(".claude")
+                .join("plugins")
+                .join("installed_plugins.json"),
+            json!({"version": 2, "plugins": {
+                "notes@screen": [{"scope": "user", "installPath": plugin}]
+            }})
+            .to_string(),
+        )
+        .expect("installed");
+        let listed = call(
+            &mut client,
+            5,
+            json!({"id": 5, "method": "import/plugins/list"}),
+        )
+        .await;
+        let notes = listed["result"]["plugins"]
+            .as_array()
+            .expect("plugins")
+            .iter()
+            .find(|plugin| plugin["name"] == "notes")
+            .cloned()
+            .unwrap_or_else(|| panic!("{listed}"));
+        assert_eq!(notes["installed"], false);
+        let chosen =
+            json!({"plugins": [{"source": "Claude Code", "catalog": "screen", "name": "notes"}]});
+        let installed = call(
+            &mut client,
+            6,
+            json!({"id": 6, "method": "import/plugins", "params": chosen}),
+        )
+        .await;
+        assert_eq!(
+            installed["result"]["plugins"][0]["installed"], true,
+            "{installed}"
+        );
+        let again = call(
+            &mut client,
+            7,
+            json!({"id": 7, "method": "import/plugins", "params": chosen}),
+        )
+        .await;
+        assert_eq!(
+            again["result"]["plugins"][0]["error"], "installed at this version",
+            "{again}"
+        );
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_subscriber_hears_when_an_imported_threads_lessons_were_drawn() {
+    with_timeout(async {
+        let mock = scripted(vec![text_turn("ok"), extraction_reply()]).await;
+        let (core, _store) = core_and_store(&mock).await;
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let mut watcher = connect(addr).await;
+        let thread = imported_thread(
+            &mut client,
+            "background",
+            "Always run cargo fmt before committing.",
+        )
+        .await;
+        watcher
+            .1
+            .write_json(
+                5,
+                &json!({"id": 5, "method": "thread/subscribe", "params": {"thread_id": thread}}),
+            )
+            .await
+            .expect("subscribe");
+        let (events, asked) = turn_answering(
+            &mut client,
+            2,
+            json!({"thread_id": thread, "prompt": "go on"}),
+            vec![accept("once")],
+        )
+        .await;
+        assert_eq!(events.last().unwrap()["event"], "completed", "{events:?}");
+        assert_eq!(asked.len(), 1);
+        let told = loop {
+            let frame = next_message(&mut watcher, 5).await;
+            if frame["event"] == "background" {
+                break frame;
+            }
+        };
+        assert_eq!(told["result"]["kind"], "extraction", "{told}");
+        assert_eq!(told["result"]["state"], "done", "{told}");
+        assert_eq!(told["result"]["rules"], 1, "{told}");
+    })
+    .await;
+}

@@ -30,6 +30,7 @@ pub mod files;
 mod find;
 mod git;
 pub mod goal;
+mod gui_requests;
 pub mod hidden_input;
 pub mod history_lessons;
 mod hooks;
@@ -559,6 +560,15 @@ impl EventPayload {
     }
 
     /// What changed in the project's files since the turn began (`diff`).
+    /// An event whose whole content is `result` under the name `event`
+    /// (`refused`, `background`).
+    pub fn carrying(id: u64, event: &'static str, result: Value) -> Self {
+        Self {
+            result: Some(result),
+            ..Self::new(id, event)
+        }
+    }
+
     pub fn diff(id: u64, diff: Value) -> Self {
         Self {
             diff: Some(diff),
@@ -739,6 +749,10 @@ pub enum Activity {
     Changed(ThreadChange),
     /// The thread's commands, as they now are: sent when one starts or ends.
     Jobs(Vec<shell::JobInfo>),
+    /// Work for the thread that runs after its turn ended, such as drawing
+    /// the lessons of an imported thread, finished or failed
+    /// (docs/evidence/gui-protocol.md).
+    Background(Value),
 }
 
 /// A change to the list of threads, for the subscriptions
