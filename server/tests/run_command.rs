@@ -3,7 +3,7 @@
 //! declines, and a server that already runs on the database
 //! (docs/evidence/run-command.md).
 
-mod support;
+use crate::support;
 
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};

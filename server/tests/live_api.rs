@@ -4,7 +4,7 @@
 //! credential store of the test's own); it is ignored otherwise because it
 //! needs network access and a key.
 
-mod support;
+use crate::support;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;

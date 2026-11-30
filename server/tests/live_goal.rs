@@ -2,7 +2,7 @@
 //! name (support::live_core). Ignored because they need network access and
 //! a credential; run them by hand.
 
-mod support;
+use crate::support;
 
 use inocode_core::turn;
 use tokio::sync::{mpsc, watch};

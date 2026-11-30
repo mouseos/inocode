@@ -10,7 +10,7 @@
 //! the environment. `INOCODE_EXPERIMENT_MODELS` (comma-separated) runs
 //! several models of that provider.
 
-mod support;
+use crate::support;
 
 use std::collections::BTreeSet;
 use std::time::Duration;

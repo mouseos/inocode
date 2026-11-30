@@ -8,7 +8,7 @@ use inocode_core::conversation::{
 use inocode_core::Llm;
 use serde_json::{json, Value};
 
-mod support;
+use crate::support;
 
 fn message(id: usize, body: Body) -> Message {
     Message {

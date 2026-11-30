@@ -3,7 +3,7 @@
 //! the lead and the member. Ignored because it needs network access and a
 //! credential; run it by hand (docs/evidence/company.md).
 
-mod support;
+use crate::support;
 
 use inocode_core::turn;
 use serde_json::json;

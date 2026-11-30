@@ -2,7 +2,7 @@
 //! sign-in exchange, lane headers, the `/theos` check-in, per-model format
 //! routing, the `session_busy` wait, and lane refusal.
 
-mod support;
+use crate::support;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;

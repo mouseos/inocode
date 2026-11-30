@@ -1,7 +1,7 @@
 //! The server process as it starts: what it refuses to start with, the
 //! token it writes, and one server per database (docs/evidence/server-auth.md).
 
-mod support;
+use crate::support;
 
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};

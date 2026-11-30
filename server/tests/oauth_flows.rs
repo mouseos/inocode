@@ -5,7 +5,7 @@
 //! real logins are exercised by the user; these tests verify the flows, the
 //! credential store, and the request-time OAuth behaviour.
 
-mod support;
+use crate::support;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};

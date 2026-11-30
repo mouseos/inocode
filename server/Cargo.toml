@@ -2,6 +2,7 @@
 name = "inocode-server"
 version = "0.1.0"
 edition = "2021"
+autotests = false
 
 [dependencies]
 inocode = { path = ".." }
@@ -16,3 +17,7 @@ tokio-tungstenite = { version = "0.30", default-features = false, features = ["h
 base64 = "0.22"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 tokio = { version = "1", features = ["time"] }
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"

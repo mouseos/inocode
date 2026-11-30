@@ -3,7 +3,7 @@
 //! name (support::live_core). Ignored because it needs network access and a
 //! signed-in account; run it by hand.
 
-mod support;
+use crate::support;
 
 use inocode_core::store::SessionId;
 use inocode_core::{turn, Core};

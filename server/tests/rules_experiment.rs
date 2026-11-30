@@ -11,7 +11,7 @@
 //! needs a provider credential; run by hand with the provider in the
 //! environment; `INOCODE_EXPERIMENT_SKIP_EXTRACTION=1` runs A and A2 only.
 
-mod support;
+use crate::support;
 
 use std::collections::HashSet;
 use std::sync::Arc;

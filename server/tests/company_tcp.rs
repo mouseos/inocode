@@ -4,7 +4,7 @@
 //! budget, and when delegated tasks run at the same time
 //! (docs/evidence/company.md).
 
-mod support;
+use crate::support;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};

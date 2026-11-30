@@ -20,7 +20,7 @@
 //! calls a real model; `INOCODE_EXPERIMENT_MODELS` (comma-separated) runs
 //! several models of the configured provider.
 
-mod support;
+use crate::support;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::Duration;

@@ -273,9 +273,10 @@ Claude でサインインしていれば claude.ai のコネクタ、ChatGPT で
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --release -- -D warnings
 cargo build --workspace --release
-cargo test --workspace --release
+cargo nextest run --workspace --release
 ```
 
+- テストは [cargo-nextest](https://nexte.st/) で 1 件ずつ別のプロセスで動かす。server の統合テストは 1 つの実行ファイル（`server/tests/integration.rs`）にまとめてあり、ファイルが違う試験もホームフォルダーやプロセスに 1 回だけの設定を共有するため、`cargo test` で一度に動かすと互いに影響しうる。
 - 統合テストは実際の TCP 接続とループバックの模擬 HTTP API を使う。実 API は叩かない。
 - 実 API の確認は `server/tests/live_*.rs` と core の一部のテスト（既定で `ignored`）。
 
@@ -292,8 +293,8 @@ cargo test --workspace --release
 | `INOCODE_TEST_API_KEY` | なし（`openai`・`anthropic`・`responses` では必須） | API キー。ログインの種類は、この機械でログイン済みの認証情報を使う |
 
 ```bash
-INOCODE_TEST_API_KEY=... cargo test --release -p inocode-server --test live_api -- --ignored --nocapture
-INOCODE_TEST_PROVIDER=claude-oauth INOCODE_TEST_MODEL=claude-haiku-5-5 cargo test --release -p inocode-server --test live_api logfare_generates_and_streams_text_over_tcp -- --ignored --exact --nocapture
+INOCODE_TEST_API_KEY=... cargo test --release -p inocode-server --test integration -- live_api:: --ignored --nocapture
+INOCODE_TEST_PROVIDER=claude-oauth INOCODE_TEST_MODEL=claude-haiku-5-5 cargo test --release -p inocode-server --test integration live_api::logfare_generates_and_streams_text_over_tcp -- --ignored --exact --nocapture
 ```
 
 - `live_tool_search` だけは、利用者の `~/.inocode/settings.json` の `default` で動く（アカウントのコネクタを使うため）。

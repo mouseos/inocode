@@ -4,7 +4,7 @@
 //! pool's status and settings by method and by slash command
 //! (docs/evidence/account-pool.md).
 
-mod support;
+use crate::support;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;

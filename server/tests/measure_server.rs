@@ -4,10 +4,10 @@
 //! them single-threaded in a release build:
 //!
 //! ```text
-//! cargo test --release -p inocode-server --test measure_server -- --ignored --nocapture --test-threads=1
+//! cargo test --release -p inocode-server --test integration -- measure_server:: --ignored --nocapture --test-threads=1
 //! ```
 
-mod support;
+use crate::support;
 
 use std::sync::Arc;
 use std::time::Instant;

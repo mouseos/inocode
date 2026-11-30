@@ -53,9 +53,25 @@ jobs:
         shell: bash
         run: cargo build --workspace --release
 
+      # The server's integration tests are one binary, linked once; nextest
+      # runs every test in a process of its own, so tests from different
+      # files do not share the home folder or the once-per-process settings.
+      - name: Install cargo-nextest
+        shell: bash
+        run: |
+          case "${RUNNER_OS}" in
+            Linux) platform=linux ;;
+            macOS) platform=mac ;;
+            Windows) platform=windows-tar ;;
+          esac
+          curl -LsSf "https://get.nexte.st/0.9.152/${platform}" | tar zxf - -C "${CARGO_HOME:-$HOME/.cargo}/bin"
+          cargo nextest --version
+
       - name: Tests (release, real TCP)
         shell: bash
-        run: cargo test --workspace --release
+        run: |
+          cargo nextest run --workspace --release --no-fail-fast
+          cargo test --workspace --release --doc
 
   # The camera's automatic and manual modes on Linux, against the kernel's
   # virtual camera (vivid), whose gain has an automatic mode as UVC cameras do.
@@ -160,7 +176,7 @@ jobs:
           INOCODE_TEST_API_KEY: ${{ secrets.LOGFARE_API_KEY }}
         run: |
           set -o pipefail
-          cargo test --release -p inocode-server --test live_api -- --ignored --nocapture --test-threads=1 | tee live-api.log
+          cargo test --release -p inocode-server --test integration -- live_api:: --ignored --nocapture --test-threads=1 | tee live-api.log
           found=0
           if grep -q "live logfare/auto:" live-api.log; then
             grep "live logfare/auto:" live-api.log >> "$GITHUB_STEP_SUMMARY"
@@ -198,7 +214,7 @@ jobs:
           INOCODE_TEST_API_KEY="${CLAUDE_API_KEY}" \
           INOCODE_TEST_BASE_URL="https://api.anthropic.com" \
           INOCODE_TEST_MODEL="claude-haiku-5-5" \
-          cargo test --release -p inocode-server --test live_api logfare_messages_api_generates_and_streams_text_over_tcp -- --ignored --exact --nocapture --test-threads=1 | tee official-api.log
+          cargo test --release -p inocode-server --test integration live_api::logfare_messages_api_generates_and_streams_text_over_tcp -- --ignored --exact --nocapture --test-threads=1 | tee official-api.log
           if grep -q "live claude-haiku-5-5 messages:" official-api.log; then
             grep "live claude-haiku-5-5 messages:" official-api.log >> "$GITHUB_STEP_SUMMARY"
           else

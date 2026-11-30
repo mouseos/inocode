@@ -1,7 +1,7 @@
 //! Rule import by whole-document extraction, against a local stand-in for a
 //! Chat Completions provider, plus a hand-run check against a real model.
 
-mod support;
+use crate::support;
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;

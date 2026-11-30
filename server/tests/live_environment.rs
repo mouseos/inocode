@@ -7,7 +7,7 @@
 //! (support::live_core); ignored because it needs network access and a
 //! signed-in account.
 
-mod support;
+use crate::support;
 
 use inocode_core::conversation::{AssistantPart, Body};
 use inocode_core::turn;

@@ -3,7 +3,7 @@
 //! listing, naming, pausing, removing and choosing them, by method and by
 //! slash command (docs/evidence/account-pool.md).
 
-mod support;
+use crate::support;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;

@@ -3,7 +3,7 @@
 //! that keep the password's hash to themselves
 //! (docs/evidence/remote-access.md).
 
-mod support;
+use crate::support;
 
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};

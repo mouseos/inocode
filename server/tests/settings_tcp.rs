@@ -2,7 +2,7 @@
 //! what a thread runs on, and the `default`, `roles` and `server` sections
 //! (docs/evidence/account-pool.md).
 
-mod support;
+use crate::support;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;

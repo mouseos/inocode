@@ -14,7 +14,7 @@
 - **学術資料：** なし。
 - **その他の根拠（プロジェクト内の実測。研究とは区別する）：**
   - 環境：Windows 11、AMD Ryzen AI 9 HX 370、rustc 1.93.1、`--release`、`--test-threads=1`。各値は 7 回の中央値。
-  - 再現コマンド：`cargo test --release -p inocode-core measure_ -- --ignored --nocapture --test-threads=1`、`cargo test --release -p inocode-server --test measure_server -- --ignored --nocapture --test-threads=1`
+  - 再現コマンド：`cargo test --release -p inocode-core measure_ -- --ignored --nocapture --test-threads=1`、`cargo test --release -p inocode-server --test integration -- measure_server:: --ignored --nocapture --test-threads=1`
 
 | 計測 | 変更前 | 変更後 | 対象 |
 |---|---|---|---|
