@@ -84,7 +84,9 @@
     - ユーザーの承認：2026-11-30、「途中で外部からアップデートした場合動くか？」に続く質問で「2で自動反映」、気づける範囲の質問で「手元の変更＋手動」を選んだ。
   - プロジェクトごとのサーバー（UNSUPPORTED_APPROVED。効果を示す研究は調べていない）：プロジェクトの `.inocode/mcp.json`（形は `mcp.json` と同じ）のサーバーを、そのプロジェクトのスレッドでだけ使う。同じ名前なら `mcp.json`・プラグインのものの代わりになる。プロジェクトのフォルダーで起動する。`mcp.json`・プラグイン・コネクタのサーバーは、プロジェクトの中でも外でも同じプロセスを使う。
     - 承認：プロジェクトのファイルは、人からもらったリポジトリだと知らないプログラムを起動するので、そのファイルの中身で初めて起動する前に人に聞く（どのモードでも。`approval` の問いで `tool` は `project_mcp_servers`、`arguments` はサーバーの一覧）。答えは `mcp-trust.json`（`mcp.json` の隣）にフォルダーとファイルの SHA-256 で残し、中身が変わればまた聞く。断ったら、中身が変わるまで起動しない。聞けなかったとき（誰も受けていない）はそのターンは起動しない。
-    - 残り：プロジェクトのサーバーのプロンプト（スラッシュコマンド）と、プロトコルの `mcp/resources/*` は `mcp.json` 側のサーバーだけ。`/mcp` の一覧にもまだ出ない。
+    - プロンプトと一覧：許したプロジェクトのサーバーのプロンプトは、そのプロジェクトのスレッドでスラッシュコマンドになる。そのスレッドの `/mcp` は、プロジェクトのサーバーも `project`（フォルダー）と `allowed`（`allowed`・`declined`・`not_asked`）を付けて出し、許したならそのプロジェクトの道具と問題を出す。
+    - 残り：プロトコルの `mcp/resources/*`（スレッドを持たない要求）は `mcp.json` 側のサーバーだけ。
+    - ユーザーの依頼：2026-11-30、「プロジェクトのMCPもプロンプトと/mcp一覧に出して」。
     - ユーザーの承認：2026-11-30、取り込みの質問に「プロジェクトごとのMCPそもそもinocodeに作れ」、置き場所の質問で「.inocode/mcp.json」、承認の質問で「初回と変更時に聞く」。
   - 起動の問題（起動しなかったサーバーとその理由、名前がぶつかって落とした道具、`x-mcp-header` の決まりに合わず落とした道具、空にしたプラグインの変数、形の違うプラグインのサーバー）は、標準エラーだけでなく、モデルへの要求ごとの状態（「MCP servers:」）と `/mcp` の一覧（`problems`）に出す。
     - 静的変数に持たせた版では、テストの終わりに tokio のランタイムが子プロセスの出力の読み取りを待って止まった（プロジェクト内の実測：60〜90 秒）。`Store` に持たせて解消した。
@@ -225,7 +227,7 @@
   - 結果の文字列化（リソース、構造化された結果）、名前の長さ。
   - 設定がないとき、起動できないコマンドのとき、道具がないこと。
   - `a_crashed_server_is_started_again_once_and_a_changed_file_is_read_again`（Python。Python がなければ飛ばす）：起動しなかったサーバーが問題として出る。呼び出しの途中で落ちると起動し直され、次の呼び出しは動く。2 回目に落ちると起動し直さない。`mcp.json` を書き換えると、次の使用で新しいサーバーと道具になり、古い道具は無くなる。
-  - プロジェクトのサーバー（Python）：`a_projects_own_servers_start_once_the_person_allowed_them`：聞く前と断った後は `mcp.json` の道具だけで、許すとプロジェクトの道具も出て呼べる。`mcp.json` のサーバーはプロジェクトの中と外で同じプロセス。プロジェクトの外のスレッドには出ない。ファイルを変えるとまた聞くまで起動しない。`server/tests/turn_tcp.rs` の `a_projects_own_mcp_servers_start_after_the_person_allows_them`：プロジェクトのスレッドの最初のターンで `project_mcp_servers` の承認が聞かれ、許すと道具が呼べ、次のターンは聞かない。
+  - プロジェクトのサーバー（Python）：`a_projects_own_servers_start_once_the_person_allowed_them`：聞く前と断った後は `mcp.json` の道具だけで、許すとプロジェクトの道具も出て呼べる。`mcp.json` のサーバーはプロジェクトの中と外で同じプロセス。プロジェクトの外のスレッドには出ない。ファイルを変えるとまた聞くまで起動しない。`a_projects_own_servers_are_listed_and_give_their_prompts`：許す前は一覧に `not_asked` で出てプロンプトはない。許すとプロンプトがコマンドになって使え、一覧は `allowed`。プロジェクトの外には出ない。`server/tests/turn_tcp.rs` の `a_projects_own_mcp_servers_start_after_the_person_allows_them`：プロジェクトのスレッドの最初のターンで `project_mcp_servers` の承認が聞かれ、許すと道具が呼べ、次のターンは聞かない。
   - 外からの更新（Python）：`a_server_whose_program_changed_starts_again_alone`：`mcp.json` の 2 つのサーバーのうち片方のスクリプトを書き換えると、次の呼び出しで新しいスクリプトの答えになり、プロセスが変わる。もう片方は同じプロセスのまま。`a_plugin_server_changed_from_outside_starts_again_with_its_new_settings`：入れ済みプラグインの `.mcp.json` を外から書き換えると、次の呼び出しで新しい設定のサーバーになる。`server/tests/commands_tcp.rs` の `mcp_shows_each_servers_sign_in_and_signs_in_only_where_it_can`：`/mcp restart` が `restarted: true` を返し、その後の `/mcp` が `started: false`。
   - `a_question_goes_to_the_one_thread_whose_calls_wait`：1 つのスレッドだけが待つときはそこに聞き、別のスレッドの呼び出しも待つとき、誰も待たないときは `cancel`。
   - 新しい版だけのサーバー（`a_server_of_the_new_revision_is_spoken_to_without_a_handshake`）：`initialize` を送らないこと、すべての要求の `_meta`（版、clientInfo、聞き返しの form と url・タスクの拡張の機能、`logLevel`）、`subscriptions/listen` の中身、購読で届いた一覧の変更で取り直しが決まること、`ttlMs` 0 の一覧が毎回取り直しになること。

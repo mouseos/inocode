@@ -832,6 +832,85 @@ async fn a_projects_own_servers_start_once_the_person_allowed_them() {
     assert!(in_project().await.is_none());
 }
 
+/// A stdio server in Python with one prompt, `greet`, and no tools.
+const PROMPT_SERVER: &str = r#"
+import json, sys
+for line in sys.stdin:
+    message = json.loads(line)
+    if "id" not in message or "method" not in message:
+        continue
+    method = message["method"]
+    if method == "server/discover":
+        print(json.dumps({"jsonrpc": "2.0", "id": message["id"],
+                          "error": {"code": -32601, "message": "Method not found"}}), flush=True)
+        continue
+    if method == "initialize":
+        result = {"protocolVersion": "2025-11-25", "capabilities": {"tools": {}, "prompts": {}},
+                  "serverInfo": {"name": "own", "version": "1"}}
+    elif method == "tools/list":
+        result = {"tools": []}
+    elif method == "prompts/list":
+        result = {"prompts": [{"name": "greet", "description": "Say hello",
+                               "arguments": [{"name": "who", "required": True}]}]}
+    else:
+        who = message["params"]["arguments"]["who"]
+        result = {"messages": [{"role": "user", "content": {"type": "text", "text": "Hello " + who}}]}
+    print(json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": result}), flush=True)
+"#;
+
+#[tokio::test]
+async fn a_projects_own_servers_are_listed_and_give_their_prompts() {
+    let Some(python) = python() else {
+        eprintln!("skipped: no Python to run the MCP server");
+        return;
+    };
+    let dir = tempfile::tempdir().expect("dir");
+    let project = dir.path().join("project");
+    std::fs::create_dir_all(project.join(".inocode")).expect("project");
+    std::fs::write(project.join("prompts.py"), PROMPT_SERVER).expect("script");
+    let written =
+        json!({"mcpServers": {"own": {"command": python, "args": ["prompts.py"]}}}).to_string();
+    std::fs::write(trust::file(&project), &written).expect("project config");
+    let store = Store::open(dir.path().join("inocode.db"))
+        .await
+        .expect("store");
+    let own = |listed: &Value| -> Value {
+        listed["servers"]
+            .as_array()
+            .expect("servers")
+            .iter()
+            .find(|server| server["name"] == "own")
+            .cloned()
+            .unwrap_or(Value::Null)
+    };
+
+    let listed_before = listed(&store, Some(&project)).await;
+    assert_eq!(
+        own(&listed_before)["allowed"],
+        "not_asked",
+        "{listed_before}"
+    );
+    assert_eq!(own(&listed_before)["args"], json!(["prompts.py"]));
+    assert!(prompt_commands(&store, Some(&project), true)
+        .await
+        .is_empty());
+    assert_eq!(own(&listed(&store, None).await), Value::Null);
+
+    trust::answer(&store, &project, &written, true).expect("answer");
+    let commands = prompt_commands(&store, Some(&project), true).await;
+    assert_eq!(commands.len(), 1);
+    assert_eq!(commands[0].name, "mcp__own__greet");
+    assert_eq!(
+        get_prompt(&store, Some(&project), &commands[0], "you").await,
+        Ok("Hello you".into())
+    );
+    let listed_after = listed(&store, Some(&project)).await;
+    assert_eq!(own(&listed_after)["allowed"], "allowed");
+    assert_eq!(listed_after["started"], true, "{listed_after}");
+    // Outside the project there is neither the server nor its prompt.
+    assert!(prompt_commands(&store, None, true).await.is_empty());
+}
+
 /// What the `version` tool of `server` answers, outside any project.
 async fn version_of_text(store: &Store, server: &str) -> String {
     let (version, pid) = version_of(store, server).await;
@@ -2702,7 +2781,7 @@ async fn resources_prompts_and_completions_of_a_new_server_are_reached() {
     );
 
     // Prompts become commands; typed words become their arguments.
-    let commands = prompt_commands(&store, false).await;
+    let commands = prompt_commands(&store, None, false).await;
     assert_eq!(
         commands,
         [PromptCommand {
@@ -2725,10 +2804,10 @@ async fn resources_prompts_and_completions_of_a_new_server_are_reached() {
         }]
     );
     assert_eq!(
-        get_prompt(&store, &commands[0], "a.rs error handling").await,
+        get_prompt(&store, None, &commands[0], "a.rs error handling").await,
         Ok("Review a.rs for error handling".into())
     );
-    let needs = get_prompt(&store, &commands[0], "")
+    let needs = get_prompt(&store, None, &commands[0], "")
         .await
         .expect_err("file");
     assert_eq!(needs.message, "needs <file>");
@@ -3478,14 +3557,14 @@ async fn an_http_server_is_signed_in_to_refreshed_and_stepped_up() {
     let (_keep, cancel) = tokio::sync::watch::channel(false);
 
     // Without a sign-in the server does not start, and says why.
-    assert_eq!(sign_in_of(&listed(&store).await), "unknown");
+    assert_eq!(sign_in_of(&listed(&store, None).await), "unknown");
     assert!(loaded(&store).await.specs.is_empty());
     let problems = render_problems(&store, None).await.expect("problems");
     assert!(
         problems.contains("needs a sign-in: run /mcp login files"),
         "{problems}"
     );
-    assert_eq!(sign_in_of(&listed(&store).await), "needs_login");
+    assert_eq!(sign_in_of(&listed(&store, None).await), "needs_login");
 
     // The person signs in: the server's challenge leads to its resource
     // metadata and its authorization server; inocode registers itself and
@@ -3519,7 +3598,7 @@ async fn an_http_server_is_signed_in_to_refreshed_and_stepped_up() {
         asked["redirect_uri"].as_str()
     );
     assert_eq!(registered.body["token_endpoint_auth_method"], "none");
-    assert_eq!(sign_in_of(&listed(&store).await), "signing_in");
+    assert_eq!(sign_in_of(&listed(&store, None).await), "signing_in");
     let back = |iss: &str| {
         format!(
             "code=code-1&state={}&iss={}",
@@ -3530,7 +3609,7 @@ async fn an_http_server_is_signed_in_to_refreshed_and_stepped_up() {
     come_back(&asked["redirect_uri"], &back(&issuer)).await;
     let view = ended(&store, started["login_id"].as_str().expect("id")).await;
     assert_eq!(view["status"], "done", "{view}");
-    assert_eq!(sign_in_of(&listed(&store).await), "signed_in");
+    assert_eq!(sign_in_of(&listed(&store, None).await), "signed_in");
 
     // The servers start again with the token.
     let read = call(&store, None, "mcp__files__read", "{}", cancel.clone(), None)
@@ -3560,7 +3639,7 @@ async fn an_http_server_is_signed_in_to_refreshed_and_stepped_up() {
         .expect("refreshed");
     assert_eq!(refreshed["resource"], mcp_url);
     // Nothing of the tokens is kept in plain sight of the logs or the list.
-    assert!(!listed(&store).await.to_string().contains("token-2"));
+    assert!(!listed(&store, None).await.to_string().contains("token-2"));
 
     // A call that needs more scopes asks the person to sign in again; the
     // new sign-in asks for the earlier scopes and the new ones.
@@ -3579,7 +3658,7 @@ async fn an_http_server_is_signed_in_to_refreshed_and_stepped_up() {
         refused.contains("needs more permissions (files:write): run /mcp login files"),
         "{refused}"
     );
-    assert_eq!(sign_in_of(&listed(&store).await), "needs_login");
+    assert_eq!(sign_in_of(&listed(&store, None).await), "needs_login");
     let again = sign_in_request(&store, "mcp/login/start", &json!({"server": "files"}))
         .await
         .expect("a sign-in request")

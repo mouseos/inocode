@@ -257,10 +257,23 @@ pub(crate) struct PromptArgument {
 /// The prompts of the servers that offer prompts, as commands: of the
 /// servers already started, or, with `start`, of all, started for it. A
 /// prompt whose command name is taken is left out.
-pub(crate) async fn prompt_commands(store: &Store, start: bool) -> Vec<PromptCommand> {
+pub(crate) async fn prompt_commands(
+    store: &Store,
+    project: Option<&Path>,
+    start: bool,
+) -> Vec<PromptCommand> {
     let tools = match start {
-        true => Some(loaded(store).await),
-        false => store.mcp().lock().await.clone(),
+        true => Some(super::loaded_in(store, project).await),
+        false => {
+            let in_project = match project {
+                Some(project) => store.mcp_projects().lock().await.get(project).cloned(),
+                None => None,
+            };
+            match in_project {
+                Some(tools) => Some(tools),
+                None => store.mcp().lock().await.clone(),
+            }
+        }
     };
     let Some(tools) = tools else {
         return Vec::new();
@@ -372,12 +385,13 @@ fn bind_arguments(
 /// messages as the text of the person's message that starts the turn.
 pub(crate) async fn get_prompt(
     store: &Store,
+    project: Option<&Path>,
     command: &PromptCommand,
     text: &str,
 ) -> Result<String, ErrorInfo> {
     let arguments = bind_arguments(&command.arguments, text)
         .map_err(|message| ErrorInfo::new("invalid_arguments", message))?;
-    let tools = loaded(store).await;
+    let tools = super::loaded_in(store, project).await;
     let connection = offering(&tools, &command.server, "/prompts", "prompts")
         .map_err(|message| ErrorInfo::new("mcp_error", message))?;
     let call = Call {

@@ -2001,7 +2001,8 @@ impl Core {
                 .await
                 .map_err(|error| ErrorInfo::new("internal", error.to_string()))?;
         Ok(match prompts {
-            Some(start) => registry.with_prompts(crate::mcp::prompt_commands(store, start).await),
+            Some(start) => registry
+                .with_prompts(crate::mcp::prompt_commands(store, project.as_deref(), start).await),
             None => registry,
         })
     }
@@ -2073,7 +2074,10 @@ impl Core {
         match registry.resolve(name)? {
             Target::Prompt(prompt) => {
                 allowed(When::AfterTurn, running)?;
-                let text = crate::mcp::get_prompt(self.store()?, prompt, arguments).await?;
+                let folder = self.project_folder(thread).await?.map(|(_, folder)| folder);
+                let text =
+                    crate::mcp::get_prompt(self.store()?, folder.as_deref(), prompt, arguments)
+                        .await?;
                 // The server's messages are not the person's words.
                 let text = crate::review::from_command_file(&prompt.name, arguments, &text);
                 Ok(Ran::Turn(TurnStart {
@@ -2535,7 +2539,10 @@ impl Core {
                     .collect();
                 json!({ "skills": skills })
             }
-            ("mcp", None) => crate::mcp::listed(store).await,
+            ("mcp", None) => {
+                let folder = self.project_folder(thread).await?.map(|(_, folder)| folder);
+                crate::mcp::listed(store, folder.as_deref()).await
+            }
             ("mcp", Some("restart")) => {
                 store.forget_mcp().await;
                 json!({ "restarted": true })

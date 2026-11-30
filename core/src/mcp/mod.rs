@@ -1903,9 +1903,28 @@ fn configured_servers(store: &Store) -> (Config, Vec<(String, ServerConfig, Opti
 /// how each is reached and, for one reached over HTTP, its sign-in state;
 /// and the tools of the servers already started. Nothing is started:
 /// servers start at a turn's first use.
-pub(crate) async fn listed(store: &Store) -> Value {
-    let (config, configured) = configured_servers(store);
-    let kept = store.mcp().lock().await;
+/// With `project`, the folder of the thread's project, its own servers
+/// too, each with the person's answer on starting them (`allowed`,
+/// `declined` or `not_asked`), and the tools of that project.
+pub(crate) async fn listed(store: &Store, project: Option<&Path>) -> Value {
+    let (config, mut configured) = configured_servers(store);
+    let own = project.and_then(|project| Some((project, trust::servers(project)?)));
+    let answered = own
+        .as_ref()
+        .map(|(project, (text, _))| trust::answered(store, project, text));
+    if answered == Some(trust::Answered::Allowed) {
+        if let Some((_, (_, servers))) = &own {
+            configured.retain(|(name, _, _)| !servers.contains_key(name));
+        }
+    }
+    let in_project = match project.filter(|_| answered == Some(trust::Answered::Allowed)) {
+        Some(project) => store.mcp_projects().lock().await.get(project).cloned(),
+        None => None,
+    };
+    let kept = match in_project {
+        Some(tools) => Some(tools),
+        None => store.mcp().lock().await.clone(),
+    };
     let tools: Option<Vec<String>> = kept
         .as_ref()
         .map(|tools| tools.specs.iter().map(|spec| spec.name.clone()).collect());
@@ -1922,7 +1941,7 @@ pub(crate) async fn listed(store: &Store) -> Value {
         .unwrap_or_default();
     drop(kept);
     let sign_ins = crate::connectors::store_beside(store);
-    let servers: Vec<Value> = configured
+    let mut servers: Vec<Value> = configured
         .into_iter()
         .map(|(name, settings, plugin)| {
             let sign_in = settings.url.as_deref().map(|url| {
@@ -1945,6 +1964,39 @@ pub(crate) async fn listed(store: &Store) -> Value {
             })
         })
         .collect();
+    if let (Some((project, (_, own))), Some(answered)) = (own, answered) {
+        let answered = match answered {
+            trust::Answered::Allowed => "allowed",
+            trust::Answered::Declined => "declined",
+            trust::Answered::Not => "not_asked",
+        };
+        for (name, written) in own {
+            let settings = serde_json::from_value::<ServerConfig>(written).ok();
+            let sign_in = settings.as_ref().and_then(|settings| {
+                let url = settings.url.as_deref()?;
+                Some(
+                    match settings
+                        .headers
+                        .keys()
+                        .any(|name| name.eq_ignore_ascii_case("authorization"))
+                    {
+                        true => "headers",
+                        false => auth::status(&sign_ins, url, reached.contains(&name)),
+                    },
+                )
+            });
+            servers.push(json!({
+                "name": name,
+                "command": settings.as_ref().and_then(|settings| settings.command.clone()),
+                "args": settings.as_ref().map(|settings| settings.args.clone()).unwrap_or_default(),
+                "url": settings.as_ref().and_then(|settings| settings.url.clone()),
+                "plugin": Value::Null,
+                "sign_in": sign_in,
+                "project": project.to_string_lossy(),
+                "allowed": answered,
+            }));
+        }
+    }
     let connectors: Value = config
         .connectors
         .iter()
