@@ -43,6 +43,9 @@
   - 思考は入れない（書いたモデルに書いたとおりにしか返せない）。
   - 道具の呼び出し：inocode に同じ働きの道具があるものは、その名前と引数の形にして呼び出しのまま入れる（Claude Code の `Bash`→`shell`、`Read`→`read`、`Write`→`write`、`Edit`→`edit`、`MultiEdit`→`edits`、`Grep`→`find`、`WebFetch`→`fetch`、`WebSearch`→`search`。Codex の `shell`（`bash -lc` などの中身）・`shell_command`・`exec_command`→`shell`）。ないもの（Codex の `apply_patch`・`exec`、Claude Code の `TodoWrite`・`Task` など）は、答えの中の「(Called 名前 with 引数)」「(The result of 名前: 結果)」という文にする。結果のない呼び出しには「結果が残っていない」誤りの結果を足し、呼び出しのない結果は捨てる（どの提供元にも送れる形にするため）。
 - ユーザーの承認：2026-11-30、対象の質問で「選ばせる。GUIならチェックボックス式。全洗濯もできる」、道具の質問で「Bashじゃなくてもコマンド呼び出しはあるでしょ。互換あるものに名前変えて。ないものに関しては文でいい」。
+- 教訓とルールの抜き出し（任意）：取り込んだスレッドで初めてターンを始めたとき、抜き出すかを人に聞く（`approval` の問いで `tool` は `extract_lessons`。許すときに `content.model` で `provider/model` かモデルの名前を渡すとそのモデル、渡さなければそのスレッドのモデル）。答えは残し、二度は聞かない。GUI 向けに、`thread/read` が `imported`（`source`・`origin`・`extraction`：`undecided`・`declined`・`done`）を返し、`thread/extract {thread_id, extract, model?}` でその場で答え、抜き出す。
+  - 抜き出し方：会話を 6 万文字ずつに分け（道具の結果は 1,000 文字まで）、モデルに失敗したことの教訓（いつ・何をする・なぜ）と、人がいつも守るよう言ったルール（人の言葉そのままの引用）を JSON で返させる。教訓は lesson の道具と同じ形の候補として、ルールは人の発言の中に引用が見つかったものだけ候補のルールとして、そのスレッドのプロジェクトに残す。どちらも人が確かめるまで使われない。ターンから始めたときは、ターンを待たせずに後で抜き出し、失敗したら次のターンでまた聞く。
+  - ユーザーの承認：2026-11-30、「履歴を読んでこの独自ツール軍も使えばいい。そうすれば失敗や守ることを履歴から抜き出せる」、聞き方の質問で「最初のターンで聞く＋メソッド」、モデルの質問で「選択制。デフォルトそのスレッドのモデル」。
 - 手元での確認（2026-11-30、この機械の会話で。中身は出さず数だけ）：見つかった 580 件すべてが変換でき、Anthropic と Responses の両方の形にできた（合わせて 114,495 件の発言）。
 
 ## 検証
@@ -54,4 +57,6 @@
 - `core/src/commands.rs` の `own_commands_and_skills_are_read_from_inocode_then_claude_folders`：`~/.codex/skills`・`~/.agents/skills`・プロジェクトの `.agents/skills` のスキルが読まれ、同じ名前なら先のフォルダーのものになる。
 - `core/src/import_history.rs` の `a_claude_code_conversation_becomes_inocodes_messages`・`a_codex_conversation_unpacked_becomes_inocodes_messages`：一覧（フォルダー、最初の発言）、入れない行、答えのまとめ、呼び出しの名前と引数の変換、文にする呼び出しと結果、結果のない呼び出し、zstd の展開、どちらの提供元の形にもできること。`core/src/store_imports.rs`：取り込みの記録、二度目の取り込みを断ること、スレッドを消すと記録も消えること。
 - `server/tests/import_command.rs` の `chosen_conversations_become_threads_once`（プロセス）：番号で選ぶ、`all`、取り込み済みを飛ばす、何も選ばない。`server/tests/commands_tcp.rs` の `conversations_of_other_harnesses_are_listed_and_imported_as_threads`：`import/history/list` と `import/history`、二度目は `imported before`、スレッドに発言が入る。
+- `core/src/history_lessons.rs` の `the_conversation_is_shown_in_parts_with_the_persons_words_apart`：会話の文の形、ハーネスの発言を入れないこと。`server/tests/turn_tcp.rs` の `the_first_turn_of_an_imported_thread_asks_and_draws_its_lessons_and_rules`（模擬サーバー）：最初のターンで `extract_lessons` を聞き、許すとターンの後に教訓 1 件とルール 1 件が候補で残る（人の発言にない引用のルールは残らない）、`extraction` が `done`、次のターンは聞かない。`an_imported_threads_lessons_are_drawn_by_method_or_declined`：断ると `declined`、`thread/extract` で抜き出せる、取り込んでいないスレッドには `invalid_params`。
+- 未検証（抜き出し）：本物のモデルでの抜き出しの質と費用（本物のモデルでの実行は承認が要る）。
 - 未検証：本物の Claude Code・Codex・Claude Desktop のファイルからの取り込み（形は公式の説明と手元のファイルの形で確かめた）。

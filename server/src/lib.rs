@@ -700,6 +700,7 @@ async fn dispatch(
         | "fs/writeFile"
         | "import/history/list"
         | "import/history"
+        | "thread/extract"
         | "fs/createDirectory"
         | "fs/getMetadata"
         | "fs/readDirectory"
@@ -1051,6 +1052,7 @@ async fn thread_request(
         "goal/set" => set_goal(&request, &core).await,
         "import/history/list" => core.history_list().await,
         "import/history" => import_history(&request, &core).await,
+        "thread/extract" => extract_imported(&request, &core).await,
         "files/search" => search_files(&request, &core).await,
         method if method.starts_with("thread/queue/") => queue_request(&request, &core).await,
         method if method.starts_with("thread/jobs/") => job_request(&request, &core).await,
@@ -1861,6 +1863,30 @@ async fn start_thread(request: &Request, core: &Core) -> Result<Value, ErrorInfo
 /// all its messages, of those before the person's message numbered
 /// `before`, or of those through the person's message numbered `through`
 /// and what followed it until the person's next message.
+/// `thread/extract {thread_id, extract, model?}`.
+async fn extract_imported(request: &Request, core: &Core) -> Result<Value, ErrorInfo> {
+    let thread = request.thread()?;
+    let field = |name: &str| request.params.as_ref().and_then(|params| params.get(name));
+    let extract = field("extract")
+        .and_then(Value::as_bool)
+        .ok_or_else(|| ErrorInfo::new("invalid_params", "requires \"extract\", true or false"))?;
+    let model = match field("model") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(model)) => Some(model.clone()),
+        Some(_) => {
+            return Err(ErrorInfo::new(
+                "invalid_params",
+                "\"model\" must be provider/model or a model",
+            ))
+        }
+    };
+    core.extract_imported(
+        thread,
+        &inocode_core::history_lessons::Choice { extract, model },
+    )
+    .await
+}
+
 /// `import/history {conversations: [{harness, id}, ...]}`.
 async fn import_history(request: &Request, core: &Core) -> Result<Value, ErrorInfo> {
     let invalid = || {
@@ -2102,7 +2128,7 @@ async fn read_thread(request: &Request, core: &Core) -> Result<Value, ErrorInfo>
             json!({ "seq": stored.seq, "created": stored.created, "message": stored.message })
         })
         .collect();
-    Ok(json!({ "messages": messages }))
+    Ok(json!({ "messages": messages, "imported": core.thread_import(thread).await? }))
 }
 
 /// `thread/list`: `project`, a project's key, `archived` (`false` when

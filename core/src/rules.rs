@@ -235,6 +235,25 @@ impl Store {
         .await
     }
 
+    /// A rule a model proposes from the person's own words, `text`: it
+    /// waits as a candidate until the person approves it.
+    pub async fn propose_rule(
+        &self,
+        project: Option<ProjectId>,
+        text: &str,
+    ) -> Result<NoteId, ErrorInfo> {
+        let id = self.add_rule(project, text).await?;
+        self.write(move |db| {
+            db.execute(
+                "UPDATE notes SET status = 'candidate', source = ?2 WHERE id = ?1",
+                params![id.0, Source::Model.as_str()],
+            )
+            .map_err(store_error)?;
+            Ok(id)
+        })
+        .await
+    }
+
     /// Proposes when a rule should be enforced. It takes effect only after
     /// [`Self::approve_enforcement`].
     pub async fn propose_enforcement(

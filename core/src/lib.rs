@@ -31,6 +31,7 @@ mod find;
 mod git;
 pub mod goal;
 pub mod hidden_input;
+pub mod history_lessons;
 mod hooks;
 pub mod import;
 pub mod import_history;
@@ -2857,6 +2858,7 @@ impl Core {
             edited: Vec::new(),
             over_budget: false,
             stay_on: None,
+            extraction: None,
         };
         let store = match self.store() {
             Ok(store) => store,
@@ -2972,6 +2974,10 @@ impl Core {
         let _ = finish.send(());
         if let Some(differ) = differ {
             let _ = differ.await;
+        }
+        if let Some(choice) = outcome.extraction.clone() {
+            self.after_extraction_answer(thread, &choice, &mut outcome.warnings)
+                .await;
         }
         if let Some(role) = &outcome.stay_on {
             // Turns refused one after another: the thread stays on the model

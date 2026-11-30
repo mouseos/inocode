@@ -6680,3 +6680,176 @@ for line in sys.stdin:
     })
     .await;
 }
+
+/// Imports, over `client`, a conversation of Claude Code written in the
+/// test's home folder in which the person says `said`; its thread.
+async fn imported_thread(client: &mut Client, name: &str, said: &str) -> i64 {
+    let home = std::path::PathBuf::from(
+        std::env::var_os("USERPROFILE")
+            .or_else(|| std::env::var_os("HOME"))
+            .expect("home"),
+    );
+    let id = format!("{name}-{}", std::process::id());
+    let lines = [
+        json!({"type": "user", "timestamp": "2026-11-01T00:00:00Z",
+               "message": {"role": "user", "content": said}}),
+        json!({"type": "assistant",
+               "message": {"id": "m1", "model": "claude-x", "role": "assistant",
+                           "content": [{"type": "text", "text": "noted"}]}}),
+    ];
+    let file = home
+        .join(".claude")
+        .join("projects")
+        .join("imported")
+        .join(format!("{id}.jsonl"));
+    std::fs::create_dir_all(file.parent().unwrap()).expect("folder");
+    let text: String = lines.iter().map(|line| format!("{line}\n")).collect();
+    std::fs::write(file, text).expect("conversation");
+    let imported = call(
+        client,
+        90,
+        json!({"id": 90, "method": "import/history",
+               "params": {"conversations": [{"harness": "claude-code", "id": id}]}}),
+    )
+    .await;
+    imported["result"]["conversations"][0]["thread_id"]
+        .as_i64()
+        .unwrap_or_else(|| panic!("a thread: {imported}"))
+}
+
+fn extraction_reply() -> Vec<Vec<u8>> {
+    let answer = json!({
+        "lessons": [{"when": "before a commit", "do": "run cargo fmt", "because": "CI checks it"}],
+        "rules": [
+            {"rule": "format first", "quote": "Always run cargo fmt before committing."},
+            {"rule": "made up", "quote": "Never use tabs."}
+        ]
+    });
+    vec![sse_delta(&answer.to_string()), finish("stop"), sse_done()]
+}
+
+#[tokio::test]
+async fn the_first_turn_of_an_imported_thread_asks_and_draws_its_lessons_and_rules() {
+    with_timeout(async {
+        let mock = scripted(vec![text_turn("hello"), extraction_reply()]).await;
+        let (core, store) = core_and_store(&mock).await;
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let thread = imported_thread(
+            &mut client,
+            "draw",
+            "Fix the tests. Always run cargo fmt before committing.",
+        )
+        .await;
+
+        let (events, asked) = turn_answering(
+            &mut client,
+            2,
+            json!({"thread_id": thread, "prompt": "go on"}),
+            vec![accept("once")],
+        )
+        .await;
+        assert_eq!(events.last().unwrap()["event"], "completed");
+        assert_eq!(asked[0]["tool"], "extract_lessons", "{asked:?}");
+        // Drawn after the turn: one lesson, and the one rule the person wrote.
+        let mut notes = Vec::new();
+        for _ in 0..100 {
+            notes = store
+                .notes_of(
+                    None,
+                    vec![
+                        inocode_core::store::NoteKind::Lesson,
+                        inocode_core::store::NoteKind::Rule,
+                    ],
+                    20,
+                )
+                .await
+                .expect("notes");
+            if notes.len() >= 2 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        let bodies: Vec<String> = notes.iter().map(|note| note.body.clone()).collect();
+        assert_eq!(notes.len(), 2, "{bodies:?}");
+        assert!(bodies.iter().any(|body| body.contains("Do: run cargo fmt")));
+        assert!(bodies
+            .iter()
+            .any(|body| body == "Always run cargo fmt before committing."));
+        assert!(
+            notes.iter().all(|note| note.status == "candidate"),
+            "{notes:?}"
+        );
+        let read = call(
+            &mut client,
+            3,
+            json!({"id": 3, "method": "thread/read", "params": {"thread_id": thread}}),
+        )
+        .await;
+        assert_eq!(read["result"]["imported"]["extraction"], "done", "{read}");
+        // Not asked again.
+        let (_, asked) = turn_answering(
+            &mut client,
+            4,
+            json!({"thread_id": thread, "prompt": "and then"}),
+            Vec::new(),
+        )
+        .await;
+        assert!(asked.is_empty(), "{asked:?}");
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn an_imported_threads_lessons_are_drawn_by_method_or_declined() {
+    with_timeout(async {
+        let mock = scripted(vec![text_turn("ok"), extraction_reply()]).await;
+        let (core, _store) = core_and_store(&mock).await;
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let declined = imported_thread(&mut client, "declined", "hello").await;
+        let (events, asked) = turn_answering(
+            &mut client,
+            2,
+            json!({"thread_id": declined, "prompt": "go on"}),
+            vec![decline()],
+        )
+        .await;
+        assert_eq!(events.last().unwrap()["event"], "completed");
+        assert_eq!(asked.len(), 1);
+        let read = call(
+            &mut client,
+            3,
+            json!({"id": 3, "method": "thread/read", "params": {"thread_id": declined}}),
+        )
+        .await;
+        assert_eq!(read["result"]["imported"]["extraction"], "declined");
+
+        let drawn = imported_thread(
+            &mut client,
+            "method",
+            "Always run cargo fmt before committing.",
+        )
+        .await;
+        let extracted = call(
+            &mut client,
+            4,
+            json!({"id": 4, "method": "thread/extract",
+                   "params": {"thread_id": drawn, "extract": true}}),
+        )
+        .await;
+        assert_eq!(extracted["result"]["extraction"], "done", "{extracted}");
+        assert_eq!(extracted["result"]["lessons"], 1);
+        assert_eq!(extracted["result"]["rules"], 1);
+        let made_here = thread(&mut client).await;
+        let refused = call(
+            &mut client,
+            5,
+            json!({"id": 5, "method": "thread/extract",
+                   "params": {"thread_id": made_here, "extract": true}}),
+        )
+        .await;
+        assert_eq!(refused["error"]["code"], "invalid_params", "{refused}");
+    })
+    .await;
+}

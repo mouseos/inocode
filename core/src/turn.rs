@@ -413,6 +413,9 @@ pub struct Outcome {
     /// The model the thread stays on from now on, after turns refused one
     /// after another were answered by it.
     pub stay_on: Option<crate::settings::Role>,
+    /// The person's answer on drawing lessons and rules from the imported
+    /// thread, asked in this turn.
+    pub extraction: Option<crate::history_lessons::Choice>,
 }
 
 /// Questions the model asked the person with `ask`, as the form they make.
@@ -866,6 +869,9 @@ struct Thread<'a> {
     /// The project's `.inocode/mcp.json` as last put to the person in this
     /// turn, so a question nobody could answer is not put again.
     project_mcp_asked: Option<String>,
+    /// [`Outcome::extraction`]; whether it was asked in this turn.
+    extraction: Option<crate::history_lessons::Choice>,
+    extraction_asked: bool,
     monitor: crate::colleague::Monitor,
     /// The person's request of this turn, for the colleague.
     request: String,
@@ -1799,6 +1805,57 @@ impl Thread<'_> {
                 false
             }
         }
+    }
+
+    /// Asks the person, once in the first turn of a thread imported from
+    /// another harness, whether lessons and rules are to be drawn from it
+    /// (docs/evidence/harness-import.md). An accepted answer may name the
+    /// model in `content.model`.
+    async fn ask_extraction(&mut self) -> Result<(), Ending> {
+        if self.extraction_asked {
+            return Ok(());
+        }
+        self.extraction_asked = true;
+        let imported = match self.store.import_of(self.session).await {
+            Ok(Some(imported)) => imported,
+            Ok(None) => return Ok(()),
+            Err(error) => {
+                self.warnings.push(format!(
+                    "whether to draw lessons from this imported thread was not asked: {}",
+                    error.message
+                ));
+                return Ok(());
+            }
+        };
+        if imported.extraction != crate::store_imports::Extraction::Undecided {
+            return Ok(());
+        }
+        let question = serde_json::json!({
+            "mode": APPROVAL_MODE,
+            "tool": "extract_lessons",
+            "arguments": serde_json::json!({ "source": imported.source }).to_string(),
+            "reason": "This thread was imported from another tool. Draw the lessons of what went \
+                       wrong in it and the rules the person gave in it, as candidates to review? \
+                       It uses tokens of the thread's model, or of the model given as \
+                       content.model (provider/model).",
+            "rules": [],
+        });
+        let answer = match self.put_to_person(question).await {
+            Heard::Answer(answer) => answer,
+            Heard::Nobody => return Ok(()),
+            Heard::Stopped => return Err(Ending::Interrupted),
+        };
+        self.extraction = Some(crate::history_lessons::Choice {
+            extract: answer.get("action").and_then(serde_json::Value::as_str) == Some("accept"),
+            model: answer
+                .get("content")
+                .and_then(|content| content.get("model"))
+                .and_then(serde_json::Value::as_str)
+                .map(str::trim)
+                .filter(|model| !model.is_empty())
+                .map(str::to_string),
+        });
+        Ok(())
     }
 
     /// Asks the person, once for each content of the project's
@@ -2945,6 +3002,7 @@ pub async fn run(
                 edited: Vec::new(),
                 over_budget: false,
                 stay_on: None,
+                extraction: None,
             }
         }
     };
@@ -3027,6 +3085,7 @@ pub async fn run(
         edited,
         over_budget: thread.over_budget,
         stay_on: thread.stay_on,
+        extraction: thread.extraction,
     }
 }
 
@@ -3386,6 +3445,8 @@ async fn open<'a>(
         stay_after: crate::settings::DEFAULT_STAY_AFTER,
         stay_on: None,
         project_mcp_asked: None,
+        extraction: None,
+        extraction_asked: false,
         monitor: Default::default(),
         request: String::new(),
         advised_from: 0,
@@ -3626,6 +3687,9 @@ async fn steps(
             tools.push(crate::plan_mode::spec());
         }
         if let Err(ending) = thread.allow_project_mcp().await {
+            return ending;
+        }
+        if let Err(ending) = thread.ask_extraction().await {
             return ending;
         }
         tools.extend(
