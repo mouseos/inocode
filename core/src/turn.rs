@@ -794,13 +794,27 @@ struct ThinkingTranslation {
 }
 
 impl ThinkingTranslation {
+    #[cfg(test)]
     async fn read(
         settings: PathBuf,
         language: Option<String>,
         events: mpsc::Sender<TurnEvent>,
     ) -> Self {
         let read_at = crate::settings::written();
-        let current = thinking_translator(&settings, language.as_deref()).await;
+        let read = crate::settings::read(&settings).await;
+        Self::of(settings, &read, read_at, language, events)
+    }
+
+    /// The translation `read` gives, the settings as read from `settings`
+    /// when [`crate::settings::written`] was `read_at`.
+    fn of(
+        settings: PathBuf,
+        read: &Result<serde_json::Value, String>,
+        read_at: u64,
+        language: Option<String>,
+        events: mpsc::Sender<TurnEvent>,
+    ) -> Self {
+        let current = translator_of(&settings, read, language.as_deref());
         Self {
             settings,
             language,
@@ -892,7 +906,20 @@ async fn thinking_translator(
     path: &Path,
     language: Option<&str>,
 ) -> Option<(std::sync::Arc<crate::translate::Translator>, String)> {
-    let settings = match crate::translate::Settings::read(path).await {
+    translator_of(path, &crate::settings::read(path).await, language)
+}
+
+/// [`thinking_translator`] from `read`, the settings as read from `path`.
+fn translator_of(
+    path: &Path,
+    read: &Result<serde_json::Value, String>,
+    language: Option<&str>,
+) -> Option<(std::sync::Arc<crate::translate::Translator>, String)> {
+    let settings = match read
+        .as_ref()
+        .map_err(Clone::clone)
+        .and_then(crate::translate::Settings::from_value)
+    {
         Ok(settings) => settings,
         Err(error) => {
             eprintln!("inocode: {}: {error}", path.display());
@@ -3117,20 +3144,20 @@ async fn open<'a>(
         .collect();
     let (seqs, messages) = compaction::assemble(stored).into_iter().unzip();
     let lessons = agent_tools::render_lessons(store, project, prompt).await?;
-    let language =
-        crate::language::default(&store.files_folder().with_file_name("settings.json")).await;
+    // One read of the settings gives the reply language and the thinking's
+    // translation.
+    let settings = store.files_folder().with_file_name("settings.json");
+    let read_at = crate::settings::written();
+    let read = crate::settings::read(&settings).await;
+    let language = crate::language::of(&settings, &read);
     let goal = crate::goal::load(store, session).await?;
     let system = system_prompt(rules.as_deref(), language.as_deref(), folder.as_deref());
     let git = match folder.as_deref() {
         Some(folder) => crate::git::state(folder).await,
         None => None,
     };
-    let thinking_translation = ThinkingTranslation::read(
-        store.files_folder().with_file_name("settings.json"),
-        language.clone(),
-        events.clone(),
-    )
-    .await;
+    let thinking_translation =
+        ThinkingTranslation::of(settings, &read, read_at, language.clone(), events.clone());
     let hooks = crate::hooks::Hooks::load(store, session.0, folder.as_deref());
     Ok(Thread {
         store,

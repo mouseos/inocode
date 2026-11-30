@@ -8,7 +8,12 @@ use std::path::Path;
 /// The default reply language, as written in the settings or as the
 /// system's language tag (such as `ja-JP`); `None` when neither names one.
 pub(crate) async fn default(settings: &Path) -> Option<String> {
-    match configured(settings).await {
+    of(settings, &crate::settings::read(settings).await)
+}
+
+/// [`default`] from `read`, the settings as read from `settings`.
+pub(crate) fn of(settings: &Path, read: &Result<serde_json::Value, String>) -> Option<String> {
+    match configured(read) {
         Ok(Some(language)) => Some(language),
         Ok(None) => system(),
         Err(error) => {
@@ -26,8 +31,8 @@ pub(crate) fn instruction(language: &str) -> String {
     )
 }
 
-async fn configured(settings: &Path) -> Result<Option<String>, String> {
-    let value = crate::settings::read(settings).await?;
+fn configured(read: &Result<serde_json::Value, String>) -> Result<Option<String>, String> {
+    let value = read.as_ref().map_err(Clone::clone)?;
     match value.get("language") {
         None | Some(serde_json::Value::Null) => Ok(None),
         Some(serde_json::Value::String(language)) => {
@@ -122,17 +127,26 @@ mod tests {
         assert_eq!(default(&settings).await.as_deref(), Some("Japanese"));
 
         std::fs::write(&settings, r#"{"language": ""}"#).unwrap();
-        assert_eq!(configured(&settings).await, Ok(None));
+        assert_eq!(
+            configured(&crate::settings::read(&settings).await),
+            Ok(None)
+        );
         std::fs::write(&settings, "{}").unwrap();
-        assert_eq!(configured(&settings).await, Ok(None));
+        assert_eq!(
+            configured(&crate::settings::read(&settings).await),
+            Ok(None)
+        );
         std::fs::write(&settings, r#"{"language": 3}"#).unwrap();
-        assert!(configured(&settings).await.is_err());
+        assert!(configured(&crate::settings::read(&settings).await).is_err());
         std::fs::write(&settings, "not json").unwrap();
-        assert!(configured(&settings).await.is_err());
+        assert!(configured(&crate::settings::read(&settings).await).is_err());
         assert_eq!(default(&settings).await, system());
 
         std::fs::remove_file(&settings).unwrap();
-        assert_eq!(configured(&settings).await, Ok(None));
+        assert_eq!(
+            configured(&crate::settings::read(&settings).await),
+            Ok(None)
+        );
         std::fs::remove_dir_all(&folder).unwrap();
     }
 
