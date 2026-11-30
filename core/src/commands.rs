@@ -859,6 +859,12 @@ pub const BUILTINS: &[Builtin] = &[
                 &[arg("server", Text)],
                 Now,
             ),
+            sub(
+                "restart",
+                "Start every MCP server again at its next use, such as after its program was updated.",
+                &[],
+                Now,
+            ),
         ],
         None,
     ),
@@ -2530,6 +2536,10 @@ impl Core {
                 json!({ "skills": skills })
             }
             ("mcp", None) => crate::mcp::listed(store).await,
+            ("mcp", Some("restart")) => {
+                store.forget_mcp().await;
+                json!({ "restarted": true })
+            }
             ("mcp", Some(sub)) => {
                 let (method, params) = match sub {
                     "login" => ("mcp/login/start", json!({ "server": value(0) })),

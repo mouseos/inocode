@@ -149,6 +149,9 @@ pub(crate) struct Tools {
     problems: Vec<String>,
     /// When `mcp.json` was last changed, as it was when these were loaded.
     stamp: Option<SystemTime>,
+    /// What each server of `mcp.json` and of the plugins was started from,
+    /// started or not, in the order they are listed.
+    prints: Vec<(String, Print)>,
     /// The servers that started, in the order their tools are given.
     servers: Vec<Served>,
     /// The connectors turned on or off, for a connector's tools listed again.
@@ -163,6 +166,76 @@ struct Served {
     name: String,
     slot: Arc<Slot>,
     connector: bool,
+    /// What it was started from; `None` for a connector.
+    print: Option<Print>,
+}
+
+/// What a server of `mcp.json` or of a plugin was started from: its
+/// settings as the plugin's files give them (those of `mcp.json` are
+/// covered by the file's time), and the program files it runs with when
+/// each was last changed and its size. A server whose print changes is
+/// started again; programs fetched when the server starts (`npx`, `uvx`)
+/// leave nothing here to change.
+#[derive(Clone, PartialEq, Debug, Default)]
+struct Print {
+    settings: Option<String>,
+    files: Vec<(PathBuf, Option<(SystemTime, u64)>)>,
+}
+
+impl Print {
+    fn of(settings: Option<String>, server: &ServerConfig) -> Self {
+        let files = program_files(server)
+            .into_iter()
+            .map(|file| {
+                let stamp = std::fs::metadata(&file)
+                    .ok()
+                    .and_then(|meta| Some((meta.modified().ok()?, meta.len())));
+                (file, stamp)
+            })
+            .collect();
+        Self { settings, files }
+    }
+}
+
+/// The files a server started with `command` runs: the command, found as
+/// the system finds it, and each argument naming a file, both relative to
+/// the folder the server runs in.
+fn program_files(settings: &ServerConfig) -> Vec<PathBuf> {
+    let Some(command) = &settings.command else {
+        return Vec::new();
+    };
+    let base = settings
+        .folder
+        .clone()
+        .or_else(|| std::env::current_dir().ok());
+    let local = |name: &str| {
+        let path = Path::new(name);
+        let path = match path.is_absolute() {
+            true => path.to_path_buf(),
+            false => base.as_ref()?.join(path),
+        };
+        path.is_file().then_some(path)
+    };
+    let mut files = Vec::new();
+    match Path::new(command).components().count() > 1 {
+        true => files.extend(local(command)),
+        false => files.extend(on_path(command)),
+    }
+    files.extend(settings.args.iter().filter_map(|arg| local(arg)));
+    files
+}
+
+/// Where the system finds `command`, a bare name, on `PATH`; on Windows
+/// with `.exe` added when it has no extension, as a process is started
+/// there.
+fn on_path(command: &str) -> Option<PathBuf> {
+    let name = match cfg!(windows) && Path::new(command).extension().is_none() {
+        true => format!("{command}.exe"),
+        false => command.to_string(),
+    };
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .map(|folder| folder.join(&name))
+        .find(|path| path.is_file())
 }
 
 /// One server's connection, and how to start it again.
@@ -319,24 +392,41 @@ fn modified(config: &Path) -> Option<SystemTime> {
 
 /// The servers in `mcp.json` beside the thread store and those of the
 /// installed plugins, started once and kept with the store, so the tool
-/// list stays the same from request to request. They start anew after a
-/// plugin is installed or `mcp.json` changed.
+/// list stays the same from request to request. They all start anew after
+/// a plugin is installed or `mcp.json` changed; a server whose plugin
+/// settings or program files changed starts anew alone.
 async fn loaded(store: &Store) -> Arc<Tools> {
     let config: PathBuf = store.files_folder().with_file_name("mcp.json");
     let accounts = crate::connectors::store_beside(store);
     let plugins = crate::plugins::folder(store);
     let stamp = modified(&config);
+    let prints: Vec<(String, Print)> = sources(&config, &accounts, &plugins)
+        .1
+        .into_iter()
+        .map(|(name, _, print)| (name, print))
+        .collect();
     let mut kept = store.mcp().lock().await;
-    if let Some(tools) = kept.as_ref().filter(|tools| tools.stamp == stamp) {
+    if let Some(tools) = kept
+        .as_ref()
+        .filter(|tools| tools.stamp == stamp && tools.prints == prints)
+    {
         return tools.clone();
     }
+    let reused: HashMap<String, Served> = match kept.take() {
+        Some(old) if old.stamp == stamp => old
+            .servers
+            .iter()
+            .map(|served| (served.name.clone(), served.clone()))
+            .collect(),
+        _ => HashMap::new(),
+    };
     // The servers of the old list stop once the calls still using them end.
-    *kept = None;
-    let mut tools = load(
+    let mut tools = load_reusing(
         &config,
         &accounts,
         &plugins,
         &crate::connectors::Hosts::default(),
+        reused,
     )
     .await;
     tools.stamp = stamp;
@@ -361,6 +451,7 @@ async fn refreshed(store: &Store) -> Arc<Tools> {
     futures_util::future::join_all(stale.iter().map(|served| served.slot.relist())).await;
     let mut rebuilt = Tools {
         stamp: tools.stamp,
+        prints: tools.prints.clone(),
         servers: tools.servers.clone(),
         config: tools.config.clone(),
         started: tools.started.clone(),
@@ -1868,19 +1959,32 @@ pub(crate) async fn sign_in_request(
 
 /// The servers of `config`, of the plugins installed under `plugins` and the
 /// connectors of the accounts signed in at `accounts`, started.
+#[cfg(test)]
 async fn load(
     config: &Path,
     accounts: &Path,
     plugins: &Path,
     hosts: &crate::connectors::Hosts,
 ) -> Tools {
-    let mut tools = Tools::default();
+    load_reusing(config, accounts, plugins, hosts, HashMap::new()).await
+}
+
+/// The configuration of `mcp.json`, and its servers and those of the
+/// installed plugins with what each is started from, and what is wrong in
+/// them.
+fn sources(
+    config: &Path,
+    accounts: &Path,
+    plugins: &Path,
+) -> (Config, Vec<(String, Source, Print)>, Vec<String>) {
+    let mut problems = Vec::new();
     let mut config = configured(config);
-    let mut sources: Vec<(String, Source)> = std::mem::take(&mut config.servers)
+    let mut sources: Vec<(String, Source, Print)> = std::mem::take(&mut config.servers)
         .into_iter()
         .map(|(name, mut settings)| {
             settings.sign_ins = Some(accounts.to_path_buf());
-            (name, Source::Configured(settings))
+            let print = Print::of(None, &settings);
+            (name, Source::Configured(settings), print)
         })
         .collect();
     let installed = crate::plugins::Installed::all(plugins);
@@ -1889,7 +1993,7 @@ async fn load(
         for server in plugin.mcp_servers(&config.plugin_variables, qualified) {
             let name = server.name;
             if !server.unfilled.is_empty() {
-                tools.problems.push(format!(
+                problems.push(format!(
                     "server {name}: {} left empty (only variables listed in pluginVariables \
                      of mcp.json are filled, and only when they are set)",
                     server
@@ -1900,18 +2004,41 @@ async fn load(
                         .join(", ")
                 ));
             }
+            let written = server.settings.to_string();
             match serde_json::from_value::<ServerConfig>(server.settings) {
                 Ok(mut settings) => {
                     settings.folder = Some(plugin.root().to_path_buf());
                     settings.sign_ins = Some(accounts.to_path_buf());
-                    sources.push((name, Source::Configured(settings)));
+                    let print = Print::of(Some(written), &settings);
+                    sources.push((name, Source::Configured(settings), print));
                 }
-                Err(error) => tools
-                    .problems
-                    .push(format!("server {name} is not valid: {error}")),
+                Err(error) => problems.push(format!("server {name} is not valid: {error}")),
             }
         }
     }
+    (config, sources, problems)
+}
+
+/// [`load`], keeping each server of `reused` whose print is unchanged
+/// (and each connector) as it runs.
+async fn load_reusing(
+    config: &Path,
+    accounts: &Path,
+    plugins: &Path,
+    hosts: &crate::connectors::Hosts,
+    reused: HashMap<String, Served>,
+) -> Tools {
+    let mut tools = Tools::default();
+    let (config, configured, problems) = sources(config, accounts, plugins);
+    tools.problems = problems;
+    tools.prints = configured
+        .iter()
+        .map(|(name, _, print)| (name.clone(), print.clone()))
+        .collect();
+    let mut sources: Vec<(String, Source, Option<Print>)> = configured
+        .into_iter()
+        .map(|(name, source, print)| (name, source, Some(print)))
+        .collect();
     for server in crate::connectors::servers(accounts, hosts).await {
         let short = server
             .name
@@ -1925,24 +2052,36 @@ async fn load(
         sources.push((
             server.name.clone(),
             Source::Connector(server, accounts.to_path_buf()),
+            None,
         ));
     }
     // All servers start at once, so a slow one holds the first request up
     // only as long as itself; their tools are added in the order above.
     let started =
-        futures_util::future::join_all(sources.into_iter().map(|(server, source)| async {
-            let started = start(&server, &source, None).await;
-            (server, source, started)
+        futures_util::future::join_all(sources.into_iter().map(|(server, source, print)| {
+            let kept = reused
+                .get(&server)
+                .filter(|served| served.print == print)
+                .cloned();
+            async move {
+                let started = match kept {
+                    Some(served) => Ok(served),
+                    None => start(&server, &source, None)
+                        .await
+                        .map(|(connection, listing)| Served {
+                            name: server.clone(),
+                            connector: matches!(source, Source::Connector(..)),
+                            slot: Slot::new(connection, Some(source), listing),
+                            print,
+                        }),
+                };
+                (server, started)
+            }
         }))
         .await;
-    for (server, source, started) in started {
-        let connector = matches!(source, Source::Connector(..));
+    for (server, started) in started {
         match started {
-            Ok((connection, listing)) => tools.servers.push(Served {
-                name: server,
-                slot: Slot::new(connection, Some(source), listing),
-                connector,
-            }),
+            Ok(served) => tools.servers.push(served),
             Err(error) => {
                 eprintln!("MCP: server {server} is not available: {error}");
                 tools

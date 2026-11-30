@@ -693,6 +693,119 @@ async fn a_crashed_server_is_started_again_once_and_a_changed_file_is_read_again
     assert_eq!(render_problems(&store).await, None);
 }
 
+/// A stdio server in Python whose one tool, `version`, answers the
+/// `VERSION` written in it and the server's process id.
+fn version_server(version: &str) -> String {
+    format!(
+        r#"
+import json, os, sys
+VERSION = "{version}"
+for line in sys.stdin:
+    message = json.loads(line)
+    if "id" not in message or "method" not in message:
+        continue
+    method = message["method"]
+    if method == "server/discover":
+        print(json.dumps({{"jsonrpc": "2.0", "id": message["id"],
+                          "error": {{"code": -32601, "message": "Method not found"}}}}), flush=True)
+        continue
+    if method == "initialize":
+        result = {{"protocolVersion": "2025-11-25", "capabilities": {{"tools": {{}}}},
+                  "serverInfo": {{"name": "versioned", "version": VERSION}}}}
+    elif method == "tools/list":
+        result = {{"tools": [{{"name": "version", "inputSchema": {{"type": "object"}}}}]}}
+    else:
+        result = {{"content": [{{"type": "text", "text": VERSION + " " + str(os.getpid())}}]}}
+    print(json.dumps({{"jsonrpc": "2.0", "id": message["id"], "result": result}}), flush=True)
+"#
+    )
+}
+
+/// The version and process id the `version` tool of `server` answers.
+async fn version_of(store: &Store, server: &str) -> (String, String) {
+    let (_cancel, cancel) = tokio::sync::watch::channel(false);
+    let answer = call(
+        store,
+        &format!("mcp__{server}__version"),
+        "{}",
+        cancel,
+        None,
+    )
+    .await
+    .expect("a tool")
+    .expect("an answer");
+    let (version, pid) = answer.split_once(' ').expect("version and pid");
+    (version.to_string(), pid.to_string())
+}
+
+#[tokio::test]
+async fn a_server_whose_program_changed_starts_again_alone() {
+    let Some(python) = python() else {
+        eprintln!("skipped: no Python to run the MCP server");
+        return;
+    };
+    let dir = tempfile::tempdir().expect("dir");
+    let (changed, same) = (dir.path().join("changed.py"), dir.path().join("same.py"));
+    std::fs::write(&changed, version_server("1")).expect("script");
+    std::fs::write(&same, version_server("1")).expect("script");
+    std::fs::write(
+        dir.path().join("mcp.json"),
+        json!({"mcpServers": {
+            "changed": {"command": python, "args": [changed]},
+            "same": {"command": python, "args": [same]}
+        }})
+        .to_string(),
+    )
+    .expect("config");
+    let store = Store::open(dir.path().join("inocode.db"))
+        .await
+        .expect("store");
+    let (version, first) = version_of(&store, "changed").await;
+    assert_eq!(version, "1");
+    let (_, kept) = version_of(&store, "same").await;
+
+    // Some file systems keep times to the second.
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    std::fs::write(&changed, version_server("22")).expect("script");
+    let (version, second) = version_of(&store, "changed").await;
+    assert_eq!(version, "22");
+    assert_ne!(first, second, "a new process runs the new program");
+    assert_eq!(
+        version_of(&store, "same").await.1,
+        kept,
+        "the other runs on"
+    );
+    assert_eq!(version_of(&store, "changed").await.1, second);
+}
+
+#[tokio::test]
+async fn a_plugin_server_changed_from_outside_starts_again_with_its_new_settings() {
+    let Some(python) = python() else {
+        eprintln!("skipped: no Python to run the MCP server");
+        return;
+    };
+    let dir = tempfile::tempdir().expect("dir");
+    let plugin = dir.path().join("plugins/installed/catalog/versions");
+    std::fs::create_dir_all(&plugin).expect("plugin");
+    for (file, version) in [("one.py", "1"), ("two.py", "2")] {
+        std::fs::write(plugin.join(file), version_server(version)).expect("script");
+    }
+    let listed = |script: &str| {
+        json!({"mcpServers": {"tool": {"command": python, "args": [script]}}}).to_string()
+    };
+    std::fs::write(plugin.join(".mcp.json"), listed("one.py")).expect("settings");
+    let store = Store::open(dir.path().join("inocode.db"))
+        .await
+        .expect("store");
+    let (version, first) = version_of(&store, "plugin_versions_tool").await;
+    assert_eq!(version, "1");
+
+    std::fs::write(plugin.join(".mcp.json"), listed("two.py")).expect("settings");
+    let (version, second) = version_of(&store, "plugin_versions_tool").await;
+    assert_eq!(version, "2");
+    assert_ne!(first, second);
+}
+
 #[tokio::test]
 async fn servers_start_at_once_each_within_its_own_time() {
     let Some(python) = python() else {
@@ -2339,6 +2452,7 @@ async fn store_serving(dir: &Path, servers: Vec<(&str, Arc<Connection>)>) -> Sto
             name: name.into(),
             slot: Slot::new(connection, None, Listing::default()),
             connector: false,
+            print: None,
         });
     }
     *store.mcp().lock().await = Some(Arc::new(tools));

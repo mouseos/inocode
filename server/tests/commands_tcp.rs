@@ -504,6 +504,10 @@ async fn mcp_shows_each_servers_sign_in_and_signs_in_only_where_it_can() {
         )
         .await;
         assert_eq!(unknown["error"]["code"], "invalid_params", "{unknown}");
+        let restarted = command(&mut client, 8, thread, "/mcp restart").await;
+        assert_eq!(restarted["result"]["restarted"], true, "{restarted}");
+        let listed = command(&mut client, 9, thread, "/mcp").await;
+        assert_eq!(listed["result"]["started"], false, "{listed}");
     })
     .await;
 }

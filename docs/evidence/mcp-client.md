@@ -79,6 +79,9 @@
     - テスト：`servers_start_at_once_each_within_its_own_time`（3 秒かかるサーバー 3 つが 8 秒未満でそろう、0.5 秒のサーバーは 500ms で打ち切り、-1 は起動しない）。プロジェクト内の実測で 3.35 秒。
   - サーバーは `Store` が持ち、最後の `Store` が捨てられると止める（子プロセスを終わらせ、HTTP の裏で読んでいる流れも止める）。`mcp.json` が変わらない間は同じサーバーと同じ道具の一覧を使う。一覧はサーバーが「変わった」と言ったときと、サーバーが言った新しさの期限が切れたときだけ取り直す（下の「一覧の取り直し」）。
   - 使うたびに `mcp.json` の更新時刻を見て、読み込んだときと違えば（ファイルが消えた・できた場合も）、読み直してサーバーを起動し直す。古いサーバーは、それを使っている呼び出しが終わると止まる。コネクタをオフにする、サーバーを外す、といった変更が、再起動なしで次の使用から効く。
+  - 外からの更新（UNSUPPORTED_APPROVED。効果を示す研究は調べていない）：使うたびに、`mcp.json` とプラグインのサーバーそれぞれについて、何から起動したか（プラグインのファイルにある設定の中身と、動かすファイルの更新時刻と大きさ）を見る。動かすファイルは、`command`（道の付いた名前ならサーバーが動くフォルダーから、名前だけなら `PATH` から。Windows では拡張子がなければ `.exe` を足して、プロセスを始めるときと同じに探す）と、引数のうちファイルを指すもの。`mcp.json` が変わっていなければ、変わったサーバーだけを起動し直し、ほかのサーバー（とコネクタ）は動いているものをそのまま使う。プラグインの `.mcp.json` を外から書き換えた場合や、サーバーのスクリプトや実行ファイルを外から更新した場合に、inocode を起動し直さずに次の使用から効く。
+    - 気づけないもの：`npx`・`uvx` のように起動のときに公開先から取ってくるサーバーの新しい版（手元のファイルが変わらない）、引数に書かれていないファイル（そのサーバーが読み込むほかのファイルや依存のパッケージ）の更新。これらは `/mcp restart` で、全サーバーを次の使用で起動し直す。
+    - ユーザーの承認：2026-11-30、「途中で外部からアップデートした場合動くか？」に続く質問で「2で自動反映」、気づける範囲の質問で「手元の変更＋手動」を選んだ。
   - 起動の問題（起動しなかったサーバーとその理由、名前がぶつかって落とした道具、`x-mcp-header` の決まりに合わず落とした道具、空にしたプラグインの変数、形の違うプラグインのサーバー）は、標準エラーだけでなく、モデルへの要求ごとの状態（「MCP servers:」）と `/mcp` の一覧（`problems`）に出す。
     - 静的変数に持たせた版では、テストの終わりに tokio のランタイムが子プロセスの出力の読み取りを待って止まった（プロジェクト内の実測：60〜90 秒）。`Store` に持たせて解消した。
 - 版の選び方（仕様 2026-07-28 の basic/versioning と、各 transports の互換の節）：
@@ -218,6 +221,7 @@
   - 結果の文字列化（リソース、構造化された結果）、名前の長さ。
   - 設定がないとき、起動できないコマンドのとき、道具がないこと。
   - `a_crashed_server_is_started_again_once_and_a_changed_file_is_read_again`（Python。Python がなければ飛ばす）：起動しなかったサーバーが問題として出る。呼び出しの途中で落ちると起動し直され、次の呼び出しは動く。2 回目に落ちると起動し直さない。`mcp.json` を書き換えると、次の使用で新しいサーバーと道具になり、古い道具は無くなる。
+  - 外からの更新（Python）：`a_server_whose_program_changed_starts_again_alone`：`mcp.json` の 2 つのサーバーのうち片方のスクリプトを書き換えると、次の呼び出しで新しいスクリプトの答えになり、プロセスが変わる。もう片方は同じプロセスのまま。`a_plugin_server_changed_from_outside_starts_again_with_its_new_settings`：入れ済みプラグインの `.mcp.json` を外から書き換えると、次の呼び出しで新しい設定のサーバーになる。`server/tests/commands_tcp.rs` の `mcp_shows_each_servers_sign_in_and_signs_in_only_where_it_can`：`/mcp restart` が `restarted: true` を返し、その後の `/mcp` が `started: false`。
   - `a_question_goes_to_the_one_thread_whose_calls_wait`：1 つのスレッドだけが待つときはそこに聞き、別のスレッドの呼び出しも待つとき、誰も待たないときは `cancel`。
   - 新しい版だけのサーバー（`a_server_of_the_new_revision_is_spoken_to_without_a_handshake`）：`initialize` を送らないこと、すべての要求の `_meta`（版、clientInfo、聞き返しの form と url・タスクの拡張の機能、`logLevel`）、`subscriptions/listen` の中身、購読で届いた一覧の変更で取り直しが決まること、`ttlMs` 0 の一覧が毎回取り直しになること。
   - 入力の求め・進み具合・ログ・タスク・取り消し（`input_progress_logs_and_tasks_of_a_new_server_reach_the_person`）：form の問いが人に聞かれ、答えと `requestState` を付けて新しい ID で送り直されること。url の問いが `mode: "url"` と URL で見せられ、`content` なしの `accept` が返ること。タスクが `tasks/get` で待たれ、問いが 1 度だけ聞かれて `tasks/update` で送られ、結果が返ること。サンプリングを求められたら失敗になること。進み具合（`mcp_progress` の中身）とログ（`mcp_log`）とタスクの `statusMessage` が通知になること。中断で `cancelled` になり、その呼び出しの ID で `notifications/cancelled` が送られること。
