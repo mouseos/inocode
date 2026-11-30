@@ -1,8 +1,13 @@
 name: gui-bench
 
 # Temporary Slint vs egui measurement; lives only on the gui-bench branch.
+# workflow_dispatch only works for workflows present on the default branch, so pushes to this
+# branch trigger it as well.
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - gui-bench
 
 permissions:
   contents: read
