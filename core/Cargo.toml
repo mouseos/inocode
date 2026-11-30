@@ -39,6 +39,7 @@ sha2 = "0.10"
 strip-ansi-escapes = "0.2"
 syntect = { version = "5.3", default-features = false, features = ["parsing", "regex-onig", "yaml-load"] }
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
+toml_edit = { version = "0.25", default-features = false, features = ["parse"] }
 tokio = { version = "1", features = ["io-util", "macros", "net", "process", "rt-multi-thread", "sync", "time"] }
 tree-sitter = "0.27"
 tree-sitter-c = "0.24"

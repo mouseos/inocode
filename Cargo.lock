@@ -2531,6 +2531,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-tungstenite",
+ "toml_edit",
  "tree-sitter",
  "tree-sitter-c",
  "tree-sitter-cpp",

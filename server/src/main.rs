@@ -26,6 +26,9 @@
 //! [provider-id]` lists a provider's models; `usage` prints the default
 //! account's usage (rate-limit windows or the DeepAI Theos allowance).
 //!
+//! `import mcp [--project <folder>]` copies the MCP servers of Claude Code,
+//! Codex and Claude Desktop into inocode (docs/evidence/harness-import.md).
+//!
 //! `run [--json] [--mode M] [--thread N] [--project F] "<instruction>"`
 //! runs one turn without a person to ask and prints its answer
 //! (docs/evidence/run-command.md).
@@ -47,6 +50,7 @@ use inocode_core::settings::{self, Kind};
 use inocode_core::Core;
 use tokio::net::TcpListener;
 
+mod import;
 mod run;
 
 /// What the command line asked for besides the command.
@@ -185,6 +189,7 @@ async fn command(words: Vec<String>, flags: Flags, server: settings::Server) -> 
         }
         Some("models") => models_command(words.next().as_deref()).await,
         Some("usage") => usage_command().await,
+        Some("import") => import::run(words.collect(), &home_folder()?),
         Some("run") => {
             let port = flags.port.or(server.port).unwrap_or(settings::DEFAULT_PORT);
             run::run(words.collect(), port, flags.sandbox).await
@@ -194,7 +199,7 @@ async fn command(words: Vec<String>, flags: Flags, server: settings::Server) -> 
             serve(port, flags.sandbox, &server).await
         }
         Some(other) => Err(invalid(format!(
-            "unknown command \"{other}\"; expected serve, run, login, key set, models or usage"
+            "unknown command \"{other}\"; expected serve, run, login, key set, models, usage or import"
         ))),
     }
 }

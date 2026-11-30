@@ -175,6 +175,7 @@ cargo run --release -p inocode-server -- models logfare
 - サーバーは最初に使うときに起動し、そのまま使い続ける。起動に 30 秒以上かかったり失敗したりしたサーバーは飛ばし、標準エラーに理由を出す。
 - プロジェクトの `.inocode/mcp.json`（同じ形）のサーバーは、そのプロジェクトのスレッドでだけ使う（同じ名前なら `mcp.json` のものの代わり）。そのファイルの中身で初めて起動する前に承認を聞き、中身が変わればまた聞く。答えは `~/.inocode/mcp-trust.json` に残る。
 - inocode-server を止めずに追加・変更できる。`mcp.json` を変えると全サーバーを、プラグインの `.mcp.json` やサーバーのスクリプト・実行ファイル（`command` と、引数のうちファイルを指すもの）が外から更新されると、そのサーバーだけを次に使うときに起動し直す。`npx`・`uvx` が取ってくる新しい版など手元のファイルが変わらない更新は、`/mcp restart` で全サーバーを起動し直す。
+- `inocode-server import mcp [--project <フォルダー>]` で、Claude Code（`~/.claude.json`、`--project` ならそのフォルダーの `.mcp.json` とそのフォルダー用の分）・Codex（`~/.codex/config.toml`）・Claude Desktop のサーバーを一度写す。同じ名前で違う設定があれば、置き換えるか聞く。写せない項目（`${NAME}` の埋め込み、Codex の `bearer_token_env_var` など）はそう伝える。根拠：[docs/evidence/harness-import.md](docs/evidence/harness-import.md)。
 - 道具の名前は `mcp__<サーバー名>__<道具名>`（英数字・`_`・`-` 以外は `_` にし、64 文字で切る）。
 - 承認：MCP の道具の呼び出しは変更として扱う（`ask` では人の承認を待ち、`auto` では審査される）。
 - Windows では `npx` などは `npx.cmd` と書く（拡張子を補わないため）。

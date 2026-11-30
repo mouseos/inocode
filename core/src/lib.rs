@@ -32,6 +32,7 @@ mod git;
 pub mod goal;
 pub mod hidden_input;
 mod hooks;
+pub mod import;
 mod language;
 mod llm;
 mod mcp;

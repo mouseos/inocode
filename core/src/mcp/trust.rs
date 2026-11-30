@@ -39,8 +39,11 @@ pub(crate) enum Answered {
     Not,
 }
 
+/// The file of the answers, beside `mcp.json`.
+pub(crate) const KEPT: &str = "mcp-trust.json";
+
 fn kept(store: &Store) -> PathBuf {
-    store.files_folder().with_file_name("mcp-trust.json")
+    store.files_folder().with_file_name(KEPT)
 }
 
 fn digest(text: &str) -> String {
@@ -54,8 +57,8 @@ fn key(project: &Path) -> String {
         .into_owned()
 }
 
-fn read(store: &Store) -> Map<String, Value> {
-    std::fs::read_to_string(kept(store))
+fn read(kept: &Path) -> Map<String, Value> {
+    std::fs::read_to_string(kept)
         .ok()
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
         .and_then(|value| value.as_object().cloned())
@@ -64,7 +67,12 @@ fn read(store: &Store) -> Map<String, Value> {
 
 /// The person's answer for `text`, the project's file as read.
 pub(crate) fn answered(store: &Store, project: &Path, text: &str) -> Answered {
-    let answers = read(store);
+    answered_in(&kept(store), project, text)
+}
+
+/// [`answered`], with the answers kept in `kept`.
+pub(crate) fn answered_in(kept: &Path, project: &Path, text: &str) -> Answered {
+    let answers = read(kept);
     let Some(answer) = answers.get(&key(project)) else {
         return Answered::Not;
     };
@@ -84,16 +92,25 @@ pub(crate) fn answer(
     text: &str,
     allowed: bool,
 ) -> Result<(), String> {
-    let mut answers = read(store);
+    answer_in(&kept(store), project, text, allowed)
+}
+
+/// [`answer`], with the answers kept in `kept`.
+pub(crate) fn answer_in(
+    kept: &Path,
+    project: &Path,
+    text: &str,
+    allowed: bool,
+) -> Result<(), String> {
+    let mut answers = read(kept);
     answers.insert(
         key(project),
         json!({ "sha256": digest(text), "allowed": allowed }),
     );
-    let path = kept(store);
     let written =
         serde_json::to_string_pretty(&Value::Object(answers)).map_err(|error| error.to_string())?;
-    std::fs::write(&path, written)
-        .map_err(|error| format!("cannot write {}: {error}", path.display()))
+    std::fs::write(kept, written)
+        .map_err(|error| format!("cannot write {}: {error}", kept.display()))
 }
 
 /// Whether the servers of the project's file, as it is now, may start.
