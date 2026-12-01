@@ -205,13 +205,31 @@ async fn install_from(
             .map_err(|error| format!("cannot take the shown plugin: {error}")),
         false => stage(entry, root, &staging).await,
     };
-    if let Err(error) = copied {
+    let checked = copied.and_then(|()| {
+        Installed::at(
+            entry.name.clone(),
+            entry.catalog.clone(),
+            staging.clone(),
+            root,
+        )
+        .check()
+    });
+    if let Err(error) = checked {
         let _ = std::fs::remove_dir_all(&staging);
         return Err(error);
     }
     replace(&staging, &target)?;
 
-    let plugin = Installed::at(entry.name.clone(), entry.catalog.clone(), target.clone());
+    let plugin = Installed::at(
+        entry.name.clone(),
+        entry.catalog.clone(),
+        target.clone(),
+        root,
+    );
+    if let Some(data) = &plugin.data {
+        std::fs::create_dir_all(data)
+            .map_err(|error| format!("cannot make {}: {error}", data.display()))?;
+    }
     let skills: Vec<String> = plugin
         .skills()
         .into_iter()
@@ -326,7 +344,11 @@ async fn preview_in(root: &Path, catalogs: &[Catalog], arguments: &str) -> Resul
         let _ = std::fs::remove_dir_all(&previewed);
         return Err(error);
     }
-    let plugin = Installed::at(entry.name.clone(), entry.catalog.clone(), previewed);
+    let plugin = Installed::at(entry.name.clone(), entry.catalog.clone(), previewed, root);
+    if let Err(error) = plugin.check() {
+        let _ = std::fs::remove_dir_all(&plugin.root);
+        return Err(format!("it cannot be installed: {error}"));
+    }
     Ok(describe(&plugin))
 }
 
@@ -363,7 +385,10 @@ fn describe(plugin: &Installed) -> String {
         };
         let mut variables = Vec::new();
         variables_in(&settings, &mut variables);
-        variables.retain(|variable| !ROOT_VARIABLES.contains(&variable.as_str()));
+        variables.retain(|variable| {
+            !ROOT_VARIABLES.contains(&variable.as_str())
+                && !(plugin.data.is_some() && variable == DATA_VARIABLE)
+        });
         variables.sort();
         variables.dedup();
         if !variables.is_empty() {
@@ -789,8 +814,18 @@ pub(crate) fn listing(root: &Path) -> Vec<Value> {
         .collect()
 }
 
-/// A plugin's manifest: Codex's, else Claude's; empty when it has none.
+/// inocode's own manifest. A plugin that has it is read from it alone,
+/// never from a Claude or Codex manifest beside it (docs/plugin-spec.md).
+const INOCODE_MANIFEST: &str = ".inocode-plugin/plugin.json";
+/// The `apiVersion` of the inocode manifest this inocode reads.
+const API_VERSION: u64 = 1;
+
+/// A plugin's manifest: inocode's, else Codex's, else Claude's; empty when
+/// it has none or inocode's is not JSON.
 fn manifest(folder: &Path) -> Value {
+    if folder.join(INOCODE_MANIFEST).exists() {
+        return read_json(Some(folder.join(INOCODE_MANIFEST)));
+    }
     [".codex-plugin/plugin.json", ".claude-plugin/plugin.json"]
         .into_iter()
         .find_map(|file| {
@@ -800,12 +835,20 @@ fn manifest(folder: &Path) -> Value {
         .unwrap_or(Value::Null)
 }
 
+/// Where a plugin keeps its own data: `${PLUGIN_DATA}`. It stays when the
+/// plugin is updated.
+fn data_at(root: &Path, catalog: &str, name: &str) -> PathBuf {
+    root.join("data").join(catalog).join(name)
+}
+
 /// An installed plugin.
 pub(crate) struct Installed {
     name: String,
     catalog: String,
     root: PathBuf,
     manifest: Value,
+    /// `${PLUGIN_DATA}`, for a plugin with an inocode manifest.
+    data: Option<PathBuf>,
 }
 
 /// An MCP server of an installed plugin, as `mcp.json` would list it.
@@ -818,6 +861,14 @@ pub(crate) struct Server {
 
 /// The variables every plugin's settings may use: its own folder.
 const ROOT_VARIABLES: [&str; 2] = ["CLAUDE_PLUGIN_ROOT", "PLUGIN_ROOT"];
+/// The variable of a plugin with an inocode manifest: its data folder.
+const DATA_VARIABLE: &str = "PLUGIN_DATA";
+
+/// The folders a plugin's `${NAME}`s may name.
+struct Places<'a> {
+    root: &'a Path,
+    data: Option<&'a Path>,
+}
 
 #[derive(Clone)]
 pub(crate) struct Skill {
@@ -827,14 +878,85 @@ pub(crate) struct Skill {
 }
 
 impl Installed {
-    fn at(name: String, catalog: String, root: PathBuf) -> Self {
+    /// The plugin whose files are in `root`; `plugins` is the folder of all
+    /// plugins.
+    fn at(name: String, catalog: String, root: PathBuf, plugins: &Path) -> Self {
         let manifest = manifest(&root);
+        let data = root
+            .join(INOCODE_MANIFEST)
+            .exists()
+            .then(|| data_at(plugins, &catalog, &name));
         Self {
             name,
             catalog,
             root,
             manifest,
+            data,
         }
+    }
+
+    /// Refuses a plugin whose inocode manifest this inocode cannot follow
+    /// (docs/plugin-spec.md, sections 3 and 7). One with only a Claude or
+    /// Codex manifest passes.
+    fn check(&self) -> Result<(), String> {
+        let path = self.root.join(INOCODE_MANIFEST);
+        if !path.exists() {
+            return Ok(());
+        }
+        let text = std::fs::read_to_string(&path)
+            .map_err(|error| format!("cannot read {INOCODE_MANIFEST}: {error}"))?;
+        let manifest: Value = serde_json::from_str(&text)
+            .map_err(|error| format!("{INOCODE_MANIFEST} is not valid JSON: {error}"))?;
+        match manifest.get("apiVersion").and_then(Value::as_u64) {
+            Some(API_VERSION) => {}
+            Some(version) => {
+                return Err(format!(
+                    "the plugin is written for manifest apiVersion {version}; this inocode reads {API_VERSION}"
+                ))
+            }
+            None => return Err("its manifest has no apiVersion".into()),
+        }
+        if let Some(name) = manifest.get("name") {
+            if !name.as_str().is_some_and(plain) {
+                return Err(
+                    "its manifest's name may hold only ASCII letters, digits, '-', '_' and '.'"
+                        .into(),
+                );
+            }
+        }
+        if let Some(wanted) = manifest.pointer("/engines/inocode") {
+            let wanted = wanted
+                .as_str()
+                .ok_or("engines.inocode must be a version range")?;
+            let range = semver::VersionReq::parse(wanted).map_err(|error| {
+                format!("engines.inocode {wanted} is not a version range: {error}")
+            })?;
+            let own = semver::Version::parse(env!("CARGO_PKG_VERSION"))
+                .map_err(|error| format!("inocode's own version: {error}"))?;
+            if !range.matches(&own) {
+                return Err(format!("the plugin needs inocode {wanted}; this is {own}"));
+            }
+        }
+        let mut variables = Vec::new();
+        for (_, settings) in self.listed() {
+            variables_in(&settings, &mut variables);
+        }
+        if let Some(setting) = variables.iter().find(|name| name.starts_with("settings.")) {
+            return Err(format!(
+                "its MCP servers must not take ${{{setting}}}: a setting is not put into a command line"
+            ));
+        }
+        if let Some(Value::Object(settings)) = manifest.get("settings") {
+            if let Some((key, _)) = settings.iter().find(|(_, setting)| {
+                setting.get("sensitive") == Some(&Value::Bool(true))
+                    && setting.get("default").is_some()
+            }) {
+                return Err(format!(
+                    "the secret setting {key} must not have a value in the manifest"
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// The installed plugins under `root` that are turned on.
@@ -875,7 +997,7 @@ impl Installed {
                 .collect();
             found.sort();
             for (name, path) in found {
-                plugins.push(Self::at(name, catalog_name.clone(), path));
+                plugins.push(Self::at(name, catalog_name.clone(), path, root));
             }
         }
         plugins
@@ -940,7 +1062,11 @@ impl Installed {
             .into_iter()
             .map(|(server, settings)| {
                 let mut unfilled = Vec::new();
-                let settings = fill(settings, &self.root, variables, &mut unfilled);
+                let places = Places {
+                    root: &self.root,
+                    data: self.data.as_deref(),
+                };
+                let settings = fill(settings, &places, variables, &mut unfilled);
                 unfilled.sort();
                 unfilled.dedup();
                 Server {
@@ -985,29 +1111,35 @@ fn read_json(path: Option<PathBuf>) -> Value {
         .unwrap_or(Value::Null)
 }
 
-/// Replaces `${CLAUDE_PLUGIN_ROOT}` with the plugin's folder and the
+/// Replaces `${CLAUDE_PLUGIN_ROOT}` with the plugin's folder, `${PLUGIN_DATA}`
+/// with its data folder when it has one, and the
 /// `${NAME}`s of `variables` with the environment's values; the others,
 /// and listed ones that are unset, become empty and go to `unfilled`.
-fn fill(value: Value, root: &Path, variables: &[String], unfilled: &mut Vec<String>) -> Value {
+fn fill(value: Value, places: &Places, variables: &[String], unfilled: &mut Vec<String>) -> Value {
     match value {
-        Value::String(text) => Value::String(fill_text(&text, root, variables, unfilled)),
+        Value::String(text) => Value::String(fill_text(&text, places, variables, unfilled)),
         Value::Array(items) => Value::Array(
             items
                 .into_iter()
-                .map(|item| fill(item, root, variables, unfilled))
+                .map(|item| fill(item, places, variables, unfilled))
                 .collect(),
         ),
         Value::Object(fields) => Value::Object(
             fields
                 .into_iter()
-                .map(|(key, item)| (key, fill(item, root, variables, unfilled)))
+                .map(|(key, item)| (key, fill(item, places, variables, unfilled)))
                 .collect(),
         ),
         other => other,
     }
 }
 
-fn fill_text(text: &str, root: &Path, variables: &[String], unfilled: &mut Vec<String>) -> String {
+fn fill_text(
+    text: &str,
+    places: &Places,
+    variables: &[String],
+    unfilled: &mut Vec<String>,
+) -> String {
     let mut filled = String::new();
     let mut rest = text;
     while let Some(start) = rest.find("${") {
@@ -1017,7 +1149,9 @@ fn fill_text(text: &str, root: &Path, variables: &[String], unfilled: &mut Vec<S
         filled.push_str(&rest[..start]);
         let name = &rest[start + 2..start + length];
         if ROOT_VARIABLES.contains(&name) {
-            filled.push_str(&root.to_string_lossy());
+            filled.push_str(&places.root.to_string_lossy());
+        } else if let (DATA_VARIABLE, Some(data)) = (name, places.data) {
+            filled.push_str(&data.to_string_lossy());
         } else {
             let value = variables
                 .iter()
@@ -1264,7 +1398,10 @@ mod tests {
                 "headers": {"x": "${INOCODE_TEST_PLUGIN_LISTED} ${INOCODE_TEST_PLUGIN_UNSET}"},
                 "args": ["${CLAUDE_PLUGIN_ROOT}/run"]
             }),
-            Path::new("/plugin"),
+            &Places {
+                root: Path::new("/plugin"),
+                data: None,
+            },
             &[
                 "INOCODE_TEST_PLUGIN_LISTED".to_string(),
                 "INOCODE_TEST_PLUGIN_UNSET".to_string(),
@@ -1435,5 +1572,103 @@ mod tests {
         )
         .expect("json");
         assert_eq!(again["plugins"][0]["installed"], true);
+    }
+
+    /// The plugin in `folder` with `manifest` as its inocode manifest.
+    fn inocode_plugin(folder: &Path, manifest: &Value) -> Installed {
+        write(&folder.join(INOCODE_MANIFEST), &manifest.to_string());
+        Installed::at("tool".into(), "test".into(), folder.to_path_buf(), folder)
+    }
+
+    #[test]
+    fn inocode_manifests_are_checked() {
+        let temp = tempfile::tempdir().expect("temp");
+        let check = |name: &str, manifest: Value| {
+            inocode_plugin(&temp.path().join(name), &manifest).check()
+        };
+        let server = json!({"main": {"command": "${PLUGIN_ROOT}/bin/tool", "env": {"HOME_DIR": "${PLUGIN_DATA}"}}});
+        check(
+            "good",
+            json!({"apiVersion": 1, "name": "tool", "engines": {"inocode": ">=0.1.0"},
+                "mcpServers": server, "settings": {"token": {"type": "string", "sensitive": true}}}),
+        )
+        .expect("a manifest this inocode can follow");
+        let refusals = [
+            ("no-version", json!({"name": "tool"}), "no apiVersion"),
+            ("newer", json!({"apiVersion": 2}), "apiVersion 2"),
+            ("name", json!({"apiVersion": 1, "name": "tööl"}), "ASCII"),
+            (
+                "engines",
+                json!({"apiVersion": 1, "engines": {"inocode": ">=99.0.0"}}),
+                "needs inocode >=99.0.0",
+            ),
+            (
+                "range",
+                json!({"apiVersion": 1, "engines": {"inocode": "soon"}}),
+                "not a version range",
+            ),
+            (
+                "setting-in-args",
+                json!({"apiVersion": 1, "mcpServers": {"main": {"command": "tool", "args": ["--key", "${settings.token}"]}}}),
+                "${settings.token}",
+            ),
+            (
+                "secret-value",
+                json!({"apiVersion": 1, "settings": {"token": {"type": "string", "sensitive": true, "default": "abc"}}}),
+                "secret setting token",
+            ),
+        ];
+        for (name, manifest, reason) in refusals {
+            let error = check(name, manifest).expect_err(name);
+            assert!(error.contains(reason), "{name}: {error}");
+        }
+        let broken = temp.path().join("broken");
+        write(&broken.join(INOCODE_MANIFEST), "{");
+        write(
+            &broken.join(".claude-plugin/plugin.json"),
+            r#"{"name": "tool"}"#,
+        );
+        let plugin = Installed::at("tool".into(), "test".into(), broken.clone(), &broken);
+        assert!(plugin
+            .check()
+            .expect_err("broken")
+            .contains("not valid JSON"));
+        assert!(
+            plugin.manifest.is_null(),
+            "Claude's manifest is not read instead"
+        );
+    }
+
+    #[test]
+    fn the_inocode_manifest_is_read_alone_and_names_the_data_folder() {
+        let temp = tempfile::tempdir().expect("temp");
+        let folder = temp.path().join("tool");
+        write(
+            &folder.join(".claude-plugin/plugin.json"),
+            r#"{"mcpServers": {"claude": {"command": "claude-server"}}}"#,
+        );
+        let plugin = inocode_plugin(
+            &folder,
+            &json!({"apiVersion": 1, "mcpServers": {"main": {"command": "${PLUGIN_ROOT}/tool", "args": ["${PLUGIN_DATA}/state"]}}}),
+        );
+        let servers = plugin.mcp_servers(&[], false);
+        assert_eq!(servers.len(), 1);
+        assert_eq!(servers[0].name, "plugin_tool_main");
+        let data = data_at(&folder, "test", "tool")
+            .to_string_lossy()
+            .into_owned();
+        assert_eq!(servers[0].settings["args"][0], format!("{data}/state"));
+        assert!(servers[0].unfilled.is_empty());
+
+        let claude = Installed::at(
+            "tool".into(),
+            "test".into(),
+            temp.path().join("other"),
+            temp.path(),
+        );
+        assert!(
+            claude.data.is_none(),
+            "only an inocode manifest has a data folder"
+        );
     }
 }
