@@ -50,3 +50,5 @@ GUI が今のプロトコルで何をどこまで作れるか、何が足りな�
 ## 足りないもの
 
 前に挙げた 6 つ（候補、MCP、取り込み、`refused`、`background`、計画と約束）は作った（`docs/evidence/gui-protocol.md`）。今の対応表で × は残っていない。△ は issue（`/issues`）だけ。
+
+プラグインが補助パネルなどに自分の画面を足す仕組み（パネル用プラグイン）はまだない（×）。形の案と確かめていないことは `docs/evidence/panel-plugins.md`。
