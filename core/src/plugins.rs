@@ -33,7 +33,7 @@ pub(crate) struct Catalog {
     pub file: &'static str,
 }
 
-/// The official catalogs of Claude Code and Codex.
+/// The official catalogs of Claude Code, Codex and inocode.
 fn official() -> Vec<Catalog> {
     vec![
         Catalog {
@@ -47,6 +47,12 @@ fn official() -> Vec<Catalog> {
             repository: "https://github.com/openai/plugins.git".into(),
             reference: "HEAD".into(),
             file: ".agents/plugins/marketplace.json",
+        },
+        Catalog {
+            folder: "inocode",
+            repository: "https://github.com/mouseos/inocode-plugins.git".into(),
+            reference: "HEAD".into(),
+            file: ".claude-plugin/marketplace.json",
         },
     ]
 }
@@ -66,10 +72,11 @@ pub(crate) fn specs() -> Vec<ToolSpec> {
     vec![
         ToolSpec {
             name: SEARCH.into(),
-            description: "Search the plugin catalogs of Claude Code and Codex for a plugin \
+            description:
+                "Search the plugin catalogs of Claude Code, Codex and inocode for a plugin \
                 that adds what the task needs (skills, MCP servers). Returns plugins as \
                 name@catalog with their description and whether they are installed."
-                .into(),
+                    .into(),
             parameters: json!({
                 "type": "object",
                 "required": ["query"],
@@ -103,9 +110,27 @@ pub(crate) async fn search(store: &Store, arguments: &str) -> Result<String, Str
 }
 
 pub(crate) async fn install(store: &Store, arguments: &str) -> Result<String, String> {
-    let answer = install_from(&folder(store), &official(), arguments).await?;
+    let answer = install_from(&folder(store), &official(), arguments, false).await?;
     store.forget_mcp().await;
     Ok(answer)
+}
+
+/// Installs a plugin the person chose on a screen. An inocode plugin is
+/// installed only as `plugins/preview` showed it (docs/plugin-spec.md, Q10).
+pub(crate) async fn install_by_person(store: &Store, plugin: &str) -> Result<String, String> {
+    let arguments = json!({ "plugin": plugin }).to_string();
+    let answer = install_from(&folder(store), &official(), &arguments, true).await?;
+    store.forget_mcp().await;
+    Ok(answer)
+}
+
+/// What the person is shown before installing `plugin` from a screen; the
+/// plugin is kept so that what they approve is what is installed.
+pub(crate) async fn preview_for_person(store: &Store, plugin: &str) -> Result<String, String> {
+    let arguments = json!({ "plugin": plugin }).to_string();
+    preview_in(&folder(store), &official(), &arguments)
+        .await
+        .map(|shown| format!("{plugin}{shown}"))
 }
 
 /// One plugin a catalog lists.
@@ -169,6 +194,7 @@ async fn install_from(
     root: &Path,
     catalogs: &[Catalog],
     arguments: &str,
+    shown_first: bool,
 ) -> Result<String, String> {
     #[derive(Deserialize)]
     struct Arguments {
@@ -203,7 +229,15 @@ async fn install_from(
     let copied = match previewed.is_dir() {
         true => std::fs::rename(&previewed, &staging)
             .map_err(|error| format!("cannot take the shown plugin: {error}")),
-        false => stage(entry, root, &staging).await,
+        false => stage(entry, root, &staging).await.and_then(|()| {
+            match shown_first && staging.join(INOCODE_MANIFEST).exists() {
+                true => Err(format!(
+                    "show {}@{} to the person before installing it (plugins/preview)",
+                    entry.name, entry.catalog
+                )),
+                false => Ok(()),
+            }
+        }),
     };
     let checked = copied.and_then(|()| {
         Installed::at(
@@ -218,6 +252,7 @@ async fn install_from(
         let _ = std::fs::remove_dir_all(&staging);
         return Err(error);
     }
+    let previous = crate::plugin_host::read_consent(&target);
     replace(&staging, &target)?;
 
     let plugin = Installed::at(
@@ -229,6 +264,7 @@ async fn install_from(
     if let Some(data) = &plugin.data {
         std::fs::create_dir_all(data)
             .map_err(|error| format!("cannot make {}: {error}", data.display()))?;
+        crate::plugin_host::record_install(&target, &plugin.id(), pinned(entry), previous)?;
     }
     let skills: Vec<String> = plugin
         .skills()
@@ -279,7 +315,33 @@ async fn stage(entry: &Entry, root: &Path, staging: &Path) -> Result<(), String>
         copy_folder(&source, staging).map_err(|error| format!("cannot copy the plugin: {error}"))
     });
     let _ = std::fs::remove_dir_all(&download);
-    copied
+    copied?;
+    if !staging.join(INOCODE_MANIFEST).exists() {
+        return Ok(());
+    }
+    // An inocode plugin fetched from elsewhere is taken at a fixed commit
+    // (docs/plugin-spec.md, candidate 17).
+    let remote = matches!(
+        entry.source.get("source").and_then(Value::as_str),
+        Some("url" | "github" | "git-subdir")
+    );
+    if remote && pinned(entry).is_none() {
+        return Err(format!(
+            "{}@{} must be fixed to a 40-character commit sha in its catalog",
+            entry.name, entry.catalog
+        ));
+    }
+    crate::plugin_host::fetch_binaries(staging, &manifest(staging)).await
+}
+
+/// The 40-character commit sha the catalog fixes the plugin to.
+fn pinned(entry: &Entry) -> Option<String> {
+    entry
+        .source
+        .get("sha")
+        .and_then(Value::as_str)
+        .filter(|sha| sha.len() == 40 && sha.chars().all(|c| c.is_ascii_hexdigit()))
+        .map(str::to_ascii_lowercase)
 }
 
 /// Puts `staging` in place of `target`; the plugin installed before stays
@@ -387,7 +449,8 @@ fn describe(plugin: &Installed) -> String {
         variables_in(&settings, &mut variables);
         variables.retain(|variable| {
             !ROOT_VARIABLES.contains(&variable.as_str())
-                && !(plugin.data.is_some() && variable == DATA_VARIABLE)
+                && !(plugin.data.is_some()
+                    && [DATA_VARIABLE, BIN_VARIABLE].contains(&variable.as_str()))
         });
         variables.sort();
         variables.dedup();
@@ -406,10 +469,113 @@ fn describe(plugin: &Installed) -> String {
     if !unused.is_empty() {
         lines.push(format!("not used here: {}", unused.join(", ")));
     }
+    if let Some(manifest) = plugin.inocode() {
+        lines.extend(describe_inocode(plugin, manifest));
+    }
     match lines.is_empty() {
         true => ". It has no MCP servers".to_string(),
         false => format!(". It brings: {}", lines.join("; ")),
     }
+}
+
+/// What an inocode plugin's manifest asks for, as the person reads it
+/// before approving (docs/plugin-spec.md, section 6.1).
+fn describe_inocode(plugin: &Installed, manifest: &Value) -> Vec<String> {
+    let mut lines = Vec::new();
+    let names = |key: &str, field: &str| -> Vec<String> {
+        manifest
+            .get(key)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|item| item.get(field).and_then(Value::as_str).map(str::to_string))
+            .collect()
+    };
+    if let Some(version) = manifest.get("version").and_then(Value::as_str) {
+        lines.push(format!("version {version}"));
+    }
+    let permissions = manifest.get("permissions").unwrap_or(&Value::Null);
+    for (key, warning) in [
+        (
+            "browser",
+            "PERMISSION browser: it drives a browser and reads the pages",
+        ),
+        (
+            "provider",
+            "PERMISSION provider: it gets whole conversations and API keys",
+        ),
+        (
+            "background",
+            "PERMISSION background: it runs work that keeps going",
+        ),
+    ] {
+        if permissions.get(key) == Some(&Value::Bool(true)) {
+            lines.push(warning.to_string());
+        }
+    }
+    let events: Vec<&str> = permissions
+        .pointer("/hooks/events")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    if !events.is_empty() {
+        lines.push(format!(
+            "PERMISSION hooks: it can stop or comment on {}",
+            events.join(", ")
+        ));
+    }
+    for key in ["network", "files", "process"] {
+        if let Some(value) = permissions.get(key) {
+            lines.push(format!("declares {key} {value}"));
+        }
+    }
+    lines.push(
+        "what it declares for network, files and programs is not enforced: its programs can \
+         do what the person can"
+            .to_string(),
+    );
+    for (label, key, field) in [
+        ("views", "views", "id"),
+        ("commands", "commands", "id"),
+        ("key bindings", "keybindings", "key"),
+        ("background work", "background", "id"),
+    ] {
+        let found = names(key, field);
+        if !found.is_empty() {
+            lines.push(format!("{label}: {}", found.join(", ")));
+        }
+    }
+    if let Some(binaries) = manifest
+        .get("binaries")
+        .and_then(|binaries| binaries.get(crate::plugin_host::platform()))
+    {
+        lines.push(format!(
+            "programs from {} (sha256 {})",
+            binaries.get("url").and_then(Value::as_str).unwrap_or(""),
+            binaries.get("sha256").and_then(Value::as_str).unwrap_or("")
+        ));
+    }
+    let runnable = crate::plugin_host::runnable_in_skills(plugin);
+    if !runnable.is_empty() {
+        lines.push(format!(
+            "its skills hold files that can run: {}",
+            runnable.join(", ")
+        ));
+    }
+    if let Some(installed) = &plugin.installed {
+        if installed.join(INOCODE_MANIFEST).exists() {
+            let changed = crate::plugin_host::changes(&self::manifest(installed), manifest);
+            if !changed.is_empty() {
+                lines.push(format!(
+                    "changed since the installed version: {}",
+                    changed.join(", ")
+                ));
+            }
+        }
+    }
+    lines
 }
 
 /// The names of the `${NAME}`s in `value`.
@@ -744,23 +910,35 @@ fn installed_id<'a>(root: &Path, plugin: &'a str) -> Result<(&'a str, &'a str), 
 }
 
 /// Deletes an installed plugin's files; it is no longer listed or turned off.
-pub(crate) async fn remove(store: &Store, plugin: &str) -> Result<(), String> {
+/// With `data` its data folder and settings go too, with `secrets` its
+/// secrets; the person is asked which when deleting it (docs/plugin-spec.md,
+/// Q11).
+pub(crate) async fn remove(
+    store: &Store,
+    plugin: &str,
+    data: bool,
+    secrets: bool,
+) -> Result<(), String> {
     let root = folder(store);
-    let (name, catalog) = installed_id(&root, plugin)?;
-    let target = installed_at(&root, catalog, name);
     let id = plugin.to_string();
-    tokio::task::spawn_blocking(move || {
-        std::fs::remove_dir_all(&target)
-            .map_err(|error| format!("cannot delete {}: {error}", target.display()))?;
-        let mut off = disabled(&root);
-        if off.remove(&id) {
-            write_disabled(&root, &off)?;
-        }
-        Ok::<(), String>(())
-    })
-    .await
-    .map_err(|error| error.to_string())??;
+    tokio::task::spawn_blocking(move || remove_in(&root, &id, data, secrets))
+        .await
+        .map_err(|error| error.to_string())??;
     store.forget_mcp().await;
+    Ok(())
+}
+
+fn remove_in(root: &Path, plugin: &str, data: bool, secrets: bool) -> Result<(), String> {
+    let (name, catalog) = installed_id(root, plugin)?;
+    let target = installed_at(root, catalog, name);
+    std::fs::remove_dir_all(&target)
+        .map_err(|error| format!("cannot delete {}: {error}", target.display()))?;
+    let kept = data_at(root, catalog, name);
+    crate::plugin_host::forget(root, plugin, Some(&kept), data, secrets)?;
+    let mut off = disabled(root);
+    if off.remove(plugin) {
+        write_disabled(root, &off)?;
+    }
     Ok(())
 }
 
@@ -809,14 +987,30 @@ pub(crate) fn listing(root: &Path) -> Vec<Value> {
                 "commands": plugin.commands().iter()
                     .map(|(name, _)| format!("/{}:{name}", plugin.name()))
                     .collect::<Vec<_>>(),
+                "inocode": crate::plugin_host::contributions(plugin),
+                "kept": match plugin.inocode() {
+                    Some(_) => crate::plugin_host::kept(root, plugin),
+                    None => Value::Null,
+                },
             })
         })
         .collect()
 }
 
+/// The installed plugin `name@catalog`, on or off.
+pub(crate) fn find(root: &Path, plugin: &str) -> Result<Installed, String> {
+    let (name, catalog) = installed_id(root, plugin)?;
+    Ok(Installed::at(
+        name.to_string(),
+        catalog.to_string(),
+        installed_at(root, catalog, name),
+        root,
+    ))
+}
+
 /// inocode's own manifest. A plugin that has it is read from it alone,
 /// never from a Claude or Codex manifest beside it (docs/plugin-spec.md).
-const INOCODE_MANIFEST: &str = ".inocode-plugin/plugin.json";
+pub(crate) const INOCODE_MANIFEST: &str = ".inocode-plugin/plugin.json";
 /// The `apiVersion` of the inocode manifest this inocode reads.
 const API_VERSION: u64 = 1;
 
@@ -849,11 +1043,16 @@ pub(crate) struct Installed {
     manifest: Value,
     /// `${PLUGIN_DATA}`, for a plugin with an inocode manifest.
     data: Option<PathBuf>,
+    /// Where the plugin of this name is installed, when it is and these
+    /// files are elsewhere (a preview of an update).
+    installed: Option<PathBuf>,
 }
 
 /// An MCP server of an installed plugin, as `mcp.json` would list it.
 pub(crate) struct Server {
     pub name: String,
+    /// Its name in the plugin's files.
+    pub own: String,
     pub settings: Value,
     /// The `${NAME}`s left empty: not listed in `pluginVariables`, or unset.
     pub unfilled: Vec<String>,
@@ -869,6 +1068,10 @@ struct Places<'a> {
     root: &'a Path,
     data: Option<&'a Path>,
 }
+
+/// The variable of a plugin with an inocode manifest: the folder its
+/// archive of programs is unpacked in.
+const BIN_VARIABLE: &str = "PLUGIN_BIN";
 
 #[derive(Clone)]
 pub(crate) struct Skill {
@@ -886,12 +1089,15 @@ impl Installed {
             .join(INOCODE_MANIFEST)
             .exists()
             .then(|| data_at(plugins, &catalog, &name));
+        let installed = Some(installed_at(plugins, &catalog, &name))
+            .filter(|installed| *installed != root && installed.is_dir());
         Self {
             name,
             catalog,
             root,
             manifest,
             data,
+            installed,
         }
     }
 
@@ -1070,10 +1276,8 @@ impl Installed {
                 unfilled.sort();
                 unfilled.dedup();
                 Server {
-                    name: match qualified {
-                        true => format!("plugin_{}_{}_{server}", self.catalog, self.name),
-                        false => format!("plugin_{}_{server}", self.name),
-                    },
+                    name: self.server_name(&server, qualified),
+                    own: server,
                     settings,
                     unfilled,
                 }
@@ -1083,6 +1287,24 @@ impl Installed {
 
     pub(crate) fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// Its inocode manifest; `None` for a Claude or Codex plugin.
+    pub(crate) fn inocode(&self) -> Option<&Value> {
+        self.data.as_ref().map(|_| &self.manifest)
+    }
+
+    /// `${PLUGIN_DATA}`, for an inocode plugin.
+    pub(crate) fn data(&self) -> Option<&Path> {
+        self.data.as_deref()
+    }
+
+    /// The name its server `own` (as its manifest names it) runs under.
+    pub(crate) fn server_name(&self, own: &str, qualified: bool) -> String {
+        match qualified {
+            true => format!("plugin_{}_{}_{own}", self.catalog, self.name),
+            false => format!("plugin_{}_{own}", self.name),
+        }
     }
 
     pub(crate) fn name(&self) -> &str {
@@ -1152,6 +1374,13 @@ fn fill_text(
             filled.push_str(&places.root.to_string_lossy());
         } else if let (DATA_VARIABLE, Some(data)) = (name, places.data) {
             filled.push_str(&data.to_string_lossy());
+        } else if let (BIN_VARIABLE, Some(_)) = (name, places.data) {
+            filled.push_str(
+                &places
+                    .root
+                    .join(crate::plugin_host::BIN_FOLDER)
+                    .to_string_lossy(),
+            );
         } else {
             let value = variables
                 .iter()
@@ -1520,23 +1749,42 @@ mod tests {
                 && shown.contains("asks for the variables NOTES_TOKEN"),
             "{shown}"
         );
-        let installed = install_from(&root, &catalogs, r#"{"plugin": "notes@test-catalog"}"#)
-            .await
-            .expect("install");
+        let installed = install_from(
+            &root,
+            &catalogs,
+            r#"{"plugin": "notes@test-catalog"}"#,
+            false,
+        )
+        .await
+        .expect("install");
         assert!(!root.join("previews").join("test-catalog-notes").exists());
         assert!(installed.contains("notes:write-note"), "{installed}");
         assert!(installed.contains("plugin_notes_store"), "{installed}");
         assert!(!installed.contains("Not used here"), "{installed}");
-        install_from(&root, &catalogs, r#"{"plugin": "linter@test-catalog"}"#)
-            .await
-            .expect("install from a url");
-        let escape = install_from(&root, &catalogs, r#"{"plugin": "escape@test-catalog"}"#).await;
+        install_from(
+            &root,
+            &catalogs,
+            r#"{"plugin": "linter@test-catalog"}"#,
+            false,
+        )
+        .await
+        .expect("install from a url");
+        let escape = install_from(
+            &root,
+            &catalogs,
+            r#"{"plugin": "escape@test-catalog"}"#,
+            false,
+        )
+        .await;
         assert!(escape.expect_err("escape").contains("outside"));
-        assert!(
-            install_from(&root, &catalogs, r#"{"plugin": "none@test-catalog"}"#)
-                .await
-                .is_err()
-        );
+        assert!(install_from(
+            &root,
+            &catalogs,
+            r#"{"plugin": "none@test-catalog"}"#,
+            false
+        )
+        .await
+        .is_err());
 
         let skills = render_skills(&root, &[]).expect("skills");
         assert!(
@@ -1670,5 +1918,134 @@ mod tests {
             claude.data.is_none(),
             "only an inocode manifest has a data folder"
         );
+    }
+
+    /// Serves `body` once over HTTP on this machine; its address.
+    async fn serve_once(body: Vec<u8>) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("listen");
+        let address = listener.local_addr().expect("address");
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let mut request = vec![0u8; 4096];
+                let _ = socket.read(&mut request).await;
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = socket.write_all(head.as_bytes()).await;
+                let _ = socket.write_all(&body).await;
+            }
+        });
+        format!("http://127.0.0.1:{}/tool.tar", address.port())
+    }
+
+    #[tokio::test]
+    async fn an_inocode_plugin_is_shown_pinned_and_installed_with_its_programs() {
+        let temp = tempfile::tempdir().expect("temp");
+        let programs = temp.path().join("programs");
+        write(&programs.join("tool.txt"), "the program");
+        let archive = temp.path().join("tool.tar");
+        let packed = std::process::Command::new("tar")
+            .arg("-cf")
+            .arg(&archive)
+            .arg("-C")
+            .arg(&programs)
+            .arg("tool.txt")
+            .status()
+            .expect("tar");
+        assert!(packed.success());
+        let bytes = std::fs::read(&archive).expect("archive");
+        let sha = format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(&bytes));
+        let url = serve_once(bytes).await;
+        let manifest = |sha: &str| {
+            json!({
+                "apiVersion": 1,
+                "name": "board",
+                "version": "0.1.0",
+                "binaries": {crate::plugin_host::platform(): {"url": url, "sha256": sha}},
+                "mcpServers": {"main": {"command": "${PLUGIN_BIN}/tool"}},
+                "hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "exit 0"}]}]},
+                "views": [{"id": "results", "kind": "html"}],
+                "permissions": {"hooks": {"events": ["PreToolUse"]}, "views": ["results"]}
+            })
+            .to_string()
+        };
+        let outside = repository(
+            &temp.path().join("outside"),
+            &[(".inocode-plugin/plugin.json", &manifest(&sha))],
+        );
+        let marketplace = json!({
+            "name": "test-catalog",
+            "plugins": [
+                {"name": "board", "source": "./board"},
+                {"name": "loose", "source": {"source": "url", "url": outside}},
+                {"name": "wrong", "source": "./wrong"}
+            ]
+        });
+        let wrong = manifest(&"0".repeat(64));
+        let catalog = repository(
+            &temp.path().join("catalog"),
+            &[
+                (".claude-plugin/marketplace.json", &marketplace.to_string()),
+                ("board/.inocode-plugin/plugin.json", &manifest(&sha)),
+                (
+                    "board/skills/run/SKILL.md",
+                    "---\nname: run\ndescription: Runs\n---\nRun it.",
+                ),
+                ("board/skills/run/run.sh", "echo run"),
+                ("wrong/.inocode-plugin/plugin.json", &wrong),
+            ],
+        );
+        let catalogs = [Catalog {
+            folder: "test",
+            repository: catalog,
+            reference: "HEAD".into(),
+            file: ".claude-plugin/marketplace.json",
+        }];
+        let root = temp.path().join("plugins");
+        let board = r#"{"plugin": "board@test-catalog"}"#;
+
+        let unshown = install_from(&root, &catalogs, board, true).await;
+        assert!(unshown.expect_err("not shown").contains("plugins/preview"));
+        let loose = preview_in(&root, &catalogs, r#"{"plugin": "loose@test-catalog"}"#).await;
+        assert!(loose
+            .expect_err("not pinned")
+            .contains("40-character commit sha"));
+        let wrong = preview_in(&root, &catalogs, r#"{"plugin": "wrong@test-catalog"}"#).await;
+        assert!(wrong.expect_err("wrong archive").contains("SHA-256"));
+
+        let shown = preview_in(&root, &catalogs, board).await.expect("preview");
+        for part in [
+            "PERMISSION hooks: it can stop or comment on PreToolUse",
+            "views: results",
+            "is not enforced",
+            "skills/run/run.sh",
+        ] {
+            assert!(shown.contains(part), "{part}: {shown}");
+        }
+        install_from(&root, &catalogs, board, true)
+            .await
+            .expect("install as shown");
+        let installed = installed_at(&root, "test-catalog", "board");
+        assert_eq!(
+            std::fs::read_to_string(installed.join("bin/tool.txt")).expect("program"),
+            "the program"
+        );
+        let consent = crate::plugin_host::read_consent(&installed).expect("consent");
+        assert_eq!(consent.plugin, "board@test-catalog");
+        assert_eq!(consent.permissions["views"], json!(["results"]));
+        assert!(data_at(&root, "test-catalog", "board").is_dir());
+        let plugin = find(&root, "board@test-catalog").expect("find");
+        let servers = plugin.mcp_servers(&[], false);
+        assert_eq!(
+            servers[0].settings["command"],
+            format!("{}/tool", installed.join("bin").to_string_lossy())
+        );
+
+        remove_in(&root, "board@test-catalog", true, false).expect("remove");
+        assert!(!data_at(&root, "test-catalog", "board").exists());
     }
 }

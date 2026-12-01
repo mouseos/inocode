@@ -800,8 +800,14 @@ pub const BUILTINS: &[Builtin] = &[
                 Now,
             ),
             sub(
+                "preview",
+                "Show what a plugin brings and asks for before installing it, as name@catalog.",
+                &[arg("plugin", Text)],
+                Now,
+            ),
+            sub(
                 "install",
-                "Install a plugin, as name@catalog.",
+                "Install a plugin, as name@catalog; an inocode plugin as preview showed it.",
                 &[arg("plugin", Text)],
                 Now,
             ),
@@ -2519,7 +2525,13 @@ impl Core {
             ("plugins", Some("search")) => {
                 self.search_plugins(value(0).unwrap_or_default()).await?
             }
-            ("plugins", Some("remove")) => self.remove_plugin(value(0).unwrap_or_default()).await?,
+            ("plugins", Some("remove")) => {
+                self.remove_plugin(value(0).unwrap_or_default(), false, false)
+                    .await?
+            }
+            ("plugins", Some("preview")) => {
+                self.preview_plugin(value(0).unwrap_or_default()).await?
+            }
             ("plugins", Some(sub @ ("enable" | "disable"))) => {
                 self.enable_plugin(value(0).unwrap_or_default(), sub == "enable")
                     .await?

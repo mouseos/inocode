@@ -44,6 +44,7 @@ mod outline;
 mod pdf;
 mod picture;
 mod plan_mode;
+mod plugin_host;
 mod plugins;
 pub mod pool;
 mod promise;
@@ -2690,19 +2691,261 @@ impl Core {
     }
 
     /// Installs `name@catalog` as the person asked, without the approval the
-    /// model's `plugin_install` waits for.
+    /// model's `plugin_install` waits for: the person approves an inocode
+    /// plugin by installing what `plugins/preview` showed them.
     pub async fn install_plugin(&self, plugin: &str) -> Result<Value, ErrorInfo> {
-        let text = plugins::install(self.store()?, &json!({ "plugin": plugin }).to_string())
+        let text = plugins::install_by_person(self.store()?, plugin)
             .await
             .map_err(|error| ErrorInfo::new("plugins", error))?;
         Ok(json!({ "text": text }))
     }
 
-    pub async fn remove_plugin(&self, plugin: &str) -> Result<Value, ErrorInfo> {
-        plugins::remove(self.store()?, plugin)
+    /// Fetches `name@catalog` and tells what it brings and asks for, before
+    /// the person installs it.
+    pub async fn preview_plugin(&self, plugin: &str) -> Result<Value, ErrorInfo> {
+        let text = plugins::preview_for_person(self.store()?, plugin)
             .await
             .map_err(|error| ErrorInfo::new("plugins", error))?;
-        Ok(json!({ "removed": plugin }))
+        Ok(json!({ "plugin": plugin, "text": text }))
+    }
+
+    /// Deletes an installed plugin; its data folder and settings go with
+    /// `data`, its secrets with `secrets`.
+    pub async fn remove_plugin(
+        &self,
+        plugin: &str,
+        data: bool,
+        secrets: bool,
+    ) -> Result<Value, ErrorInfo> {
+        plugins::remove(self.store()?, plugin, data, secrets)
+            .await
+            .map_err(|error| ErrorInfo::new("plugins", error))?;
+        Ok(json!({ "removed": plugin, "data": data, "secrets": secrets }))
+    }
+
+    /// The installed plugin `name@catalog`, read off the async threads.
+    async fn installed_plugin<T: Send + 'static>(
+        &self,
+        plugin: &str,
+        then: impl FnOnce(&std::path::Path, plugins::Installed) -> Result<T, String> + Send + 'static,
+    ) -> Result<T, ErrorInfo> {
+        let root = plugins::folder(self.store()?);
+        let plugin = plugin.to_string();
+        tokio::task::spawn_blocking(move || {
+            let installed = plugins::find(&root, &plugin)?;
+            then(&root, installed)
+        })
+        .await
+        .map_err(|error| ErrorInfo::new("internal", error.to_string()))?
+        .map_err(|error| ErrorInfo::new("plugins", error))
+    }
+
+    /// The settings an inocode plugin declares, with their values; secrets
+    /// only say whether they are set.
+    pub async fn plugin_settings(&self, plugin: &str) -> Result<Value, ErrorInfo> {
+        self.installed_plugin(plugin, |root, plugin| {
+            plugin_host::settings_listing(root, &plugin)
+        })
+        .await
+    }
+
+    /// Sets one setting of an inocode plugin (`null` removes it); its servers
+    /// start again with it.
+    pub async fn set_plugin_setting(
+        &self,
+        plugin: &str,
+        key: &str,
+        value: Value,
+    ) -> Result<Value, ErrorInfo> {
+        let key_owned = key.to_string();
+        self.installed_plugin(plugin, move |root, plugin| {
+            plugin_host::set_setting(root, &plugin, &key_owned, value)
+        })
+        .await?;
+        self.store()?.forget_mcp().await;
+        Ok(json!({ "plugin": plugin, "key": key }))
+    }
+
+    /// Records that the person trusts `folder` and the folders in it, or no
+    /// longer does; inocode plugins use it to decide what they may do there.
+    pub async fn trust_folder(&self, folder: &str, trusted: bool) -> Result<Value, ErrorInfo> {
+        let file = self
+            .store()?
+            .files_folder()
+            .with_file_name(plugin_host::TRUSTED_FOLDERS);
+        plugin_host::set_trusted(&file, std::path::Path::new(folder), trusted)
+            .map_err(|error| ErrorInfo::new("folders", error))?;
+        self.store()?.forget_mcp().await;
+        Ok(json!({ "folder": folder, "trusted": trusted }))
+    }
+
+    /// Whether the person trusts `folder`.
+    pub fn folder_trusted(&self, folder: &str) -> Result<Value, ErrorInfo> {
+        let file = self
+            .store()?
+            .files_folder()
+            .with_file_name(plugin_host::TRUSTED_FOLDERS);
+        let trusted = plugin_host::trusts(&file, Some(std::path::Path::new(folder)));
+        Ok(json!({ "folder": folder, "trusted": trusted }))
+    }
+
+    /// Approves the tools an inocode plugin's servers list now, after they
+    /// changed since the person last approved them.
+    pub async fn approve_plugin(&self, plugin: &str) -> Result<Value, ErrorInfo> {
+        self.installed_plugin(plugin, |_, plugin| {
+            plugin_host::approve_again(plugin.root())
+        })
+        .await?;
+        self.store()?.forget_mcp().await;
+        Ok(json!({ "plugin": plugin, "approved": true }))
+    }
+
+    /// The full name of tool `tool` of the plugin's server `server`.
+    async fn plugin_tool(
+        &self,
+        plugin: &str,
+        server: &str,
+        tool: &str,
+    ) -> Result<String, ErrorInfo> {
+        let server = server.to_string();
+        let tool = tool.to_string();
+        self.installed_plugin(plugin, move |root, plugin| {
+            let qualified = plugins::Installed::all(root)
+                .iter()
+                .filter(|other| other.name() == plugin.name())
+                .count()
+                > 1;
+            Ok(mcp::tool_name(
+                &plugin.server_name(&server, qualified),
+                &tool,
+            ))
+        })
+        .await
+    }
+
+    /// Runs one of an inocode plugin's commands as the person's action: a
+    /// view to open, a tool's result, or a prompt to put in the input box.
+    pub async fn run_plugin_command(
+        &self,
+        plugin: &str,
+        command: &str,
+    ) -> Result<Value, ErrorInfo> {
+        let command_owned = command.to_string();
+        let run = self
+            .installed_plugin(plugin, move |_, plugin| {
+                plugin_host::command(&plugin, &command_owned)
+            })
+            .await?;
+        match run {
+            plugin_host::Run::View(view) => Ok(json!({ "plugin": plugin, "view": view })),
+            plugin_host::Run::Prompt { server, prompt } => {
+                let name = self.plugin_tool(plugin, &server, &prompt).await?;
+                Ok(json!({ "plugin": plugin, "input": format!("/{name} ") }))
+            }
+            plugin_host::Run::Tool {
+                server,
+                tool,
+                arguments,
+            } => {
+                let name = self.plugin_tool(plugin, &server, &tool).await?;
+                let (_cancel, cancelled) = watch::channel(false);
+                match mcp::call(
+                    self.store()?,
+                    None,
+                    &name,
+                    &arguments.to_string(),
+                    cancelled,
+                    None,
+                )
+                .await
+                {
+                    Some(Ok(text)) => Ok(json!({ "plugin": plugin, "text": text })),
+                    Some(Err(error)) => Err(ErrorInfo::new("plugins", error)),
+                    None => Err(ErrorInfo::new("plugins", format!("no tool {name}"))),
+                }
+            }
+        }
+    }
+
+    /// Starts one of an inocode plugin's background works: its tool is
+    /// called and runs until it ends or is stopped.
+    pub async fn start_plugin_background(
+        &self,
+        plugin: &str,
+        id: &str,
+    ) -> Result<Value, ErrorInfo> {
+        let id_owned = id.to_string();
+        let (server, tool, arguments) = self
+            .installed_plugin(plugin, move |_, plugin| {
+                plugin_host::background(&plugin, &id_owned)
+            })
+            .await?;
+        let name = self.plugin_tool(plugin, &server, &tool).await?;
+        let key = format!("{plugin}/{id}");
+        let (stop, stopped) = watch::channel(false);
+        {
+            let mut running = plugin_host::BACKGROUND.lock().expect("background lock");
+            if running.contains_key(&key) {
+                return Err(ErrorInfo::new(
+                    "plugins",
+                    format!("{key} is already running"),
+                ));
+            }
+            running.insert(
+                key.clone(),
+                plugin_host::Running {
+                    stop,
+                    label: id.to_string(),
+                },
+            );
+        }
+        plugin_host::ENDED.lock().expect("ended lock").remove(&key);
+        let store = self.store()?.clone();
+        tokio::spawn(async move {
+            let ended =
+                match mcp::call(&store, None, &name, &arguments.to_string(), stopped, None).await {
+                    Some(Ok(text)) => format!("ended: {text}"),
+                    Some(Err(error)) => format!("failed: {error}"),
+                    None => format!("failed: no tool {name}"),
+                };
+            plugin_host::BACKGROUND
+                .lock()
+                .expect("background lock")
+                .remove(&key);
+            plugin_host::ENDED
+                .lock()
+                .expect("ended lock")
+                .insert(key, ended);
+        });
+        Ok(json!({ "plugin": plugin, "id": id, "running": true }))
+    }
+
+    /// Stops a background work; `false` when it was not running.
+    pub fn stop_plugin_background(&self, plugin: &str, id: &str) -> Value {
+        let key = format!("{plugin}/{id}");
+        let running = plugin_host::BACKGROUND
+            .lock()
+            .expect("background lock")
+            .remove(&key);
+        let stopped = running.is_some_and(|running| running.stop.send(true).is_ok());
+        json!({ "plugin": plugin, "id": id, "stopped": stopped })
+    }
+
+    /// The background works running, and how those that ended ended.
+    pub fn plugin_background(&self) -> Value {
+        let running: Vec<Value> = plugin_host::BACKGROUND
+            .lock()
+            .expect("background lock")
+            .iter()
+            .map(|(key, running)| json!({ "key": key, "label": running.label }))
+            .collect();
+        let ended: Vec<Value> = plugin_host::ENDED
+            .lock()
+            .expect("ended lock")
+            .iter()
+            .map(|(key, how)| json!({ "key": key, "ended": how }))
+            .collect();
+        json!({ "running": running, "ended": ended })
     }
 
     /// Turns `name@catalog` on or off; `changed` is `false` when it already

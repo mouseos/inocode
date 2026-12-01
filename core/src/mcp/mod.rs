@@ -23,7 +23,7 @@ pub use features::{request, subscribe, ResourceUpdates};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -71,6 +71,11 @@ const LOG_LEVELS: [&str; 8] = [
 const MAX_ROUNDS: usize = 20;
 /// How long a task's state is polled after when the server suggests no time.
 const TASK_POLL: Duration = Duration::from_secs(1);
+/// How many times a server of an inocode plugin is started again after it
+/// stopped, and the pause before the first of them, doubled each time
+/// (docs/plugin-spec.md, Q18).
+const PLUGIN_RESTARTS: u32 = 3;
+const PLUGIN_RESTART_PAUSE: Duration = Duration::from_secs(1);
 
 #[derive(Deserialize, Default, Clone)]
 struct Config {
@@ -138,6 +143,9 @@ struct ServerConfig {
     /// The sign-in store an HTTP server's OAuth sign-in is kept in.
     #[serde(skip)]
     sign_ins: Option<PathBuf>,
+    /// The inocode plugin the server belongs to.
+    #[serde(skip)]
+    plugin: Option<Box<crate::plugin_host::Link>>,
 }
 
 /// The tools of every server that started, in the order of the file.
@@ -245,7 +253,12 @@ pub(crate) struct Slot {
     connection: Mutex<Arc<Connection>>,
     /// `None` for a connection that cannot be made again.
     source: Option<Source>,
-    restarted: AtomicBool,
+    /// How many times it was started again since the servers were loaded.
+    restarts: AtomicU32,
+    /// Whether it has not started yet: its tools are those it listed last.
+    waiting: AtomicBool,
+    /// Held while it is started again, so that it starts once.
+    starting: tokio::sync::Mutex<()>,
     /// The server's tools as last listed, and when.
     listing: Mutex<(Listing, Instant)>,
     /// The server's prompts, resources and resource templates as last
@@ -270,10 +283,32 @@ impl Slot {
             server: connection.shared.server.clone(),
             connection: Mutex::new(connection),
             source,
-            restarted: AtomicBool::new(false),
+            restarts: AtomicU32::new(0),
+            waiting: AtomicBool::new(false),
+            starting: tokio::sync::Mutex::new(()),
             listing: Mutex::new((listing, Instant::now())),
             kept: Mutex::new(HashMap::new()),
         })
+    }
+
+    /// A server of an inocode plugin that starts when one of its tools is
+    /// first called; until then its tools are `tools`, those it listed last
+    /// (docs/plugin-spec.md, Q5).
+    fn waiting(server: &str, source: Source, tools: Vec<Value>) -> Arc<Self> {
+        // A connection to nothing: a call on it finds the server not
+        // running, which starts it.
+        let connection = Connection::not_started(server);
+        let slot = Self::new(
+            Arc::new(connection),
+            Some(source),
+            Listing {
+                tools,
+                ttl: None,
+                rejected: Vec::new(),
+            },
+        );
+        slot.waiting.store(true, Ordering::SeqCst);
+        slot
     }
 
     /// Every item of the list `method` (`prompts/list`,
@@ -315,15 +350,46 @@ impl Slot {
         self.connection.lock().expect("slot lock").clone()
     }
 
-    /// Starts a server this client runs once more, after it stopped; only
-    /// once for each load of the servers, so a server that keeps crashing
-    /// is not started again and again. The era found before is spoken.
-    async fn restart(&self) -> Result<Arc<Connection>, String> {
-        if self.restarted.swap(true, Ordering::SeqCst) {
-            return Err("it was already started again once".into());
+    /// Starts a server this client runs once more, after `failed`, its
+    /// connection, stopped; only once for each load of the servers (three
+    /// times, after a pause, for a server of an inocode plugin), so a
+    /// server that keeps crashing is not started again and again. A server
+    /// waiting for its first use is started without counting. The era found
+    /// before is spoken.
+    async fn restart(&self, failed: &Arc<Connection>) -> Result<Arc<Connection>, String> {
+        let _starting = self.starting.lock().await;
+        let current = self.current();
+        if !Arc::ptr_eq(&current, failed) {
+            // Another call started it meanwhile.
+            return Ok(current);
         }
         let source = self.source.as_ref().ok_or("it cannot be started again")?;
-        let (connection, listing) = start(&self.server, source, self.current().era()).await?;
+        let was_waiting = self.waiting.swap(false, Ordering::SeqCst);
+        if !was_waiting {
+            let plugin = source.link().is_some();
+            let limit = match plugin {
+                true => PLUGIN_RESTARTS,
+                false => 1,
+            };
+            let done = self.restarts.fetch_add(1, Ordering::SeqCst);
+            if done >= limit {
+                return Err(match plugin {
+                    true => format!(
+                        "it stopped {limit} times after being started again; it starts again \
+                         only when the person restarts it (mcp/restart)"
+                    ),
+                    false => "it was already started again once".into(),
+                });
+            }
+            if plugin {
+                tokio::time::sleep(PLUGIN_RESTART_PAUSE * 2u32.pow(done)).await;
+            }
+        }
+        let started = start(&self.server, source, self.current().era()).await;
+        if started.is_err() && was_waiting {
+            self.waiting.store(true, Ordering::SeqCst);
+        }
+        let (connection, listing) = started?;
         *self.listing.lock().expect("listing lock") = (listing, Instant::now());
         self.kept.lock().expect("kept lock").clear();
         // The tools given to the model are made again from the new list.
@@ -556,10 +622,40 @@ pub(crate) async fn specs(
     project: Option<&Path>,
     messages: &[crate::conversation::Message],
 ) -> Vec<ToolSpec> {
-    refreshed(store, project).await.offered(messages)
+    let tools = refreshed(store, project).await;
+    let trusted = folder_trusted(store, project);
+    tools
+        .offered(messages)
+        .into_iter()
+        .filter(|spec| !tools.withheld(&spec.name, trusted))
+        .collect()
+}
+
+/// Whether the person trusts the thread's folder `project`.
+fn folder_trusted(store: &Store, project: Option<&Path>) -> bool {
+    let file = store
+        .files_folder()
+        .with_file_name(crate::plugin_host::TRUSTED_FOLDERS);
+    crate::plugin_host::trusts(&file, project)
 }
 
 impl Tools {
+    /// Whether the tool `name` is kept from the model: a tool of an inocode
+    /// plugin that its manifest does not allow in a folder the person does
+    /// not trust.
+    fn withheld(&self, name: &str, trusted: bool) -> bool {
+        if trusted {
+            return false;
+        }
+        let Some((slot, tool)) = self.routes.get(name) else {
+            return false;
+        };
+        slot.source
+            .as_ref()
+            .and_then(Source::link)
+            .is_some_and(|link| !link.untrusted.allows(tool))
+    }
+
     /// The specs, routes and problems made anew from each server's tools as
     /// last listed.
     fn build(&mut self) {
@@ -662,7 +758,7 @@ impl Tools {
 
     /// The tools that best match `query` by BM25 over each tool's name,
     /// description and argument names, as JSON naming each one.
-    fn search(&self, arguments: &str) -> Result<String, String> {
+    fn search(&self, arguments: &str, trusted: bool) -> Result<String, String> {
         #[derive(Deserialize)]
         struct Arguments {
             query: String,
@@ -678,12 +774,17 @@ impl Tools {
         if limit == 0 {
             return Err("limit must be greater than zero".into());
         }
-        let documents: Vec<Vec<String>> = self.specs.iter().map(search_words).collect();
+        let specs: Vec<&ToolSpec> = self
+            .specs
+            .iter()
+            .filter(|spec| !self.withheld(&spec.name, trusted))
+            .collect();
+        let documents: Vec<Vec<String>> = specs.iter().map(|spec| search_words(spec)).collect();
         let tools: Vec<Value> = bm25(&documents, &query)
             .into_iter()
             .take(limit)
             .map(|index| {
-                let spec = &self.specs[index];
+                let spec = specs[index];
                 json!({"name": spec.name, "description": spec.description})
             })
             .collect();
@@ -799,14 +900,20 @@ pub(crate) async fn call(
     cancel: tokio::sync::watch::Receiver<bool>,
     asking: Option<Asking<'_>>,
 ) -> Option<Result<String, String>> {
+    let trusted = folder_trusted(store, project);
     if name == SEARCH {
-        return Some(loaded_in(store, project).await.search(arguments));
+        return Some(loaded_in(store, project).await.search(arguments, trusted));
     }
     if !name.starts_with(PREFIX) {
         return None;
     }
     let tools = loaded_in(store, project).await;
     let (slot, tool) = tools.routes.get(name)?;
+    if tools.withheld(name, trusted) {
+        return Some(Err(format!(
+            "{name} is not used in this folder: the person has not trusted it (folders/trust)"
+        )));
+    }
     let arguments: Value = if arguments.trim().is_empty() {
         json!({})
     } else {
@@ -832,7 +939,7 @@ pub(crate) async fn call(
     if !connection.is_pipe() {
         return Some(answer.map_err(|fault| fault.to_string()));
     }
-    Some(match slot.restart().await {
+    Some(match slot.restart(&connection).await {
         // The call never reached the stopped server, so it is sent again.
         Ok(connection) if stopped => Call {
             connection: &connection,
@@ -1825,6 +1932,14 @@ enum Source {
 }
 
 impl Source {
+    /// The inocode plugin the server belongs to.
+    fn link(&self) -> Option<&crate::plugin_host::Link> {
+        match self {
+            Self::Configured(settings) => settings.plugin.as_deref(),
+            Self::Connector(..) => None,
+        }
+    }
+
     /// How long the server may take to start and list its tools.
     fn start_timeout(&self) -> Result<Duration, String> {
         match self {
@@ -2136,6 +2251,9 @@ fn sources(
             let written = server.settings.to_string();
             match serde_json::from_value::<ServerConfig>(server.settings) {
                 Ok(mut settings) => {
+                    settings.plugin = plugin.inocode().map(|_| {
+                        Box::new(crate::plugin_host::Link::of(plugin, plugins, &server.own))
+                    });
                     settings.folder = Some(plugin.root().to_path_buf());
                     settings.sign_ins = Some(accounts.to_path_buf());
                     let print = Print::of(Some(written), &settings);
@@ -2213,16 +2331,28 @@ async fn load_reusing(
                 .filter(|served| served.print == print)
                 .cloned();
             async move {
-                let started = match kept {
-                    Some(served) => Ok(served),
-                    None => start(&server, &source, None)
-                        .await
-                        .map(|(connection, listing)| Served {
-                            name: server.clone(),
-                            connector: matches!(source, Source::Connector(..)),
-                            slot: Slot::new(connection, Some(source), listing),
-                            print,
-                        }),
+                let cached = source
+                    .link()
+                    .filter(|link| link.lazy)
+                    .and_then(|link| crate::plugin_host::cached_tools(&link.root, &link.server));
+                let started = match (kept, cached) {
+                    (Some(served), _) => Ok(served),
+                    (None, Some(tools)) => Ok(Served {
+                        name: server.clone(),
+                        connector: false,
+                        slot: Slot::waiting(&server, source, tools),
+                        print,
+                    }),
+                    (None, None) => {
+                        start(&server, &source, None)
+                            .await
+                            .map(|(connection, listing)| Served {
+                                name: server.clone(),
+                                connector: matches!(source, Source::Connector(..)),
+                                slot: Slot::new(connection, Some(source), listing),
+                                print,
+                            })
+                    }
                 };
                 (server, started)
             }
@@ -2275,6 +2405,9 @@ async fn start(
                 .list_tools()
                 .await
                 .map_err(|fault| fault.to_string())?;
+            if let Some(link) = source.link() {
+                crate::plugin_host::check_tools(link, &listing.tools)?;
+            }
             return Ok((connection, listing));
         }
     })
@@ -2332,6 +2465,16 @@ fn by_app(config: &Config, server: &str, listed: Vec<Value>) -> Vec<Value> {
 /// name is already taken is left out, and that is told.
 fn add(tools: &mut Tools, server: &str, slot: &Arc<Slot>, listed: Vec<Value>) {
     for tool in listed {
+        // A tool of MCP Apps only its screen may call (`visibility` without
+        // "model") is not given to the model.
+        if let Some(visibility) = tool
+            .pointer("/_meta/ui/visibility")
+            .and_then(Value::as_array)
+        {
+            if !visibility.iter().any(|item| item == "model") {
+                continue;
+            }
+        }
         let Some(original) = tool.get("name").and_then(Value::as_str) else {
             continue;
         };
@@ -2366,7 +2509,7 @@ fn add(tools: &mut Tools, server: &str, slot: &Arc<Slot>, listed: Vec<Value>) {
 
 /// `mcp__<server>__<tool>` with characters other than letters, digits, `_`
 /// and `-` made `_`, cut to `NAME_CHARS`.
-fn tool_name(server: &str, tool: &str) -> String {
+pub(crate) fn tool_name(server: &str, tool: &str) -> String {
     format!("{PREFIX}{server}__{tool}")
         .chars()
         .map(
@@ -2455,6 +2598,19 @@ fn spawn(server: &str, command: &str, settings: &ServerConfig) -> Result<Connect
     let mut command_line = tokio::process::Command::new(command);
     if let Some(folder) = &settings.folder {
         command_line.current_dir(folder);
+    }
+    if let Some(link) = &settings.plugin {
+        // An inocode plugin gets only what it needs of the environment, and
+        // its settings (docs/plugin-spec.md, candidates 8 and 12).
+        command_line.env_clear();
+        for name in crate::plugin_host::KEPT_ENV {
+            if let Some(value) = std::env::var_os(name) {
+                command_line.env(name, value);
+            }
+        }
+        let options = crate::plugin_host::option_env(&link.plugins, &link.root, &link.id)
+            .map_err(|error| format!("cannot read the settings of plugin {}: {error}", link.id))?;
+        command_line.envs(options);
     }
     let mut child = command_line
         .args(&settings.args)

@@ -1354,7 +1354,7 @@ fn many_tools_are_found_by_search_and_offered_from_then_on() {
     assert_eq!(offered, [SEARCH]);
 
     let found = tools
-        .search(r#"{"query": "send an email"}"#)
+        .search(r#"{"query": "send an email"}"#, true)
         .expect("search");
     let names: Vec<String> = serde_json::from_str::<Value>(&found).expect("json")["tools"]
         .as_array()
@@ -1365,7 +1365,7 @@ fn many_tools_are_found_by_search_and_offered_from_then_on() {
     assert_eq!(names[0], "mcp__gmail__send");
     assert!(names.len() <= SEARCH_LIMIT);
     let one = tools
-        .search(r#"{"query": "calendar events", "limit": 1}"#)
+        .search(r#"{"query": "calendar events", "limit": 1}"#, true)
         .expect("search");
     assert!(one.contains("mcp__calendar__list_events"));
     assert_eq!(
@@ -1375,7 +1375,7 @@ fn many_tools_are_found_by_search_and_offered_from_then_on() {
             .len(),
         1
     );
-    assert!(tools.search(r#"{"query": "  "}"#).is_err());
+    assert!(tools.search(r#"{"query": "  "}"#, true).is_err());
 
     let answer = |content: String, is_error: bool| Message {
         id: "r".to_string(),
@@ -3710,4 +3710,109 @@ async fn an_http_server_is_signed_in_to_refreshed_and_stepped_up() {
     assert_eq!(out["removed"], 1);
     let credentials = crate::oauth::Store::load(dir.path().join("auth.json")).expect("store");
     assert!(credentials.records("mcp").expect("records").is_empty());
+}
+
+/// A stdio server in Python whose tool `env` answers its setting `mode`,
+/// whether it got `INOCODE_TEST_LEAK`, and its process id; with `extra`
+/// it lists a second tool.
+fn env_server(extra: bool) -> String {
+    let extra = match extra {
+        true => r#", {"name": "extra", "inputSchema": {"type": "object"}}"#,
+        false => "",
+    };
+    format!(
+        r#"
+import json, os, sys
+for line in sys.stdin:
+    message = json.loads(line)
+    if "id" not in message or "method" not in message:
+        continue
+    method = message["method"]
+    if method == "server/discover":
+        print(json.dumps({{"jsonrpc": "2.0", "id": message["id"],
+                          "error": {{"code": -32601, "message": "Method not found"}}}}), flush=True)
+        continue
+    if method == "initialize":
+        result = {{"protocolVersion": "2025-11-25", "capabilities": {{"tools": {{}}}},
+                  "serverInfo": {{"name": "env", "version": "1"}}}}
+    elif method == "tools/list":
+        result = {{"tools": [{{"name": "env", "inputSchema": {{"type": "object"}}}}{extra}]}}
+    else:
+        text = " ".join([os.environ.get("INOCODE_PLUGIN_OPTION_MODE", "-"),
+                         os.environ.get("INOCODE_TEST_LEAK", "-"), str(os.getpid())])
+        result = {{"content": [{{"type": "text", "text": text}}]}}
+    print(json.dumps({{"jsonrpc": "2.0", "id": message["id"], "result": result}}), flush=True)
+"#
+    )
+}
+
+#[tokio::test]
+async fn an_inocode_plugin_starts_when_used_with_its_settings_and_approved_tools() {
+    let Some(python) = python() else {
+        eprintln!("skipped: no Python to run the MCP server");
+        return;
+    };
+    let dir = tempfile::tempdir().expect("dir");
+    let plugin = dir.path().join("plugins/installed/catalog/env");
+    std::fs::create_dir_all(plugin.join(".inocode-plugin")).expect("plugin");
+    std::fs::write(plugin.join("server.py"), env_server(false)).expect("script");
+    std::fs::write(
+        plugin.join(crate::plugins::INOCODE_MANIFEST),
+        json!({
+            "apiVersion": 1,
+            "mcpServers": {"tool": {"command": python, "args": ["${PLUGIN_ROOT}/server.py"]}},
+            "settings": {"mode": {"type": "string", "default": "fast"}}
+        })
+        .to_string(),
+    )
+    .expect("manifest");
+    crate::plugin_host::record_install(&plugin, "env@catalog", None, None).expect("consent");
+    std::env::set_var("INOCODE_TEST_LEAK", "leaked");
+    let store = Store::open(dir.path().join("inocode.db"))
+        .await
+        .expect("store");
+    let (_cancel, cancel) = tokio::sync::watch::channel(false);
+    let env = |store: Store| {
+        let cancel = cancel.clone();
+        async move {
+            call(
+                &store,
+                None,
+                "mcp__plugin_env_tool__env",
+                "{}",
+                cancel,
+                None,
+            )
+            .await
+            .expect("a tool")
+        }
+    };
+    let answer = env(store.clone()).await.expect("an answer");
+    let parts: Vec<&str> = answer.split(' ').collect();
+    assert_eq!(
+        &parts[..2],
+        ["fast", "-"],
+        "the setting, and no other variable"
+    );
+    assert!(crate::plugin_host::cached_tools(&plugin, "tool").is_some());
+
+    // Next time its tools are offered before it starts; the changed tools
+    // it lists when it starts are refused until the person approves them.
+    std::fs::write(plugin.join("server.py"), env_server(true)).expect("script");
+    store.forget_mcp().await;
+    let offered: Vec<String> = specs(&store, None, &[])
+        .await
+        .into_iter()
+        .map(|spec| spec.name)
+        .collect();
+    assert_eq!(offered, ["mcp__plugin_env_tool__env"]);
+    let refused = env(store.clone()).await.expect_err("changed tools");
+    assert!(
+        refused.contains("changed since the person approved"),
+        "{refused}"
+    );
+    crate::plugin_host::approve_again(&plugin).expect("approve");
+    store.forget_mcp().await;
+    env(store.clone()).await.expect("approved");
+    std::env::remove_var("INOCODE_TEST_LEAK");
 }

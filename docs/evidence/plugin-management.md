@@ -11,8 +11,8 @@
   - 要求（どれも流し続けない普通の要求）：
     - `plugins/list` → `{plugins: [{id, name, catalog, enabled, path, skills, servers, commands}]}`。無効のものも入る。
     - `plugins/search {query}`：カタログを探す（今までの `/plugins search` と同じ結果）。
-    - `plugins/install {plugin}`：人が頼んだものとして、モデルの `plugin_install` のような承認は聞かずに入れる（今までの `/plugins install` と同じ）。
-    - `plugins/remove {plugin}` → `{removed}`。
+    - `plugins/install {plugin}`：人が頼んだものとして、モデルの `plugin_install` のような承認は聞かずに入れる（今までの `/plugins install` と同じ）。inocode のプラグインは `plugins/preview` で見せたものだけを入れる（`inocode-plugins.md`）。
+    - `plugins/remove {plugin}` → `{removed}`。inocode のプラグインのデータと秘密の値を消す `data`・`secrets` は `inocode-plugins.md`。
     - `plugins/enable {plugin}`・`plugins/disable {plugin}` → `{plugin, enabled, changed}`。`changed` は、もうその状態だったとき `false`。
     - 入っていないプラグイン、`名前@カタログ` の形でない名前は、エラーの番号 `plugins`。引数が無ければ `invalid_params`。
   - コマンド：`/plugins remove`・`/plugins disable`・`/plugins enable`（どれも `名前@カタログ`）を足した。`/plugins list` は無効のものも `enabled: false` で出すようになった。

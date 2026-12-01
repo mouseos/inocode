@@ -696,6 +696,20 @@ impl Connection {
         )
     }
 
+    /// A connection to a server that has not started: every request on it
+    /// finds the server not running.
+    pub(super) fn not_started(server: &str) -> Self {
+        let writer: Writer = Arc::new(tokio::sync::Mutex::new(Box::new(tokio::io::sink())));
+        Self::with(
+            Transport::Pipe(Pipe {
+                writer,
+                pending: Arc::new(Mutex::new(None)),
+                child: None,
+            }),
+            Shared::new(server),
+        )
+    }
+
     pub(super) fn with(transport: Transport, shared: Arc<Shared>) -> Self {
         Self {
             next_id: AtomicU64::new(1),

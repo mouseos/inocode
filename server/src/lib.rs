@@ -696,6 +696,16 @@ async fn dispatch(
         | "plugins/remove"
         | "plugins/enable"
         | "plugins/disable"
+        | "plugins/preview"
+        | "plugins/approve"
+        | "plugins/settings/get"
+        | "plugins/settings/set"
+        | "plugins/command/run"
+        | "plugins/background/list"
+        | "plugins/background/start"
+        | "plugins/background/stop"
+        | "folders/trust"
+        | "folders/trusted"
         | "fs/readFile"
         | "fs/writeFile"
         | "import/history/list"
@@ -1102,7 +1112,9 @@ async fn thread_request(
             Ok(thread) => core.trust_hooks(thread).await,
             Err(error) => Err(error),
         },
-        method if method.starts_with("plugins/") => plugin_request(&request, &core).await,
+        method if method.starts_with("plugins/") || method.starts_with("folders/") => {
+            plugin_request(&request, &core).await
+        }
         method if method.starts_with("fs/") => {
             let request = request.clone();
             tokio::task::spawn_blocking(move || file_request(&request))
@@ -1304,13 +1316,57 @@ async fn plugin_request(request: &Request, core: &Arc<Core>) -> Result<Value, Er
                 ErrorInfo::new("invalid_params", format!("requires a \"{name}\" string"))
             })
     };
+    let flag = |name: &str| {
+        request
+            .params
+            .as_ref()
+            .and_then(|params| params.get(name))
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+    };
     match request.method.as_str() {
         "plugins/list" => core.plugins().await,
         "plugins/search" => core.search_plugins(text("query")?).await,
+        "plugins/preview" => core.preview_plugin(text("plugin")?).await,
         "plugins/install" => core.install_plugin(text("plugin")?).await,
-        "plugins/remove" => core.remove_plugin(text("plugin")?).await,
+        "plugins/remove" => {
+            core.remove_plugin(text("plugin")?, flag("data"), flag("secrets"))
+                .await
+        }
         "plugins/enable" => core.enable_plugin(text("plugin")?, true).await,
         "plugins/disable" => core.enable_plugin(text("plugin")?, false).await,
+        "plugins/approve" => core.approve_plugin(text("plugin")?).await,
+        "plugins/settings/get" => core.plugin_settings(text("plugin")?).await,
+        "plugins/settings/set" => {
+            let value = request
+                .params
+                .as_ref()
+                .and_then(|params| params.get("value"))
+                .cloned()
+                .unwrap_or(Value::Null);
+            core.set_plugin_setting(text("plugin")?, text("key")?, value)
+                .await
+        }
+        "plugins/command/run" => {
+            core.run_plugin_command(text("plugin")?, text("command")?)
+                .await
+        }
+        "plugins/background/list" => Ok(core.plugin_background()),
+        "plugins/background/start" => {
+            core.start_plugin_background(text("plugin")?, text("id")?)
+                .await
+        }
+        "plugins/background/stop" => Ok(core.stop_plugin_background(text("plugin")?, text("id")?)),
+        "folders/trust" => {
+            let trusted = request
+                .params
+                .as_ref()
+                .and_then(|params| params.get("trusted"))
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            core.trust_folder(text("folder")?, trusted).await
+        }
+        "folders/trusted" => core.folder_trusted(text("folder")?),
         _ => Err(ErrorInfo::new("method_not_found", "unknown plugins method")),
     }
 }
