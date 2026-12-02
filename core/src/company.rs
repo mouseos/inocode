@@ -17,7 +17,7 @@ use tokio::sync::{mpsc, watch};
 use crate::agent_tools::{Answer, Context};
 use crate::conversation::{AssistantPart, Body, ToolSpec};
 use crate::store::{ProjectId, SessionId, Store};
-use crate::turn::{Mode, Outcome, TurnUsage};
+use crate::turn::{Mode, TurnUsage};
 use crate::{settings, Core, ErrorInfo, Llm};
 
 pub(crate) const DELEGATE: &str = "delegate";
@@ -1062,17 +1062,19 @@ async fn run_delegated(lead: &Lead<'_>, call_id: &str, arguments: &str) -> Deleg
         ..Default::default()
     };
     let approvals = crate::turn::Approvals { mode: lead.mode };
-    let run: Pin<Box<dyn Future<Output = Outcome> + Send + '_>> = Box::pin(crate::turn::run(
-        models,
-        lead.store,
-        child,
-        prompt,
-        approvals,
-        steer,
-        lead.cancel.clone(),
-        events,
-    ));
-    let outcome = run.await;
+    // The member's turn runs as a task of its own, so that it is polled from
+    // the runtime rather than inside the lead's turn: nested turns (a member
+    // whose call starts a review) would otherwise add up on one thread's stack.
+    let store = lead.store.clone();
+    let cancel = lead.cancel.clone();
+    let mut run = AbortOnDrop(tokio::spawn(async move {
+        crate::turn::run(models, &store, child, prompt, approvals, steer, cancel, events).await
+    }));
+    let outcome = match (&mut run.0).await {
+        Ok(outcome) => outcome,
+        Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+        Err(error) => panic!("the member's turn was stopped: {error}"),
+    };
     let _ = relay.await;
     let _ = activity.send((
         child,
@@ -1197,6 +1199,16 @@ fn task_message(request: &str, member: &Member, arguments: &DelegateArguments) -
 
 /// The answers of the reviews `thread` asked for, oldest first, so the
 /// delegating model sees that the work was already reviewed.
+/// Stops the task when dropped, as when the lead's turn is dropped, so that
+/// a member's turn does not outlive the call that started it.
+struct AbortOnDrop<T>(tokio::task::JoinHandle<T>);
+
+impl<T> Drop for AbortOnDrop<T> {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 async fn reviews_in(store: &Store, thread: SessionId) -> Vec<String> {
     const PAGE: usize = 200;
     let mut reviews = Vec::new();

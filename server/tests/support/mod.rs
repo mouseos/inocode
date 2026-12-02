@@ -28,6 +28,7 @@ pub async fn with_timeout<T>(future: impl Future<Output = T>) -> T {
 }
 
 pub async fn with_timeout_of<T>(timeout: Duration, future: impl Future<Output = T>) -> T {
+    confine_with_the_server();
     tokio::time::timeout(timeout, future)
         .await
         .expect("test timed out")
@@ -47,6 +48,14 @@ pub fn isolate_home() {
     });
 }
 
+/// Confines commands with the server binary as the runner, as the server
+/// does. The setting is kept once per process, so it is made before any test
+/// can confine a command: otherwise the test binary itself would be the
+/// runner, and it does not know the runner's arguments.
+pub fn confine_with_the_server() {
+    inocode_core::sandbox::configure(true, Some(env!("CARGO_BIN_EXE_inocode-server").into()));
+}
+
 /// The token the test servers are started with.
 pub const TEST_TOKEN: &str = "test-token-0123456789abcdef";
 
@@ -59,6 +68,7 @@ pub async fn start_server(
     if std::env::var_os("INOCODE_TEST_PROVIDER").is_none() {
         isolate_home();
     }
+    confine_with_the_server();
     let listener = TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind loopback listener");
