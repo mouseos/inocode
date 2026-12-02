@@ -1114,10 +1114,12 @@ impl Installed {
         let manifest: Value = serde_json::from_str(&text)
             .map_err(|error| format!("{INOCODE_MANIFEST} is not valid JSON: {error}"))?;
         match manifest.get("apiVersion").and_then(Value::as_u64) {
-            Some(API_VERSION) => {}
+            // This version and the one before it (docs/plugin-spec.md).
+            Some(version) if version >= 1 && version + 1 >= API_VERSION && version <= API_VERSION => {}
             Some(version) => {
                 return Err(format!(
-                    "the plugin is written for manifest apiVersion {version}; this inocode reads {API_VERSION}"
+                    "the plugin is written for manifest apiVersion {version}; this inocode reads {} to {API_VERSION}",
+                    API_VERSION.saturating_sub(1).max(1)
                 ))
             }
             None => return Err("its manifest has no apiVersion".into()),
@@ -1152,6 +1154,7 @@ impl Installed {
                 "its MCP servers must not take ${{{setting}}}: a setting is not put into a command line"
             ));
         }
+        crate::plugin_host::check_providers(&manifest)?;
         if let Some(Value::Object(settings)) = manifest.get("settings") {
             if let Some((key, _)) = settings.iter().find(|(_, setting)| {
                 setting.get("sensitive") == Some(&Value::Bool(true))

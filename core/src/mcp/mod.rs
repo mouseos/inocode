@@ -931,6 +931,17 @@ pub(crate) async fn call(
         asking: asking.as_ref(),
     };
     let answer = call.run(&arguments, &cancel).await;
+    let answer = match slot.source.as_ref().and_then(Source::link) {
+        Some(link) if link.browser => {
+            let mark = |text: String| crate::plugin_host::mark_untrusted(&text, &link.id);
+            match answer {
+                Ok(text) => Ok(mark(text)),
+                Err(Fault::Other(text)) => Err(Fault::Other(mark(text))),
+                other => other,
+            }
+        }
+        _ => answer,
+    };
     let stopped = match &answer {
         Err(Fault::NotRunning) => true,
         Err(Fault::Stopped) => false,
@@ -1191,6 +1202,7 @@ impl Call<'_> {
         let answer = ask_person(
             self.store,
             &shared.server,
+            shared.plugin.get().map(String::as_str),
             asking,
             params,
             cancel.clone(),
@@ -1537,6 +1549,7 @@ impl Call<'_> {
 async fn ask_person(
     store: &Store,
     server: &str,
+    plugin: Option<&str>,
     asking: &Asking<'_>,
     params: Value,
     cancel: tokio::sync::watch::Receiver<bool>,
@@ -1576,6 +1589,14 @@ async fn ask_person(
         }
         _ => return json!({"action": "decline"}),
     };
+    let mut question = question;
+    if let Some(plugin) = plugin {
+        question["plugin"] = json!(plugin);
+        let schema = params.get("requestedSchema").unwrap_or(&Value::Null);
+        if mode == "form" && crate::plugin_host::asks_for_secret(schema) {
+            question["warning"] = json!(crate::plugin_host::SECRET_WARNING);
+        }
+    }
     let result = put_to_person(store, asking, question, cancel, completed).await;
     match mode {
         "url" if result.get("action").and_then(Value::as_str) == Some("accept") => {
@@ -2464,6 +2485,11 @@ fn by_app(config: &Config, server: &str, listed: Vec<Value>) -> Vec<Value> {
 /// Adds a server's tools under names the providers accept; a tool whose
 /// name is already taken is left out, and that is told.
 fn add(tools: &mut Tools, server: &str, slot: &Arc<Slot>, listed: Vec<Value>) {
+    let browser = slot
+        .source
+        .as_ref()
+        .and_then(Source::link)
+        .is_some_and(|link| link.browser);
     for tool in listed {
         // A tool of MCP Apps only its screen may call (`visibility` without
         // "model") is not given to the model.
@@ -2490,9 +2516,13 @@ fn add(tools: &mut Tools, server: &str, slot: &Arc<Slot>, listed: Vec<Value>) {
             .or_else(|| tool.get("title"))
             .and_then(Value::as_str)
             .unwrap_or("");
+        let note = match browser {
+            true => format!(" {}", crate::plugin_host::UNTRUSTED_NOTE),
+            false => String::new(),
+        };
         tools.specs.push(ToolSpec {
             name: name.clone(),
-            description: format!("{description} (tool {original} of MCP server {server})")
+            description: format!("{description} (tool {original} of MCP server {server}){note}")
                 .trim_start()
                 .to_string(),
             parameters: tool
@@ -2611,6 +2641,7 @@ fn spawn(server: &str, command: &str, settings: &ServerConfig) -> Result<Connect
         let options = crate::plugin_host::option_env(&link.plugins, &link.root, &link.id)
             .map_err(|error| format!("cannot read the settings of plugin {}: {error}", link.id))?;
         command_line.envs(options);
+        command_line.envs(crate::plugin_host::provider_env(link)?);
     }
     let mut child = command_line
         .args(&settings.args)
@@ -2626,6 +2657,9 @@ fn spawn(server: &str, command: &str, settings: &ServerConfig) -> Result<Connect
     let mut connection = Connection::new(server, stdout, stdin);
     if let Transport::Pipe(pipe) = &mut connection.transport {
         pipe.child = Some(Box::new(child));
+    }
+    if let Some(link) = &settings.plugin {
+        let _ = connection.shared.plugin.set(link.id.clone());
     }
     Ok(connection)
 }

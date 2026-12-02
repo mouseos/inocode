@@ -335,6 +335,26 @@ pub struct Provider {
     pub pool: Option<PoolConfig>,
 }
 
+impl Provider {
+    /// A provider an inocode plugin serves at `base_url` on this machine.
+    pub(crate) fn plugin(base_url: String) -> Self {
+        Self {
+            kind: Kind::Responses,
+            base_url: Some(base_url),
+            default_model: None,
+            models: None,
+            reasoning: ReasoningDefault::default(),
+            translation: None,
+            disabled: false,
+            hidden: false,
+            hidden_models: Vec::new(),
+            client_version: None,
+            active_account: None,
+            pool: None,
+        }
+    }
+}
+
 /// The `pool` of a sign-in provider. An absent field takes the default of
 /// [`crate::pool::Rules`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

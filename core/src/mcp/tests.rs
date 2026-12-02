@@ -3816,3 +3816,149 @@ async fn an_inocode_plugin_starts_when_used_with_its_settings_and_approved_tools
     env(store.clone()).await.expect("approved");
     std::env::remove_var("INOCODE_TEST_LEAK");
 }
+
+#[tokio::test]
+async fn a_browser_plugins_results_are_marked_as_text_from_web_pages() {
+    let Some(python) = python() else {
+        eprintln!("skipped: no Python to run the MCP server");
+        return;
+    };
+    let dir = tempfile::tempdir().expect("dir");
+    let plugin = dir.path().join("plugins/installed/catalog/web");
+    std::fs::create_dir_all(plugin.join(".inocode-plugin")).expect("plugin");
+    std::fs::write(plugin.join("server.py"), env_server(false)).expect("script");
+    std::fs::write(
+        plugin.join(crate::plugins::INOCODE_MANIFEST),
+        json!({
+            "apiVersion": 1,
+            "mcpServers": {"page": {"command": python, "args": ["${PLUGIN_ROOT}/server.py"]}},
+            "permissions": {"browser": true},
+            "activation": {"on": ["startup"]}
+        })
+        .to_string(),
+    )
+    .expect("manifest");
+    crate::plugin_host::record_install(&plugin, "web@catalog", None, None).expect("consent");
+    let store = Store::open(dir.path().join("inocode.db"))
+        .await
+        .expect("store");
+    let offered = specs(&store, None, &[]).await;
+    assert!(
+        offered[0]
+            .description
+            .ends_with(crate::plugin_host::UNTRUSTED_NOTE),
+        "{}",
+        offered[0].description
+    );
+    let (_cancel, cancel) = tokio::sync::watch::channel(false);
+    let answer = call(&store, None, &offered[0].name, "{}", cancel, None)
+        .await
+        .expect("a tool")
+        .expect("an answer");
+    let id = answer
+        .strip_prefix("<untrusted-content id=\"")
+        .and_then(|rest| rest.split('"').next())
+        .expect("an opening mark");
+    assert_eq!(id.len(), 16, "{answer}");
+    assert!(
+        answer.contains("source=\"web@catalog\""),
+        "{answer}"
+    );
+    assert!(
+        answer.ends_with(&format!("</untrusted-content id=\"{id}\">")),
+        "{answer}"
+    );
+}
+
+/// An MCP server that also answers OpenAI's Responses API on the port
+/// inocode gives it, only for the key inocode gives it.
+const PROVIDER_SERVER: &str = r#"
+import json, os, sys, threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+class Responses(BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.headers.get("Authorization") != "Bearer " + os.environ["INOCODE_PROVIDER_KEY"]:
+            self.send_response(401)
+            self.end_headers()
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        for event in [{"type": "response.output_text.delta", "delta": "hello from " + body["model"]},
+                      {"type": "response.completed", "response": {}}]:
+            self.wfile.write(("data: " + json.dumps(event) + "\n\n").encode())
+        self.wfile.flush()
+    def log_message(self, *args):
+        pass
+
+server = HTTPServer(("127.0.0.1", int(os.environ["INOCODE_PROVIDER_PORT"])), Responses)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+for line in sys.stdin:
+    message = json.loads(line)
+    if "id" not in message or "method" not in message:
+        continue
+    if message["method"] == "initialize":
+        result = {"protocolVersion": "2025-11-25", "capabilities": {"tools": {}},
+                  "serverInfo": {"name": "provider", "version": "1"}}
+    elif message["method"] == "tools/list":
+        result = {"tools": []}
+    else:
+        print(json.dumps({"jsonrpc": "2.0", "id": message["id"],
+                          "error": {"code": -32601, "message": "Method not found"}}), flush=True)
+        continue
+    print(json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": result}), flush=True)
+"#;
+
+#[tokio::test]
+async fn a_plugin_adds_a_model_provider_it_serves_on_this_machine() {
+    let Some(python) = python() else {
+        eprintln!("skipped: no Python to run the MCP server");
+        return;
+    };
+    let dir = tempfile::tempdir().expect("dir");
+    let plugins = dir.path().join("plugins");
+    let plugin = plugins.join("installed/catalog/models");
+    std::fs::create_dir_all(plugin.join(".inocode-plugin")).expect("plugin");
+    std::fs::write(plugin.join("server.py"), PROVIDER_SERVER).expect("script");
+    std::fs::write(
+        plugin.join(crate::plugins::INOCODE_MANIFEST),
+        json!({
+            "apiVersion": 1,
+            "mcpServers": {"main": {"command": python, "args": ["${PLUGIN_ROOT}/server.py"]}},
+            "providers": [{"id": "example", "label": "Example", "server": "main"}],
+            "permissions": {"provider": true}
+        })
+        .to_string(),
+    )
+    .expect("manifest");
+    crate::plugin_host::record_install(&plugin, "models@catalog", None, None).expect("consent");
+    let store = Store::open(dir.path().join("inocode.db"))
+        .await
+        .expect("store");
+    let mut providers = std::collections::BTreeMap::new();
+    crate::plugin_host::add_providers(&mut providers, &plugins);
+    let provider = providers
+        .get("plugin.models.example")
+        .expect("the plugin's provider");
+    assert_eq!(provider.kind, crate::settings::Kind::Responses);
+    // Its server starts with the other servers, before the model is asked.
+    specs(&store, None, &[]).await;
+    let llm = crate::Llm::new(crate::LlmConfig {
+        provider: crate::llm::ProviderKind::Responses,
+        auth: crate::oauth::AuthKind::ApiKey,
+        base_url: provider.base_url.clone().expect("base URL"),
+        model: "example-1".into(),
+        api_key: crate::plugin_host::provider_key("plugin.models.example").expect("key"),
+        auth_store_path: None,
+        reasoning: Default::default(),
+    })
+    .expect("client");
+    let mut stream = llm.chat("hi").await.expect("an answer");
+    let mut text = String::new();
+    while let Some(piece) = stream.next().await.expect("text") {
+        text.push_str(&piece);
+    }
+    assert_eq!(text, "hello from example-1");
+}

@@ -1014,9 +1014,15 @@ impl Core {
     async fn settings(&self) -> Result<settings::Settings, ErrorInfo> {
         match &self.store {
             Some(store) => {
-                settings::Settings::load(&store.files_folder().with_file_name("settings.json"))
-                    .await
-                    .map_err(|error| ErrorInfo::new("settings_invalid", error))
+                let mut settings = settings::Settings::load(
+                    &store.files_folder().with_file_name("settings.json"),
+                )
+                .await
+                .map_err(|error| ErrorInfo::new("settings_invalid", error))?;
+                let mut providers = settings.providers.take().unwrap_or_default();
+                plugin_host::add_providers(&mut providers, &plugins::folder(store));
+                settings.providers = (!providers.is_empty()).then_some(providers);
+                Ok(settings)
             }
             None => Ok(settings::Settings::default()),
         }
@@ -1168,6 +1174,9 @@ impl Core {
 
     /// The stored API key of the static-key provider `id`.
     fn api_key(&self, id: &str) -> Result<String, ErrorInfo> {
+        if let Some(key) = plugin_host::provider_key(id) {
+            return Ok(key);
+        }
         let store = oauth::Store::load(self.credentials_path()?)
             .map_err(|error| ErrorInfo::new("provider_config", error))?;
         let name = settings::api_key_name(id);

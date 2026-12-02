@@ -184,6 +184,8 @@ pub(super) struct Waiter {
 pub(super) struct Shared {
     /// The server's name in `mcp.json`, shown with its questions and logs.
     pub(super) server: String,
+    /// The inocode plugin (`name@catalog`) the server belongs to, if any.
+    pub(super) plugin: std::sync::OnceLock<String>,
     pub(super) waiters: Mutex<Vec<Waiter>>,
     /// Where each waiting call's progress goes, by its progress token.
     progress: Mutex<HashMap<String, mpsc::UnboundedSender<Notice>>>,

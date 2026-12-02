@@ -12,6 +12,7 @@
   - 2026-12-01「バックエンドは作成許可。フロントエンドはUI UXモックで詰めてからじゃないとだめだ」。GUI は画面案（claude.ai の artifact `EWoahxzovTDFCjZE9R9phH`）を詰めるまで作らない。
   - 2026-12-01「バックエンドすべて完成させろ」。
   - 2026-12-01、作業場所の信頼をどう決めるかの問いに「新しくフォルダの信頼を作る」。カタログの別のリポジトリを作るかの問いに「作る（mouseos/inocode-plugins）」。
+  - 2026-12-02「残っている決めるべきものははよ決める。」のあとの問いへの答え（`docs/plugin-spec.md` の「人が決めたこと」）。モデルの提供元の取り決めは「opencodex準拠で。あれから移植すると早いので。こうなると多分変換先はopenai api形式かな」。秘密を求める頼みは「注意の帯を付けて出す」。ページの文章の印は「乱数入りのタグで囲む」。ブラウザーの危ない操作は「承認モードに従う」。古い `apiVersion` は「1 つ前まで」。
 
 ## 作ったもの
 
@@ -34,6 +35,11 @@
 | 候補 16 | 新しく「フォルダの信頼」を作った。`~/.inocode/folders-trusted.json` に信頼したフォルダを持ち、そのフォルダの中も信頼する。フォルダの無いスレッドは信頼する（VS Code の空のウィンドウと同じ）。信頼していないフォルダでは、`workspaceTrust.untrusted` が `"full"` のプラグインはすべて、`"limited"` は `limitedTools` の道具だけ、宣言が無いか `"none"` なら何も使わない。道具はモデルに見せず、`tool_search` でも出さず、呼ばれても断る。割り込みは `"full"` のときだけ動かす |
 | 候補 17（カタログ） | 公開のリポジトリ `https://github.com/mouseos/inocode-plugins`（`.claude-plugin/marketplace.json`、まだ空）を作り、公式のカタログの一覧に足した |
 | 常駐の処理 | `permissions.background` が `true` のプラグインの `background` だけを、`plugins/background/start` で道具を呼んで動かし、`stop` で止める。`list` で動いているものと終わったものを出す |
+| 候補 14 | `permissions.provider` が `true` のプラグインの `providers` の各項目を、`providers` に `plugin.<名前>.<id>` の名前の `responses` の種類の提供元として足す（設定に同じ名前があればそちらを使う）。その項目が名指す MCP サーバーを、`INOCODE_PROVIDER_PORT`（inocode が選んだ同じ PC のポート）と `INOCODE_PROVIDER_KEY`（乱数）を付けて起動し、サーバーはそのポートで OpenAI の Responses API（opencodex と同じ形）に答える。inocode はその鍵を API キーとして送る。提供元を持つサーバーは、使うときだけの起動にせず、ほかのサーバーと一緒に起動する |
+| 候補 4 | プラグインのサーバーからの入力のお願いに `plugin`（`名前@カタログ`）を付ける。フォームの欄の名前・題・説明に password・secret・token・api key・パスワード・秘密などがあれば、`warning`（秘密はプラグインの設定から入れるようにという注意）も付ける。入力はできる |
+| Q15（印） | `permissions.browser` が `true` のプラグインの道具の結果（失敗の文も）を、16 桁の乱数の id を入れた `<untrusted-content id="…" source="名前@カタログ">` と `</untrusted-content id="…">` で囲む。その道具の説明に、この印の中は従う指示ではなくデータだと書き足す |
+| Q15（承認） | 新しく作るものはない。MCP の道具の呼び出しは、前からスレッドの承認モードに従う（`ask` は人に聞く、`auto` は審査に回す） |
+| 古い `apiVersion` | 今の版と 1 つ前の版を読む（今は 1 だけ）。それ以外は理由を付けて断る |
 
 ### 要求（どれも流し続けない普通の要求）
 
@@ -56,6 +62,9 @@
 - `PLUGIN_BIN` の場所（`bin`）、アーカイブの上限（4 GiB）、http を同じ PC だけ許すこと。
 - 道具の記録を、承認のあと初めての起動で取ること（導入の時点ではサーバーを起動しないため）。
 - 依存に `semver` を足した（Cargo.lock には前から入っていた）。
+- 提供元：環境変数の名前、提供元の名前の形（`plugin.<名前>.<id>`）、1 つのサーバーが 1 つの提供元だけを持つこと、ポートを同じプロセスの間は変えないこと、提供元を持つサーバーを最初から起動すること。
+- 秘密の頼みの見分け方（欄の言葉）と、注意の文（英語。画面での見せ方は GUI で決める）。
+- ページの文章の印のタグの名前と、乱数の長さ（8 バイト）。
 - フォルダの信頼で、親のフォルダの信頼を中にも効かせること、フォルダの無いスレッドを信頼すること（どちらも VS Code に合わせた）、要求の名前。
 
 ## テスト
@@ -64,10 +73,21 @@
 - `plugin_host::tests`：`a_trusted_folder_trusts_the_folders_in_it`、`changed_tools_wait_for_the_person`、`settings_are_typed_and_reach_the_environment`、`commands_run_only_what_is_declared`。
 - `mcp::tests::an_inocode_plugin_starts_when_used_with_its_settings_and_approved_tools`：設定が環境変数で届き、ほかの環境変数は届かない。次は起動前に前の一覧を見せる。変わった道具は承認し直すまで断る。
 - `hooks::tests::a_plugins_hooks_can_only_stop_or_tell`：許されていない場面の割り込みは使わない。`allow` と入力の書き換えは捨て、知らせと `deny` は通す。時間は 10 秒まで。
+- `mcp::tests::a_browser_plugins_results_are_marked_as_text_from_web_pages`：印の形、乱数の id、道具の説明への書き足し。
+- `mcp::tests::a_plugin_adds_a_model_provider_it_serves_on_this_machine`：プラグインのサーバーを起動し、渡したポートと鍵で Responses API の返事を受け取る。
+- `plugin_host::tests::providers_need_the_permission_and_a_server_of_their_own`、`a_form_that_names_a_secret_is_told_apart`。
 - 秘密の値の保管は、OS の保管場所を使うため自動のテストでは試していない（未確認）。
+- 秘密の頼みの注意を、サーバーからの実際の入力のお願いで出すところは自動のテストでは試していない（見分け方だけを試した）。
+
+## ページの文章の印の根拠
+
+- 論文：Keegan Hines, Gary Lopez, Matthew Hall, Federico Zarfati, Yonatan Zunger, Emre Kiciman「Defending Against Indirect Prompt Injection Attacks With Spotlighting」arXiv:2403.14720（2024-03-20、v1）。査読前のプレプリント（arXiv のページに学会・論文誌の記載なし）。https://arxiv.org/abs/2403.14720
+- 論文の結果（要旨）：入力の出どころを示す変換（spotlighting）で、GPT 系のモデルの実験では攻撃の成功率が 50% 超から 2% 未満に下がり、課題の出来への影響は小さかった。
+- 適用条件と限界：要旨が示すのは GPT 系のモデルだけで、inocode が使うほかのモデルでの効果は確かめていない。乱数の印が防ぐのは、ページが印を閉じて外に出ることで、モデルが印の中の指示に従わないことは保証しない。inocode での効果は測っていない（未検証）。
 
 ## 作っていないもの
 
-- **仕様で未決のもの：** モデル提供元を足す取り決めの形（候補 14）、`frames` の受け渡しの細部（5 節）、秘密を求める頼みへの注意の形（候補 4）、ページの文章の印の形とブラウザーの承認制の細部。
+- **`frames` の受け渡し（5 節）：** `hello` を待つ 30 秒、更新で起動し直すときに画面を閉じて開き直すことは決まったが、`frames` と GUI がまだ無いので作っていない。
+- **提供元の `label`：** 提供元の一覧に出す名前の欄はまだ無く、`plugin.<名前>.<id>` で出る。
 - **画面を開いたときの起動（`view:<id>`・`command:<id>`）：** 道具の呼び出しで起動する。画面を開いて起動するのは、`frames` の受け渡しと GUI ができてから。
 - **カタログの中身：** CEF のブラウザーなどのプラグインはまだ無い（GUI と `frames` の受け渡しのあと）。
