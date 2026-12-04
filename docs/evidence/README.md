@@ -77,6 +77,7 @@
 | [file-type-tool.md](file-type-tool.md) | ファイルのパスと種類（MIME）を返す道具 | UNSUPPORTED_PENDING | 未実装 |
 | [pdf-reading.md](pdf-reading.md) | PDF を読む | UNSUPPORTED_APPROVED | `core/src/pdf.rs`、`core/src/read.rs` |
 | [git-context.md](git-context.md) | git の情報をモデルに伝える | UNSUPPORTED_APPROVED | `core/src/git.rs`、`core/src/turn.rs` |
+| [harness-notes.md](harness-notes.md) | 毎回付ける状態の発言に印を付け、利用者の発言と分ける | UNSUPPORTED_APPROVED | `core/src/turn.rs`、`core/src/git.rs` |
 | [instruction-adherence.md](instruction-adherence.md) | 人が決めた約束をエージェントが破る理由と対策案 | UNSUPPORTED_PENDING | 案 1 は promise-list.md で実装。ほかは未実装 |
 | [promise-list.md](promise-list.md) | 人が決めた約束の一覧を毎回付ける | RESEARCH_SUPPORTED（手当ての部分は UNSUPPORTED_APPROVED） | `core/src/promise.rs`、`core/src/turn.rs` |
 | [audio-recording.md](audio-recording.md) | 機器と形式を指定して音を録る | UNSUPPORTED_APPROVED | `core/src/audio.rs` |

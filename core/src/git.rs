@@ -132,8 +132,8 @@ fn line(status: &str) -> String {
         format!("files: {}", counts.join(", "))
     };
     format!(
-        "Git, when this turn started: {at}; {files}. Run git yourself for the current state \
-         and the file names."
+        "Git, when this turn started: {at}; {files}. It may have changed since; run git \
+         only when the task needs the current state or the file names."
     )
 }
 
@@ -325,8 +325,8 @@ mod tests {
         assert_eq!(
             line,
             "Git, when this turn started: branch main at 2530003; files: 3 staged, \
-             2 changed and not staged, 1 in conflict, 2 untracked. Run git yourself for the \
-             current state and the file names."
+             2 changed and not staged, 1 in conflict, 2 untracked. It may have changed \
+             since; run git only when the task needs the current state or the file names."
         );
         assert!(!line.contains("secret") && !line.contains("origin"));
     }
@@ -493,7 +493,8 @@ mod tests {
             state(&repo).await.as_deref(),
             Some(
                 "Git, when this turn started: branch work, with no commits yet; files: \
-                 1 untracked. Run git yourself for the current state and the file names."
+                 1 untracked. It may have changed since; run git only when the task needs \
+                 the current state or the file names."
             )
         );
     }

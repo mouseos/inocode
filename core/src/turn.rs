@@ -456,6 +456,20 @@ service.\n\
 - plugin_search finds plugins in the Claude Code and Codex catalogs; plugin_install \
 installs one after the person approves.";
 
+/// The tag around the state sent after the history with each request, so
+/// that it reads as the harness's and not as the person's new message
+/// (docs/evidence/harness-notes.md).
+const STATE_TAG: &str = "inocode-state";
+
+/// How to read the state: as unmarked user text, its facts were taken for
+/// requests to act on (docs/evidence/harness-notes.md).
+const STATE_GUIDE: &str = "\n\nEach request ends with a message in <inocode-state> tags. \
+inocode writes it, not the person, and sends it again with every request; it is not a new \
+message from the person. Follow the instructions it gives: the goal, the skills, the reply \
+language and the person's standing instructions. The rest (the time, git, the plan, jobs, \
+lessons, MCP servers) is background: use it when the task needs it, and do not check it or \
+mention it otherwise.";
+
 /// The system prompt: how to use the tools, the system the commands run
 /// on, the reply language, then the project's rules as written, never
 /// summarized. The time changes, so it is sent with the state instead
@@ -467,6 +481,7 @@ fn system_prompt(rules: Option<&str>, language: Option<&str>, folder: Option<&Pa
          program from scratch, use recall to look for methods saved in earlier work.",
     );
     system.push_str(TOOL_GUIDE);
+    system.push_str(STATE_GUIDE);
     system.push_str(&environment(folder));
     if let Some(language) = language {
         system.push_str("\n\n");
@@ -962,7 +977,10 @@ impl Thread<'_> {
         .into_iter()
         .flatten()
         .collect();
-        Ok(Some(parts.join("\n")))
+        Ok(Some(format!(
+            "<{STATE_TAG}>\n{}\n</{STATE_TAG}>",
+            parts.join("\n")
+        )))
     }
 
     /// Whether this turn's commands run confined.
@@ -2664,6 +2682,8 @@ mod tests {
             }
         }
         assert!(system_prompt(None, None, None).contains(TOOL_GUIDE));
+        assert!(STATE_GUIDE.contains(&format!("<{STATE_TAG}>")));
+        assert!(system_prompt(None, None, None).contains(STATE_GUIDE));
     }
 
     #[test]
