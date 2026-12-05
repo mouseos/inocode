@@ -251,6 +251,14 @@ fn record_lines(messages: &[(i64, Message)]) -> Vec<String> {
 
 /// The record so far: the previous compaction's record plus the new
 /// lines, the oldest dropped first when it grows too long.
+/// A compaction message's first part without the tag that opens it, so
+/// that the record it carries is read as it was written.
+fn untagged(first: &str) -> &str {
+    first
+        .strip_prefix(&format!("<{COMPACTION_TAG}>\n"))
+        .unwrap_or(first)
+}
+
 fn record(previous: Option<&str>, new: Vec<String>) -> String {
     let mut lines: Vec<String> = previous
         .map(|text| text.lines().skip(1).map(str::to_string).collect())
@@ -527,7 +535,7 @@ pub(crate) async fn compact_reporting(
                 from: Speaker::Harness(kind),
                 parts,
                 ..
-            } if kind.starts_with(KIND) => parts.first().map(String::as_str),
+            } if kind.starts_with(KIND) => parts.first().map(|first| untagged(first)),
             _ => None,
         });
     let previous = replaced
@@ -701,6 +709,18 @@ mod tests {
         assert!(text.len() <= RECORD_MAX_CHARS + 100);
         assert!(text.contains("(older calls omitted"));
         assert!(text.ends_with("#1999 call"));
+    }
+
+    #[test]
+    fn a_tagged_record_carries_over_with_one_heading() {
+        let first = format!(
+            "<{COMPACTION_TAG}>\n{}",
+            record(None, vec!["#2 read a".to_string()])
+        );
+        let text = record(Some(untagged(&first)), vec!["#5 read b".to_string()]);
+        assert_eq!(text.matches("Calls made so far").count(), 1);
+        assert!(text.contains("#2 read a") && text.contains("#5 read b"));
+        assert!(!text.contains(COMPACTION_TAG));
     }
 
     #[test]
