@@ -963,6 +963,12 @@ impl Llm {
     /// Input tokens the configured model accepts, as its provider's model
     /// list states; `None` when the list does not say or cannot be read.
     pub async fn context_window(&self) -> Option<u64> {
+        if let Some(window) = std::env::var("INOCODE_EXP_WINDOW")
+            .ok()
+            .and_then(|value| value.parse().ok())
+        {
+            return Some(window);
+        }
         *self
             .catalog_window
             .get_or_init(|| async {
