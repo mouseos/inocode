@@ -53,7 +53,7 @@
 ## 実装とテスト
 
 - 依頼（turn）を始めるたびに、作業フォルダで `git status --porcelain=v2 --branch --ignore-submodules=all` を 1 回だけ実行し（3 秒で打ち切り）、次の 1 行にする。git の起動のしかたは下の「リポジトリの設定で命令を動かさせない」。
-  - 例：「Git, when this turn started: branch main at 2530003; files: 3 staged, 2 changed and not staged, 1 untracked. Run git yourself for the current state and the file names.」
+  - 例：「Git, when this turn started: branch main at 2530003; files: 3 staged, 2 changed and not staged, 1 untracked. It may have changed since; run git only when the task needs the current state or the file names.」（命令文にしない理由は `harness-notes.md`）
 - 入れるもの：ブランチ（または detached HEAD）、コミットの短いハッシュ、ステージ済み・未ステージ・衝突・未追跡のファイルの数。
 - 入れないもの：ファイル名、コミットの文、`user.name`・メール、リモート URL（上の個人情報と他人の文の注意による）。
 - 置き場所：保存しない状態の部分（`Thread::state`、会話の後ろ）に、時刻の次に置く。システムプロンプトには入れないので、キャッシュされる先頭部分は変わらない。毎回の要求に約 40 トークン（推測）が、キャッシュされない分として加わる。

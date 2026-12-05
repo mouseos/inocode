@@ -35,10 +35,15 @@ fn database() -> std::path::PathBuf {
     folder.join("inocode.db")
 }
 
-/// The state sent after the history, past its first line, the person's
-/// local time, and the title [`thread`] gives.
+/// The state sent after the history, inside its tags and past its first
+/// line, the person's local time, and the title [`thread`] gives.
 fn after_the_time(state: &serde_json::Value) -> &str {
-    let state = state.as_str().expect("text");
+    let state = state
+        .as_str()
+        .expect("text")
+        .strip_prefix("<inocode-state>\n")
+        .and_then(|state| state.strip_suffix("\n</inocode-state>"))
+        .expect("the state in its tags");
     let (time, rest) = state.split_once('\n').expect("the time and more");
     assert!(time.starts_with("Now: "), "{time}");
     rest.strip_prefix("The thread's title: test\n")
