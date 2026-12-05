@@ -816,6 +816,18 @@ language and the person's standing instructions. The rest (the time, git, the pl
 lessons, MCP servers) is background: use it when the task needs it, and do not check it or \
 mention it otherwise.";
 
+/// How to read a compaction: the person's earlier requests stand before it
+/// without their answers, and were taken for open requests and done again
+/// (docs/evidence/harness-notes.md).
+const COMPACTION_GUIDE: &str = "\n\nWhen the conversation grows long, inocode replaces its \
+earlier part with a message in <inocode-compaction> tags: a record of the tool calls made and \
+a summary of the work. inocode writes it, not the person. The person's messages before it are \
+their earlier requests, kept word for word; the work on them stands as the summary says, and \
+their answers are in the summary, not missing. Do not start those requests again: go on with \
+the person's latest request from where the summary says the work stands. When the task needs \
+a detail the summary leaves out, read the earlier messages with recall from_seq instead of \
+doing the work again.";
+
 /// The system prompt: how to use the tools, the system the commands run
 /// on, the reply language, then the project's rules as written, never
 /// summarized. The time changes, so it is sent with the state instead
@@ -828,6 +840,7 @@ fn system_prompt(rules: Option<&str>, language: Option<&str>, folder: Option<&Pa
     );
     system.push_str(TOOL_GUIDE);
     system.push_str(STATE_GUIDE);
+    system.push_str(COMPACTION_GUIDE);
     system.push_str(&environment(folder));
     if let Some(language) = language {
         system.push_str("\n\n");
@@ -4187,6 +4200,8 @@ mod tests {
         assert!(system_prompt(None, None, None).contains(TOOL_GUIDE));
         assert!(STATE_GUIDE.contains(&format!("<{STATE_TAG}>")));
         assert!(system_prompt(None, None, None).contains(STATE_GUIDE));
+        assert!(COMPACTION_GUIDE.contains(&format!("<{}>", crate::compaction::COMPACTION_TAG)));
+        assert!(system_prompt(None, None, None).contains(COMPACTION_GUIDE));
     }
 
     #[test]

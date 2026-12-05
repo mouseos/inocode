@@ -23,6 +23,9 @@ const RECORD_MAX_CHARS: usize = 8_000;
 const RECORD_FIELD_CHARS: usize = 160;
 /// Speaker kind of a compaction message: `compaction:<last replaced seq>`.
 const KIND: &str = "compaction:";
+/// The tag around the compaction message, so that it reads as inocode's and
+/// not as the person's (docs/evidence/harness-notes.md).
+pub(crate) const COMPACTION_TAG: &str = "inocode-compaction";
 
 /// Share of the window above which a person's message from an earlier turn,
 /// kept before a compaction, is sent shortened with its whole text saved.
@@ -565,7 +568,10 @@ pub(crate) async fn compact_reporting(
     Some((
         Body::User {
             from: Speaker::Harness(format!("{KIND}{up_to}")),
-            parts: vec![record, summary],
+            parts: vec![
+                format!("<{COMPACTION_TAG}>\n{record}"),
+                format!("{summary}\n</{COMPACTION_TAG}>"),
+            ],
             images: Vec::new(),
         },
         usages,
