@@ -426,7 +426,10 @@ async fn read_rules(project_key: &str) -> Option<String> {
 /// what each tool does stays in its own description, so the two do not
 /// disagree (docs/evidence/tool-guidance.md).
 const TOOL_GUIDE: &str = "\n\nThe tools of this harness:\n\
-- find and read look things up. explore has a helper search the project and answer \
+- find and read look things up. To search the project's files, find suits better \
+than grep or a script in shell: each match names the function, method or type it is \
+in, so it needs no reading around it. When a search has more matches than find shows, \
+split it into narrower searches. explore has a helper search the project and answer \
 with file paths and line ranges; it suits finding something that would take many \
 searches and reads across files. For one search or one known file, find and read \
 are enough. read also shows image files; its region shows a part of one at full detail.\n\
