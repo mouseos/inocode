@@ -1,0 +1,117 @@
+import { Theme } from "theme.slint";
+import { Icon, Glyph } from "icons.slint";
+import { IconButton, Pulse } from "widgets.slint";
+export { Pulse }
+import { MessageActions } from "chat_actions.slint";
+import { DiffRow, AppState } from "state.slint";
+import { MdRow, MarkdownView } from "markdown.slint";
+
+// The rows of a diff (heading per file, numbered lines, added and removed lines tinted): the chat
+// shows the changes of a turn with it, the goal card shows the change of a goal text.
+export component DiffView inherits Rectangle {
+    in property <[DiffRow]> diff;
+    border-radius: 8px;
+    background: Theme.bubble;
+    VerticalLayout {
+        padding: 8px;
+        for d in root.diff: Rectangle {
+            background: d.kind == 1 ? (Theme.dark ? #3fb95022 : #2da44e22) : d.kind == 2 ? (Theme.dark ? #ff5a5f22 : #cd205422) : transparent;
+            HorizontalLayout {
+                spacing: 8px;
+                if d.kind == 3: Text { height: 30px; text: d.text; color: Theme.fg; font-size: 12px; font-weight: 600; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                if d.kind == 3: Text { height: 30px; text: d.added; color: Theme.dark ? #3fb950 : #1a7f37; font-size: 12px; vertical-alignment: center; }
+                if d.kind == 3: Text { height: 30px; text: d.removed; color: Theme.danger; font-size: 12px; vertical-alignment: center; }
+                if d.kind == 4: Rectangle {
+                    height: 8px;
+                    horizontal-stretch: 1;
+                    Rectangle { y: 4px; height: 1px; background: Theme.border; }
+                }
+                if d.kind == 5: Text { height: 22px; text: d.text; color: Theme.fg-tertiary; font-size: 12px; vertical-alignment: center; }
+                if d.kind < 3: Text { text: d.num; width: 34px; color: Theme.fg-tertiary; font-family: "Consolas"; font-size: 12px; horizontal-alignment: right; }
+                if d.kind < 3: Text {
+                    text: d.text == "" ? " " : d.text;
+                    wrap: char-wrap;
+                    color: Theme.fg;
+                    font-family: "Consolas";
+                    font-size: 12px;
+                    horizontal-stretch: 1;
+                }
+            }
+        }
+    }
+}
+
+// One tool / thinking / plan / diff row. A row with a body opens on click and shows the body
+// (command output, changed files, reasoning summary, plan steps) with a copy button.
+export component ToolRow inherits VerticalLayout {
+    in property <string> text;
+    in property <string> detail;
+    in property <[DiffRow]> diff;
+    in property <int> index;
+    in property <bool> running: false;
+    // The body as Markdown (a plan)
+    in property <[MdRow]> blocks;
+    property <bool> open: AppState.tools-open;
+    property <bool> expandable: root.detail != "" || root.diff.length > 0;
+    spacing: 4px;
+
+    Rectangle {
+        height: 22px;
+        HorizontalLayout {
+            spacing: 2px;
+            if root.running: Pulse { }
+            Text {
+                text: root.text;
+                color: Theme.fg-secondary;
+                font-size: 12px;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 0;
+            }
+            if root.expandable: Icon {
+                width: 14px;
+                text: root.open ? Glyph.expand-more : Glyph.chevron-right;
+                font-size: 14px;
+                color: Theme.fg-secondary;
+            }
+            Rectangle { horizontal-stretch: 1; }
+            if root.open: IconButton {
+                glyph: Glyph.copy;
+                box-size: 22px;
+                icon-size: 14px;
+                clicked => { MessageActions.act("copy-detail", root.index); }
+            }
+        }
+        if root.expandable: TouchArea {
+            width: root.open ? parent.width - 26px : parent.width;
+            mouse-cursor: pointer;
+            clicked => { root.open = !root.open; }
+        }
+    }
+    if root.open && root.diff.length > 0: DiffView { diff: root.diff; }
+    if root.open && root.blocks.length > 0 && root.diff.length == 0: Rectangle {
+        // A long word (a path in inline code) does not widen the chat: it is cut at the edge.
+        min-width: 0px;
+        clip: true;
+        border-radius: 8px;
+        background: Theme.bubble;
+        VerticalLayout {
+            padding: 10px;
+            MarkdownView { rows: root.blocks; }
+        }
+    }
+    if root.open && root.expandable && root.diff.length == 0 && root.blocks.length == 0: Rectangle {
+        border-radius: 8px;
+        background: Theme.bubble;
+        VerticalLayout {
+            padding: 8px;
+            Text {
+                text: root.detail;
+                wrap: word-wrap;
+                color: Theme.fg;
+                font-family: "Consolas";
+                font-size: 12px;
+            }
+        }
+    }
+}

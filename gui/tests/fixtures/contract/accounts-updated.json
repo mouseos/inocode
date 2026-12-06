@@ -1,0 +1,146 @@
+{
+  "method": "inocode/accounts/updated",
+  "request": {
+    "threadId": null
+  },
+  "response": {
+    "accounts": [
+      {
+        "id": "chatgpt-3a9f0c12d4e5b678",
+        "kind": "chatgpt",
+        "provider": "openai",
+        "alias": "メイン",
+        "email": "main.user@example.test",
+        "name": "山田 太郎",
+        "plan": "pro",
+        "usage": {
+          "fiveHour": {
+            "usedPercent": 42.0,
+            "windowMinutes": 300,
+            "resetsAt": 1794398400
+          },
+          "weekly": {
+            "usedPercent": 18.0,
+            "windowMinutes": 10080,
+            "resetsAt": 1794744000
+          },
+          "updatedAt": 1794390000,
+          "resetCredit": {
+            "status": "ok",
+            "eligible": true,
+            "atLimit": false,
+            "resetsLeft": 0,
+            "resetsTotal": 0,
+            "usableNow": false,
+            "endsAt": null,
+            "cooldownUntil": null,
+            "grants": []
+          }
+        },
+        "state": "active",
+        "cooldownUntil": null,
+        "priority": 10,
+        "lastUsedAt": 1794389000,
+        "inUse": true,
+        "isDefault": true
+      },
+      {
+        "id": "chatgpt-91be77aa02c4d5e6",
+        "kind": "chatgpt",
+        "provider": "openai",
+        "alias": "サブ",
+        "email": "sub.user@example.test",
+        "name": "山田 太郎",
+        "plan": "plus",
+        "usage": {
+          "fiveHour": {
+            "usedPercent": 100.0,
+            "windowMinutes": 300,
+            "resetsAt": 1794398400
+          },
+          "weekly": {
+            "usedPercent": 61.0,
+            "windowMinutes": 10080,
+            "resetsAt": 1794744000
+          },
+          "updatedAt": 1794390000,
+          "resetCredit": {
+            "status": "unavailable",
+            "reason": "http_404"
+          }
+        },
+        "state": "cooldown",
+        "cooldownUntil": 1794398400,
+        "priority": 5,
+        "lastUsedAt": 1794380000,
+        "inUse": false,
+        "isDefault": false
+      },
+      {
+        "id": "apikey-3f9c1a",
+        "kind": "apiKey",
+        "provider": "openai",
+        "alias": "予備キー",
+        "email": null,
+        "name": null,
+        "plan": null,
+        "usage": null,
+        "state": "active",
+        "cooldownUntil": null,
+        "priority": 0,
+        "lastUsedAt": null,
+        "inUse": false,
+        "isDefault": false
+      },
+      {
+        "id": "chatgpt-c07d12ef98ab3456",
+        "kind": "chatgpt",
+        "provider": "openai",
+        "alias": "チーム",
+        "email": "team.user@example.test",
+        "name": "山田 太郎",
+        "plan": "team",
+        "usage": {
+          "fiveHour": {
+            "usedPercent": 7.0,
+            "windowMinutes": 300,
+            "resetsAt": 1794398400
+          },
+          "weekly": {
+            "usedPercent": 3.0,
+            "windowMinutes": 10080,
+            "resetsAt": 1794744000
+          },
+          "updatedAt": 1794390000,
+          "resetCredit": {
+            "status": "error",
+            "reason": "request_failed"
+          }
+        },
+        "state": "disabled",
+        "cooldownUntil": null,
+        "priority": 5,
+        "lastUsedAt": null,
+        "inUse": false,
+        "isDefault": false
+      },
+      {
+        "id": "claude-5d2a7e0b91c3f4a8",
+        "kind": "claudeOauth",
+        "provider": "claude",
+        "alias": "Claude",
+        "email": "claude.user@example.test",
+        "name": "山田 太郎",
+        "plan": "max",
+        "usage": null,
+        "state": "active",
+        "cooldownUntil": null,
+        "priority": 0,
+        "lastUsedAt": 1794388000,
+        "inUse": true,
+        "isDefault": false
+      }
+    ]
+  },
+  "note": "通知(サーバーからクライアントへ、応答なし)。response が通知の params 本文の例。アカウントの追加、削除、使用率の更新、状態の変化のたびに、全件を送る。"
+}

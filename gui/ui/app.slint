@@ -1,0 +1,308 @@
+import { Theme, PopupLimit } from "theme.slint";
+import { Icon, Glyph } from "icons.slint";
+import { IconButton } from "widgets.slint";
+import { Sidebar, ChatItem, ProjectItem } from "sidebar.slint";
+import { Home } from "home.slint";
+import { AppState } from "state.slint";
+import { TaskPanel } from "panel.slint";
+import { SidePanel, SidePanelState } from "side_panel.slint";
+export { SidePanelState, TerminalState, FilesState, TermRun, TermLine, TermTab, FileEntry } from "side_panel.slint";
+import { IntelligenceState, PermState, ProjectState, FullAccessDialog, PickerDemo } from "pickers.slint";
+import { CompareModal, CompareState } from "compare.slint";
+import { DiscoveryState, SettingsDialog } from "settings.slint";
+import { Tabs, TabStrip, TabHost } from "tabs.slint";
+import { MenuOverlay } from "menus.slint";
+import { PaletteOverlay, PaletteState } from "palette.slint";
+import { PanelState } from "panel_data.slint";
+import { SettingsPage, SettingsPageState } from "settings_page.slint";
+import { AccountsState } from "accounts_page.slint";
+import { AttachState, ImagePreview } from "attach.slint";
+import { ShortcutState } from "shortcuts.slint";
+import { NavState } from "nav.slint";
+import { SidebarState } from "menus.slint";
+
+// Rust から各タブの状態へ届くように、ここで書き出す(タブを足したら 1 行足す)。
+export { Tabs } from "tabs.slint";
+export { AppState, Message, Approval, ALine, DiffRow } from "state.slint";
+export { MdState, MdRow, MdLine } from "markdown.slint";
+export { ReplyState, ReplyRef } from "reply.slint";
+export { GitState, GitFile, GitLine } from "git_panel.slint";
+export { GoalState, GoalLine } from "goal.slint";
+export { ImportState, ImportRow, MemoryRow } from "import_page.slint";
+export { SidebarState } from "menus.slint";
+export { PaletteState } from "palette.slint";
+export { MessageActions } from "chat_actions.slint";
+export { PromptState } from "prompts.slint";
+export { PanelState } from "panel_data.slint";
+export { SettingsPageState } from "settings_page.slint";
+export { AccountsState } from "accounts_page.slint";
+export { PickerDemo } from "pickers.slint";
+export { CompareState, CmpRow, CmpChip } from "compare.slint";
+export { CardActions, ChatCard, CardButton } from "cards.slint";
+export { ShortcutState } from "shortcuts.slint";
+export { NavState } from "nav.slint";
+export { MetricsState } from "metrics.slint";
+export { Theme } from "theme.slint";
+export { AttachState } from "attach.slint";
+export { KnowledgeState } from "tabs/knowledge.slint";
+export { EvidenceState } from "tabs/evidence.slint";
+export { BrowserState } from "tabs/browser.slint";
+export { TeamState } from "tabs/team.slint";
+export { SettingsTabState } from "tabs/settings.slint";
+export { StatsState } from "tabs/stats.slint";
+export { KbState, KbRow, KbKv, KbHist, KbQuote, KbAct, KbSection, KbCheck, KbPlanStep } from "tabs/kb.slint";
+
+export component AppWindow inherits Window {
+    title: "InoCode";
+    preferred-width: 1280px;
+    preferred-height: 760px;
+    min-width: 560px;
+    min-height: 360px;
+    background: Theme.surface;
+    init => { PopupLimit.window-height = self.height; }
+    changed height => { PopupLimit.window-height = self.height; }
+    default-font-size: 14px;
+    default-font-family: Theme.font-sans;
+
+    in-out property <bool> sidebar-open: true;
+    in-out property <bool> panel-open: true;
+    in-out property <string> prompt;
+    callback submit(string);
+    public function scroll-bottom(force: bool) { home.scroll-bottom(force); }
+    public function scroll-to(index: int) { home.scroll-to(index); }
+
+    // Ctrl+K opens the command palette from anywhere in the window (key events bubble up).
+    FocusScope {
+    key-pressed(e) => {
+        if e.text.to-lowercase() == ShortcutState.palette-key && e.modifiers.control == ShortcutState.palette-ctrl
+            && e.modifiers.shift == ShortcutState.palette-shift && e.modifiers.alt == ShortcutState.palette-alt {
+            PaletteState.open = true;
+            return accept;
+        }
+        if e.modifiers.control && !e.modifiers.shift && !e.modifiers.alt && e.text.to-lowercase() == "b" {
+            NavState.toggle-sidebar();
+            return accept;
+        }
+        // New chat, back and forward (Codex Desktop's newThread and navigation commands).
+        if e.modifiers.control && !e.modifiers.shift && !e.modifiers.alt && e.text.to-lowercase() == "n" {
+            AppState.new-chat();
+            return accept;
+        }
+        if e.modifiers.control && !e.modifiers.shift && !e.modifiers.alt && e.text == "[" && NavState.can-back {
+            NavState.back();
+            return accept;
+        }
+        if e.modifiers.control && !e.modifiers.shift && !e.modifiers.alt && e.text == "]" && NavState.can-forward {
+            NavState.forward();
+            return accept;
+        }
+        return reject;
+    }
+    VerticalLayout {
+        // Chrome bar: menu, sidebar toggle, history and mode switch on the left,
+        // session title and panel toggles on the right.
+        HorizontalLayout {
+            height: Theme.chrome-height;
+            Rectangle {
+                width: root.sidebar-open ? Theme.sidebar-width : 160px;
+                background: root.sidebar-open ? Theme.sidebar : Theme.chrome;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 8px;
+                    padding-top: 6px;
+                    padding-bottom: 6px;
+                    spacing: 2px;
+                    IconButton {
+                        glyph: Glyph.menu;
+                        clicked => { SidebarState.open-menu("app", "", self.absolute-position.x, self.absolute-position.y + self.height); }
+                    }
+                    IconButton {
+                        glyph: Glyph.sidebar;
+                        selected: root.sidebar-open;
+                        clicked => { NavState.toggle-sidebar(); }
+                    }
+                    IconButton { glyph: Glyph.arrow-back; enabled: NavState.can-back; clicked => { NavState.back(); } }
+                    IconButton { glyph: Glyph.arrow-forward; enabled: NavState.can-forward; clicked => { NavState.forward(); } }
+                }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+                background: Theme.surface;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 8px;
+                    padding-top: 6px;
+                    padding-bottom: 6px;
+                    spacing: 2px;
+                    TabStrip { }
+                    Rectangle { width: 12px; }
+                    if Tabs.current == 0: Text {
+                        min-width: min(self.preferred-width, 110px);
+                        text: AppState.session-title;
+                        color: Theme.fg;
+                        font-size: 13px;
+                        font-weight: 500;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    if Tabs.current == 0: IconButton {
+                        glyph: Glyph.expand-more;
+                        icon-size: 16px;
+                        box-size: 22px;
+                        clicked => { SidebarState.open-menu("head", PanelState.thread-id, self.absolute-position.x, self.absolute-position.y + self.height); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    Rectangle {
+                        width: min(st.preferred-width + 12px, 220px);
+                        clip: true;
+                        border-radius: Theme.radius-row;
+                        background: sta.has-hover ? Theme.hover : transparent;
+                        st := Text {
+                            // The text is cut at the box (a long error does not run over the tabs)
+                            width: parent.width;
+                            text: AppState.status + " · " + AppState.transport;
+                            color: AppState.status-level == 3 ? Theme.danger
+                                : AppState.status-level == 2 ? Theme.warning
+                                : Theme.fg-tertiary;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            horizontal-alignment: center;
+                            overflow: elide;
+                        }
+                        sta := TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { AppState.switch-transport(); }
+                        }
+                    }
+                    Rectangle { width: 6px; }
+                    if Tabs.current == 0: IconButton {
+                        glyph: Glyph.list;
+                        selected: root.panel-open && SidePanelState.tab == 0;
+                        clicked => {
+                            if (root.panel-open && SidePanelState.tab == 0) { root.panel-open = false; } else { root.panel-open = true; SidePanelState.select(0); }
+                        }
+                    }
+                    if Tabs.current == 0: IconButton {
+                        glyph: Glyph.terminal;
+                        selected: root.panel-open && SidePanelState.tab == 1;
+                        clicked => {
+                            if (root.panel-open && SidePanelState.tab == 1) { root.panel-open = false; } else { root.panel-open = true; SidePanelState.select(1); }
+                        }
+                    }
+                    if Tabs.current == 0: IconButton {
+                        glyph: Glyph.folder;
+                        selected: root.panel-open && SidePanelState.tab == 2;
+                        clicked => {
+                            if (root.panel-open && SidePanelState.tab == 2) { root.panel-open = false; } else { root.panel-open = true; SidePanelState.select(2); }
+                        }
+                    }
+                    if Tabs.current == 0: IconButton {
+                        glyph: Glyph.more-horiz;
+                        clicked => { SidebarState.open-menu("head-more", PanelState.thread-id, self.absolute-position.x - 180px, self.absolute-position.y + self.height); }
+                    }
+                }
+            }
+        }
+
+        // チャットは常に生きている(タブを切り替えても、スクロールと入力が残る)。
+        Rectangle {
+            vertical-stretch: 1;
+            HorizontalLayout {
+                width: parent.width;
+                height: parent.height;
+                // The session list is at the left of every tab, not only of the chat.
+                if root.sidebar-open: Sidebar {
+                    projects: AppState.projects;
+                    user-name: AppState.account-label;
+                    logged-in: AppState.logged-in;
+                    login => { AccountsState.begin("chatgpt"); }
+                    open-settings => { SettingsPageState.open-page(); }
+                    new-chat-in(cwd) => { Tabs.select(0); AppState.new-chat-in(cwd); }
+                    new-chat => { Tabs.select(0); AppState.new-chat(); }
+                    open-thread(id) => { Tabs.select(0); AppState.open-thread(id); }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    HorizontalLayout {
+                        width: parent.width;
+                        height: parent.height;
+                        visible: Tabs.current == 0;
+                        home := Home {
+                            horizontal-stretch: 1;
+                            prompt <=> root.prompt;
+                            submit(t) => { root.submit(t); }
+                        }
+                        if root.panel-open: SidePanel {
+                            cwd: AppState.cwd-text;
+                            context-percent: AppState.context-percent;
+                            usage-text: AppState.usage-text;
+                            rate-text: AppState.rate-text;
+                        }
+                    }
+                    if Tabs.current != 0: TabHost {
+                        width: parent.width;
+                        height: parent.height;
+                    }
+                }
+            }
+        }
+    }
+
+    }
+
+    if AttachState.preview-open: ImagePreview {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
+
+    if AppState.settings-open: SettingsDialog {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        discovery: AppState.discovery;
+        close => { AppState.settings-open = false; }
+        toggle-enabled => { AppState.toggle-discovery(); }
+        headroom-up => { AppState.headroom-up(); }
+        headroom-down => { AppState.headroom-down(); }
+        run-now => { AppState.run-discovery(); }
+    }
+
+    if CompareState.open: CompareModal {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
+    if AppState.full-confirm-open: FullAccessDialog {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        confirm => { AppState.confirm-full(); }
+        cancel => { AppState.cancel-full(); }
+    }
+
+    SettingsPage {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
+
+    PaletteOverlay {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
+
+    MenuOverlay {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
+}

@@ -1,0 +1,16 @@
+{
+  "method": "inocode/accounts/login/start",
+  "request": {
+    "alias": "Claude",
+    "provider": "claude",
+    "method": "oauthCode"
+  },
+  "response": {
+    "loginId": "7c2e91aa-0000-4000-8000-000000000000",
+    "authUrl": "https://claude.ai/oauth/authorize?FAKE",
+    "verificationUrl": null,
+    "userCode": null,
+    "codeEntry": true
+  },
+  "note": "Claude のサインイン。method: browser なら、このマシンの localhost:54545 で受け(codeEntry は false。完了は通知 loginCompleted)、oauthCode なら、authUrl を開いて、Anthropic が表示する code#state を貼り付ける欄を出し(codeEntry: true)、login/complete に渡す。"
+}

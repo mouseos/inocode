@@ -1,0 +1,62 @@
+import "../assets/MaterialIconsOutlined-Regular.otf";
+import { Theme } from "theme.slint";
+
+// Material Icons (Outlined) code points.
+export global Glyph {
+    out property <string> home: "\u{e88a}";
+    out property <string> schedule: "\u{e8b5}";
+    out property <string> extension: "\u{e87b}";
+    out property <string> difference: "\u{eb7d}";
+    out property <string> notifications: "\u{e7f5}";
+    out property <string> search: "\u{e8b6}";
+    out property <string> edit-note: "\u{e745}";
+    out property <string> folder: "\u{e2c7}";
+    out property <string> file: "\u{e873}";
+    out property <string> folder-open: "\u{e2c8}";
+    out property <string> push-pin: "\u{f10d}";
+    out property <string> add: "\u{e145}";
+    out property <string> arrow-back: "\u{e5c4}";
+    out property <string> arrow-forward: "\u{e5c8}";
+    out property <string> mic: "\u{e029}";
+    out property <string> arrow-upward: "\u{e5d8}";
+    out property <string> expand-more: "\u{e5cf}";
+    out property <string> shield: "\u{f014}";
+    out property <string> more-horiz: "\u{eae1}";
+    out property <string> bar-chart: "\u{e26b}";
+    out property <string> account: "\u{e853}";
+    out property <string> sidebar: "\u{f114}";
+    out property <string> sync: "\u{e627}";
+    out property <string> computer: "\u{e30a}";
+    out property <string> menu: "\u{e5d2}";
+    out property <string> chevron-right: "\u{e5cc}";
+    out property <string> chevron-left: "\u{e5cb}";
+    out property <string> expand-less: "\u{e5ce}";
+    out property <string> copy: "\u{e14d}";
+    out property <string> quote: "\u{e244}";
+    out property <string> share: "\u{e80d}";
+    out property <string> replay: "\u{e042}";
+    out property <string> swap-vert: "\u{e8d5}";
+    out property <string> settings: "\u{e8b8}";
+    out property <string> stop: "\u{e047}";
+    out property <string> work: "\u{e8f9}";
+    out property <string> code: "\u{e86f}";
+    out property <string> chat: "\u{e0cb}";
+    out property <string> done-all: "\u{e877}";
+    out property <string> list: "\u{e241}";
+    out property <string> terminal: "\u{eb8e}";
+    out property <string> language: "\u{e894}";
+    out property <string> category: "\u{e574}";
+    out property <string> error: "\u{e001}";
+    out property <string> volume: "\u{e050}";
+    out property <string> close: "\u{e5cd}";
+    out property <string> link: "\u{e157}";
+    out property <string> branch: "\u{e0b6}";
+}
+
+export component Icon inherits Text {
+    font-family: "Material Icons Outlined";
+    font-size: 18px;
+    color: Theme.fg-secondary;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+}

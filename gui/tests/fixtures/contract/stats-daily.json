@@ -1,0 +1,38 @@
+{
+  "method": "inocode/stats/daily",
+  "request": {
+    "days": 14
+  },
+  "response": {
+    "days": [
+      {
+        "date": "2026-11-11",
+        "requests": 120,
+        "tokens": 730000,
+        "quotaPrimaryPercent": 5.5,
+        "quotaSecondaryPercent": 1.2,
+        "models": [
+          {
+            "model": "gpt-5.6-luna",
+            "provider": "openai",
+            "requests": 100,
+            "tokens": 600000,
+            "avgTokensPerSecond": 61.0,
+            "quotaPrimaryPercent": 4.0,
+            "quotaSecondaryPercent": 0.9
+          },
+          {
+            "model": "claude-sonnet-5-5",
+            "provider": "anthropic",
+            "requests": 20,
+            "tokens": 130000,
+            "avgTokensPerSecond": 27.5,
+            "quotaPrimaryPercent": 1.5,
+            "quotaSecondaryPercent": 0.3
+          }
+        ]
+      }
+    ]
+  },
+  "_doc": "inocode/stats/daily: totals per day plus per-model parts, each with its own speed (no top-level speed)"
+}

@@ -1,0 +1,543 @@
+import { Theme, PopupLimit } from "theme.slint";
+import { Icon, Glyph } from "icons.slint";
+import { IconButton } from "widgets.slint";
+import { CompareState } from "compare.slint";
+
+// Composer pickers laid out like the desktop client's: an "intelligence" dropdown
+// (effort, speed, model list, Daybreak), a permission dropdown with a Full access
+// confirmation, and the location / project pickers under the composer.
+// Colours, radii and fonts stay with the InoCode theme.
+
+export struct MenuRow {
+    label: string,
+    desc: string,
+    selected: bool,
+    disabled: bool,
+    locked: bool,
+    // The heading of a provider's section (it opens and closes) and whether the section is open
+    heading: bool,
+    expanded: bool,
+}
+
+export struct IntelligenceState {
+    trigger: string,
+    efforts: [string],
+    effort-index: int,
+    effort-enabled: bool,
+    effort-label: string,
+    models: [MenuRow],
+    loading: bool,
+    // The uses to narrow the list by ("すべて" first), the chosen one, and the attribution of the data
+    uses-a: [string],
+    uses-b: [string],
+    use-index: int,
+    credit: string,
+    // No model is chosen: nothing can be sent
+    missing: bool,
+    ultra-warning: bool,
+    can-reset: bool,
+}
+
+export struct PermState {
+    trigger: string,
+    danger: bool,
+    rows: [MenuRow],
+}
+
+export struct ProjectState {
+    location: string,
+    project: string,
+    projects: [MenuRow],
+}
+
+component SectionLabel inherits Text {
+    color: Theme.fg-tertiary;
+    font-size: 11px;
+    height: 24px;
+    vertical-alignment: center;
+}
+
+// One selectable row: radio check on the right, lock icon for locked models.
+component MenuItem inherits Rectangle {
+    in property <MenuRow> item;
+    // A model under the heading of its provider
+    in property <bool> indent: false;
+    callback picked;
+
+    height: root.item.desc == "" ? 28px : 44px;
+    border-radius: 6px;
+    background: ta.has-hover && !root.item.disabled ? Theme.hover : transparent;
+
+    HorizontalLayout {
+        padding-left: root.indent ? 20px : 8px;
+        padding-right: 8px;
+        spacing: 6px;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                text: root.item.label;
+                color: root.item.disabled ? Theme.fg-tertiary : root.item.heading ? Theme.fg-secondary : Theme.fg;
+                font-size: root.item.heading ? 12px : 13px;
+                font-weight: root.item.heading ? 700 : 400;
+                overflow: elide;
+            }
+            if root.item.desc != "": Text {
+                text: root.item.desc;
+                color: Theme.fg-tertiary;
+                font-size: 11px;
+                overflow: elide;
+            }
+        }
+        if root.item.locked: Icon { width: 14px; text: "\u{e897}"; font-size: 14px; color: Theme.fg-tertiary; }
+        if root.item.selected && !root.item.heading: Icon { width: 16px; text: "\u{e5ca}"; font-size: 16px; color: Theme.fg; }
+        if root.item.heading: Icon { width: 16px; text: root.item.expanded ? Glyph.expand-less : Glyph.expand-more; font-size: 16px; color: Theme.fg-tertiary; }
+    }
+    ta := TouchArea {
+        mouse-cursor: root.item.disabled ? MouseCursor.default : MouseCursor.pointer;
+        clicked => {
+            if (!root.item.disabled) {
+                root.picked();
+            }
+        }
+    }
+}
+
+// A model of the picker: the name and, at the right, what it costs (one line).
+component ModelItem inherits Rectangle {
+    in property <MenuRow> item;
+    callback picked;
+    height: 28px;
+    border-radius: 6px;
+    background: ta.has-hover ? Theme.hover : transparent;
+    HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 8px;
+        spacing: 6px;
+        Text { text: root.item.label; color: Theme.fg; font-size: 13px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+        Text { text: root.item.desc; color: Theme.fg-tertiary; font-size: 11px; vertical-alignment: center; }
+        Rectangle {
+            width: 16px;
+            if root.item.selected: Icon { text: "\u{e5ca}"; font-size: 16px; color: Theme.fg; }
+        }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.picked(); } }
+}
+
+component PopupSurface inherits Rectangle {
+    border-radius: 10px;
+    background: Theme.composer;
+    border-width: 1px;
+    border-color: Theme.border;
+    drop-shadow-blur: 18px;
+    drop-shadow-color: #00000040;
+    drop-shadow-offset-y: 4px;
+}
+
+// Trigger chip shared by the dropdowns.
+export component TriggerChip inherits Rectangle {
+    in property <string> label;
+    in property <color> tint: Theme.fg;
+    in property <string> glyph;
+    callback clicked;
+    height: 28px;
+    width: row.preferred-width + 8px;
+    border-radius: Theme.radius-row;
+    background: ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
+    row := HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 2px;
+        spacing: 3px;
+        alignment: center;
+        if root.glyph != "": Icon { width: 16px; text: root.glyph; font-size: 14px; color: root.tint; }
+        Text { text: root.label; color: root.tint; font-size: 12px; vertical-alignment: center; }
+        Icon { width: 14px; text: Glyph.expand-more; font-size: 14px; color: Theme.fg-tertiary; }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Reasoning slider: one step per effort the model supports, filled from the left in blue
+// with a round thumb; click or drag to choose.
+component EffortSlider inherits Rectangle {
+    in property <int> steps;
+    in property <int> value;
+    callback picked(int);
+
+    height: 34px;
+    border-radius: 17px;
+    background: Theme.hover;
+
+    function select-at(x: length) {
+        let s = Math.round((x - 15px) / (root.width - 30px) * (root.steps - 1));
+        root.picked(Math.max(0, Math.min(root.steps - 1, s)));
+    }
+    property <length> thumb-x: root.steps <= 1 ? 0px : (root.width - 30px) * root.value / (root.steps - 1);
+
+    // filled part
+    Rectangle {
+        x: 2px;
+        y: 2px;
+        height: parent.height - 4px;
+        width: root.thumb-x + 28px;
+        border-radius: 15px;
+        background: Theme.accent;
+    }
+    // step dots
+    for i in root.steps: Rectangle {
+        x: 15px + (root.width - 30px) * i / max(1, root.steps - 1) - 2px;
+        y: (parent.height - 4px) / 2;
+        width: 4px;
+        height: 4px;
+        border-radius: 2px;
+        background: i <= root.value ? #ffffff66 : Theme.fg-tertiary;
+    }
+    // thumb
+    Rectangle {
+        x: root.thumb-x;
+        y: 2px;
+        width: 30px;
+        height: 30px;
+        border-radius: 15px;
+        background: #ffffff;
+        drop-shadow-blur: 4px;
+        drop-shadow-color: #00000055;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
+                root.select-at(self.mouse-x);
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                root.select-at(self.mouse-x);
+            }
+        }
+    }
+}
+
+component Separator inherits Rectangle {
+    height: 9px;
+    Rectangle { y: 4px; height: 1px; background: Theme.border; }
+}
+
+// Lets a test entry (INOCODE_GUI_OPEN=picker) open the model popup without the keyboard.
+export global PickerDemo {
+    in-out property <bool> open: false;
+}
+
+// Model, reasoning effort and Daybreak in one popup (Ctrl+Shift+M): search, Daybreak,
+// the model list, then the reasoning slider for the selected model.
+export component IntelligenceMenu inherits Rectangle {
+    in property <IntelligenceState> state;
+    callback search(string);
+    callback pick-effort(int);
+    callback pick-model(int);
+    callback pick-use(int);
+    callback reset;
+
+    public function open() { pop.show(); }
+    property <bool> demo: PickerDemo.open;
+    changed demo => { if (self.demo) { pop.show(); } }
+
+    height: 28px;
+    width: chip.width;
+    chip := TriggerChip {
+        label: root.state.loading ? "モデルを読み込み中…" : root.state.trigger;
+        tint: root.state.missing ? Theme.warning : Theme.fg;
+        clicked => { pop.show(); }
+    }
+    pop := PopupWindow {
+        // Only a click outside (or Esc) closes it: model rows, slider, Fast and reset stay open.
+        close-policy: PopupClosePolicy.close-on-click-outside;
+        x: root.width - 300px;
+        y: -(self.height + 12px);
+        width: 300px;
+        height: min(lay.preferred-height + 8px, max(120px, root.absolute-position.y - 16px));
+        PopupSurface {
+            // The search box (top) and the reasoning bar (bottom) stay; only the list of models
+            // scrolls, and it gets shorter when the window is low.
+            lay := VerticalLayout {
+                padding: 6px;
+                spacing: 1px;
+
+                // Search (the one addition to the official layout). The whole box is the input.
+                Rectangle {
+                    height: 30px;
+                    border-radius: 6px;
+                    background: Theme.hover;
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        spacing: 6px;
+                        Icon { width: 16px; text: Glyph.search; font-size: 14px; color: Theme.fg-tertiary; }
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            si := TextInput {
+                                selection-foreground-color: Theme.fg;
+                                selection-background-color: #4d8ff566;
+                                x: 0px;
+                                y: 0px;
+                                width: parent.width;
+                                height: parent.height;
+                                vertical-alignment: center;
+                                font-size: 12px;
+                                color: Theme.fg;
+                                single-line: true;
+                                edited => { root.search(self.text); }
+                            }
+                            if si.text == "" && si.preedit-text == "": Text {
+                                x: 0px;
+                                y: 0px;
+                                height: parent.height;
+                                text: "モデルを検索";
+                                color: Theme.fg-tertiary;
+                                font-size: 12px;
+                                horizontal-alignment: left;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                    TouchArea {
+                        mouse-cursor: MouseCursor.text;
+                        clicked => { si.focus(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    SectionLabel { text: "モデルを選択"; horizontal-stretch: 1; }
+                    IconButton {
+                        glyph: "\u{e265}";
+                        icon-size: 14px;
+                        box-size: 22px;
+                        y: 1px;
+                        clicked => {
+                            pop.close();
+                            CompareState.open = true;
+                            CompareState.opened();
+                        }
+                    }
+                }
+                if root.state.loading: Text {
+                    text: "モデルを読み込み中…";
+                    color: Theme.fg-tertiary;
+                    font-size: 12px;
+                    height: 28px;
+                    vertical-alignment: center;
+                    x: 8px;
+                }
+                Flickable {
+                    // The rows with a second line (rank, price) are taller than 28px: the height
+                    // is the rows' own, or the end of the list is cut off and out of reach.
+                    min-height: 56px;
+                    preferred-height: min(rows.preferred-height, 224px);
+                    vertical-stretch: 1;
+                    content-height: rows.preferred-height;
+                    rows := VerticalLayout {
+                        width: parent.width;
+                        for r[i] in root.state.models: Rectangle {
+                            height: 28px;
+                            if r.heading: MenuItem {
+                                item: r;
+                                picked => { root.pick-model(i); }
+                            }
+                            if !r.heading: ModelItem {
+                                item: r;
+                                picked => { root.pick-model(i); }
+                            }
+                        }
+                    }
+                }
+
+                if root.state.effort-enabled: Separator { }
+                if root.state.effort-enabled: Rectangle {
+                    height: 28px;
+                    Text {
+                        text: root.state.effort-label;
+                        color: Theme.accent;
+                        font-size: 14px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    if root.state.can-reset: IconButton {
+                        x: parent.width - self.width - 2px;
+                        y: 1px;
+                        glyph: "\u{e166}";
+                        clicked => { root.reset(); }
+                    }
+                }
+                if root.state.effort-enabled: Rectangle {
+                    height: 42px;
+                    EffortSlider {
+                        x: 8px;
+                        y: 4px;
+                        width: parent.width - 16px;
+                        steps: root.state.efforts.length;
+                        value: root.state.effort-index;
+                        picked(i) => { root.pick-effort(i); }
+                    }
+                }
+                if root.state.ultra-warning: Text {
+                    text: "利用枠の消費が速くなります";
+                    color: Theme.warning;
+                    font-size: 11px;
+                    height: 20px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}
+
+// Permission dropdown: Ask for approval / Approve for me / Full access / Custom / Managed.
+export component PermMenu inherits Rectangle {
+    in property <PermState> state;
+    callback pick(int);
+
+    height: 28px;
+    width: chip.width;
+    chip := TriggerChip {
+        label: root.state.trigger;
+        glyph: root.state.danger ? Glyph.shield : "";
+        tint: root.state.danger ? Theme.warning : Theme.fg-secondary;
+        clicked => { pop.show(); }
+    }
+    pop := PopupWindow {
+        x: 0px;
+        y: -(self.height + 12px);
+        width: 300px;
+        height: min(lay.preferred-height + 8px, max(120px, root.absolute-position.y - 16px));
+        PopupSurface {
+          Flickable {
+            content-height: lay.preferred-height + 8px;
+            lay := VerticalLayout {
+                width: parent.width;
+                padding: 6px;
+                spacing: 1px;
+                SectionLabel { text: "InoCode アクションの承認方法"; }
+                for r[i] in root.state.rows: MenuItem {
+                    item: r;
+                    picked => { root.pick(i); }
+                }
+            }
+          }
+        }
+    }
+}
+
+// "Turn on Full Access?" confirmation shown over the window.
+export component FullAccessDialog inherits Rectangle {
+    callback confirm;
+    callback cancel;
+    background: #00000066;
+    TouchArea { }
+    Rectangle {
+        width: 420px;
+        height: col.preferred-height + 8px;
+        border-radius: 14px;
+        background: Theme.composer;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 30px;
+        drop-shadow-color: #00000066;
+        col := VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+            Text { text: "フルアクセスをオンにしますか？"; color: Theme.fg; font-size: 16px; font-weight: 600; }
+            Text {
+                text: "InoCode は、あなたの許可なく、このコンピューター上のどこでもコマンドを実行し、インターネットを使用し、ファイルを作成・編集できるようになります。これには以下が含まれますが、これらに限定されません。";
+                color: Theme.fg-secondary;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+            for item[i] in [
+                { label: "ファイルとフォルダー", desc: "このコンピューター上の任意の場所にあるファイルを読み取り、作成、変更、アップロード、削除する" },
+                { label: "ターミナルコマンド", desc: "コマンドの実行、ソフトウェアのインストール、システム設定の変更" },
+                { label: "インターネットと連携アプリ", desc: "ウェブサイトにアクセスし、データを送信し、有効なプラグインを使用する" },
+            ]: VerticalLayout {
+                Text { text: item.label; color: Theme.fg; font-size: 13px; font-weight: 600; }
+                Text { text: item.desc; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
+            }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                Rectangle {
+                    width: ct.preferred-width + 28px;
+                    height: 30px;
+                    border-radius: Theme.radius-row;
+                    background: ca.has-hover ? Theme.pressed : Theme.selected;
+                    ct := Text { text: "キャンセルする"; color: Theme.fg; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+                    ca := TouchArea { mouse-cursor: pointer; clicked => { root.cancel(); } }
+                }
+                Rectangle {
+                    width: ot.preferred-width + 28px;
+                    height: 30px;
+                    border-radius: Theme.radius-row;
+                    background: oa.has-hover ? Theme.fg-secondary : Theme.fg;
+                    ot := Text { text: "確認"; color: Theme.surface; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+                    oa := TouchArea { mouse-cursor: pointer; clicked => { root.confirm(); } }
+                }
+            }
+        }
+    }
+}
+
+// Row under the composer on a new chat: where to work and in which project.
+export component LocationRow inherits HorizontalLayout {
+    in property <ProjectState> state;
+    callback pick-project(int);
+    callback choose-folder;
+    spacing: 2px;
+    padding-left: 6px;
+    alignment: start;
+
+    Rectangle {
+        height: 28px;
+        width: pc.width;
+        pc := TriggerChip {
+            glyph: Glyph.folder;
+            label: root.state.project;
+            tint: Theme.fg-secondary;
+            clicked => { ppop.show(); }
+        }
+        ppop := PopupWindow {
+            x: 0px;
+            y: 32px;
+            width: 300px;
+            height: min(pl.preferred-height + 8px, max(120px, PopupLimit.window-height - pc.absolute-position.y - 32px - 12px));
+            PopupSurface {
+              Flickable {
+                content-height: pl.preferred-height + 8px;
+                pl := VerticalLayout {
+                    width: parent.width;
+                    padding: 6px;
+                    spacing: 1px;
+                    SectionLabel { text: "プロジェクトを選択"; }
+                    if root.state.projects.length == 0: Text {
+                        text: "プロジェクトが見つかりません";
+                        color: Theme.fg-tertiary;
+                        font-size: 12px;
+                        height: 28px;
+                        vertical-alignment: center;
+                        x: 8px;
+                    }
+                    for r[i] in root.state.projects: MenuItem {
+                        item: r;
+                        picked => { root.pick-project(i); ppop.close(); }
+                    }
+                    MenuItem {
+                        item: { label: "フォルダを追加…", desc: "", selected: false, disabled: false, locked: false };
+                        picked => { ppop.close(); root.choose-folder(); }
+                    }
+                }
+              }
+            }
+        }
+    }
+}

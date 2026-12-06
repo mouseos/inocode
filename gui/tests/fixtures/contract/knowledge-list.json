@@ -1,0 +1,63 @@
+{
+  "method": "inocode/knowledge/list",
+  "request": {
+    "scope": "project",
+    "cwd": "D:\\work\\demo-project",
+    "limit": 50
+  },
+  "response": {
+    "records": [
+      {
+        "id": "rule-no-force-push",
+        "kind": "rule",
+        "title": "main への force push 禁止",
+        "summary": "main ブランチへの force push は行わない",
+        "scope": "project",
+        "status": "verified",
+        "confidence": "high",
+        "updatedAt": "2026-11-10T09:12:00Z",
+        "createdBy": "gpt-5.6-luna"
+      },
+      {
+        "id": "failure-sqlite-lock-001",
+        "kind": "failure_case",
+        "title": "SQLite の並行書き込みでロック失敗",
+        "summary": "複数プロセスから index.sqlite に同時書き込みすると database is locked",
+        "scope": "project",
+        "status": "verified",
+        "confidence": "medium",
+        "updatedAt": "2026-11-09T18:40:00Z",
+        "createdBy": "user"
+      },
+      {
+        "id": "failure-npm-ci-002",
+        "kind": "failure_case",
+        "title": "npm ci が lockfile 不一致で失敗",
+        "summary": "package-lock.json を更新せずに依存を変えると npm ci が止まる",
+        "scope": "project",
+        "status": "unverified",
+        "confidence": "low",
+        "createdBy": "gpt-5.6-luna",
+        "updatedAt": "2026-11-11T08:05:00Z"
+      },
+      {
+        "id": "rule-no-rm-rf",
+        "kind": "rule",
+        "title": "プロジェクト外で rm -rf を実行しない",
+        "summary": "削除は作業ディレクトリの中だけ",
+        "scope": "project",
+        "status": "unverified",
+        "confidence": "medium",
+        "createdBy": "gpt-5.6-luna",
+        "updatedAt": "2026-11-11T08:20:00Z"
+      }
+    ],
+    "counts": {
+      "rule": 2,
+      "failure_case": 3,
+      "unverified": 4,
+      "verified": 1
+    }
+  },
+  "note": "scope=project の例。kind/status/query/cursor は省略可。nextCursor は続きがあるときだけ付く。 counts は scope 内の全件の、種類ごと(rule、failure_case、issue、decision、fact、contract、procedure)と状態ごと(unverified、verified、superseded、retracted)の件数。records の createdBy は作成者(user、advisor、モデル名など)。"
+}

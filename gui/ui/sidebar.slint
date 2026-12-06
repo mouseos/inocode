@@ -1,0 +1,173 @@
+import { Theme } from "theme.slint";
+import { Icon, Glyph } from "icons.slint";
+import { IconButton, NavRow } from "widgets.slint";
+import { SidebarState } from "menus.slint";
+import { PaletteState } from "palette.slint";
+
+export struct ChatItem {
+    id: string,
+    title: string,
+    // 0 none, 1 working, 2 unread, 3 error, 4 needs you
+    status: int,
+    selected: bool,
+    // 0 = session, 1 = child session (tree line)
+    depth: int,
+}
+
+export struct ProjectItem {
+    name: string,
+    cwd: string,
+    chats: [ChatItem],
+    // The "Pinned" group at the top: no new-session button.
+    pinned: bool,
+    // The folder of the session that is open
+    current: bool,
+}
+
+component GroupHeader inherits Rectangle {
+    in property <string> label;
+    in property <bool> pinned: false;
+    in property <bool> current: false;
+    in-out property <bool> open: true;
+    callback add;
+    height: 28px;
+    border-radius: Theme.radius-row;
+    background: root.current ? Theme.selected : transparent;
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.open = !root.open; }
+    }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 4px;
+        spacing: 2px;
+        Text {
+            text: root.label;
+            color: Theme.fg-secondary;
+            font-size: Theme.group-font;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Icon {
+            width: 14px;
+            text: root.open ? Glyph.expand-more : Glyph.chevron-right;
+            font-size: 14px;
+            color: Theme.fg-tertiary;
+        }
+        Rectangle { horizontal-stretch: 1; }
+        if !root.pinned: sortbtn := IconButton {
+            glyph: Glyph.swap-vert;
+            icon-size: 15px;
+            y: 2px;
+            clicked => { SidebarState.open-menu("sort", "", self.absolute-position.x, self.absolute-position.y + self.height); }
+        }
+        if !root.pinned: IconButton { glyph: Glyph.add; icon-size: 17px; y: 2px; clicked => { root.add(); } }
+    }
+}
+
+component ProjectGroup inherits VerticalLayout {
+    in property <ProjectItem> project;
+    callback open-thread(string);
+    callback new-in(string);
+    property <bool> open: true;
+    spacing: Theme.stack-gap;
+    GroupHeader {
+        label: root.project.name;
+        pinned: root.project.pinned;
+        current: root.project.current;
+        open <=> root.open;
+        add => { root.new-in(root.project.cwd); }
+    }
+    if root.open: VerticalLayout {
+        spacing: Theme.stack-gap;
+        for chat in root.project.chats: NavRow {
+            label: chat.title;
+            status: chat.status;
+            selected: chat.selected;
+            tree: chat.depth > 0;
+            indent: chat.depth > 0 ? 8px : 0px;
+            has-menu: true;
+            editing: SidebarState.rename-id == chat.id;
+            edit-text: chat.title;
+            clicked => { root.open-thread(chat.id); }
+            menu(x, y) => { SidebarState.open-menu("thread", chat.id, x, y); }
+            edit-accepted(t) => { SidebarState.commit-rename(chat.id, t); }
+            edit-cancelled => { SidebarState.rename-id = ""; }
+        }
+    }
+}
+
+export component Sidebar inherits Rectangle {
+    in property <[ProjectItem]> projects;
+    in property <string> user-name: "ローカル";
+    in property <bool> logged-in: true;
+    callback new-chat;
+    callback new-chat-in(string);
+    callback open-thread(string);
+    callback login;
+    callback open-settings;
+
+    background: Theme.sidebar;
+    preferred-width: Theme.sidebar-width;
+    min-width: 220px;
+    max-width: 380px;
+    horizontal-stretch: 0;
+
+    VerticalLayout {
+        padding: 8px;
+        padding-top: 4px;
+        padding-bottom: 0px;
+        spacing: Theme.stack-gap;
+
+        NavRow { glyph: Glyph.add; label: "新規作成"; clicked => { root.new-chat(); } }
+        NavRow { glyph: Glyph.search; label: "検索"; clicked => { PaletteState.open = true; } }
+        more := NavRow {
+            glyph: Glyph.more-horiz;
+            label: "その他";
+            clicked => { SidebarState.open-menu("more", "", self.absolute-position.x, self.absolute-position.y + self.height); }
+        }
+
+        Rectangle { height: 8px; }
+
+        Flickable {
+            content-height: content.preferred-height;
+            content := VerticalLayout {
+                width: parent.width;
+                spacing: 10px;
+                alignment: start;
+                if root.projects.length == 0: Text {
+                    text: "セッションはありません";
+                    color: Theme.fg-tertiary;
+                    font-size: Theme.row-font;
+                    horizontal-alignment: center;
+                    height: 40px;
+                }
+                for project in root.projects: ProjectGroup {
+                    project: project;
+                    open-thread(id) => { root.open-thread(id); }
+                    new-in(cwd) => { root.new-chat-in(cwd); }
+                }
+                if SidebarState.has-more: NavRow {
+                    label: "さらに表示";
+                    clicked => { SidebarState.load-more(); }
+                }
+            }
+        }
+
+        // Footer: the settings.
+        Rectangle {
+            height: 44px;
+            background: sa.has-hover ? Theme.hover : transparent;
+            border-radius: Theme.radius-row;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 10px;
+                Icon { width: 20px; text: Glyph.settings; font-size: 18px; color: Theme.fg-secondary; }
+                Text { text: "設定"; color: Theme.fg; font-size: Theme.row-font; font-weight: 500; vertical-alignment: center; horizontal-stretch: 1; }
+            }
+            sa := TouchArea { mouse-cursor: pointer; clicked => { root.open-settings(); } }
+        }
+    }
+}
