@@ -822,9 +822,11 @@ mention it otherwise.";
 const COMPACTION_GUIDE: &str = "\n\nWhen the conversation grows long, inocode replaces its \
 earlier part with a message in <inocode-compaction> tags: a record of the tool calls made and \
 a summary of the work. inocode writes it, not the person. The person's messages before it are \
-their earlier requests, kept word for word; the work on them stands as the summary says, and \
-their answers are in the summary, not missing. Do not start those requests again: go on with \
-the person's latest request from where the summary says the work stands. When the task needs \
+their earlier requests, kept word for word, each marked handled in an <inocode-note>; the \
+work on them stands as the summary says, and their answers are in the summary, not missing. \
+Do not start those requests again: go on with the person's latest request from where the \
+summary says the work stands. When the summary seems to forbid what the latest request asks, \
+the latest request decides. When the task needs \
 a detail the summary leaves out, read the earlier messages with recall from_seq instead of \
 doing the work again.";
 

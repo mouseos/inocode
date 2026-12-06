@@ -26,6 +26,10 @@ const KIND: &str = "compaction:";
 /// The tag around the compaction message, so that it reads as inocode's and
 /// not as the person's (docs/evidence/harness-notes.md).
 pub(crate) const COMPACTION_TAG: &str = "inocode-compaction";
+/// Added, in what is sent, to each of the person's earlier requests kept
+/// before a compaction, so that they are not taken for open requests.
+pub(crate) const HANDLED_NOTE: &str = "<inocode-note>inocode: an earlier request, handled \
+before the summary that follows; it is not a new request.</inocode-note>";
 
 /// Share of the window above which a person's message from an earlier turn,
 /// kept before a compaction, is sent shortened with its whole text saved.
@@ -50,10 +54,13 @@ by your summary so that the work can go on in a shorter context; the most recent
 stay as they are. Do not call tools. ";
 const SUMMARY_CONTENT: &str = "Write the summary for yourself, to continue exactly where the \
 work stands: what the person asked for and the constraints they set; what has been done and \
-how it was verified; what remains, in order; decisions and their reasons; and the exact file \
-paths, identifiers, commands, values, and error messages that the remaining work needs. If \
-the person asked for replies in a language, name it. Say plainly which steps are finished and which are not. Do not restate the project rules or the \
-plan; they are kept separately. Answer with the summary only.";
+how it was verified; what remains of what the person asked, in order; decisions and their \
+reasons; and the exact file paths, identifiers, commands, values, and error messages that the \
+remaining work needs. If the person asked for replies in a language, name it. Say plainly \
+which steps are finished and which are not. State facts, not orders: do not write what to do \
+or not to do next beyond what the person asked, since the person's later messages decide the \
+work. Do not restate the project rules or the plan; they are kept separately. Answer with the \
+summary only.";
 
 /// The seq up to which a compaction message replaced the history.
 fn replaced_up_to(message: &Message) -> Option<i64> {
@@ -103,6 +110,22 @@ pub(crate) fn assemble(stored: Vec<StoredMessage>) -> Vec<(i64, Message)> {
             tail.push((item.seq, item.message));
         } else if is_person(&item.message) {
             head.push((item.seq, item.message));
+        }
+    }
+    // The person's latest message is the request being worked on; the ones
+    // before it were handled, as the summary says.
+    let latest_person = head
+        .iter()
+        .chain(&tail)
+        .filter(|(_, message)| is_person(message))
+        .map(|(seq, _)| *seq)
+        .max();
+    for (seq, message) in &mut head {
+        if Some(*seq) == latest_person {
+            continue;
+        }
+        if let Body::User { parts, .. } = &mut message.body {
+            parts.push(HANDLED_NOTE.to_string());
         }
     }
     head.extend(summary);
@@ -669,6 +692,35 @@ mod tests {
         ]));
         let seqs: Vec<i64> = sent.iter().map(|(seq, _)| *seq).collect();
         assert_eq!(seqs, [1, 7, 4, 5, 6]);
+        let noted = |message: &Message| match &message.body {
+            Body::User { parts, .. } => parts.iter().any(|part| part == HANDLED_NOTE),
+            _ => false,
+        };
+        assert!(noted(&sent[0].1), "the earlier request is marked handled");
+        assert!(!noted(&sent[2].1), "the latest request is not");
+    }
+
+    #[test]
+    fn the_request_being_worked_on_is_not_marked_handled() {
+        let summary = Message {
+            id: String::new(),
+            body: Body::User {
+                from: Speaker::Harness("compaction:3".into()),
+                parts: vec!["record".into(), "summary".into()],
+                images: Vec::new(),
+            },
+        };
+        let sent = assemble(stored(vec![
+            person("only"),
+            call("a"),
+            result("a"),
+            summary,
+            call("b"),
+        ]));
+        let Body::User { parts, .. } = &sent[0].1.body else {
+            panic!("the person's message comes first");
+        };
+        assert!(!parts.iter().any(|part| part == HANDLED_NOTE));
     }
 
     #[test]
