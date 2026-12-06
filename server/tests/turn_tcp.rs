@@ -401,6 +401,56 @@ async fn prod_rule(store: &Store) {
     store.approve_enforcement(ask).await.expect("approve");
 }
 
+#[tokio::test]
+async fn a_blocked_call_is_told_the_rule_in_its_words_and_a_second_one_to_stop_trying() {
+    with_timeout(async {
+        let project = database().with_extension("project");
+        std::fs::create_dir_all(&project).expect("project");
+        let mock = scripted(vec![
+            tool_turn("s1", "shell", json!({"command": "npm install"})),
+            tool_turn("s2", "shell", json!({"command": "NPM install --force"})),
+            vec![sse_delta("could not install"), finish("stop"), sse_done()],
+        ])
+        .await;
+        let (core, store) = core_and_store(&mock).await;
+        let rule = store
+            .add_rule(None, "Never run npm install; the lock file is checked in.")
+            .await
+            .expect("rule");
+        store
+            .propose_enforcement(
+                rule,
+                inocode_core::rules::Enforcement {
+                    tool: "shell".into(),
+                    patterns: vec!["npm install".into()],
+                    action: inocode_core::rules::Action::Block,
+                },
+            )
+            .await
+            .expect("propose");
+        store.approve_enforcement(rule).await.expect("approve");
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let thread = project_thread(&mut client, &project).await;
+
+        let events = turn(&mut client, 2, thread, "set up the project").await;
+        let results = tool_results(&events);
+        assert_eq!(results.len(), 2, "{results:?}");
+        assert!(
+            results[0].contains("the lock file is checked in"),
+            "{}",
+            results[0]
+        );
+        assert!(!results[0].contains("has now blocked"), "{}", results[0]);
+        assert!(
+            results[1].contains("has now blocked 2 calls"),
+            "{}",
+            results[1]
+        );
+    })
+    .await;
+}
+
 /// Reads frames of `turn/start` on `stream_id` until its first approval
 /// prompt; that prompt.
 async fn until_prompt(client: &mut Client, stream_id: u64) -> Value {
