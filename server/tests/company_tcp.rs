@@ -311,6 +311,18 @@ async fn a_debate_goes_back_and_forth_until_one_accepts_the_other_design() {
             debated.ends_with("Agreed design:\nplan B: tokens expire after a day"),
             "{debated}"
         );
+        // Each speech is shown with who speaks, before its steps.
+        let speakers: Vec<String> = events
+            .iter()
+            .filter(|event| event["event"] == "helper")
+            .map(|event| &event["result"]["step"])
+            .filter(|step| step["kind"] == "speaker")
+            .map(|step| format!("{} {}", step["turn"], step["name"].as_str().unwrap_or("")))
+            .collect();
+        assert_eq!(speakers.len(), 3, "{speakers:?}");
+        assert!(speakers[0].starts_with("0 the lead agent ("), "{speakers:?}");
+        assert_eq!(speakers[1], "1 doubter (listed/glm-reviewer)", "{speakers:?}");
+        assert!(speakers[2].starts_with("2 the lead agent ("), "{speakers:?}");
         // The member was shown the lead's design to answer.
         let sent = chats(&reviewer)[0].body["messages"].to_string();
         assert!(sent.contains("plan A: tokens never expire"), "{sent}");

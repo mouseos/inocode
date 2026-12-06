@@ -22,10 +22,15 @@
 - 両者とも、読むだけの手伝い（`find` と `read`）として動く。発言の形は「`Problems:`（相手の設計の問題、なければ none）→ `Design:`（直した設計の全文）→ 判定の行」。
 - 返事：合意した設計と、途中で挙がった問題の一覧。合意しなければ、最後の設計と、相手がまだ受け入れていないこと。
 
+## 画面に見せること
+
+- ユーザーの判断（2026-12-07）：GUI のモックについて「これだと各社員が何をしているのかやllm同士の議論が見えにくい」。議論の見せ方に「会話の中で発言を交互に」を選んだ（エンジンが発言ごとに知らせを送るよう変えることを含む選択肢）。
+- 作り：発言ごとの手順はもともと `helper` の知らせ（`docs/evidence/helper-steps.md`）で送っていた。足りなかった「誰の発言か」を、各発言の前の `{kind: "speaker", turn, name}` で送る。画面の表示なので、効き目を測る研究は当てはまらない（UNSUPPORTED_APPROVED のまま）。
+
 ## 検証
 
 - 単体テスト：`a_debater_agrees_only_with_the_verdict_line_last`（判定は最後の行だけ、判定がなければ合意しない）。
-- TCP テスト：`a_debate_goes_back_and_forth_until_one_accepts_the_other_design`（主の最初の案 → 別の会社のメンバーが直す → 主が受け入れて止まる）。
+- TCP テスト：`a_debate_goes_back_and_forth_until_one_accepts_the_other_design`（主の最初の案 → 別の会社のメンバーが直す → 主が受け入れて止まる。各発言の前に話す側が `speaker` で届く）。
 - 効果：下の実測。
 
 ## 実測（プロジェクト内の実測、2026-12-06）

@@ -14,6 +14,7 @@ import { PromptState, QuestionCard, QueueList, ErrorBanner } from "prompts.slint
 import { MarkdownView } from "markdown.slint";
 import { ReplyState, ReplyChips, RefChip } from "reply.slint";
 import { CardView } from "cards.slint";
+import { DebateView } from "debate.slint";
 import { GitState, GitChip, GitPanel } from "git_panel.slint";
 import { GoalState, GoalCards } from "goal.slint";
 import { ImportState, ImportBar } from "import_page.slint";
@@ -552,6 +553,7 @@ component ChatView inherits Rectangle {
                         }
                     }
                     if m.role == "card": CardView { card: m.card; index: mi; }
+                    if m.role == "debate": DebateView { debate: m.debate; }
                     if m.role == "tool": ToolRow { text: m.text; detail: m.detail; diff: m.diff; running: m.running; blocks: m.blocks; index: mi; }
                     if m.role == "tool" && m.blocks.length > 0 && AppState.plan-mode: HorizontalLayout {
                         alignment: start;

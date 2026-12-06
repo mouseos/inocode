@@ -1,5 +1,5 @@
 import { Theme } from "../theme.slint";
-import { MockData } from "../mock_data.slint";
+import { MockData, MockMember } from "../mock_data.slint";
 import { Tag } from "g_widgets.slint";
 import { Icon } from "../icons.slint";
 import { LogRow, LogList } from "log_rows.slint";
@@ -247,6 +247,49 @@ component AgentLine inherits Rectangle {
     }
 }
 
+// A member: who, on which model, what it is doing now, and its last steps. Pressing it opens its thread.
+component MemberCard inherits Rectangle {
+    in property <MockMember> member;
+    in property <bool> pulse;
+    property <bool> busy: root.member.state == "running" || root.member.state == "debating";
+    height: body.preferred-height;
+    border-radius: Theme.radius-row + 2px;
+    background: ma.has-hover ? Theme.hover : Theme.bubble;
+    body := VerticalLayout {
+        padding: 10px;
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 4px;
+        HorizontalLayout {
+            height: 22px;
+            spacing: 10px;
+            Rectangle {
+                width: 6px;
+                Cell { y: 8px; state: root.busy ? "running" : root.member.state == "waiting" ? "waiting" : "idle"; pulse: root.pulse; }
+            }
+            Text { text: root.member.name; color: Theme.fg; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+            Text { text: root.member.model; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
+            Text { text: root.member.role; color: Theme.fg-tertiary; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+            Text {
+                text: root.member.state-label;
+                color: root.member.state == "waiting" ? Theme.warning : root.busy ? Theme.fg : Theme.fg-tertiary;
+                font-size: 12px;
+                vertical-alignment: center;
+            }
+        }
+        Text { text: root.member.task; color: root.busy ? Theme.fg : Theme.fg-secondary; font-size: 13px; wrap: word-wrap; }
+        for s in root.member.steps: HorizontalLayout {
+            height: 20px;
+            spacing: 8px;
+            padding-left: 16px;
+            Text { text: s.verb; color: Theme.fg-tertiary; font-size: 12px; vertical-alignment: center; width: 36px; }
+            Text { text: s.target; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; overflow: elide; }
+            Text { text: s.note; color: s.running ? Theme.fg : Theme.fg-tertiary; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
+        }
+    }
+    ma := TouchArea { mouse-cursor: pointer; }
+}
+
 // A small heading over a group of agents: the group and how many.
 component GroupHead inherits Text {
     in property <int> count;
@@ -397,7 +440,7 @@ export component TeamTab inherits Rectangle {
     property <int> hover: -1;
     Timer {
         interval: 1400ms;
-        running: TeamState.agents.length > 0;
+        running: TeamState.agents.length > 0 || MockData.members.length > 0;
         triggered => { root.pulse = !root.pulse; }
     }
     // lines that carried a message a while ago stop moving
@@ -428,19 +471,9 @@ export component TeamTab inherits Rectangle {
                     aa := TouchArea { mouse-cursor: pointer; clicked => { MockData.add-member(); } }
                 }
             }
-            for m in MockData.members: Rectangle {
-                height: 36px;
-                border-radius: Theme.radius-row;
-                background: ma.has-hover ? Theme.hover : transparent;
-                HorizontalLayout {
-                    padding-left: 8px;
-                    padding-right: 8px;
-                    spacing: 12px;
-                    Text { text: m.name; color: Theme.fg; font-size: 13px; vertical-alignment: center; width: 120px; overflow: elide; }
-                    Text { text: m.model; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; width: 160px; overflow: elide; }
-                    Text { text: m.role; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
-                }
-                ma := TouchArea { mouse-cursor: pointer; }
+            for m in MockData.members: VerticalLayout {
+                padding-bottom: 6px;
+                MemberCard { member: m; pulse: root.pulse; }
             }
             Rectangle { height: 16px; }
             Text { text: "実行中"; color: Theme.fg; font-size: 14px; font-weight: 600; height: 32px; vertical-alignment: center; }

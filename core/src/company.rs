@@ -1503,6 +1503,10 @@ pub(crate) async fn debate(
         "Question to design for:\n{question}\n\nYou write the first design. Answer with \
          `Problems: none`, then `Design:` and your design, then `{CHANGES}`."
     );
+    let speaking = |turn: usize, name: &str| {
+        serde_json::json!({"kind": "speaker", "turn": turn, "name": name})
+    };
+    crate::explore::show(context, &DEBATER, speaking(0, &lead_name)).await;
     let mut design = match crate::explore::read_only(lead, context, &DEBATER, first, usage).await {
         Ok((answer, _)) => design_part(verdict(&answer).1).to_string(),
         Err(error) => return (error, true),
@@ -1516,6 +1520,7 @@ pub(crate) async fn debate(
             "Question to design for:\n{question}\n\nThe latest design, by {}:\n{design}",
             speakers[author].1
         );
+        crate::explore::show(context, &DEBATER, speaking(turn, name)).await;
         let answer = match crate::explore::read_only(llm, context, &DEBATER, prompt, usage).await {
             Ok((answer, _)) => answer,
             Err(error) => {

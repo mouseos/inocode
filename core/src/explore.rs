@@ -112,6 +112,11 @@ pub(crate) async fn read_only(
     answered
 }
 
+/// Shows the screens a step of `helper` that `read_only` does not send itself.
+pub(crate) async fn show(context: &Context<'_>, helper: &Helper, step: serde_json::Value) {
+    Steps { context, helper }.send(step).await;
+}
+
 /// Characters of a helper's tool result shown to the screens; the helper
 /// itself gets it whole.
 const SHOWN_RESULT_CHARS: usize = 2_000;

@@ -2,12 +2,32 @@
 //! not reach yet (ui/mock_data.slint): notes, issues, promises, the inbox, the side chat and the
 //! members. INOCODE_GUI_DEMO=refused also shows a turn the conversation's model refused.
 
-use crate::{AppState, AppWindow, MockData, MockItem, MockMember, MockMsg};
+use crate::{AppState, AppWindow, Debate, DebateTurn, Message, MockData, MockItem, MockMember, MockMsg, MockStep};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::rc::Rc;
 
 fn item(title: &str, detail: &str, done: bool) -> MockItem {
     MockItem { title: title.into(), detail: detail.into(), done }
+}
+
+fn step(verb: &str, target: &str, note: &str, running: bool) -> MockStep {
+    MockStep { verb: verb.into(), target: target.into(), note: note.into(), running }
+}
+
+fn member(name: &str, model: &str, role: &str, state: &str, label: &str, task: &str, steps: Vec<MockStep>) -> MockMember {
+    MockMember {
+        name: name.into(),
+        model: model.into(),
+        role: role.into(),
+        state: state.into(),
+        state_label: label.into(),
+        task: task.into(),
+        steps: self::model(steps),
+    }
+}
+
+fn turn(speaker: &str, verdict: i32, problems: &str, design: &str) -> DebateTurn {
+    DebateTurn { speaker: speaker.into(), verdict, problems: problems.into(), design: design.into() }
 }
 
 fn model<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
@@ -35,10 +55,15 @@ pub(crate) fn install(app: &AppWindow) {
         item("ベンチマークの集計", "ターンが終わりました", true),
     ]));
     d.set_members(model(vec![
-        MockMember { name: "設計担当".into(), model: "Claude Opus 5.5".into(), role: "議論・レビュー".into() },
-        MockMember { name: "実装担当".into(), model: "Claude Sonnet 5.5".into(), role: "委任".into() },
-        MockMember { name: "下調べ".into(), model: "Claude Haiku 5.5".into(), role: "探索".into() },
-        MockMember { name: "別の目".into(), model: "GPT luna".into(), role: "レビュー".into() },
+        member("設計担当", "Claude Opus 5.5", "議論・レビュー", "debating", "議論中", "認証の設計を 別の目 と議論しています（3/8 回目）",
+            vec![step("read", "core/src/auth.rs", "", false), step("find", "token の失効", "考え中…", true)]),
+        member("実装担当", "Claude Sonnet 5.5", "委任", "running", "作業中", "ログイン画面の入力欄が隠れるのを直す",
+            vec![step("read", "gui/ui/login.slint", "", false), step("edit", "gui/ui/login.slint", "+12 −3", false), step("run", "cargo test -p gui", "実行中…", true)]),
+        member("下調べ", "Claude Haiku 5.5", "探索", "waiting", "承認待ち", "依存の版を上げてよいか、あなたの承認を待っています",
+            vec![step("run", "cargo update -p slint", "承認待ち", true)]),
+        member("別の目", "GPT luna", "レビュー", "debating", "議論中", "認証の設計を 設計担当 と議論しています（3/8 回目）",
+            vec![step("read", "core/src/auth.rs", "", false)]),
+        member("記録係", "DeepAI（無料）", "メモ", "idle", "待機", "最後: 変更点をメモにまとめた（5 分前）", vec![]),
     ]));
     d.set_side(model(vec![
         MockMsg { user: true, text: "今の変更で壊れそうなところは？".into() },
@@ -70,6 +95,34 @@ pub(crate) fn install(app: &AppWindow) {
         }
     });
 
+    if std::env::var("INOCODE_GUI_DEMO").as_deref() == Ok("debate") {
+        let weak = app.as_weak();
+        let timer = slint::Timer::default();
+        timer.start(slint::TimerMode::SingleShot, std::time::Duration::from_secs(6), move || {
+            let Some(app) = weak.upgrade() else { return };
+            crate::view::messages_with(&app, |m| {
+                crate::view::push(m, "demo-u", "user", "/debate with 別の目 ログインのトークンの失効をどう設計する？");
+                m.push(Message {
+                    id: "demo-debate".into(),
+                    role: "debate".into(),
+                    debate: Debate {
+                        title: "トークンの失効".into(),
+                        pair: "Claude Opus 5.5 ⇄ GPT luna".into(),
+                        progress: "3/8 回目".into(),
+                        turns: model(vec![
+                            turn("Claude Opus 5.5", 0, "", "アクセストークンを 24 時間で失効させ、失効したらログインし直してもらう。"),
+                            turn("GPT luna", 1, "失効のたびにログインし直すのは重い。盗まれたトークンを止める手段も無い。", "アクセストークンは 15 分、リフレッシュトークンを 30 日にする。リフレッシュトークンはサーバーで取り消せるようにする。"),
+                            turn("Claude Opus 5.5", 1, "リフレッシュトークンを使い回すと、盗まれても気づけない。", "リフレッシュトークンは使うたびに新しいものに替え、古いものが再び使われたら、その系列を全部取り消す。"),
+                            turn("GPT luna", 3, "", ""),
+                        ]),
+                        agreed: "".into(),
+                    },
+                    ..Default::default()
+                });
+            });
+        });
+        DEMO.with(|t| *t.borrow_mut() = Some(timer));
+    }
     if std::env::var("INOCODE_GUI_DEMO").as_deref() == Ok("refused") {
         let weak = app.as_weak();
         let timer = slint::Timer::default();

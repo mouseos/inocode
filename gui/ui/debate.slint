@@ -1,0 +1,83 @@
+import { Theme } from "theme.slint";
+import { Icon, Glyph } from "icons.slint";
+
+// One speech of a debate. verdict: 0 the first design, 1 changed the other's design,
+// 2 accepted it unchanged, 3 still thinking.
+export struct DebateTurn {
+    speaker: string,
+    verdict: int,
+    problems: string,
+    design: string,
+}
+
+// A debate in the chat: the two speak in turn until one accepts the other's design.
+export struct Debate {
+    title: string,
+    pair: string,
+    progress: string,
+    turns: [DebateTurn],
+    agreed: string,
+}
+
+component VerdictTag inherits Rectangle {
+    in property <int> verdict;
+    height: 20px;
+    width: vt.preferred-width + 14px;
+    border-radius: 10px;
+    background: root.verdict == 2 ? Theme.accent.transparentize(0.82) : Theme.selected;
+    vt := Text {
+        text: root.verdict == 0 ? "最初の案" : root.verdict == 1 ? "直した" : root.verdict == 2 ? "受け入れた" : "考え中…";
+        color: root.verdict == 2 ? Theme.accent : Theme.fg-secondary;
+        font-size: 11px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+export component DebateView inherits Rectangle {
+    in property <Debate> debate;
+    property <bool> open: true;
+    border-radius: Theme.radius-row + 2px;
+    background: Theme.bubble;
+    VerticalLayout {
+        padding: 12px;
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 10px;
+        HorizontalLayout {
+            spacing: 8px;
+            height: 22px;
+            Icon { width: 16px; text: root.open ? "\u{e5cf}" : "\u{e5cc}"; font-size: 16px; color: Theme.fg-tertiary; }
+            Text { text: "議論: " + root.debate.title; color: Theme.fg; font-size: 13px; font-weight: 600; vertical-alignment: center; overflow: elide; }
+            Text { text: root.debate.pair; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+            Text { text: root.debate.progress; color: Theme.fg-tertiary; font-size: 12px; vertical-alignment: center; }
+        }
+        if root.open: VerticalLayout {
+            spacing: 12px;
+            for t in root.debate.turns: VerticalLayout {
+                spacing: 4px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    height: 20px;
+                    Text { text: t.speaker; color: Theme.fg; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                    VerdictTag { verdict: t.verdict; }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                if t.problems != "": Text { text: "問題: " + t.problems; color: Theme.fg; font-size: 13px; wrap: word-wrap; }
+                if t.design != "": Text { text: "設計: " + t.design; color: Theme.fg-secondary; font-size: 13px; wrap: word-wrap; }
+            }
+            if root.debate.agreed != "": Rectangle { height: 1px; background: Theme.border; }
+            if root.debate.agreed != "": VerticalLayout {
+                spacing: 4px;
+                Text { text: "合意した設計"; color: Theme.fg; font-size: 12px; font-weight: 600; }
+                Text { text: root.debate.agreed; color: Theme.fg; font-size: 13px; wrap: word-wrap; }
+            }
+        }
+    }
+    TouchArea {
+        height: 46px;
+        y: 0px;
+        mouse-cursor: pointer;
+        clicked => { root.open = !root.open; }
+    }
+}

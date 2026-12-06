@@ -13,10 +13,23 @@ export struct MockMsg {
     text: string,
 }
 
+// One step of a member's work: what it did and to what (a tool call), and whether it is still going on.
+export struct MockStep {
+    verb: string,
+    target: string,
+    note: string,
+    running: bool,
+}
+
+// state: running / debating / waiting / idle
 export struct MockMember {
     name: string,
     model: string,
     role: string,
+    state: string,
+    state-label: string,
+    task: string,
+    steps: [MockStep],
 }
 
 // Sample data of the engine's features that the server protocol of this GUI does not reach yet

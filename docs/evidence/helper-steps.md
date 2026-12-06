@@ -9,6 +9,7 @@
       - `{kind: "call", call_id, name, arguments}`：手伝いの道具の呼び出し。
       - `{kind: "result", call_id, content, is_error, truncated}`：その結果。画面へは 2,000 字まで（`truncated` で切ったかを示す）。手伝い自身には全部を渡す（今までどおり）。
       - `{kind: "ended", answer}` か `{kind: "ended", error}`：終わったとき。最後の答えの文は `answer` に入り、`text` としては送らない。
+      - 議論（`debate`、`helper` は `debate`）だけ：各発言の `started` の前に `{kind: "speaker", turn, name}`。`turn` は 0 が最初の案、1 からが往復の回。`name` は話す側（主なら `the lead agent (モデル)`、メンバーなら `名前 (プロバイダー/モデル)`）。直したか受け入れたかは、`ended` の `answer` の最後の行（`VERDICT: …`）で分かる。
     - ターンが知らせる先を持たない呼び出し（目標の確認の一部など）では送らない。
   - 会社のメンバーに任せた仕事（`delegate`）：
     - メンバーの子スレッドができたら、親のターンのイベント `delegated`（`result: {call_id, thread_id, member}`）を送る。画面はここから子スレッドへたどれる。

@@ -4,6 +4,7 @@ import { DiscoveryState } from "settings.slint";
 import { MdRow } from "markdown.slint";
 import { ReplyRef } from "reply.slint";
 import { ChatCard } from "cards.slint";
+import { Debate } from "debate.slint";
 
 // One row of a diff in the chat. kind: 0 context, 1 added, 2 removed, 3 file heading (text = the
 // name, added / removed = "+3" / "−1"), 4 gap between hunks, 5 note.
@@ -64,6 +65,8 @@ export struct Message {
     running: bool,
     // A card of the chat (role "card"): a guard that stopped an operation, something registered
     card: ChatCard,
+    // A debate between two models (role "debate"): their speeches in turn
+    debate: Debate,
 }
 
 // チャット画面の状態とコールバックをここに集約する。Rust は app.global::<AppState>() で触り、
