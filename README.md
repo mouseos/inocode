@@ -276,6 +276,10 @@ Claude でサインインしていれば claude.ai のコネクタ、ChatGPT で
 
 - 設計と根拠：[docs/evidence/company.md](docs/evidence/company.md)。
 
+`/debate 〈問い〉` か、モデルが道具 `debate` を使うと、モデルと別の会社の社員が設計を交互に直し合う。各発言の最後の行の `VERDICT: AGREE`（相手の設計をそのまま受け入れる）で止まり、合意しなければ最初の案の後 8 回で止まって、最後の設計と残った指摘を返す。
+
+- 設計と根拠：[docs/evidence/debate.md](docs/evidence/debate.md)。
+
 ### 返答の言語
 
 モデルは、OS の表示言語で返答する。話しかけた文から言語を推定はしない。会話の中で別の言語を頼むと、最後に頼んだ言語に変わる。OS と違う言語を既定にするには、`~/.inocode/settings.json`（`inocode.db` と同じフォルダー）に書く:

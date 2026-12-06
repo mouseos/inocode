@@ -22,6 +22,14 @@ use crate::{settings, Core, ErrorInfo, Llm};
 
 pub(crate) const DELEGATE: &str = "delegate";
 pub(crate) const REVIEW: &str = "review";
+pub(crate) const DEBATE: &str = "debate";
+/// Turns of a debate after the first proposal at most, when the two do not
+/// agree before (an engineering limit; docs/evidence/debate.md).
+pub(crate) const DEBATE_MAX_TURNS: usize = 8;
+/// The last line with which a debater accepts the other's design unchanged.
+const AGREE: &str = "VERDICT: AGREE";
+/// The last line with which a debater proposes changes.
+const CHANGES: &str = "VERDICT: CHANGES";
 /// The repository's own allow list, used only in the exact content the
 /// person approved.
 pub(crate) const REPOSITORY_FILE: &str = ".inocode/models.json";
@@ -887,6 +895,34 @@ pub(crate) fn review_spec(company: &Company) -> ToolSpec {
     }
 }
 
+/// The `debate` tool.
+pub(crate) fn debate_spec(company: &Company) -> ToolSpec {
+    let names: Vec<&str> = company
+        .members
+        .iter()
+        .map(|member| member.profile.name.as_str())
+        .collect();
+    ToolSpec {
+        name: DEBATE.into(),
+        description: "Work out a design together with a member of another vendor: you and the \
+            member take turns, each reading the project with find and read, pointing out what \
+            is wrong in the other's latest design and writing the whole design again with it \
+            fixed, until one accepts the other's design unchanged. Answers with the design they \
+            agreed on, or, when they do not agree within the turns allowed, the last design and \
+            the objections left. Use it to settle a design before building it, not for small \
+            changes."
+            .into(),
+        parameters: json!({
+            "type": "object",
+            "required": ["question"],
+            "properties": {
+                "question": {"type": "string", "description": "What to design: the goal, the constraints, and the paths it concerns."},
+                "member": {"type": "string", "enum": names}
+            }
+        }),
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct DelegateArguments {
@@ -1068,7 +1104,10 @@ async fn run_delegated(lead: &Lead<'_>, call_id: &str, arguments: &str) -> Deleg
     let store = lead.store.clone();
     let cancel = lead.cancel.clone();
     let mut run = AbortOnDrop(tokio::spawn(async move {
-        crate::turn::run(models, &store, child, prompt, approvals, steer, cancel, events).await
+        crate::turn::run(
+            models, &store, child, prompt, approvals, steer, cancel, events,
+        )
+        .await
     }));
     let outcome = match (&mut run.0).await {
         Ok(outcome) => outcome,
@@ -1360,6 +1399,185 @@ pub(crate) async fn review(
             )
         }
         Err(error) => (error, true),
+    }
+}
+
+const DEBATE_INSTRUCTIONS: &str = "You design together with another model, of another vendor, \
+for a coding project. Read the files with find and read when the design depends on them; you \
+cannot change anything. When you are shown the other's design, look for what is wrong in it: \
+requirements it misses or breaks, contradictions, cases it does not handle, wrong assumptions \
+about the code, and needless parts. Do not repeat what is right, and do not change things \
+only to differ. Answer in this order: first `Problems:` with each problem on its own line, \
+or `Problems: none`; then `Design:` with the whole design as you now propose it, fixed \
+(copy the other's design unchanged when you found no problem); then, as the very last line, \
+exactly `VERDICT: AGREE` when you found no problem and accept the other's design unchanged, \
+or `VERDICT: CHANGES` when you changed it. No greetings or preamble.";
+
+const DEBATE_LAST_ROUND: &str = "Stop reading. Answer now, in the format asked for, ending \
+with the VERDICT line.";
+
+const DEBATER: crate::explore::Helper = crate::explore::Helper {
+    system: DEBATE_INSTRUCTIONS,
+    last_round: DEBATE_LAST_ROUND,
+    name: "a debater",
+    purpose: DEBATE,
+};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DebateArguments {
+    question: String,
+    #[serde(default)]
+    member: Option<String>,
+}
+
+/// A debater's answer: whether it accepts the other's design unchanged,
+/// read from its last line only, and the answer without that line. An
+/// answer without a verdict line does not agree.
+pub(crate) fn verdict(answer: &str) -> (bool, &str) {
+    let trimmed = answer.trim_end();
+    let (body, last) = match trimmed.rfind('\n') {
+        Some(at) => (&trimmed[..at], trimmed[at + 1..].trim()),
+        None => ("", trimmed.trim()),
+    };
+    let last = last.trim_matches(|c: char| c == '`' || c == '*');
+    if last.eq_ignore_ascii_case(AGREE) {
+        (true, body.trim_end())
+    } else if last.eq_ignore_ascii_case(CHANGES) {
+        (false, body.trim_end())
+    } else {
+        (false, trimmed)
+    }
+}
+
+/// Has the calling model and a member of another vendor work out a design
+/// in turns until one accepts the other's latest design unchanged, at most
+/// [`DEBATE_MAX_TURNS`] turns after the first proposal
+/// (docs/evidence/debate.md).
+pub(crate) async fn debate(
+    company: &Company,
+    lead: &Llm,
+    context: &Context<'_>,
+    arguments: &str,
+    usage: &mut TurnUsage,
+) -> Answer {
+    let arguments: DebateArguments = match serde_json::from_str(arguments) {
+        Ok(arguments) => arguments,
+        Err(error) => return (format!("debate needs a question: {error}"), true),
+    };
+    let question = arguments.question.trim();
+    if question.is_empty() {
+        return ("debate needs a question".into(), true);
+    }
+    let lead_vendor = vendor(lead.model(), &lead.provider_label());
+    let member = match &arguments.member {
+        Some(name) => match company.named(name) {
+            Some(member) => member.clone(),
+            None => {
+                return (
+                    format!("Not run: {name} is not on this project's allow list of members."),
+                    true,
+                )
+            }
+        },
+        None => {
+            let profiles = company.profiles();
+            match pick_reviewer(&profiles, &lead_vendor)
+                .and_then(|profile| company.by_profile(profile))
+            {
+                Some(member) => member.clone(),
+                None => return ("Not run: no member is allowed here.".into(), true),
+            }
+        }
+    };
+    let lead_name = format!("the lead agent ({})", lead.model());
+    let member_name = format!(
+        "{} ({}/{})",
+        member.profile.name, member.profile.provider, member.profile.model
+    );
+    let speakers = [
+        (lead, lead_name.as_str()),
+        (&member.llm, member_name.as_str()),
+    ];
+    let first = format!(
+        "Question to design for:\n{question}\n\nYou write the first design. Answer with \
+         `Problems: none`, then `Design:` and your design, then `{CHANGES}`."
+    );
+    let mut design = match crate::explore::read_only(lead, context, &DEBATER, first, usage).await {
+        Ok((answer, _)) => design_part(verdict(&answer).1).to_string(),
+        Err(error) => return (error, true),
+    };
+    let mut author = 0;
+    let mut log = Vec::new();
+    for turn in 1..=DEBATE_MAX_TURNS {
+        let speaker = 1 - author;
+        let (llm, name) = speakers[speaker];
+        let prompt = format!(
+            "Question to design for:\n{question}\n\nThe latest design, by {}:\n{design}",
+            speakers[author].1
+        );
+        let answer = match crate::explore::read_only(llm, context, &DEBATER, prompt, usage).await {
+            Ok((answer, _)) => answer,
+            Err(error) => {
+                return (
+                    format!(
+                        "The debate stopped at turn {turn}: {name} failed ({error}). The last \
+                         design, by {}:\n{design}",
+                        speakers[author].1
+                    ),
+                    true,
+                )
+            }
+        };
+        let (agrees, body) = verdict(&answer);
+        if agrees {
+            return (
+                format!(
+                    "{name} accepted the design by {} unchanged at turn {turn} of at most \
+                     {DEBATE_MAX_TURNS}.{}\n\nAgreed design:\n{design}",
+                    speakers[author].1,
+                    changes_made(&log)
+                ),
+                false,
+            );
+        }
+        log.push(format!("turn {turn}, {name}: {}", problems(body)));
+        design = design_part(body).to_string();
+        author = speaker;
+    }
+    (
+        format!(
+            "No agreement within {DEBATE_MAX_TURNS} turns.{}\n\nThe last design, by {}, which \
+             the other has not accepted:\n{design}",
+            changes_made(&log),
+            speakers[author].1
+        ),
+        false,
+    )
+}
+
+/// The `Problems:` part of a debater's answer, or its start.
+fn problems(body: &str) -> String {
+    let part = match body.find("Design:") {
+        Some(at) => &body[..at],
+        None => body,
+    };
+    part.trim().chars().take(1_500).collect()
+}
+
+/// The design of a debater's answer: after `Design:`, or all of it.
+fn design_part(body: &str) -> &str {
+    match body.find("Design:") {
+        Some(at) => body[at + "Design:".len()..].trim(),
+        None => body.trim(),
+    }
+}
+
+/// The problems each turn raised, for the answer.
+fn changes_made(log: &[String]) -> String {
+    match log.is_empty() {
+        true => String::new(),
+        false => format!("\n\nProblems raised on the way:\n{}", log.join("\n")),
     }
 }
 
@@ -1921,6 +2139,24 @@ fn write_allow(file: &mut serde_json::Map<String, Value>, config: &Config) -> Re
 mod tests {
     use super::*;
     use crate::estimate::Range;
+
+    #[test]
+    fn a_debater_agrees_only_with_the_verdict_line_last() {
+        let answer = "Problems: none\nDesign:\n1. Store the token.\n2. Check it.\nVERDICT: AGREE\n";
+        let (agrees, body) = verdict(answer);
+        assert!(agrees);
+        assert_eq!(design_part(body), "1. Store the token.\n2. Check it.");
+        assert_eq!(problems(body), "Problems: none");
+        let (agrees, body) =
+            verdict("Problems:\n- misses expiry\nDesign:\nadd expiry\n**VERDICT: CHANGES**");
+        assert!(!agrees);
+        assert_eq!(design_part(body), "add expiry");
+        assert!(problems(body).contains("misses expiry"));
+        // A verdict anywhere but the last line, or none, is not agreement.
+        assert!(!verdict("VERDICT: AGREE\nDesign: x").0);
+        assert!(!verdict("Design: x").0);
+        assert_eq!(design_part(verdict("Design: x").1), "x");
+    }
 
     #[test]
     fn an_agent_file_gives_its_fields_and_tools_as_inocode_names_them() {

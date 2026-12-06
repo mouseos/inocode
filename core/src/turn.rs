@@ -1622,6 +1622,11 @@ impl Thread<'_> {
                 return crate::company::review(&company, llm, &context, arguments, usage).await;
             }
         }
+        if name == crate::company::DEBATE {
+            if let Some(company) = self.company.clone() {
+                return crate::company::debate(&company, llm, &context, arguments, usage).await;
+            }
+        }
         if name == crate::explore::EXPLORE {
             let explorer = self.explorer.clone();
             let model = explorer.as_deref().unwrap_or(llm);
@@ -3576,6 +3581,7 @@ fn company_tools(
             harness.push(crate::company::delegate_spec(company));
         }
         harness.push(crate::company::review_spec(company));
+        harness.push(crate::company::debate_spec(company));
     }
 }
 
