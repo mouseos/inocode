@@ -354,6 +354,19 @@ fn show(app: &AppWindow, id: &str) {
     }
 }
 
+/// A turn the conversation's model refused and another model answered: a quiet line at the head of
+/// the answer, saying which model answered and that the conversation keeps its own model.
+pub(crate) fn show_refused(app: &AppWindow, id: &str, refused: &str, answered: &str) {
+    let card = Card {
+        icon: "\u{e000}",
+        title: format!("{refused} が断ったため、{answered} が答えました"),
+        status: "この会話のモデルは変わりません".to_string(),
+        ..Default::default()
+    };
+    let row = to_row(id, &card);
+    messages_with(app, |model| model.push(row));
+}
+
 fn set_info(app: &AppWindow, id: &str, info: Info) {
     INFO.with(|i| i.borrow_mut().insert(id.to_string(), info));
     show(app, id);

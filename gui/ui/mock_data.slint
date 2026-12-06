@@ -1,0 +1,134 @@
+import { Theme } from "theme.slint";
+import { Icon, Glyph } from "icons.slint";
+
+// One line of a list: a note, an issue, a promise or a waiting item.
+export struct MockItem {
+    title: string,
+    detail: string,
+    done: bool,
+}
+
+export struct MockMsg {
+    user: bool,
+    text: string,
+}
+
+export struct MockMember {
+    name: string,
+    model: string,
+    role: string,
+}
+
+// Sample data of the engine's features that the server protocol of this GUI does not reach yet
+// (src/mock_data.rs fills it).
+export global MockData {
+    in property <[MockItem]> notes;
+    in property <[MockItem]> issues;
+    in property <[MockItem]> promises;
+    in property <[MockItem]> inbox;
+    in property <[MockMsg]> side;
+    in property <[MockMember]> members;
+    in-out property <string> side-draft;
+    in-out property <bool> inbox-open;
+    callback side-send(string);
+    callback inbox-pick(int);
+    callback add-member;
+}
+
+// A row of a list in the right panel: a mark, the title, and what it is about.
+export component MockRow inherits HorizontalLayout {
+    in property <string> glyph;
+    in property <string> title;
+    in property <string> detail;
+    in property <bool> done;
+    height: 26px;
+    spacing: 8px;
+    Icon { width: 16px; text: root.glyph; font-size: 15px; color: root.done ? Theme.fg-tertiary : Theme.fg-secondary; }
+    Text { text: root.title; color: root.done ? Theme.fg-secondary : Theme.fg; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+    if root.detail != "": Text { text: root.detail; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
+}
+
+// The side chat: questions asked beside the conversation, without stopping its turn.
+export component SideChat inherits Rectangle {
+    VerticalLayout {
+        padding: 12px;
+        padding-top: 8px;
+        spacing: 8px;
+        Text {
+            text: "会話を止めずに聞けます。ここでの問答は会話に入りません。";
+            color: Theme.fg-tertiary;
+            font-size: 11px;
+            wrap: word-wrap;
+        }
+        Flickable {
+            vertical-stretch: 1;
+            content-height: msgs.preferred-height;
+            msgs := VerticalLayout {
+                width: parent.width;
+                spacing: 8px;
+                alignment: start;
+                for m in MockData.side: HorizontalLayout {
+                    if m.user: Rectangle { horizontal-stretch: 1; min-width: 24px; }
+                    Rectangle {
+                        border-radius: Theme.radius-bubble;
+                        background: m.user ? Theme.bubble : transparent;
+                        VerticalLayout {
+                            padding: m.user ? 8px : 0px;
+                            padding-left: m.user ? 12px : 0px;
+                            padding-right: m.user ? 12px : 0px;
+                            Text {
+                                text: m.text;
+                                color: Theme.fg;
+                                font-size: 13px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Rectangle {
+            height: 36px;
+            border-radius: 10px;
+            background: Theme.composer;
+            border-width: 1px;
+            border-color: Theme.border;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 4px;
+                spacing: 4px;
+                input := TextInput {
+                    text <=> MockData.side-draft;
+                    color: Theme.fg;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                    single-line: true;
+                    horizontal-stretch: 1;
+                    accepted => {
+                        if self.text != "" {
+                            MockData.side-send(self.text);
+                            MockData.side-draft = "";
+                        }
+                    }
+                }
+                Rectangle {
+                    width: 28px;
+                    height: 28px;
+                    y: 4px;
+                    border-radius: 14px;
+                    background: MockData.side-draft == "" ? Theme.pressed : Theme.fg;
+                    Icon { text: Glyph.arrow-upward; font-size: 16px; color: MockData.side-draft == "" ? Theme.fg-tertiary : Theme.surface; }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            if MockData.side-draft != "" {
+                                MockData.side-send(MockData.side-draft);
+                                MockData.side-draft = "";
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

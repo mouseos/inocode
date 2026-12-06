@@ -4,6 +4,7 @@ import { GitState } from "git_panel.slint";
 import { TerminalView } from "side/terminal.slint";
 import { FilesView } from "side/files.slint";
 import { KbState, ChecklistPanel } from "tabs/kb.slint";
+import { SideChat } from "mock_data.slint";
 
 export { TerminalState, TermRun, TermLine, TermTab } from "side/terminal.slint";
 export { FilesState, FileEntry } from "side/files.slint";
@@ -13,7 +14,7 @@ export { FilesState, FileEntry } from "side/files.slint";
 // Rust: src/side_panel/mod.rs
 export global SidePanelState {
     in-out property <int> tab: 0;
-    out property <[string]> titles: ["概要", "ターミナル", "ファイル", "変更", "チェックリスト"];
+    out property <[string]> titles: ["概要", "ターミナル", "ファイル", "変更", "チェックリスト", "横から聞く"];
     callback selected(int);
     public function select(i: int) {
         root.tab = i;
@@ -75,6 +76,10 @@ export component SidePanel inherits Rectangle {
                 rate-text: root.rate-text;
             }
             if SidePanelState.tab == 4: ChecklistPanel {
+                width: parent.width;
+                height: parent.height;
+            }
+            if SidePanelState.tab == 5: SideChat {
                 width: parent.width;
                 height: parent.height;
             }

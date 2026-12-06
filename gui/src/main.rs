@@ -29,6 +29,8 @@ mod projects;
 mod prompts;
 mod reply;
 mod settings_page;
+mod settings_mock;
+mod mock_data;
 mod sidebar;
 mod snapshot;
 mod settings_mcp;
@@ -97,6 +99,7 @@ fn main() {
     }
     let host = tabs::Host::new(handle.clone());
     tabs::install(&app, &host);
+    mock_data::install(&app);
     TAB_HOST.with(|h| *h.borrow_mut() = Some(host));
 
     callbacks::register(&app, &handle);

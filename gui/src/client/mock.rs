@@ -50,7 +50,7 @@ fn fixture_dir() -> Option<PathBuf> {
     starts.extend(std::env::current_dir().ok());
     for start in starts {
         for dir in start.ancestors() {
-            for rel in [["ref", "contract-fixtures"], ["tests/fixtures", "contract"]] {
+            for rel in [["ref", "contract-fixtures"], ["tests/fixtures", "contract"], ["gui/tests/fixtures", "contract"]] {
                 let candidate = dir.join(rel[0]).join(rel[1]);
                 if candidate.is_dir() {
                     return Some(candidate);

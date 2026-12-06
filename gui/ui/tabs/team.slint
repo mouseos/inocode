@@ -1,4 +1,5 @@
 import { Theme } from "../theme.slint";
+import { MockData } from "../mock_data.slint";
 import { Tag } from "g_widgets.slint";
 import { Icon } from "../icons.slint";
 import { LogRow, LogList } from "log_rows.slint";
@@ -414,6 +415,35 @@ export component TeamTab inherits Rectangle {
             padding-top: 16px;
             spacing: 6px;
 
+            HorizontalLayout {
+                height: 32px;
+                Text { text: "社員"; color: Theme.fg; font-size: 14px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+                Rectangle {
+                    width: al.preferred-width + 20px;
+                    height: 28px;
+                    y: 2px;
+                    border-radius: Theme.radius-row;
+                    background: aa.has-hover ? Theme.pressed : Theme.selected;
+                    al := Text { text: "社員を追加"; color: Theme.fg; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+                    aa := TouchArea { mouse-cursor: pointer; clicked => { MockData.add-member(); } }
+                }
+            }
+            for m in MockData.members: Rectangle {
+                height: 36px;
+                border-radius: Theme.radius-row;
+                background: ma.has-hover ? Theme.hover : transparent;
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 12px;
+                    Text { text: m.name; color: Theme.fg; font-size: 13px; vertical-alignment: center; width: 120px; overflow: elide; }
+                    Text { text: m.model; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; width: 160px; overflow: elide; }
+                    Text { text: m.role; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                }
+                ma := TouchArea { mouse-cursor: pointer; }
+            }
+            Rectangle { height: 16px; }
+            Text { text: "実行中"; color: Theme.fg; font-size: 14px; font-weight: 600; height: 32px; vertical-alignment: center; }
             if TeamState.graph-edges.length > 0: TeamGraph { }
             if TeamState.error != "": Text {
                 text: TeamState.error;
@@ -494,14 +524,6 @@ export component TeamTab inherits Rectangle {
                     rows: TeamState.messages;
                     toggled(i) => { TeamState.message-toggled(i); }
                     action(i) => { TeamState.message-action(i); }
-                }
-            }
-            if TeamState.advisor.length > 0: Fold {
-                title: "停滞と相談";
-                LogList {
-                    rows: TeamState.advisor;
-                    toggled(i) => { TeamState.advisor-toggled(i); }
-                    action(i) => { TeamState.advisor-action(i); }
                 }
             }
             if TeamState.compaction.length > 0: Fold {

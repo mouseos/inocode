@@ -3,6 +3,7 @@ import { PromptState } from "prompts.slint";
 import { Icon, Glyph } from "icons.slint";
 import { IconButton, Switch } from "widgets.slint";
 import { PanelState } from "panel_data.slint";
+import { MockData, MockRow } from "mock_data.slint";
 
 component SectionTitle inherits Rectangle {
     in property <string> label;
@@ -117,6 +118,20 @@ export component TaskPanel inherits Rectangle {
                 Text { text: "再読み込み"; color: Theme.fg-secondary; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
                 ra := TouchArea { mouse-cursor: pointer; clicked => { PanelState.reload-mcp(); } }
             }
+        }
+
+        Rectangle { height: 10px; }
+        notes := SectionTitle { label: "メモ"; trailing: MockData.notes.length > 0 ? MockData.notes.length + " 件" : ""; }
+        if notes.open: VerticalLayout {
+            for n in MockData.notes: MockRow { glyph: Glyph.edit-note; title: n.title; detail: n.detail; }
+            if MockData.notes.length == 0: PanelRow { glyph: Glyph.edit-note; label: "メモはありません"; }
+        }
+
+        Rectangle { height: 10px; }
+        issues := SectionTitle { label: "issue"; trailing: MockData.issues.length > 0 ? MockData.issues.length + " 件" : ""; }
+        if issues.open: VerticalLayout {
+            for n in MockData.issues: MockRow { glyph: n.done ? Glyph.done-all : Glyph.error; title: n.title; detail: n.detail; done: n.done; }
+            if MockData.issues.length == 0: PanelRow { glyph: Glyph.error; label: "issue はありません"; }
         }
 
         Rectangle { height: 10px; }

@@ -1,4 +1,5 @@
 import { Theme } from "../theme.slint";
+import { MockData } from "../mock_data.slint";
 import { Icon, Glyph } from "../icons.slint";
 import { Tag, Button, StatusLabel, LineEdit, AreaEdit } from "g_widgets.slint";
 import { Field } from "../controls.slint";
@@ -76,7 +77,7 @@ export global KbState {
     in property <[string]> know-subs: ["概要", "禁止事項", "失敗の記録", "共通知識", "発動の記録", "引き継ぎ"];
     in property <[string]> evid-subs: ["ページ", "引用", "マインドマップ", "文書の検証"];
     // side panel の副タブの帯の並び(表示の順に、タブの番号)
-    in property <[int]> panel-order: [0, 4, 1, 2, 3];
+    in property <[int]> panel-order: [0, 4, 1, 2, 3, 5];
     in-out property <string> query;
     in property <string> search-hint: "知識を検索";
     in property <bool> can-new: false;
@@ -569,6 +570,31 @@ export component ChecklistPanel inherits Rectangle {
                         Text { text: "×"; color: Theme.fg-tertiary; font-size: 12px; horizontal-alignment: center; vertical-alignment: top; }
                         TouchArea { mouse-cursor: pointer; clicked => { KbState.remove-check(i); } }
                     }
+                }
+            }
+            if MockData.promises.length > 0: Rectangle { height: 12px; }
+            if MockData.promises.length > 0: Text { text: "約束"; color: Theme.fg; font-size: 12px; font-weight: 600; height: 26px; vertical-alignment: center; }
+            for p in MockData.promises: Rectangle {
+                height: prr.preferred-height + 10px;
+                prr := HorizontalLayout {
+                    y: 5px;
+                    spacing: 8px;
+                    Rectangle {
+                        width: 14px;
+                        height: 14px;
+                        y: 2px;
+                        border-radius: 7px;
+                        border-width: 1.5px;
+                        border-color: p.done ? #3fb06d : Theme.fg-tertiary;
+                        background: p.done ? #3fb06d : transparent;
+                        Text { text: p.done ? "✓" : ""; color: white; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        Text { text: p.title; color: p.done ? Theme.fg-secondary : Theme.fg; font-size: 12px; wrap: word-wrap; }
+                        if p.detail != "": Text { text: p.detail; color: Theme.fg-secondary; font-size: 11px; wrap: word-wrap; }
+                    }
+                    Text { text: p.done ? "守った" : "未"; color: Theme.fg-tertiary; font-size: 11px; vertical-alignment: top; }
                 }
             }
             if KbState.role != "": HorizontalLayout {

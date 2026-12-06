@@ -29,6 +29,10 @@ enum S {
     Skills,
     Mcp,
     Inocode,
+    Roles,
+    Allow,
+    Language,
+    Devices,
     Stats,
     Import,
 }
@@ -50,6 +54,10 @@ fn nav() -> Vec<(S, &'static str)> {
         (S::Mcp, "MCP サーバー"),
         (S::Head, "InoCode"),
         (S::Inocode, "InoCode"),
+        (S::Roles, "役"),
+        (S::Allow, "許可の一覧"),
+        (S::Language, "言語と翻訳"),
+        (S::Devices, "カメラとマイク"),
         (S::Stats, "統計"),
         (S::Import, "履歴の取り込み"),
     ]
@@ -68,6 +76,10 @@ fn glyph_of(s: S) -> &'static str {
         S::Skills => "\u{e87b}",
         S::Mcp => "\u{e9f4}",
         S::Inocode => "\u{e1b1}",
+        S::Roles => "\u{e7ef}",
+        S::Allow => "\u{e8e8}",
+        S::Language => "\u{e894}",
+        S::Devices => "\u{e3af}",
         S::Stats => "\u{e4fc}",
         S::Import => "\u{e2c4}",
         _ => "",
@@ -449,8 +461,12 @@ fn load(app: &AppWindow, section: i32) {
         S::Inocode => {
             s.set_layout(1);
             s.set_loading(false);
-            app.global::<Tabs>().invoke_opened(5);
+            app.global::<Tabs>().invoke_opened(3);
         }
+        S::Roles => set_rows(app, crate::settings_mock::roles_rows()),
+        S::Allow => set_rows(app, crate::settings_mock::allow_rows()),
+        S::Language => set_rows(app, crate::settings_mock::language_rows()),
+        S::Devices => set_rows(app, crate::settings_mock::device_rows()),
         S::Stats => {
             s.set_layout(7);
             s.set_loading(false);
@@ -566,7 +582,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         }
     });
     st.on_row_toggle(|id, on| {
-        if crate::settings_mcp::toggle(id.as_str(), on) || crate::settings_plugins::toggle(id.as_str(), on) {
+        if crate::settings_mock::toggle(id.as_str(), on) || crate::settings_mcp::toggle(id.as_str(), on) || crate::settings_plugins::toggle(id.as_str(), on) {
             return;
         }
         if let Some(path) = id.strip_prefix("skill:") {
@@ -584,6 +600,10 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         let Some(app) = weak.upgrade() else { return };
         let index = index as usize;
         if crate::settings_mcp::choose(&app, id.as_str(), index) {
+            return;
+        }
+        if crate::settings_mock::choose(id.as_str(), index) {
+            load(&app, DATA.with(|d| d.borrow().section) as i32);
             return;
         }
         if id == "scheme" {

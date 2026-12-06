@@ -1,4 +1,5 @@
 import { Theme } from "theme.slint";
+import { MockData } from "mock_data.slint";
 import { Icon, Glyph } from "icons.slint";
 import { IconButton, NavRow } from "widgets.slint";
 import { SidebarState } from "menus.slint";
@@ -122,6 +123,29 @@ export component Sidebar inherits Rectangle {
 
         NavRow { glyph: Glyph.add; label: "新規作成"; clicked => { root.new-chat(); } }
         NavRow { glyph: Glyph.search; label: "検索"; clicked => { PaletteState.open = true; } }
+        NavRow {
+            glyph: Glyph.notifications;
+            label: MockData.inbox.length > 0 ? "受け箱  " + MockData.inbox.length : "受け箱";
+            selected: MockData.inbox-open;
+            clicked => { MockData.inbox-open = !MockData.inbox-open; }
+        }
+        if MockData.inbox-open: VerticalLayout {
+            padding-left: 8px;
+            for n[i] in MockData.inbox: Rectangle {
+                height: ib.preferred-height + 8px;
+                border-radius: Theme.radius-row;
+                background: ia.has-hover ? Theme.hover : transparent;
+                ib := VerticalLayout {
+                    x: 8px;
+                    y: 4px;
+                    width: parent.width - 16px;
+                    Text { text: n.title; color: Theme.fg; font-size: 12px; overflow: elide; }
+                    Text { text: n.detail; color: n.done ? Theme.fg-tertiary : Theme.warning; font-size: 11px; overflow: elide; }
+                }
+                ia := TouchArea { mouse-cursor: pointer; clicked => { MockData.inbox-pick(i); } }
+            }
+            if MockData.inbox.length == 0: Text { text: "待っているものはありません"; color: Theme.fg-tertiary; font-size: 12px; height: 28px; vertical-alignment: center; }
+        }
         more := NavRow {
             glyph: Glyph.more-horiz;
             label: "その他";
