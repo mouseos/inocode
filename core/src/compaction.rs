@@ -54,13 +54,10 @@ by your summary so that the work can go on in a shorter context; the most recent
 stay as they are. Do not call tools. ";
 const SUMMARY_CONTENT: &str = "Write the summary for yourself, to continue exactly where the \
 work stands: what the person asked for and the constraints they set; what has been done and \
-how it was verified; what remains of what the person asked, in order; decisions and their \
-reasons; and the exact file paths, identifiers, commands, values, and error messages that the \
-remaining work needs. If the person asked for replies in a language, name it. Say plainly \
-which steps are finished and which are not. State facts, not orders: do not write what to do \
-or not to do next beyond what the person asked, since the person's later messages decide the \
-work. Do not restate the project rules or the plan; they are kept separately. Answer with the \
-summary only.";
+how it was verified; what remains, in order; decisions and their reasons; and the exact file \
+paths, identifiers, commands, values, and error messages that the remaining work needs. If \
+the person asked for replies in a language, name it. Say plainly which steps are finished and which are not. Do not restate the project rules or the \
+plan; they are kept separately. Answer with the summary only.";
 
 /// The seq up to which a compaction message replaced the history.
 fn replaced_up_to(message: &Message) -> Option<i64> {
