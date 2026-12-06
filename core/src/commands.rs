@@ -896,6 +896,15 @@ pub const BUILTINS: &[Builtin] = &[
         None,
     ),
     builtin(
+        "debate",
+        "Have the agent work out a design with a member of another vendor until they agree.",
+        &[turn_form(
+            "Debate the design of the question with a member of another vendor.",
+            &[arg("question", Text)],
+        )],
+        None,
+    ),
+    builtin(
         "diff",
         "The project's git status and changes.",
         &[form("The diff.", &[], Now)],
@@ -942,7 +951,13 @@ const RECORDS_NOTHING: &[&str] = &[
     crate::mcp::LIST_TEMPLATES,
     crate::mcp::READ_RESOURCE,
     crate::company::REVIEW,
+    crate::company::DEBATE,
 ];
+
+const DEBATE_PROMPT: &str = "Work out the design asked for below with the debate tool, with \
+a member of another vendor. Pass the question as written, with the paths it concerns. Then \
+report the design they agreed on, or, when they did not agree, the last design and the \
+objections left, and what you would decide. Do not build anything.";
 
 const INIT_PROMPT: &str = "Write an AGENTS.md file at the root of this project for coding \
 agents that will work on it. Read the project first: its layout, how to build, test and lint \
@@ -2608,6 +2623,15 @@ impl Core {
                     result: json!({}),
                 }));
             }
+            ("debate", _) => {
+                self.needs_folder(thread).await?;
+                let question = value(0).unwrap_or_default();
+                return Ok(Ran::Turn(TurnStart {
+                    prompt: format!("{DEBATE_PROMPT}\n\nQuestion:\n{question}"),
+                    reply_to: None,
+                    result: json!({}),
+                }));
+            }
             ("diff", _) => {
                 let folder = self.needs_folder(thread).await?;
                 let status = git(&folder, &["status", "--short"]).await?;
@@ -3518,6 +3542,7 @@ mod tests {
         tools.push(crate::mcp::READ_RESOURCE.to_string());
         tools.push(crate::company::DELEGATE.to_string());
         tools.push(crate::company::REVIEW.to_string());
+        tools.push(crate::company::DEBATE.to_string());
         tools.sort();
         tools.dedup();
         for tool in &tools {

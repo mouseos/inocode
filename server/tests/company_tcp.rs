@@ -270,6 +270,55 @@ Only read; never write.
 }
 
 #[tokio::test]
+async fn a_debate_goes_back_and_forth_until_one_accepts_the_other_design() {
+    with_timeout(async {
+        let folder = folder();
+        let project = folder.join("project");
+        let lead = scripted(vec![
+            tool_turn("b1", "debate", json!({"question": "How should tokens expire?"})),
+            text_turn("Problems: none\nDesign:\nplan A: tokens never expire\nVERDICT: CHANGES"),
+            text_turn("Problems: none\nDesign:\nplan B: tokens expire after a day\nVERDICT: AGREE"),
+            text_turn("We agreed on plan B."),
+        ])
+        .await;
+        let member = scripted(vec![]).await;
+        let reviewer = scripted(vec![text_turn(
+            "Problems:\n- plan A lets a stolen token work forever\nDesign:\nplan B: tokens expire after a day\nVERDICT: CHANGES",
+        )])
+        .await;
+        let core = core_with(&folder, settings(&lead, &member, &reviewer)).await;
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let thread = project_thread(&mut client, &project).await;
+
+        let events = turn(&mut client, 2, thread, "design token expiry").await;
+        assert_eq!(events.last().unwrap()["event"], "completed", "{events:?}");
+        let results = tool_results(&events);
+        assert_eq!(results.len(), 1, "{results:?}");
+        let debated = &results[0];
+        // The member of another vendor answered the lead's first design,
+        // and the lead accepted the member's design unchanged.
+        assert!(
+            debated.starts_with("the lead agent ("),
+            "{debated}"
+        );
+        assert!(
+            debated.contains("accepted the design by doubter (listed/glm-reviewer) unchanged at turn 2"),
+            "{debated}"
+        );
+        assert!(debated.contains("plan A lets a stolen token work forever"), "{debated}");
+        assert!(
+            debated.ends_with("Agreed design:\nplan B: tokens expire after a day"),
+            "{debated}"
+        );
+        // The member was shown the lead's design to answer.
+        let sent = chats(&reviewer)[0].body["messages"].to_string();
+        assert!(sent.contains("plan A: tokens never expire"), "{sent}");
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn a_delegated_member_edits_a_file_and_a_member_of_another_vendor_reviews() {
     with_timeout(async {
         let folder = folder();
