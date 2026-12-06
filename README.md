@@ -276,7 +276,7 @@ Claude でサインインしていれば claude.ai のコネクタ、ChatGPT で
 
 - 設計と根拠：[docs/evidence/company.md](docs/evidence/company.md)。
 
-`/debate 〈問い〉` か、モデルが道具 `debate` を使うと、モデルと別の会社の社員が設計を交互に直し合う。各発言の最後の行の `VERDICT: AGREE`（相手の設計をそのまま受け入れる）で止まり、合意しなければ最初の案の後 8 回で止まって、最後の設計と残った指摘を返す。
+`/debate 〈問い〉` か、モデルが道具 `debate` を使うと、モデルと社員が設計を交互に直し合う。相手は `/debate with 〈社員の名前〉 〈問い〉` で指定でき、指定しなければ別の会社の社員を選ぶ。各発言の最後の行の `VERDICT: AGREE`（相手の設計をそのまま受け入れる）で止まり、合意しなければ最初の案の後 8 回で止まって、最後の設計と残った指摘を返す。
 
 - 設計と根拠：[docs/evidence/debate.md](docs/evidence/debate.md)。
 
