@@ -897,11 +897,20 @@ pub const BUILTINS: &[Builtin] = &[
     ),
     builtin(
         "debate",
-        "Have the agent work out a design with a member of another vendor until they agree.",
-        &[turn_form(
-            "Debate the design of the question with a member of another vendor.",
-            &[arg("question", Text)],
-        )],
+        "Have the agent work out a design with a member until they agree.",
+        &[
+            turn_form(
+                "Debate the design of the question with a member of another vendor.",
+                &[arg("question", Text)],
+            ),
+            Form {
+                sub: Some("with"),
+                ..turn_form(
+                    "Debate the design of the question with the member named.",
+                    &[arg("member", Text), arg("question", Text)],
+                )
+            },
+        ],
         None,
     ),
     builtin(
@@ -954,10 +963,19 @@ const RECORDS_NOTHING: &[&str] = &[
     crate::company::DEBATE,
 ];
 
-const DEBATE_PROMPT: &str = "Work out the design asked for below with the debate tool, with \
-a member of another vendor. Pass the question as written, with the paths it concerns. Then \
-report the design they agreed on, or, when they did not agree, the last design and the \
-objections left, and what you would decide. Do not build anything.";
+const DEBATE_PROMPT: &str = "Work out the design asked for below with the debate tool. Pass \
+the question as written, with the paths it concerns. Then report the design they agreed on, \
+or, when they did not agree, the last design and the objections left, and what you would \
+decide. Do not build anything.";
+
+/// The turn `/debate` starts; with `member`, the person chose who debates.
+fn debate_prompt(member: Option<&str>, question: &str) -> String {
+    let with = match member {
+        Some(member) => format!(" Debate with the member {member}: pass it as the member."),
+        None => String::new(),
+    };
+    format!("{DEBATE_PROMPT}{with}\n\nQuestion:\n{question}")
+}
 
 const INIT_PROMPT: &str = "Write an AGENTS.md file at the root of this project for coding \
 agents that will work on it. Read the project first: its layout, how to build, test and lint \
@@ -2623,11 +2641,14 @@ impl Core {
                     result: json!({}),
                 }));
             }
-            ("debate", _) => {
+            ("debate", sub) => {
                 self.needs_folder(thread).await?;
-                let question = value(0).unwrap_or_default();
+                let prompt = match sub {
+                    Some(_) => debate_prompt(value(0), value(1).unwrap_or_default()),
+                    None => debate_prompt(None, value(0).unwrap_or_default()),
+                };
                 return Ok(Ran::Turn(TurnStart {
-                    prompt: format!("{DEBATE_PROMPT}\n\nQuestion:\n{question}"),
+                    prompt,
                     reply_to: None,
                     result: json!({}),
                 }));
@@ -3422,6 +3443,15 @@ mod tests {
         assert!(choose(notes, "dance").is_err());
         let (_, values) = choose(notes, "edit 4 When x, do y").unwrap();
         assert_eq!(values, ["4", "When x, do y"]);
+
+        let debate = builtin_named("debate").unwrap();
+        let (form, values) = choose(debate, "with luna How should the cache expire?").unwrap();
+        assert_eq!(form.sub, Some("with"));
+        assert_eq!(values, ["luna", "How should the cache expire?"]);
+        assert!(debate_prompt(Some("luna"), "q").contains("the member luna"));
+        let (form, values) = choose(debate, "How should the cache expire?").unwrap();
+        assert_eq!((form.sub, values.len()), (None, 1));
+        assert!(!debate_prompt(None, "q").contains("the member"));
 
         let delete = builtin_named("delete").unwrap();
         assert!(choose(delete, "").is_err());
