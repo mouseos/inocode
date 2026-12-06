@@ -2660,7 +2660,11 @@ impl Thread<'_> {
                     } else {
                         ""
                     };
-                    format!("\"{}\", written as: {}{cut}", note.title, words.trim())
+                    format!(
+                        "\"{}\", written as: {}{cut}",
+                        note.title,
+                        words.trim().trim_end_matches('.')
+                    )
                 }
                 _ => format!("rule {}", rule.0),
             });
