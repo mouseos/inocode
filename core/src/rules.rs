@@ -69,9 +69,10 @@ pub enum Decision {
 
 /// The texts of a call's arguments that rule patterns are matched in: each
 /// string value of the JSON arguments, decoded, or the whole text when it
-/// is not JSON. Runs of spaces become one space and a backslash becomes `/`, in
-/// the texts and in the patterns alike, so that neither the JSON escapes
-/// nor spacing nor the way a path is written lets a call past a rule.
+/// is not JSON. Runs of spaces become one space, a backslash becomes `/` and
+/// letters become lowercase, in the texts and in the patterns alike, so that
+/// neither the JSON escapes nor spacing nor the way a path or command is
+/// written lets a call past a rule.
 fn rule_texts(arguments: &str) -> Vec<String> {
     fn strings(value: &serde_json::Value, texts: &mut Vec<String>) {
         match value {
@@ -94,7 +95,8 @@ fn rule_texts(arguments: &str) -> Vec<String> {
 }
 
 fn normalized(text: &str) -> String {
-    text.replace('\\', "/")
+    text.to_lowercase()
+        .replace('\\', "/")
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
@@ -382,6 +384,13 @@ impl Store {
         at: Option<At>,
     ) -> Result<Decision, ErrorInfo> {
         let tool = tool.to_string();
+        // What job types goes to a command shell started; the rules on
+        // shell commands apply to it too.
+        let also = if tool == crate::shell::JOB {
+            crate::shell::SHELL.to_string()
+        } else {
+            tool.clone()
+        };
         let texts = rule_texts(arguments);
         self.write(move |db| {
             let fired: Vec<(NoteId, String)> = {
@@ -389,13 +398,13 @@ impl Store {
                     .prepare_cached(
                         "SELECT r.note_id, r.patterns, r.action FROM rules r
                          JOIN notes n ON n.id = r.note_id
-                         WHERE r.enforcement = 'active' AND r.trigger_tool IN ('*', ?1)
+                         WHERE r.enforcement = 'active' AND r.trigger_tool IN ('*', ?1, ?3)
                            AND n.status = 'active' AND n.superseded_by IS NULL
                            AND (n.project_id IS ?2 OR n.project_id IS NULL)",
                     )
                     .map_err(store_error)?;
                 let rows = statement
-                    .query_map(params![tool, project.map(|p| p.0)], |row| {
+                    .query_map(params![tool, project.map(|p| p.0), also], |row| {
                         Ok((
                             NoteId(row.get(0)?),
                             row.get::<_, String>(1)?,
@@ -982,6 +991,45 @@ mod tests {
             "plain text"
         );
         assert!(!fires("  ", &shell("anything")));
+        assert!(
+            fires("npm install", &shell("NPM Install --save")),
+            "case does not let a call past"
+        );
+        assert!(fires("Remove-Item", &shell("remove-item .env")));
+    }
+
+    #[test]
+    fn rules_on_shell_commands_also_check_what_job_types() {
+        let dir = tempfile::tempdir().expect("dir");
+        run(async {
+            let store = Store::open(dir.path().join("r.db")).await.expect("open");
+            let rule = store
+                .add_rule(None, "Never run npm install.")
+                .await
+                .expect("rule");
+            store
+                .propose_enforcement(
+                    rule,
+                    Enforcement {
+                        tool: "shell".to_string(),
+                        patterns: vec!["npm install".to_string()],
+                        action: Action::Block,
+                    },
+                )
+                .await
+                .expect("propose");
+            store.approve_enforcement(rule).await.expect("approve");
+            let typed = r#"{"id": 3, "input": "npm install\n"}"#;
+            assert_eq!(
+                store.check(None, "job", typed, None).await.expect("check"),
+                Decision::Block(vec![rule])
+            );
+            assert_eq!(
+                store.check(None, "read", typed, None).await.expect("check"),
+                Decision::Allow,
+                "other tools are not held to a shell rule"
+            );
+        });
     }
 
     #[test]

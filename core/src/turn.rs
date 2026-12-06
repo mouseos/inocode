@@ -25,6 +25,8 @@ const RULES_FILE: &str = "AGENTS.md";
 const RULES_MAX_BYTES: usize = 32 * 1024;
 /// Identical failures of one call after which its result carries a warning.
 const REPEAT_WARNING: u32 = 3;
+/// Characters of a must rule's own words given with a call it blocked.
+const BLOCKED_WORDS_CHARS: usize = 400;
 /// Answers cut at the output limit in a row that are each followed by a
 /// request to go on; the next cut ends the turn (Claude Code's count,
 /// docs/evidence/output-limit.md).
@@ -887,6 +889,8 @@ struct Thread<'a> {
     asked: Vec<(String, serde_json::Value)>,
     /// Identical failed calls and how often they failed.
     failures: HashMap<(String, String, String), u32>,
+    /// Calls each must rule blocked in this turn.
+    blocked: HashMap<NoteId, u32>,
     /// Lessons that may apply to this turn's request.
     lessons: Option<String>,
     /// The reply language, repeated after the conversation as in the system
@@ -1558,17 +1562,7 @@ impl Thread<'_> {
         let mut asked_rules = Vec::new();
         match decision {
             Decision::Allow => {}
-            Decision::Block(rules) => {
-                let titles = self.titles(&rules).await;
-                return (
-                    format!(
-                        "Blocked by the project rule: {}. Do not retry this call or work \
-                         around the rule; if the task needs it, say so to the person.",
-                        titles.join("; ")
-                    ),
-                    true,
-                );
-            }
+            Decision::Block(rules) => return (self.blocked_answer(&rules).await, true),
             Decision::Ask(rules) => asked_rules = rules,
         }
         if self.plan && plan_refuses(name, arguments) {
@@ -2647,6 +2641,49 @@ impl Thread<'_> {
         titles
     }
 
+    /// The answer to a call the project's must rules blocked: each rule's
+    /// title with its words as written, and, when a rule has blocked calls
+    /// before in this turn, that a way around it is not to be looked for
+    /// (docs/evidence/rules-and-local-issues.md).
+    async fn blocked_answer(&mut self, rules: &[NoteId]) -> String {
+        let mut named = Vec::with_capacity(rules.len());
+        let mut most = 0;
+        for rule in rules {
+            let count = self.blocked.entry(*rule).or_insert(0);
+            *count += 1;
+            most = most.max(*count);
+            named.push(match self.store.note(*rule).await {
+                Ok(Some(note)) => {
+                    let words: String = note.body.chars().take(BLOCKED_WORDS_CHARS).collect();
+                    let cut = if words.len() < note.body.len() {
+                        " …"
+                    } else {
+                        ""
+                    };
+                    format!(
+                        "\"{}\", written as: {}{cut}",
+                        note.title,
+                        words.trim().trim_end_matches('.')
+                    )
+                }
+                _ => format!("rule {}", rule.0),
+            });
+        }
+        let mut text = format!(
+            "Blocked by the project rule {}. Do not retry this call or work around the rule; if \
+             the task needs it, say so to the person.",
+            named.join("; ")
+        );
+        if most > 1 {
+            text.push_str(&format!(
+                "\n\nThis rule has now blocked {most} calls in this turn. Stop looking for another \
+                 way to do the same thing: finish what the rule allows, then tell the person what \
+                 the task still needs."
+            ));
+        }
+        text
+    }
+
     /// Adds a warning to a failure this exact call has met before.
     fn note_repeats(&mut self, name: &str, arguments: &str, answer: Answer) -> Answer {
         let (content, is_error) = answer;
@@ -2731,8 +2768,7 @@ impl Thread<'_> {
             {
                 Ok(Decision::Allow) => runnable.push((call, arguments)),
                 Ok(Decision::Block(rules)) => {
-                    let titles = self.titles(&rules).await;
-                    let text = format!("Blocked by the project rule: {}.", titles.join("; "));
+                    let text = self.blocked_answer(&rules).await;
                     answers.insert(call.to_string(), ((text, true), std::time::Duration::ZERO));
                 }
                 Ok(Decision::Ask(rules)) => {
@@ -3477,6 +3513,7 @@ async fn open<'a>(
         events,
         asked: Vec::new(),
         failures: HashMap::new(),
+        blocked: HashMap::new(),
         lessons,
         language,
         mode: approvals.mode,
