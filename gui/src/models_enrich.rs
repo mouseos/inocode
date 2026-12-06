@@ -267,7 +267,6 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         st.use_map = uses;
         refresh_pickers(app, &st);
     });
-    crate::compare::refresh_if_open(app);
 }
 
 #[cfg(test)]

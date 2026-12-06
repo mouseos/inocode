@@ -219,7 +219,7 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
             });
             render(app);
             // Only ask while the tab is showing.
-            if app.global::<crate::Tabs>().get_current() == 3 {
+            if app.global::<crate::Tabs>().get_current() == 1 {
                 request(host, app.global::<TeamState>().get_period());
             }
         }

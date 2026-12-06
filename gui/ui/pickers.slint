@@ -1,7 +1,6 @@
 import { Theme, PopupLimit } from "theme.slint";
 import { Icon, Glyph } from "icons.slint";
 import { IconButton } from "widgets.slint";
-import { CompareState } from "compare.slint";
 
 // Composer pickers laid out like the desktop client's: an "intelligence" dropdown
 // (effort, speed, model list, Daybreak), a permission dropdown with a Full access
@@ -308,20 +307,7 @@ export component IntelligenceMenu inherits Rectangle {
                     }
                 }
 
-                HorizontalLayout {
-                    SectionLabel { text: "モデルを選択"; horizontal-stretch: 1; }
-                    IconButton {
-                        glyph: "\u{e265}";
-                        icon-size: 14px;
-                        box-size: 22px;
-                        y: 1px;
-                        clicked => {
-                            pop.close();
-                            CompareState.open = true;
-                            CompareState.opened();
-                        }
-                    }
-                }
+                SectionLabel { text: "モデルを選択"; }
                 if root.state.loading: Text {
                     text: "モデルを読み込み中…";
                     color: Theme.fg-tertiary;

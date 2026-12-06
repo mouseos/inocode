@@ -8,7 +8,6 @@ import { TaskPanel } from "panel.slint";
 import { SidePanel, SidePanelState } from "side_panel.slint";
 export { SidePanelState, TerminalState, FilesState, TermRun, TermLine, TermTab, FileEntry } from "side_panel.slint";
 import { IntelligenceState, PermState, ProjectState, FullAccessDialog, PickerDemo } from "pickers.slint";
-import { CompareModal, CompareState } from "compare.slint";
 import { DiscoveryState, SettingsDialog } from "settings.slint";
 import { Tabs, TabStrip, TabHost } from "tabs.slint";
 import { MenuOverlay } from "menus.slint";
@@ -37,15 +36,12 @@ export { PanelState } from "panel_data.slint";
 export { SettingsPageState } from "settings_page.slint";
 export { AccountsState } from "accounts_page.slint";
 export { PickerDemo } from "pickers.slint";
-export { CompareState, CmpRow, CmpChip } from "compare.slint";
 export { CardActions, ChatCard, CardButton } from "cards.slint";
 export { ShortcutState } from "shortcuts.slint";
 export { NavState } from "nav.slint";
 export { MetricsState } from "metrics.slint";
 export { Theme } from "theme.slint";
 export { AttachState } from "attach.slint";
-export { KnowledgeState } from "tabs/knowledge.slint";
-export { EvidenceState } from "tabs/evidence.slint";
 export { BrowserState } from "tabs/browser.slint";
 export { TeamState } from "tabs/team.slint";
 export { SettingsTabState } from "tabs/settings.slint";
@@ -270,12 +266,6 @@ export component AppWindow inherits Window {
         run-now => { AppState.run-discovery(); }
     }
 
-    if CompareState.open: CompareModal {
-        x: 0px;
-        y: 0px;
-        width: root.width;
-        height: root.height;
-    }
     if AppState.full-confirm-open: FullAccessDialog {
         x: 0px;
         y: 0px;

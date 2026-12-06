@@ -1,4 +1,4 @@
-//! 画面タブ (知識 / 根拠 / チーム / ブラウザ / 設定) の登録。
+//! 画面タブ (チーム / ブラウザ / 設定) の登録。
 //!
 //! 各タブは自分のファイル (src/tabs/<name>.rs と ui/tabs/<name>.slint) だけを編集して実装する。
 //! 新しいタブを足すときは、ここ (mod 宣言と TABS) と ui/tabs.slint の 2 か所を直す。
@@ -11,8 +11,6 @@ use std::rc::Rc;
 
 mod accounts;
 mod browser;
-mod evidence;
-mod knowledge;
 pub(crate) mod kb;
 mod settings;
 mod stats;
@@ -50,9 +48,7 @@ struct Tab {
 }
 
 /// ui/tabs.slint の Tabs.titles と同じ順 (チャットを除く: 添字 i が Tabs.current == i + 1)。
-const TABS: [Tab; 5] = [
-    Tab { install: knowledge::install, opened: knowledge::opened, event: knowledge::event },
-    Tab { install: evidence::install, opened: evidence::opened, event: evidence::event },
+const TABS: [Tab; 3] = [
     Tab { install: team::install, opened: team::opened, event: team::event },
     Tab { install: browser::install, opened: browser::opened, event: browser::event },
     Tab { install: settings::install, opened: settings::opened, event: settings::event },
@@ -74,12 +70,6 @@ pub fn install(app: &AppWindow, host: &Host) {
         }
         if let (Some(app), Some(tab)) = (weak.upgrade(), TABS.get((i - 1) as usize)) {
             (tab.opened)(&app, &host);
-            // 知識タブと根拠タブは、作り直した画面(inocode/kb/*)も開く
-            if i == 1 || i == 2 {
-                let st = app.global::<crate::KbState>();
-                st.set_sub(if i == 1 { st.get_know_sub().min(3) } else { st.get_evid_sub().clamp(10, 11) });
-                kb::opened(&app, &host);
-            }
         }
     });
 }

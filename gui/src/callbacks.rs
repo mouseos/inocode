@@ -272,7 +272,6 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     let h = handle.clone();
     app.global::<AppState>().on_switch_transport(move || h.send(Command::SwitchTransport));
     crate::projects::register(handle);
-    crate::compare::register(app);
     crate::cards::register(app, handle);
     crate::coding::register(app, handle);
     crate::chat_md::register(app);

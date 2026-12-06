@@ -4,7 +4,6 @@ import { Button } from "g_widgets.slint";
 import { SidebarState } from "../menus.slint";
 import { PaletteState } from "../palette.slint";
 import { PickerDemo } from "../pickers.slint";
-import { CompareState } from "../compare.slint";
 import { SettingsPageState } from "../settings_page.slint";
 
 // ブラウザタブ(65 第 2 段)。URL 欄の下の領域に、inocode-browser(CEF)の子ウィンドウを Rust が重ねる。
@@ -22,7 +21,7 @@ export global BrowserState {
     in-out property <length> view-h;
     // メニューや画面が上に開いている間は、子ウィンドウを隠す(子ウィンドウは Slint の描画より上に出るため)。
     out property <bool> covered: SidebarState.menu-open || PaletteState.open || PickerDemo.open
-        || CompareState.open || SettingsPageState.open;
+        || SettingsPageState.open;
     callback open();
     callback close();
 }

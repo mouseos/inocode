@@ -21,7 +21,7 @@ const STARTING: i32 = 1;
 const SHOWN: i32 = 2;
 const FAILED: i32 = 3;
 /// ui/tabs.slint の Tabs.titles での位置。
-const TAB: i32 = 4;
+const TAB: i32 = 2;
 
 /// The browser's control pipe (`close`), held while it runs.
 static CONTROL: Mutex<Option<ChildStdin>> = Mutex::new(None);

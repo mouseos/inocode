@@ -386,11 +386,6 @@ export component InocodePage inherits Rectangle {
                 }
             }
 
-            if SettingsTabState.params-advisor.length > 0: Rectangle { height: 8px; }
-            if SettingsTabState.params-advisor.length > 0: Heading { text: "停滞の検出と相談役"; }
-            if SettingsTabState.params-advisor.length > 0: Card {
-                ParamLines { rows: SettingsTabState.params-advisor; }
-            }
             if SettingsTabState.params-compaction.length > 0: Rectangle { height: 8px; }
             if SettingsTabState.params-compaction.length > 0: Heading { text: "圧縮と退避"; }
             if SettingsTabState.params-compaction.length > 0: Card {
