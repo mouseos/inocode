@@ -496,6 +496,58 @@ async fn what_the_person_says_to_a_running_debate_joins_the_talk_before_the_next
 }
 
 #[tokio::test]
+async fn a_debate_stops_when_both_say_more_talk_will_not_bring_agreement() {
+    with_timeout(async {
+        let folder = folder();
+        let project = folder.join("project");
+        let lead = scripted(vec![
+            tool_turn("b1", "debate", json!({"question": "Tabs or spaces?"})),
+            text_turn("Design:\ntabs\nVERDICT: CHANGES"),
+            text_turn("same points again.\nDesign:\ntabs\nVERDICT: STUCK"),
+            text_turn("We could not agree."),
+        ])
+        .await;
+        let member = scripted(vec![]).await;
+        let reviewer = scripted(vec![
+            text_turn("spaces render the same everywhere.\nDesign:\nspaces\nVERDICT: STUCK"),
+            text_turn("must not be asked again"),
+        ])
+        .await;
+        let core = core_with(&folder, settings(&lead, &member, &reviewer)).await;
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let thread = project_thread(&mut client, &project).await;
+
+        let events = turn(&mut client, 2, thread, "choose indentation").await;
+        assert_eq!(events.last().unwrap()["event"], "completed", "{events:?}");
+        let results = tool_results(&events);
+        assert_eq!(results.len(), 1, "{results:?}");
+        let stopped = &results[0];
+        // The member said it first; the lead said it right after.
+        assert!(
+            stopped.starts_with("No agreement: both said at turn 2"),
+            "{stopped}"
+        );
+        assert!(
+            stopped.contains("The last design by the lead agent (gpt-lead):\ntabs"),
+            "{stopped}"
+        );
+        assert!(
+            stopped.ends_with("The last design by doubter (listed/glm-reviewer):\nspaces"),
+            "{stopped}"
+        );
+        // The lead was told the member said it was stuck.
+        let sent = chats(&lead)[2].body["messages"].to_string();
+        assert!(
+            sent.contains("says more talk will not bring agreement"),
+            "{sent}"
+        );
+        assert_eq!(chats(&reviewer).len(), 1);
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn a_delegated_member_edits_a_file_and_a_member_of_another_vendor_reviews() {
     with_timeout(async {
         let folder = folder();

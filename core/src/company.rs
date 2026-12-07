@@ -30,6 +30,9 @@ pub(crate) const DEBATE_MAX_TURNS: usize = 8;
 const AGREE: &str = "VERDICT: AGREE";
 /// The last line with which a debater proposes changes.
 const CHANGES: &str = "VERDICT: CHANGES";
+/// The last line with which a debater says more talk will not bring
+/// agreement; the debate stops when both say it in a row.
+const STUCK: &str = "VERDICT: STUCK";
 /// The repository's own allow list, used only in the exact content the
 /// person approved.
 pub(crate) const REPOSITORY_FILE: &str = ".inocode/models.json";
@@ -1430,8 +1433,11 @@ or recap or quotes of what the other said (it has read it); keep a hedge only wh
 really unsure; keep negations, numbers, file paths, names and code exact. Write in the \
 language of the question. End every answer with `Design:` and the whole design as you now \
 propose it (copy the other's design unchanged when you accept it); then, as the very last \
-line, exactly `VERDICT: AGREE` when you accept the other's design unchanged, or \
-`VERDICT: CHANGES` when you changed it, asked for something, or wait for an answer.";
+line, exactly `VERDICT: AGREE` when you accept the other's design unchanged, \
+`VERDICT: STUCK` when more talk will not bring agreement (the same points only go back and \
+forth), or `VERDICT: CHANGES` when you changed it, asked for something, or wait for an \
+answer. When both of you say `VERDICT: STUCK` in a row, the debate stops and the lead agent \
+decides between your designs; do not say it only to end early.";
 
 const DEBATE_LAST_ROUND: &str = "Stop reading. Answer now, in the format asked for, ending \
 with the VERDICT line.";
@@ -1473,6 +1479,8 @@ struct Paused {
     talk: Talk,
     histories: [Vec<crate::conversation::Message>; 2],
     seen: [usize; 2],
+    designs: [String; 2],
+    stuck: Option<usize>,
     design: String,
     author: usize,
     turn: usize,
@@ -1529,7 +1537,12 @@ impl Debates {
     /// the line of the talk numbered `reply_to` when given; `false` when no
     /// debate of that thread is going on.
     pub(crate) fn say(&self, thread: SessionId, text: String, reply_to: Option<usize>) -> bool {
-        match self.heard.lock().expect("debate inbox lock").get_mut(&thread.0) {
+        match self
+            .heard
+            .lock()
+            .expect("debate inbox lock")
+            .get_mut(&thread.0)
+        {
             Some(heard) => {
                 heard.push((text, reply_to));
                 true
@@ -1575,7 +1588,10 @@ impl Listening {
 impl Drop for Listening {
     fn drop(&mut self) {
         if !self.waits {
-            self.heard.lock().expect("debate inbox lock").remove(&self.thread);
+            self.heard
+                .lock()
+                .expect("debate inbox lock")
+                .remove(&self.thread);
         }
     }
 }
@@ -1592,7 +1608,7 @@ pub(crate) fn verdict(answer: &str) -> (bool, &str) {
     let last = last.trim_matches(|c: char| c == '`' || c == '*');
     if last.eq_ignore_ascii_case(AGREE) {
         (true, body.trim_end())
-    } else if last.eq_ignore_ascii_case(CHANGES) {
+    } else if last.eq_ignore_ascii_case(CHANGES) || last.eq_ignore_ascii_case(STUCK) {
         (false, body.trim_end())
     } else {
         (false, trimmed)
@@ -1619,7 +1635,13 @@ pub(crate) async fn debate(
     let resumed = match &arguments.resume {
         Some(id) => {
             let key = (context.session.0, id.clone());
-            match company.debates.paused.lock().expect("paused debates lock").remove(&key) {
+            match company
+                .debates
+                .paused
+                .lock()
+                .expect("paused debates lock")
+                .remove(&key)
+            {
                 Some(debate) => Some(debate),
                 None => return (format!("No paused debate {id} in this thread."), true),
             }
@@ -1661,7 +1683,19 @@ pub(crate) async fn debate(
     ];
     // The speaker of the first turn is 1 - author: the lead, at turn 0.
     // seen: how many lines of the talk each debater has been given or said.
-    let (question, mut talk, mut histories, mut seen, mut design, mut author, start) = match resumed {
+    // designs: the last design of each debater; stuck: who said last that
+    // more talk will not bring agreement, while the other has not answered.
+    let (
+        question,
+        mut talk,
+        mut histories,
+        mut seen,
+        mut designs,
+        mut stuck_by,
+        mut design,
+        mut author,
+        start,
+    ) = match resumed {
         Some(debate) => {
             let mut talk = debate.talk;
             let results = arguments.results.trim();
@@ -1676,6 +1710,8 @@ pub(crate) async fn debate(
                 talk,
                 debate.histories,
                 debate.seen,
+                debate.designs,
+                debate.stuck,
                 debate.design,
                 debate.author,
                 debate.turn + 1,
@@ -1686,12 +1722,20 @@ pub(crate) async fn debate(
             if question.is_empty() {
                 return ("debate needs a question".into(), true);
             }
-            (question, Talk::default(), Default::default(), [0, 0], String::new(), 1, 0)
+            (
+                question,
+                Talk::default(),
+                Default::default(),
+                [0, 0],
+                Default::default(),
+                None,
+                String::new(),
+                1,
+                0,
+            )
         }
     };
-    let speaking = |turn: usize, name: &str, line: usize| {
-        serde_json::json!({"kind": "speaker", "turn": turn, "name": name, "line": line})
-    };
+    let speaking = |turn: usize, name: &str, line: usize| serde_json::json!({"kind": "speaker", "turn": turn, "name": name, "line": line});
     let mut listening = Listening::open(&company.debates.heard, context.session);
     for turn in start..=DEBATE_MAX_TURNS {
         for (text, reply_to) in listening.heard() {
@@ -1729,7 +1773,12 @@ pub(crate) async fn debate(
             ),
             (false, _) => new,
         };
-        crate::explore::show(context, &DEBATER, speaking(turn, name, talk.short.len() + 1)).await;
+        crate::explore::show(
+            context,
+            &DEBATER,
+            speaking(turn, name, talk.short.len() + 1),
+        )
+        .await;
         let answered = crate::explore::read_only_in(
             llm,
             context,
@@ -1775,10 +1824,39 @@ pub(crate) async fn debate(
             ),
         };
         let whole: String = answer.trim().chars().take(RELAY_CHARS).collect();
+        let says_stuck = stuck(&answer) && asked.is_empty();
+        let whole = match says_stuck {
+            true => format!(
+                "{whole}\n({name} says more talk will not bring agreement. Answer \
+                 `{STUCK}` too if you see it so, and the debate stops; otherwise show the way \
+                 to agree.)"
+            ),
+            false => whole,
+        };
         talk.add(Some(speaker), short, format!("{name} says:\n{whole}"));
         seen[speaker] = talk.short.len();
         design = design_part(body).to_string();
+        designs[speaker] = design.clone();
         author = speaker;
+        if says_stuck && stuck_by == Some(1 - speaker) {
+            return (
+                format!(
+                    "No agreement: both said at turn {turn} that more talk will not bring it. \
+                     Decide between the designs, or ask the person.{}\n\nThe last design by \
+                     {}:\n{}\n\nThe last design by {}:\n{}",
+                    talk_so_far(&talk.short),
+                    speakers[0].1,
+                    designs[0],
+                    speakers[1].1,
+                    designs[1]
+                ),
+                false,
+            );
+        }
+        stuck_by = match says_stuck {
+            true => Some(speaker),
+            false => None,
+        };
         if !asked.is_empty() && turn < DEBATE_MAX_TURNS {
             let id = {
                 let mut pauses = company.debates.pauses.lock().expect("debate pauses lock");
@@ -1787,19 +1865,26 @@ pub(crate) async fn debate(
                 format!("debate-{number}")
             };
             let shown = talk_so_far(&talk.short);
-            company.debates.paused.lock().expect("paused debates lock").insert(
-                (context.session.0, id.clone()),
-                Paused {
-                    question: question.clone(),
-                    member: member.profile.name.clone(),
-                    talk,
-                    histories,
-                    seen,
-                    design: design.clone(),
-                    author,
-                    turn,
-                },
-            );
+            company
+                .debates
+                .paused
+                .lock()
+                .expect("paused debates lock")
+                .insert(
+                    (context.session.0, id.clone()),
+                    Paused {
+                        question: question.clone(),
+                        member: member.profile.name.clone(),
+                        talk,
+                        histories,
+                        seen,
+                        designs,
+                        stuck: stuck_by,
+                        design: design.clone(),
+                        author,
+                        turn,
+                    },
+                );
             listening.waits = true;
             return (
                 format!(
@@ -1824,6 +1909,15 @@ pub(crate) async fn debate(
         ),
         false,
     )
+}
+
+/// Whether a debater's answer ends with the line that says more talk will
+/// not bring agreement.
+fn stuck(answer: &str) -> bool {
+    let last = answer.trim_end().rsplit('\n').next().unwrap_or_default();
+    last.trim()
+        .trim_matches(|c: char| c == '`' || c == '*')
+        .eq_ignore_ascii_case(STUCK)
 }
 
 /// The part of a debater's answer before `Design:`.
@@ -2466,6 +2560,10 @@ mod tests {
         assert_eq!(said(body), "misses expiry. why no expiry?");
         // A verdict anywhere but the last line, or none, is not agreement.
         assert!(!verdict("VERDICT: AGREE\nDesign: x").0);
+        let answer = "same points again.\nDesign:\nkeep A\n`VERDICT: STUCK`";
+        assert!(stuck(answer) && !verdict(answer).0);
+        assert_eq!(design_part(verdict(answer).1), "keep A");
+        assert!(!stuck("VERDICT: STUCK\nDesign: x\nVERDICT: CHANGES"));
         assert!(!verdict("Design: x").0);
         // The person reaches a debate only while it is going on.
         let thread = SessionId(-77);
@@ -2479,12 +2577,22 @@ mod tests {
         assert!(!debates.say(thread, "late".into(), None));
         // A reply shows the start of the line it answers, not all of it.
         let mut talk = Talk::default();
-        talk.add(Some(1), format!("doubter: {}", "x".repeat(100)), "doubter says:\nall".into());
+        talk.add(
+            Some(1),
+            format!("doubter: {}", "x".repeat(100)),
+            "doubter says:\nall".into(),
+        );
         talk.add(None, "the person: go".into(), "the person: go".into());
         assert!(talk.short[0].starts_with("#1 doubter: "));
-        assert_eq!(quote(&talk.short[0]), format!("{}…", "x".repeat(QUOTE_CHARS)));
+        assert_eq!(
+            quote(&talk.short[0]),
+            format!("{}…", "x".repeat(QUOTE_CHARS))
+        );
         // Each debater gets the lines it did not say, whole.
-        assert_eq!(talk.new_for(0, 0), "#1 doubter says:\nall\n\n#2 the person: go");
+        assert_eq!(
+            talk.new_for(0, 0),
+            "#1 doubter says:\nall\n\n#2 the person: go"
+        );
         assert_eq!(talk.new_for(1, 0), "#2 the person: go");
         assert_eq!(design_part(verdict("Design: x").1), "x");
     }
