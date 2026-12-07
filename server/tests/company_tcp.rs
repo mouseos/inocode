@@ -592,6 +592,65 @@ async fn what_the_person_says_to_a_running_debate_joins_the_talk_before_the_next
     .await;
 }
 
+/// A debate on tabs where the member's answers are `reviewer_replies`;
+/// returns the debate tool's result and the member's chat requests.
+async fn debate_with_member(reviewer_replies: Vec<Vec<Vec<u8>>>) -> (String, usize) {
+    let folder = folder();
+    let project = folder.join("project");
+    let lead = scripted(vec![
+        tool_turn("b1", "debate", json!({"question": "Tabs or spaces?"})),
+        text_turn(
+            "Design:
+tabs
+VERDICT: CHANGES",
+        ),
+        text_turn("Tabs then."),
+    ])
+    .await;
+    let member = scripted(vec![]).await;
+    let reviewer = scripted(reviewer_replies).await;
+    let core = core_with(&folder, settings(&lead, &member, &reviewer)).await;
+    let (addr, _stop, _handle) = start_server(core).await;
+    let mut client = connect(addr).await;
+    let thread = project_thread(&mut client, &project).await;
+    let events = turn(&mut client, 2, thread, "choose indentation").await;
+    assert_eq!(events.last().unwrap()["event"], "completed", "{events:?}");
+    let results = tool_results(&events);
+    assert_eq!(results.len(), 1, "{results:?}");
+    (results[0].clone(), chats(&reviewer).len())
+}
+
+#[tokio::test]
+async fn a_debater_whose_answer_breaks_off_is_asked_once_more() {
+    with_timeout(async {
+        // A stream without its end is an answer that broke off.
+        let broken = vec![sse_delta("half an answer")];
+        let (result, asked) = debate_with_member(vec![
+            broken.clone(),
+            text_turn(
+                "fine.
+Design:
+tabs
+VERDICT: AGREE",
+            ),
+        ])
+        .await;
+        assert!(
+            result.contains("accepted the design by the lead agent"),
+            "{result}"
+        );
+        assert_eq!(asked, 2);
+
+        let (result, asked) = debate_with_member(vec![broken.clone(), broken]).await;
+        assert!(
+            result.starts_with("The debate stopped at turn 1: doubter"),
+            "{result}"
+        );
+        assert_eq!(asked, 2);
+    })
+    .await;
+}
+
 #[tokio::test]
 async fn a_debate_stops_when_both_say_more_talk_will_not_bring_agreement() {
     with_timeout(async {

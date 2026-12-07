@@ -338,7 +338,10 @@ async fn permitted(context: &Context<'_>, name: &str, arguments: &str) -> Result
     }
 }
 
-/// One request: the assistant turn it produced, or why there is none.
+/// One request: the assistant turn it produced, or why there is none. A
+/// debater's answer that breaks off after it started is asked once more, so
+/// that one broken answer does not end the whole debate
+/// (docs/evidence/debate.md).
 async fn request(
     llm: &Llm,
     helper: &Helper,
@@ -347,30 +350,34 @@ async fn request(
     cancel: &mut watch::Receiver<bool>,
     usage: &mut TurnUsage,
 ) -> Result<Body, String> {
-    let started = tokio::select! {
-        started = llm.converse(conversation, tools) => started,
-        () = crate::turn::cancelled(cancel) => return Err(stopped(helper)),
-    };
-    let mut stream =
-        started.map_err(|error| format!("{} failed: {}", helper.name, error.message))?;
+    let mut again = helper.purpose == crate::company::DEBATE;
     loop {
-        tokio::select! {
-            next = stream.next() => match next {
-                Ok(Some(_)) => {}
-                Ok(None) => break,
-                Err(error) => {
+        let started = tokio::select! {
+            started = llm.converse(conversation, tools) => started,
+            () = crate::turn::cancelled(cancel) => return Err(stopped(helper)),
+        };
+        let mut stream =
+            started.map_err(|error| format!("{} failed: {}", helper.name, error.message))?;
+        let broken = loop {
+            tokio::select! {
+                next = stream.next() => match next {
+                    Ok(Some(_)) => {}
+                    Ok(None) => break None,
+                    Err(error) => break Some(error.message),
+                },
+                () = crate::turn::cancelled(cancel) => {
                     usage.add_stream(&stream, helper.purpose);
-                    return Err(format!("{} failed: {}", helper.name, error.message));
+                    return Err(stopped(helper));
                 }
-            },
-            () = crate::turn::cancelled(cancel) => {
-                usage.add_stream(&stream, helper.purpose);
-                return Err(stopped(helper));
             }
+        };
+        usage.add_stream(&stream, helper.purpose);
+        match broken {
+            None => return Ok(stream.assistant()),
+            Some(_) if again => again = false,
+            Some(message) => return Err(format!("{} failed: {}", helper.name, message)),
         }
     }
-    usage.add_stream(&stream, helper.purpose);
-    Ok(stream.assistant())
 }
 
 fn stopped(helper: &Helper) -> String {
