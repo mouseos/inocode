@@ -1814,6 +1814,12 @@ impl Core {
         }
     }
 
+    /// Adds what the person says to the debate of `thread`, read before its
+    /// next speech; `false` when no debate of that thread is going on.
+    pub fn debate_say(&self, thread: SessionId, text: String) -> bool {
+        company::say(thread, text)
+    }
+
     /// Adds `text` to the running turn of `thread`; `false` when none runs.
     pub fn steer(&self, thread: SessionId, text: String) -> bool {
         self.turns

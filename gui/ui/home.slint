@@ -14,7 +14,7 @@ import { PromptState, QuestionCard, QueueList, ErrorBanner } from "prompts.slint
 import { MarkdownView } from "markdown.slint";
 import { ReplyState, ReplyChips, RefChip } from "reply.slint";
 import { CardView } from "cards.slint";
-import { DebateView } from "debate.slint";
+import { DebateView, DebateDetail, DebateState } from "debate.slint";
 import { GitState, GitChip, GitPanel } from "git_panel.slint";
 import { GoalState, GoalCards } from "goal.slint";
 import { ImportState, ImportBar } from "import_page.slint";
@@ -725,6 +725,14 @@ export component Home inherits Rectangle {
 
     // Git of the working folder (over everything in the chat).
     GitPanel {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
+
+    // A debate's whole talk, opened from its lines in the chat.
+    if DebateState.open: DebateDetail {
         x: 0px;
         y: 0px;
         width: root.width;

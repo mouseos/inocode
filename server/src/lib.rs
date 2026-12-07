@@ -2,7 +2,7 @@
 //!
 //! The server owns the transport: it accepts connections, decodes JSON request
 //! frames, and dispatches them to [`inocode_core::Core`]. Immediate methods
-//! (`ping`, `echo`, `cancel`, `turn/steer`) are answered with a response
+//! (`ping`, `echo`, `cancel`, `turn/steer`, `debate/say`) are answered with a response
 //! frame; `chat` and `turn/start` run in their own task and report progress
 //! as `started`, `delta`, `message` (turns only), `completed`, `failed`, and
 //! `cancelled` events. `cancel` also interrupts a turn, and `turn/interrupt`
@@ -637,10 +637,13 @@ async fn dispatch(
             )
             .await
         }
-        "turn/steer" => {
+        "turn/steer" | "debate/say" => {
             let body = match (request.thread(), request.prompt()) {
                 (Ok(thread), Ok(prompt)) => ResponseBody::Result {
-                    result: json!({ "accepted": core.steer(thread, prompt.to_string()) }),
+                    result: json!({ "accepted": match request.method.as_str() {
+                        "debate/say" => core.debate_say(thread, prompt.to_string()),
+                        _ => core.steer(thread, prompt.to_string()),
+                    } }),
                 },
                 (Err(error), _) | (_, Err(error)) => ResponseBody::Error { error },
             };

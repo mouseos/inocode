@@ -13,7 +13,7 @@ use crate::conversation::{
 };
 use crate::rules::Decision;
 use crate::turn::TurnUsage;
-use crate::{find, read, Llm};
+use crate::{fetch, find, read, web_search, Llm};
 
 pub(crate) const EXPLORE: &str = "explore";
 /// Requests the explorer makes for one question at most.
@@ -75,12 +75,14 @@ pub(crate) async fn run(
 }
 
 /// A helper that only reads: its instructions, what it is told on its last
-/// round, its name in errors, and the purpose its requests are logged as.
+/// round, its name in errors, the purpose its requests are logged as, and
+/// whether it may also search the web and fetch pages.
 pub(crate) struct Helper {
     pub system: &'static str,
     pub last_round: &'static str,
     pub name: &'static str,
     pub purpose: &'static str,
+    pub web: bool,
 }
 
 const EXPLORER: Helper = Helper {
@@ -88,6 +90,7 @@ const EXPLORER: Helper = Helper {
     last_round: LAST_ROUND,
     name: "the explorer",
     purpose: EXPLORE,
+    web: false,
 };
 
 /// Has `llm` answer `question` as `helper`, with `find` and `read` only.
@@ -149,7 +152,15 @@ async fn read_rounds(
     steps: &Steps<'_, '_>,
 ) -> Result<(String, usize), String> {
     let mut reads = 0;
-    let tools = vec![find::spec(), read::spec()];
+    let mut tools = vec![find::spec(), read::spec()];
+    if helper.web {
+        tools.extend([web_search::spec(), fetch::spec()]);
+    }
+    let allowed = |name: &str| {
+        name == find::FIND
+            || name == read::READ
+            || (helper.web && (name == web_search::SEARCH || name == fetch::FETCH))
+    };
     let mut conversation = Conversation {
         system: Some(helper.system.to_string()),
         messages: vec![message(Body::User {
@@ -229,9 +240,14 @@ async fn read_rounds(
                     "Not run: the call was cut off at the output limit.".to_string(),
                     true,
                 )
-            } else if name != find::FIND && name != read::READ {
+            } else if !allowed(&name) {
+                let names: Vec<&str> = tools.iter().map(|tool| tool.name.as_str()).collect();
+                let (last, rest) = names.split_last().expect("a helper has tools");
                 (
-                    format!("Not run: only find and read are available, not {name}."),
+                    format!(
+                        "Not run: only {} and {last} are available, not {name}.",
+                        rest.join(", ")
+                    ),
                     true,
                 )
             } else if let Err(refusal) = permitted(context, &name, &arguments).await {

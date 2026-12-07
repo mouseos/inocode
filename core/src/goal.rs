@@ -283,6 +283,7 @@ const CHECKER: Helper = Helper {
     last_round: LAST_ROUND,
     name: "the checker",
     purpose: "goal_check",
+    web: false,
 };
 
 /// What the checker is asked: the goal, its points, the claim, the check

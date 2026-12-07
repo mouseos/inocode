@@ -2,7 +2,7 @@
 //! not reach yet (ui/mock_data.slint): notes, issues, promises, the inbox, the side chat and the
 //! members. INOCODE_GUI_DEMO=refused also shows a turn the conversation's model refused.
 
-use crate::{AppState, AppWindow, Debate, DebateTurn, Message, MockData, MockItem, MockMember, MockMsg, MockStep};
+use crate::{AppState, AppWindow, Debate, DebateState, DebateTurn, Message, MockData, MockItem, MockMember, MockMsg, MockStep};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::rc::Rc;
 
@@ -26,8 +26,12 @@ fn member(name: &str, model: &str, role: &str, state: &str, label: &str, task: &
     }
 }
 
-fn turn(speaker: &str, verdict: i32, problems: &str, design: &str) -> DebateTurn {
-    DebateTurn { speaker: speaker.into(), verdict, problems: problems.into(), design: design.into() }
+fn turn(speaker: &str, verdict: i32, said: &str, asked: &str, design: &str) -> DebateTurn {
+    DebateTurn { speaker: speaker.into(), verdict, said: said.into(), asked: asked.into(), design: design.into(), mine: false }
+}
+
+fn mine(said: &str) -> DebateTurn {
+    DebateTurn { speaker: "あなた".into(), verdict: 1, said: said.into(), mine: true, ..Default::default() }
 }
 
 fn model<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
@@ -95,7 +99,18 @@ pub(crate) fn install(app: &AppWindow) {
         }
     });
 
-    if std::env::var("INOCODE_GUI_DEMO").as_deref() == Ok("debate") {
+    let weak = app.as_weak();
+    app.global::<DebateState>().on_send(move |text| {
+        let Some(app) = weak.upgrade() else { return };
+        let turns = app.global::<DebateState>().get_shown().turns;
+        if let Some(v) = turns.as_any().downcast_ref::<VecModel<DebateTurn>>() {
+            // Before the speech still being written, as the engine reads it.
+            let at = v.row_count().saturating_sub(1);
+            v.insert(at, mine(&text));
+        }
+    });
+    let demo = std::env::var("INOCODE_GUI_DEMO").unwrap_or_default();
+    if demo == "debate" || demo == "debate-open" {
         let weak = app.as_weak();
         let timer = slint::Timer::default();
         timer.start(slint::TimerMode::SingleShot, std::time::Duration::from_secs(6), move || {
@@ -110,16 +125,25 @@ pub(crate) fn install(app: &AppWindow) {
                         pair: "Claude Opus 5.5 ⇄ GPT luna".into(),
                         progress: "3/8 回目".into(),
                         turns: model(vec![
-                            turn("Claude Opus 5.5", 0, "", "アクセストークンを 24 時間で失効させ、失効したらログインし直してもらう。"),
-                            turn("GPT luna", 1, "失効のたびにログインし直すのは重い。盗まれたトークンを止める手段も無い。", "アクセストークンは 15 分、リフレッシュトークンを 30 日にする。リフレッシュトークンはサーバーで取り消せるようにする。"),
-                            turn("Claude Opus 5.5", 1, "リフレッシュトークンを使い回すと、盗まれても気づけない。", "リフレッシュトークンは使うたびに新しいものに替え、古いものが再び使われたら、その系列を全部取り消す。"),
-                            turn("GPT luna", 3, "", ""),
+                            turn("Claude Opus 5.5", 0, "まず単純な案。core/src/auth.rs:42 で発行、失効の処理は無い。", "", "アクセストークンを 24 時間で失効。失効したらログインし直し。"),
+                            turn("GPT luna", 1, "24 時間ごとにログインし直しは重い。盗まれたトークンも 24 時間使える。今のテストが失効を前提にしているか不明。", "cargo test -p core auth を走らせて結果を見せて", "アクセストークン 15 分、リフレッシュトークン 30 日。リフレッシュトークンはサーバーで取り消せる。"),
+                            turn("Claude Opus 5.5（メイン担当）", 4, "cargo test -p core auth: 12 通過、0 失敗。失効を確かめるテストは無い。", "", ""),
+                            mine("スマホのアプリは 30 日ログインを保ちたい。"),
+                            turn("Claude Opus 5.5", 1, "テストは失効を前提にしていない。30 日でいい。ただリフレッシュトークンを使い回すと、盗まれても気づけない。", "", "リフレッシュトークンは使うたびに新しいものに替える。古いものが再び使われたら、その系列を全部取り消す。"),
+                            turn("GPT luna", 3, "", "", ""),
                         ]),
                         agreed: "".into(),
                     },
                     ..Default::default()
                 });
             });
+            if std::env::var("INOCODE_GUI_DEMO").as_deref() == Ok("debate-open") {
+                let messages = app.global::<AppState>().get_messages();
+                if let Some(m) = messages.row_data(messages.row_count().saturating_sub(1)) {
+                    app.global::<DebateState>().set_shown(m.debate);
+                    app.global::<DebateState>().set_open(true);
+                }
+            }
         });
         DEMO.with(|t| *t.borrow_mut() = Some(timer));
     }

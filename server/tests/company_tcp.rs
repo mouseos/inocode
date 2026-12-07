@@ -276,14 +276,14 @@ async fn a_debate_goes_back_and_forth_until_one_accepts_the_other_design() {
         let project = folder.join("project");
         let lead = scripted(vec![
             tool_turn("b1", "debate", json!({"question": "How should tokens expire?"})),
-            text_turn("Problems: none\nDesign:\nplan A: tokens never expire\nVERDICT: CHANGES"),
-            text_turn("Problems: none\nDesign:\nplan B: tokens expire after a day\nVERDICT: AGREE"),
+            text_turn("simplest first.\nDesign:\nplan A: tokens never expire\nVERDICT: CHANGES"),
+            text_turn("right, a day.\nDesign:\nplan B: tokens expire after a day\nVERDICT: AGREE"),
             text_turn("We agreed on plan B."),
         ])
         .await;
         let member = scripted(vec![]).await;
         let reviewer = scripted(vec![text_turn(
-            "Problems:\n- plan A lets a stolen token work forever\nDesign:\nplan B: tokens expire after a day\nVERDICT: CHANGES",
+            "plan A lets a stolen token work forever. why never?\nDesign:\nplan B: tokens expire after a day\nVERDICT: CHANGES",
         )])
         .await;
         let core = core_with(&folder, settings(&lead, &member, &reviewer)).await;
@@ -306,7 +306,12 @@ async fn a_debate_goes_back_and_forth_until_one_accepts_the_other_design() {
             debated.contains("accepted the design by doubter (listed/glm-reviewer) unchanged at turn 2"),
             "{debated}"
         );
-        assert!(debated.contains("plan A lets a stolen token work forever"), "{debated}");
+        assert!(debated.contains("The talk:\nthe lead agent ("), "{debated}");
+        assert!(debated.contains("): simplest first.\n"), "{debated}");
+        assert!(
+            debated.contains("doubter (listed/glm-reviewer): plan A lets a stolen token work forever. why never?"),
+            "{debated}"
+        );
         assert!(
             debated.ends_with("Agreed design:\nplan B: tokens expire after a day"),
             "{debated}"
@@ -326,6 +331,157 @@ async fn a_debate_goes_back_and_forth_until_one_accepts_the_other_design() {
         // The member was shown the lead's design to answer.
         let sent = chats(&reviewer)[0].body["messages"].to_string();
         assert!(sent.contains("plan A: tokens never expire"), "{sent}");
+        assert!(sent.contains("simplest first."), "{sent}");
+        // A debater can check facts in the project and on the web.
+        let tools = chats(&reviewer)[0].body["tools"].to_string();
+        for name in ["\"find\"", "\"read\"", "\"search\"", "\"fetch\""] {
+            assert!(tools.contains(name), "{name} {tools}");
+        }
+        assert!(!tools.contains("\"edit\""), "{tools}");
+        // The lead answered seeing what the member said, not only its design.
+        let sent = chats(&lead)[2].body["messages"].to_string();
+        assert!(sent.contains("why never?"), "{sent}");
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_debate_pauses_for_what_a_debater_asks_the_lead_to_run_and_goes_on_with_the_report() {
+    with_timeout(async {
+        let folder = folder();
+        let project = folder.join("project");
+        let lead = scripted(vec![
+            tool_turn("b1", "debate", json!({"question": "Why does test.cpp not build?"})),
+            text_turn("Design:\nplan A: add the include\nVERDICT: CHANGES"),
+            tool_turn(
+                "b2",
+                "debate",
+                json!({"resume": "debate-1", "results": "ran g++ test.cpp: test.cpp:1: unknown type name"}),
+            ),
+            text_turn("the build shows line 1.\nDesign:\nplan B: fix line 1\nVERDICT: AGREE"),
+            text_turn("We agreed on plan B."),
+        ])
+        .await;
+        let member = scripted(vec![]).await;
+        let reviewer = scripted(vec![text_turn(
+            "line 1 looks wrong.\nRequests:\n- run g++ test.cpp\nDesign:\nplan B: fix line 1\nVERDICT: CHANGES",
+        )])
+        .await;
+        let core = core_with(&folder, settings(&lead, &member, &reviewer)).await;
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let thread = project_thread(&mut client, &project).await;
+
+        let events = turn(&mut client, 2, thread, "fix the build").await;
+        assert_eq!(events.last().unwrap()["event"], "completed", "{events:?}");
+        let results = tool_results(&events);
+        assert_eq!(results.len(), 2, "{results:?}");
+        // The member's request paused the debate and went to the lead.
+        assert!(results[0].starts_with("The debate is paused after turn 1: doubter"), "{}", results[0]);
+        assert!(results[0].contains("run g++ test.cpp"), "{}", results[0]);
+        assert!(results[0].contains("resume \"debate-1\""), "{}", results[0]);
+        // Resumed with the lead's report, the lead accepted the member's design.
+        assert!(
+            results[1].contains("accepted the design by doubter (listed/glm-reviewer) unchanged at turn 2"),
+            "{}",
+            results[1]
+        );
+        assert!(results[1].contains("on what was asked: ran g++ test.cpp"), "{}", results[1]);
+        assert!(results[1].ends_with("Agreed design:\nplan B: fix line 1"), "{}", results[1]);
+        // The next speaker saw the report.
+        let sent = chats(&lead)[3].body["messages"].to_string();
+        assert!(sent.contains("unknown type name"), "{sent}");
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn what_the_person_says_to_a_running_debate_joins_the_talk_before_the_next_speech() {
+    with_timeout(async {
+        let folder = folder();
+        let project = folder.join("project");
+        let lead = scripted(vec![
+            tool_turn("b1", "debate", json!({"question": "Where to keep sessions?"})),
+            text_turn("Design:\nkeep sessions in memory\nVERDICT: CHANGES"),
+            text_turn("the person wants Redis.\nDesign:\nkeep sessions in Redis\nVERDICT: AGREE"),
+            text_turn("We agreed on Redis."),
+        ])
+        .await;
+        let member = scripted(vec![]).await;
+        // The member speaks slowly, so the person can speak meanwhile.
+        let reviewer = scripted_after(
+            vec![text_turn("memory is lost on restart.\nDesign:\nkeep sessions in Redis\nVERDICT: CHANGES")],
+            Duration::from_millis(800),
+        )
+        .await;
+        let core = core_with(&folder, settings(&lead, &member, &reviewer)).await;
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let mut other = connect(addr).await;
+        let thread = project_thread(&mut client, &project).await;
+
+        let early = call(
+            &mut other,
+            3,
+            json!({"id": 3, "method": "debate/say",
+                   "params": {"thread_id": thread, "prompt": "too early"}}),
+        )
+        .await;
+        assert_eq!(early["result"]["accepted"], false, "{early}");
+
+        client
+            .1
+            .write_json(
+                2,
+                &json!({"id": 2, "method": "turn/start",
+                        "params": {"thread_id": thread, "prompt": "design sessions"}}),
+            )
+            .await
+            .expect("send");
+        let mut events = Vec::new();
+        loop {
+            let event = next_message(&mut client, 2).await;
+            let member_speaks = event["event"] == "helper"
+                && event["result"]["step"]["kind"] == "speaker"
+                && event["result"]["step"]["turn"] == 1;
+            events.push(event);
+            if member_speaks {
+                break;
+            }
+        }
+        let said = call(
+            &mut other,
+            4,
+            json!({"id": 4, "method": "debate/say",
+                   "params": {"thread_id": thread, "prompt": "use Redis, we already run it"}}),
+        )
+        .await;
+        assert_eq!(said["result"]["accepted"], true, "{said}");
+        loop {
+            let event = next_message(&mut client, 2).await;
+            let kind = event["event"].as_str().unwrap_or_default().to_string();
+            events.push(event);
+            if matches!(kind.as_str(), "completed" | "failed" | "cancelled") {
+                break;
+            }
+        }
+        assert_eq!(events.last().unwrap()["event"], "completed", "{events:?}");
+        // The next speaker saw what the person said, after the member's speech.
+        let sent = chats(&lead)[2].body["messages"].to_string();
+        let member_at = sent.find("memory is lost on restart.").expect("the member's speech");
+        let person_at = sent.find("the person: use Redis, we already run it").expect("the person's line");
+        assert!(member_at < person_at, "{sent}");
+        let results = tool_results(&events);
+        assert!(results[0].contains("the person: use Redis"), "{}", results[0]);
+
+        let late = call(
+            &mut other,
+            5,
+            json!({"id": 5, "method": "debate/say",
+                   "params": {"thread_id": thread, "prompt": "too late"}}),
+        )
+        .await;
+        assert_eq!(late["result"]["accepted"], false, "{late}");
     })
     .await;
 }

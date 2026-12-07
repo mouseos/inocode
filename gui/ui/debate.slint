@@ -1,13 +1,17 @@
 import { Theme } from "theme.slint";
 import { Icon, Glyph } from "icons.slint";
 
-// One speech of a debate. verdict: 0 the first design, 1 changed the other's design,
-// 2 accepted it unchanged, 3 still thinking.
+// One speech of a debate: what the speaker said, what it asked the lead agent to run or change,
+// and the design it ends with. verdict: 0 the first design, 1 changed the other's design,
+// 2 accepted it unchanged, 3 still thinking, 4 the lead agent's report on what was asked.
+// mine: the person said it, from the debate's own screen.
 export struct DebateTurn {
     speaker: string,
     verdict: int,
-    problems: string,
+    said: string,
+    asked: string,
     design: string,
+    mine: bool,
 }
 
 // A debate in the chat: the two speak in turn until one accepts the other's design.
@@ -19,14 +23,22 @@ export struct Debate {
     agreed: string,
 }
 
+// The debate shown on its own screen, and what the person writes to it.
+export global DebateState {
+    in-out property <bool> open;
+    in-out property <Debate> shown;
+    in-out property <string> draft;
+    callback send(string);
+}
+
 component VerdictTag inherits Rectangle {
     in property <int> verdict;
-    height: 20px;
-    width: vt.preferred-width + 14px;
-    border-radius: 10px;
+    height: 18px;
+    width: vt.preferred-width + 12px;
+    border-radius: 9px;
     background: root.verdict == 2 ? Theme.accent.transparentize(0.82) : Theme.selected;
     vt := Text {
-        text: root.verdict == 0 ? "最初の案" : root.verdict == 1 ? "直した" : root.verdict == 2 ? "受け入れた" : "考え中…";
+        text: root.verdict == 0 ? "最初の案" : root.verdict == 1 ? "直した" : root.verdict == 2 ? "受け入れた" : root.verdict == 4 ? "頼まれたことの報告" : "考え中…";
         color: root.verdict == 2 ? Theme.accent : Theme.fg-secondary;
         font-size: 11px;
         horizontal-alignment: center;
@@ -34,50 +46,188 @@ component VerdictTag inherits Rectangle {
     }
 }
 
+// The debate as it goes, in the chat: a short line or two per speech. Pressing it opens the
+// whole talk on its own screen.
 export component DebateView inherits Rectangle {
     in property <Debate> debate;
-    property <bool> open: true;
     border-radius: Theme.radius-row + 2px;
-    background: Theme.bubble;
-    VerticalLayout {
+    background: ta.has-hover ? Theme.hover : Theme.bubble;
+    body := VerticalLayout {
         padding: 12px;
         padding-left: 14px;
         padding-right: 14px;
-        spacing: 10px;
+        spacing: 8px;
         HorizontalLayout {
             spacing: 8px;
             height: 22px;
-            Icon { width: 16px; text: root.open ? "\u{e5cf}" : "\u{e5cc}"; font-size: 16px; color: Theme.fg-tertiary; }
             Text { text: "議論: " + root.debate.title; color: Theme.fg; font-size: 13px; font-weight: 600; vertical-alignment: center; overflow: elide; }
             Text { text: root.debate.pair; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
             Text { text: root.debate.progress; color: Theme.fg-tertiary; font-size: 12px; vertical-alignment: center; }
+            Text { text: "開く"; color: Theme.accent; font-size: 12px; vertical-alignment: center; }
+            Icon { width: 14px; text: "\u{e5cc}"; font-size: 14px; color: Theme.accent; }
         }
-        if root.open: VerticalLayout {
-            spacing: 12px;
-            for t in root.debate.turns: VerticalLayout {
-                spacing: 4px;
-                HorizontalLayout {
-                    spacing: 8px;
-                    height: 20px;
-                    Text { text: t.speaker; color: Theme.fg; font-size: 12px; font-weight: 600; vertical-alignment: center; }
-                    VerdictTag { verdict: t.verdict; }
-                    Rectangle { horizontal-stretch: 1; }
-                }
-                if t.problems != "": Text { text: "問題: " + t.problems; color: Theme.fg; font-size: 13px; wrap: word-wrap; }
-                if t.design != "": Text { text: "設計: " + t.design; color: Theme.fg-secondary; font-size: 13px; wrap: word-wrap; }
+        for t in root.debate.turns: HorizontalLayout {
+            spacing: 8px;
+            Text {
+                width: 150px;
+                text: t.mine ? "あなた" : t.speaker;
+                color: t.mine ? Theme.accent : Theme.fg-secondary;
+                font-size: 12px;
+                font-weight: 600;
+                overflow: elide;
             }
-            if root.debate.agreed != "": Rectangle { height: 1px; background: Theme.border; }
-            if root.debate.agreed != "": VerticalLayout {
-                spacing: 4px;
-                Text { text: "合意した設計"; color: Theme.fg; font-size: 12px; font-weight: 600; }
-                Text { text: root.debate.agreed; color: Theme.fg; font-size: 13px; wrap: word-wrap; }
+            Text {
+                horizontal-stretch: 1;
+                text: t.said != "" ? t.said : t.asked != "" ? "頼み: " + t.asked : t.design != "" ? "設計: " + t.design : "考え中…";
+                color: t.verdict == 3 ? Theme.fg-tertiary : Theme.fg;
+                font-size: 12px;
+                wrap: word-wrap;
+                overflow: elide;
+                max-height: 34px;
+            }
+        }
+        if root.debate.agreed != "": Text { text: "合意: " + root.debate.agreed; color: Theme.accent; font-size: 12px; wrap: word-wrap; }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            DebateState.shown = root.debate;
+            DebateState.open = true;
+        }
+    }
+}
+
+// One speech as a chat bubble: the person on the right, the models on the left with their name.
+component Bubble inherits HorizontalLayout {
+    in property <DebateTurn> turn;
+    if root.turn.mine: Rectangle { horizontal-stretch: 1; min-width: 80px; }
+    VerticalLayout {
+        spacing: 4px;
+        horizontal-stretch: 0;
+        if !root.turn.mine: HorizontalLayout {
+            spacing: 6px;
+            height: 18px;
+            alignment: start;
+            Text { text: root.turn.speaker; color: Theme.fg-secondary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+            VerdictTag { verdict: root.turn.verdict; }
+        }
+        Rectangle {
+            max-width: 560px;
+            border-radius: Theme.radius-bubble;
+            background: root.turn.mine ? Theme.accent.transparentize(0.75) : root.turn.verdict == 4 ? Theme.selected : Theme.bubble;
+            VerticalLayout {
+                padding: 9px;
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 6px;
+                if root.turn.said != "": Text { text: root.turn.said; color: Theme.fg; font-size: 13px; wrap: word-wrap; }
+                if root.turn.asked != "": Text { text: "メイン担当への頼み: " + root.turn.asked; color: Theme.warning; font-size: 13px; wrap: word-wrap; }
+                if root.turn.design != "": Text { text: "設計: " + root.turn.design; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
+                if root.turn.verdict == 3 && root.turn.said == "": Text { text: "考え中…"; color: Theme.fg-tertiary; font-size: 13px; }
             }
         }
     }
-    TouchArea {
-        height: 46px;
-        y: 0px;
-        mouse-cursor: pointer;
-        clicked => { root.open = !root.open; }
+    if !root.turn.mine: Rectangle { horizontal-stretch: 1; min-width: 80px; }
+}
+
+// The whole talk of a debate on its own screen, with a field to say something to both debaters.
+export component DebateDetail inherits Rectangle {
+    background: Theme.surface;
+    TouchArea { }
+    VerticalLayout {
+        HorizontalLayout {
+            height: 48px;
+            padding-left: 12px;
+            padding-right: 16px;
+            spacing: 8px;
+            Rectangle {
+                width: 28px;
+                Icon { text: "\u{e5c4}"; font-size: 18px; color: Theme.fg-secondary; }
+                TouchArea { mouse-cursor: pointer; clicked => { DebateState.open = false; } }
+            }
+            Text { text: "議論: " + DebateState.shown.title; color: Theme.fg; font-size: 14px; font-weight: 600; vertical-alignment: center; overflow: elide; }
+            Text { text: DebateState.shown.pair; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+            Text { text: DebateState.shown.progress; color: Theme.fg-tertiary; font-size: 12px; vertical-alignment: center; }
+        }
+        Rectangle { height: 1px; background: Theme.border; }
+        Flickable {
+            vertical-stretch: 1;
+            content-height: talk.preferred-height;
+            talk := VerticalLayout {
+                width: parent.width;
+                padding: 20px;
+                padding-left: 28px;
+                padding-right: 28px;
+                spacing: 14px;
+                alignment: start;
+                for t in DebateState.shown.turns: Bubble { turn: t; }
+                if DebateState.shown.agreed != "": Rectangle {
+                    border-radius: Theme.radius-bubble;
+                    border-width: 1px;
+                    border-color: Theme.accent;
+                    VerticalLayout {
+                        padding: 10px;
+                        padding-left: 12px;
+                        spacing: 4px;
+                        Text { text: "合意した設計"; color: Theme.accent; font-size: 12px; font-weight: 600; }
+                        Text { text: DebateState.shown.agreed; color: Theme.fg; font-size: 13px; wrap: word-wrap; }
+                    }
+                }
+            }
+        }
+        VerticalLayout {
+            padding: 12px;
+            padding-left: 28px;
+            padding-right: 28px;
+            spacing: 6px;
+            Text {
+                text: "ここに書いた文は、次の発言の前に議論へ入り、2 人とも指示として読みます。";
+                color: Theme.fg-tertiary;
+                font-size: 11px;
+            }
+            Rectangle {
+                height: 40px;
+                border-radius: 12px;
+                background: Theme.composer;
+                border-width: 1px;
+                border-color: Theme.border;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 6px;
+                    spacing: 4px;
+                    TextInput {
+                        text <=> DebateState.draft;
+                        color: Theme.fg;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                        single-line: true;
+                        horizontal-stretch: 1;
+                        accepted => {
+                            if self.text != "" {
+                                DebateState.send(self.text);
+                                DebateState.draft = "";
+                            }
+                        }
+                    }
+                    Rectangle {
+                        width: 28px;
+                        height: 28px;
+                        y: 6px;
+                        border-radius: 14px;
+                        background: DebateState.draft == "" ? Theme.pressed : Theme.fg;
+                        Icon { text: Glyph.arrow-upward; font-size: 16px; color: DebateState.draft == "" ? Theme.fg-tertiary : Theme.surface; }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                if DebateState.draft != "" {
+                                    DebateState.send(DebateState.draft);
+                                    DebateState.draft = "";
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

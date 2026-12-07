@@ -905,19 +905,22 @@ pub(crate) fn debate_spec(company: &Company) -> ToolSpec {
     ToolSpec {
         name: DEBATE.into(),
         description: "Work out a design together with a member of another vendor: you and the \
-            member take turns, each reading the project with find and read, pointing out what \
-            is wrong in the other's latest design and writing the whole design again with it \
-            fixed, until one accepts the other's design unchanged. Answers with the design they \
+            member take turns talking, each checking facts in the project and on the web, \
+            pointing out what is wrong in the other's latest design and writing the whole design \
+            again, until one accepts the other's design unchanged. Answers with the design they \
             agreed on, or, when they do not agree within the turns allowed, the last design and \
-            the objections left. Use it to settle a design before building it, not for small \
+            the talk. When a debater asks you to run or change something, the debate pauses and \
+            answers with the requests: do or refuse them, then call debate with resume and \
+            results to go on. Use it to settle a design before building it, not for small \
             changes."
             .into(),
         parameters: json!({
             "type": "object",
-            "required": ["question"],
             "properties": {
-                "question": {"type": "string", "description": "What to design: the goal, the constraints, and the paths it concerns."},
-                "member": {"type": "string", "enum": names}
+                "question": {"type": "string", "description": "What to design: the goal, the constraints, and the paths it concerns. Not with resume."},
+                "member": {"type": "string", "enum": names},
+                "resume": {"type": "string", "description": "The id of a debate paused for requests, to go on with it."},
+                "results": {"type": "string", "description": "With resume: what you did of the requests, what came out, and what you refused and why."}
             }
         }),
     }
@@ -1317,6 +1320,7 @@ const REVIEWER: crate::explore::Helper = crate::explore::Helper {
     last_round: REVIEW_LAST_ROUND,
     name: "the reviewer",
     purpose: REVIEW,
+    web: false,
 };
 
 #[derive(Deserialize)]
@@ -1402,16 +1406,28 @@ pub(crate) async fn review(
     }
 }
 
-const DEBATE_INSTRUCTIONS: &str = "You design together with another model, of another vendor, \
-for a coding project. Read the files with find and read when the design depends on them; you \
-cannot change anything. When you are shown the other's design, look for what is wrong in it: \
-requirements it misses or breaks, contradictions, cases it does not handle, wrong assumptions \
-about the code, and needless parts. Do not repeat what is right, and do not change things \
-only to differ. Answer in this order: first `Problems:` with each problem on its own line, \
-or `Problems: none`; then `Design:` with the whole design as you now propose it, fixed \
-(copy the other's design unchanged when you found no problem); then, as the very last line, \
-exactly `VERDICT: AGREE` when you found no problem and accept the other's design unchanged, \
-or `VERDICT: CHANGES` when you changed it. No greetings or preamble.";
+const DEBATE_INSTRUCTIONS: &str = "You and a model of another vendor work out a design for a \
+coding project by talking. Both of you can read the same project files: never say that you or \
+the other cannot read one, and read a file before you talk about it. Check before you claim: \
+read the project's files with find and read, and search the web and fetch pages for \
+libraries, APIs, standards and versions. Say where a fact comes from (a path and line, or a \
+URL), and say plainly when you could not check it. Do not accept the other's facts unchecked \
+when the design depends on them. You cannot run commands or change files yourself. When the \
+design depends on what only running or changing something shows (a build, a test, a \
+command's output), ask the lead agent to do it: before `Design:`, write `Requests:` and each \
+request on its own line. The debate then waits while the lead agent does them or refuses, and \
+its report joins the talk. Ask only for what the design needs. Talk to the other as a \
+colleague: ask what is unclear, answer its questions, say what is wrong in its design and why \
+(requirements it misses or breaks, contradictions, cases it does not handle, wrong \
+assumptions about the code, needless parts), and propose. Do not repeat what is right, and do \
+not change things only to differ. A line from the person in the talk is \
+the person's instruction: follow it. Write tersely: no greetings, thanks, politeness, \
+honorifics, apologies, praise, hedging, filler, or recap of what the other said; fragments \
+are fine. Keep negations, numbers, file paths, names and code exact. Write in the language of \
+the question. End every answer with `Design:` and the whole design as you now propose it \
+(copy the other's design unchanged when you accept it); then, as the very last line, exactly \
+`VERDICT: AGREE` when you accept the other's design unchanged, or `VERDICT: CHANGES` when you \
+changed it, asked for something, or wait for an answer.";
 
 const DEBATE_LAST_ROUND: &str = "Stop reading. Answer now, in the format asked for, ending \
 with the VERDICT line.";
@@ -1421,14 +1437,95 @@ const DEBATER: crate::explore::Helper = crate::explore::Helper {
     last_round: DEBATE_LAST_ROUND,
     name: "a debater",
     purpose: DEBATE,
+    web: true,
 };
+
+/// Characters of the lead agent's report on what it was asked that join the talk.
+const REPORT_CHARS: usize = 3_000;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct DebateArguments {
+    #[serde(default)]
     question: String,
     #[serde(default)]
     member: Option<String>,
+    #[serde(default)]
+    resume: Option<String>,
+    #[serde(default)]
+    results: String,
+}
+
+/// A debate waiting for the lead agent to do what a debater asked: kept in
+/// memory only, for the thread that started it, until it is resumed.
+struct Paused {
+    question: String,
+    member: String,
+    talk: Vec<String>,
+    design: String,
+    author: usize,
+    turn: usize,
+}
+
+/// Paused debates by thread and id, and the number of the last pause of each thread.
+static PAUSED: std::sync::Mutex<BTreeMap<(i64, String), Paused>> =
+    std::sync::Mutex::new(BTreeMap::new());
+static PAUSES: std::sync::Mutex<BTreeMap<i64, u64>> = std::sync::Mutex::new(BTreeMap::new());
+
+/// What the person sent to the debate of each thread, until the next speech
+/// reads it. A thread is here from the start of its debate to its end, also
+/// while the debate waits for the lead agent.
+static HEARD: std::sync::Mutex<BTreeMap<i64, Vec<String>>> = std::sync::Mutex::new(BTreeMap::new());
+
+/// Adds what the person says to the debate of `thread`; `false` when no
+/// debate of that thread is going on.
+pub(crate) fn say(thread: SessionId, text: String) -> bool {
+    match HEARD.lock().expect("debate inbox lock").get_mut(&thread.0) {
+        Some(heard) => {
+            heard.push(text);
+            true
+        }
+        None => false,
+    }
+}
+
+/// Keeps the debate of a thread open to the person while it lives, unless
+/// it only waits for the lead agent.
+struct Listening {
+    thread: i64,
+    waits: bool,
+}
+
+impl Listening {
+    fn open(thread: SessionId) -> Self {
+        HEARD
+            .lock()
+            .expect("debate inbox lock")
+            .entry(thread.0)
+            .or_default();
+        Listening {
+            thread: thread.0,
+            waits: false,
+        }
+    }
+
+    /// What the person said since the last call.
+    fn heard(&self) -> Vec<String> {
+        HEARD
+            .lock()
+            .expect("debate inbox lock")
+            .get_mut(&self.thread)
+            .map(std::mem::take)
+            .unwrap_or_default()
+    }
+}
+
+impl Drop for Listening {
+    fn drop(&mut self) {
+        if !self.waits {
+            HEARD.lock().expect("debate inbox lock").remove(&self.thread);
+        }
+    }
 }
 
 /// A debater's answer: whether it accepts the other's design unchanged,
@@ -1452,7 +1549,8 @@ pub(crate) fn verdict(answer: &str) -> (bool, &str) {
 
 /// Has the calling model and a member of another vendor work out a design
 /// in turns until one accepts the other's latest design unchanged, at most
-/// [`DEBATE_MAX_TURNS`] turns after the first proposal
+/// [`DEBATE_MAX_TURNS`] turns after the first proposal. A debater's
+/// requests pause it until the lead agent resumes it with what it did
 /// (docs/evidence/debate.md).
 pub(crate) async fn debate(
     company: &Company,
@@ -1463,14 +1561,24 @@ pub(crate) async fn debate(
 ) -> Answer {
     let arguments: DebateArguments = match serde_json::from_str(arguments) {
         Ok(arguments) => arguments,
-        Err(error) => return (format!("debate needs a question: {error}"), true),
+        Err(error) => return (format!("debate needs a question or resume: {error}"), true),
     };
-    let question = arguments.question.trim();
-    if question.is_empty() {
-        return ("debate needs a question".into(), true);
-    }
-    let lead_vendor = vendor(lead.model(), &lead.provider_label());
-    let member = match &arguments.member {
+    let lead_name = format!("the lead agent ({})", lead.model());
+    let resumed = match &arguments.resume {
+        Some(id) => {
+            let key = (context.session.0, id.clone());
+            match PAUSED.lock().expect("paused debates lock").remove(&key) {
+                Some(debate) => Some(debate),
+                None => return (format!("No paused debate {id} in this thread."), true),
+            }
+        }
+        None => None,
+    };
+    let member_choice = match &resumed {
+        Some(debate) => Some(debate.member.clone()),
+        None => arguments.member.clone(),
+    };
+    let member = match &member_choice {
         Some(name) => match company.named(name) {
             Some(member) => member.clone(),
             None => {
@@ -1481,6 +1589,7 @@ pub(crate) async fn debate(
             }
         },
         None => {
+            let lead_vendor = vendor(lead.model(), &lead.provider_label());
             let profiles = company.profiles();
             match pick_reviewer(&profiles, &lead_vendor)
                 .and_then(|profile| company.by_profile(profile))
@@ -1490,7 +1599,6 @@ pub(crate) async fn debate(
             }
         }
     };
-    let lead_name = format!("the lead agent ({})", lead.model());
     let member_name = format!(
         "{} ({}/{})",
         member.profile.name, member.profile.provider, member.profile.model
@@ -1499,30 +1607,59 @@ pub(crate) async fn debate(
         (lead, lead_name.as_str()),
         (&member.llm, member_name.as_str()),
     ];
-    let first = format!(
-        "Question to design for:\n{question}\n\nYou write the first design. Answer with \
-         `Problems: none`, then `Design:` and your design, then `{CHANGES}`."
-    );
+    // The speaker of the first turn is 1 - author: the lead, at turn 0.
+    let (question, mut talk, mut design, mut author, start) = match resumed {
+        Some(debate) => {
+            let mut talk = debate.talk;
+            let results = arguments.results.trim();
+            let results: String = match results {
+                "" => "(no report)".into(),
+                results => results.chars().take(REPORT_CHARS).collect(),
+            };
+            talk.push(format!("{lead_name}, on what was asked: {results}"));
+            (debate.question, talk, debate.design, debate.author, debate.turn + 1)
+        }
+        None => {
+            let question = arguments.question.trim().to_string();
+            if question.is_empty() {
+                return ("debate needs a question".into(), true);
+            }
+            (question, Vec::new(), String::new(), 1, 0)
+        }
+    };
     let speaking = |turn: usize, name: &str| {
         serde_json::json!({"kind": "speaker", "turn": turn, "name": name})
     };
-    crate::explore::show(context, &DEBATER, speaking(0, &lead_name)).await;
-    let mut design = match crate::explore::read_only(lead, context, &DEBATER, first, usage).await {
-        Ok((answer, _)) => design_part(verdict(&answer).1).to_string(),
-        Err(error) => return (error, true),
-    };
-    let mut author = 0;
-    let mut log = Vec::new();
-    for turn in 1..=DEBATE_MAX_TURNS {
+    let mut listening = Listening::open(context.session);
+    for turn in start..=DEBATE_MAX_TURNS {
+        for text in listening.heard() {
+            let text: String = text.trim().chars().take(REPORT_CHARS).collect();
+            talk.push(format!("the person: {text}"));
+        }
         let speaker = 1 - author;
         let (llm, name) = speakers[speaker];
-        let prompt = format!(
-            "Question to design for:\n{question}\n\nThe latest design, by {}:\n{design}",
-            speakers[author].1
-        );
+        let prompt = match turn {
+            0 if talk.is_empty() => format!(
+                "Question to design for:\n{question}\n\nYou speak first. Say what you want the \
+                 other to know, if anything, then `Design:` and your design, then `{CHANGES}`."
+            ),
+            0 => format!(
+                "Question to design for:\n{question}\n\nThe talk so far:\n{}\n\nYou speak \
+                 first. Say what you want the other to know, if anything, then `Design:` and \
+                 your design, then `{CHANGES}`.",
+                talk.join("\n")
+            ),
+            _ => format!(
+                "Question to design for:\n{question}\n\nThe talk so far:\n{}\n\nThe latest \
+                 design, by {}:\n{design}",
+                talk.join("\n"),
+                speakers[author].1
+            ),
+        };
         crate::explore::show(context, &DEBATER, speaking(turn, name)).await;
         let answer = match crate::explore::read_only(llm, context, &DEBATER, prompt, usage).await {
             Ok((answer, _)) => answer,
+            Err(error) if turn == 0 => return (error, true),
             Err(error) => {
                 return (
                     format!(
@@ -1535,39 +1672,104 @@ pub(crate) async fn debate(
             }
         };
         let (agrees, body) = verdict(&answer);
-        if agrees {
+        let asked = requests(body);
+        if agrees && turn > 0 && asked.is_empty() {
             return (
                 format!(
                     "{name} accepted the design by {} unchanged at turn {turn} of at most \
                      {DEBATE_MAX_TURNS}.{}\n\nAgreed design:\n{design}",
                     speakers[author].1,
-                    changes_made(&log)
+                    talk_so_far(&talk)
                 ),
                 false,
             );
         }
-        log.push(format!("turn {turn}, {name}: {}", problems(body)));
+        talk.push(format!("{name}: {}", said(body)));
+        if !asked.is_empty() {
+            talk.push(format!("{name} asks the lead agent:\n{}", asked.join("\n")));
+        }
         design = design_part(body).to_string();
         author = speaker;
+        if !asked.is_empty() && turn < DEBATE_MAX_TURNS {
+            let id = {
+                let mut pauses = PAUSES.lock().expect("debate pauses lock");
+                let number = pauses.entry(context.session.0).or_insert(0);
+                *number += 1;
+                format!("debate-{number}")
+            };
+            PAUSED.lock().expect("paused debates lock").insert(
+                (context.session.0, id.clone()),
+                Paused {
+                    question: question.clone(),
+                    member: member.profile.name.clone(),
+                    talk: talk.clone(),
+                    design: design.clone(),
+                    author,
+                    turn,
+                },
+            );
+            listening.waits = true;
+            return (
+                format!(
+                    "The debate is paused after turn {turn}: {name} asks you to do this \
+                     first:\n{}\n\nDo each request you agree with, with your own tools; the \
+                     person's approval rules apply as usual. Refuse any you find wrong or \
+                     needless, with the reason. Then call debate with resume \"{id}\" and \
+                     results: what you did, what came out (short), and what you refused and \
+                     why.{}\n\nThe latest design, by {name}:\n{design}",
+                    asked.join("\n"),
+                    talk_so_far(&talk)
+                ),
+                false,
+            );
+        }
     }
     (
         format!(
             "No agreement within {DEBATE_MAX_TURNS} turns.{}\n\nThe last design, by {}, which \
              the other has not accepted:\n{design}",
-            changes_made(&log),
+            talk_so_far(&talk),
             speakers[author].1
         ),
         false,
     )
 }
 
-/// The `Problems:` part of a debater's answer, or its start.
-fn problems(body: &str) -> String {
-    let part = match body.find("Design:") {
+/// The part of a debater's answer before `Design:`.
+fn before_design(body: &str) -> &str {
+    match body.find("Design:") {
         Some(at) => &body[..at],
         None => body,
+    }
+}
+
+/// What a debater said to the other: before its `Requests:` and `Design:`,
+/// or its start.
+fn said(body: &str) -> String {
+    let part = before_design(body);
+    let part = match part.find("Requests:") {
+        Some(at) => &part[..at],
+        None => part,
     };
-    part.trim().chars().take(1_500).collect()
+    match part.trim() {
+        "" => "(only a design)".into(),
+        part => part.chars().take(1_500).collect(),
+    }
+}
+
+/// What a debater asks the lead agent to do: the lines after `Requests:`
+/// and before `Design:`, without list marks; none for `none`.
+fn requests(body: &str) -> Vec<String> {
+    let part = before_design(body);
+    let Some(at) = part.find("Requests:") else {
+        return Vec::new();
+    };
+    part[at + "Requests:".len()..]
+        .lines()
+        .map(|line| line.trim().trim_start_matches(['-', '*']).trim())
+        .filter(|line| !line.is_empty() && !line.eq_ignore_ascii_case("none"))
+        .map(|line| line.chars().take(500).collect())
+        .collect()
 }
 
 /// The design of a debater's answer: after `Design:`, or all of it.
@@ -1578,12 +1780,9 @@ fn design_part(body: &str) -> &str {
     }
 }
 
-/// The problems each turn raised, for the answer.
-fn changes_made(log: &[String]) -> String {
-    match log.is_empty() {
-        true => String::new(),
-        false => format!("\n\nProblems raised on the way:\n{}", log.join("\n")),
-    }
+/// What each speaker said, for the answer.
+fn talk_so_far(talk: &[String]) -> String {
+    format!("\n\nThe talk:\n{}", talk.join("\n"))
 }
 
 /// The repository file of the project folder `project`, when it has one.
@@ -2147,19 +2346,32 @@ mod tests {
 
     #[test]
     fn a_debater_agrees_only_with_the_verdict_line_last() {
-        let answer = "Problems: none\nDesign:\n1. Store the token.\n2. Check it.\nVERDICT: AGREE\n";
+        let asking = "line 1 looks wrong.\nRequests:\n- run `g++ test.cpp`\n- none\nDesign:\nx";
+        assert_eq!(said(asking), "line 1 looks wrong.");
+        assert_eq!(requests(asking), vec!["run `g++ test.cpp`".to_string()]);
+        assert!(requests("Design:\nRequests: in the design is not a request").is_empty());
+        let answer = "Design:\n1. Store the token.\n2. Check it.\nVERDICT: AGREE\n";
         let (agrees, body) = verdict(answer);
         assert!(agrees);
         assert_eq!(design_part(body), "1. Store the token.\n2. Check it.");
-        assert_eq!(problems(body), "Problems: none");
+        assert_eq!(said(body), "(only a design)");
         let (agrees, body) =
-            verdict("Problems:\n- misses expiry\nDesign:\nadd expiry\n**VERDICT: CHANGES**");
+            verdict("misses expiry. why no expiry?\nDesign:\nadd expiry\n**VERDICT: CHANGES**");
         assert!(!agrees);
         assert_eq!(design_part(body), "add expiry");
-        assert!(problems(body).contains("misses expiry"));
+        assert_eq!(said(body), "misses expiry. why no expiry?");
         // A verdict anywhere but the last line, or none, is not agreement.
         assert!(!verdict("VERDICT: AGREE\nDesign: x").0);
         assert!(!verdict("Design: x").0);
+        // The person reaches a debate only while it is going on.
+        let thread = SessionId(-77);
+        assert!(!say(thread, "early".into()));
+        let listening = Listening::open(thread);
+        assert!(say(thread, "use Redis".into()));
+        assert_eq!(listening.heard(), vec!["use Redis".to_string()]);
+        assert!(listening.heard().is_empty());
+        drop(listening);
+        assert!(!say(thread, "late".into()));
         assert_eq!(design_part(verdict("Design: x").1), "x");
     }
 
