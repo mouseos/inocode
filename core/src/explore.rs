@@ -102,11 +102,34 @@ pub(crate) async fn read_only(
     question: String,
     usage: &mut TurnUsage,
 ) -> Result<(String, usize), String> {
+    read_only_in(llm, context, helper, &mut Vec::new(), question, usage).await
+}
+
+/// [`read_only`] that goes on with the helper's own earlier conversation in
+/// `history`, which gets the question, the helper's steps and its answer.
+pub(crate) async fn read_only_in(
+    llm: &Llm,
+    context: &Context<'_>,
+    helper: &Helper,
+    history: &mut Vec<Message>,
+    question: String,
+    usage: &mut TurnUsage,
+) -> Result<(String, usize), String> {
     let shown_steps = Steps { context, helper };
     shown_steps
         .send(serde_json::json!({"kind": "started", "question": question}))
         .await;
-    let answered = read_rounds(llm, context, helper, question, usage, &shown_steps).await;
+    history.push(message(Body::User {
+        from: Speaker::Person,
+        parts: vec![question],
+        images: Vec::new(),
+    }));
+    let mut conversation = Conversation {
+        system: Some(helper.system.to_string()),
+        messages: std::mem::take(history),
+    };
+    let answered = read_rounds(llm, context, helper, &mut conversation, usage, &shown_steps).await;
+    *history = conversation.messages;
     let ended = match &answered {
         Ok((answer, _)) => serde_json::json!({"kind": "ended", "answer": answer}),
         Err(error) => serde_json::json!({"kind": "ended", "error": error}),
@@ -147,7 +170,7 @@ async fn read_rounds(
     llm: &Llm,
     context: &Context<'_>,
     helper: &Helper,
-    question: String,
+    conversation: &mut Conversation,
     usage: &mut TurnUsage,
     steps: &Steps<'_, '_>,
 ) -> Result<(String, usize), String> {
@@ -161,14 +184,6 @@ async fn read_rounds(
             || name == read::READ
             || (helper.web && (name == web_search::SEARCH || name == fetch::FETCH))
     };
-    let mut conversation = Conversation {
-        system: Some(helper.system.to_string()),
-        messages: vec![message(Body::User {
-            from: Speaker::Person,
-            parts: vec![question],
-            images: Vec::new(),
-        })],
-    };
     let mut cancel = context.cancel.clone();
     for round in 0..=ROUNDS {
         if round == ROUNDS {
@@ -178,7 +193,7 @@ async fn read_rounds(
                 images: Vec::new(),
             }));
         }
-        let body = request(llm, helper, &conversation, &tools, &mut cancel, usage).await?;
+        let body = request(llm, helper, conversation, &tools, &mut cancel, usage).await?;
         let Body::Assistant { stop, parts, .. } = &body else {
             unreachable!("a stream assembles an assistant turn");
         };
@@ -202,11 +217,12 @@ async fn read_rounds(
                     _ => None,
                 })
                 .collect();
-            let text = text.trim();
+            let text = text.trim().to_string();
+            conversation.messages.push(message(body));
             return if text.is_empty() {
                 Err(format!("{} gave no answer", helper.name))
             } else {
-                Ok((text.to_string(), reads))
+                Ok((text, reads))
             };
         }
         let stop = *stop;

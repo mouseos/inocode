@@ -942,6 +942,8 @@ pub struct Core {
     /// Held while a queue changes or its first message is sent, so no
     /// message is lost or sent twice.
     queue_lock: tokio::sync::Mutex<()>,
+    /// The debates of the threads, kept across turns.
+    debates: Arc<company::Debates>,
 }
 
 impl Default for Core {
@@ -981,6 +983,7 @@ impl Core {
             pool: Arc::new(pool::Pool::new(None)),
             activity: tokio::sync::broadcast::channel(ACTIVITY_KEPT).0,
             queue_lock: tokio::sync::Mutex::new(()),
+            debates: Arc::default(),
         }
     }
 
@@ -1818,7 +1821,7 @@ impl Core {
     /// next speech, as a reply to the numbered line `reply_to` of its talk
     /// when given; `false` when no debate of that thread is going on.
     pub fn debate_say(&self, thread: SessionId, text: String, reply_to: Option<usize>) -> bool {
-        company::say(thread, text, reply_to)
+        self.debates.say(thread, text, reply_to)
     }
 
     /// Adds `text` to the running turn of `thread`; `false` when none runs.

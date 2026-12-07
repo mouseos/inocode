@@ -768,6 +768,8 @@ pub struct Company {
     pub(crate) max_budget: u64,
     /// Members left out, and a repository list waiting for approval.
     pub(crate) warnings: Vec<String>,
+    /// The debates of the core's threads, kept across turns.
+    pub(crate) debates: Arc<Debates>,
 }
 
 impl Company {
@@ -1407,27 +1409,29 @@ pub(crate) async fn review(
 }
 
 const DEBATE_INSTRUCTIONS: &str = "You and a model of another vendor work out a design for a \
-coding project by talking. Both of you can read the same project files: never say that you or \
-the other cannot read one, and read a file before you talk about it. Check before you claim: \
-read the project's files with find and read, and search the web and fetch pages for \
-libraries, APIs, standards and versions. Say where a fact comes from (a path and line, or a \
-URL), and say plainly when you could not check it. Do not accept the other's facts unchecked \
-when the design depends on them. You cannot run commands or change files yourself. When the \
-design depends on what only running or changing something shows (a build, a test, a \
-command's output), ask the lead agent to do it: before `Design:`, write `Requests:` and each \
-request on its own line. The debate then waits while the lead agent does them or refuses, and \
-its report joins the talk. Ask only for what the design needs. Talk to the other as a \
-colleague: ask what is unclear, answer its questions, say what is wrong in its design and why \
-(requirements it misses or breaks, contradictions, cases it does not handle, wrong \
-assumptions about the code, needless parts), and propose. Do not repeat what is right, and do \
-not change things only to differ. A line from the person in the talk is \
-the person's instruction: follow it. Write tersely: no greetings, thanks, politeness, \
-honorifics, apologies, praise, hedging, filler, or recap of what the other said; fragments \
-are fine. Keep negations, numbers, file paths, names and code exact. Write in the language of \
-the question. End every answer with `Design:` and the whole design as you now propose it \
-(copy the other's design unchanged when you accept it); then, as the very last line, exactly \
-`VERDICT: AGREE` when you accept the other's design unchanged, or `VERDICT: CHANGES` when you \
-changed it, asked for something, or wait for an answer.";
+coding project by talking. What the other answers reaches you whole, as `#N <name> says:`; \
+what the person says comes as `#N the person:` and is the person's instruction: follow it. \
+Both of you can read the same project files: never say that you or the other cannot read one, \
+and read a file before you talk about it. Check before you claim: read the project's files \
+with find and read, and search the web and fetch pages for libraries, APIs, standards and \
+versions. Say where a fact comes from (a path and line, or a URL), and say plainly when you \
+could not check it. Do not accept the other's facts unchecked when the design depends on \
+them. You cannot run commands or change files yourself. When the design depends on what only \
+running or changing something shows (a build, a test, a command's output), ask the lead agent \
+to do it: before `Design:`, write `Requests:` and each request on its own line. The debate \
+then waits while the lead agent does them or refuses, and its report reaches you. Ask only \
+for what the design needs. Talk to the other as a colleague: ask what is unclear, answer its \
+questions, say what is wrong in its design and why (requirements it misses or breaks, \
+contradictions, cases it does not handle, wrong assumptions about the code, needless parts), \
+and propose. Do not repeat what is right, and do not change things only to differ. Write so \
+the other reads little: lead with the point; say each point as what, what it does, and why; \
+keep every reason; no greetings, thanks, honorifics, apologies, praise, filler, preamble, \
+or recap or quotes of what the other said (it has read it); keep a hedge only when you are \
+really unsure; keep negations, numbers, file paths, names and code exact. Write in the \
+language of the question. End every answer with `Design:` and the whole design as you now \
+propose it (copy the other's design unchanged when you accept it); then, as the very last \
+line, exactly `VERDICT: AGREE` when you accept the other's design unchanged, or \
+`VERDICT: CHANGES` when you changed it, asked for something, or wait for an answer.";
 
 const DEBATE_LAST_ROUND: &str = "Stop reading. Answer now, in the format asked for, ending \
 with the VERDICT line.";
@@ -1445,6 +1449,8 @@ const DEBATER: crate::explore::Helper = crate::explore::Helper {
 const REPORT_CHARS: usize = 3_000;
 /// Characters of the start of a line a reply of the person quotes.
 const QUOTE_CHARS: usize = 60;
+/// Characters of a debater's answer passed whole to the other.
+const RELAY_CHARS: usize = 20_000;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1464,51 +1470,92 @@ struct DebateArguments {
 struct Paused {
     question: String,
     member: String,
-    talk: Vec<String>,
+    talk: Talk,
+    histories: [Vec<crate::conversation::Message>; 2],
+    seen: [usize; 2],
     design: String,
     author: usize,
     turn: usize,
 }
 
-/// Paused debates by thread and id, and the number of the last pause of each thread.
-static PAUSED: std::sync::Mutex<BTreeMap<(i64, String), Paused>> =
-    std::sync::Mutex::new(BTreeMap::new());
-static PAUSES: std::sync::Mutex<BTreeMap<i64, u64>> = std::sync::Mutex::new(BTreeMap::new());
+/// The lines of a debate, numbered from `#1`: each short, for the answer to
+/// the lead agent and for quotes, and whole, as passed to the debaters; and
+/// which debater said it, if one did.
+#[derive(Default)]
+struct Talk {
+    short: Vec<String>,
+    whole: Vec<String>,
+    by: Vec<Option<usize>>,
+}
+
+impl Talk {
+    fn add(&mut self, by: Option<usize>, short: String, whole: String) {
+        let number = self.short.len() + 1;
+        self.short.push(format!("#{number} {short}"));
+        self.whole.push(format!("#{number} {whole}"));
+        self.by.push(by);
+    }
+
+    /// The whole lines from `from` on that `speaker` did not say.
+    fn new_for(&self, speaker: usize, from: usize) -> String {
+        self.whole
+            .iter()
+            .zip(&self.by)
+            .skip(from)
+            .filter(|(_, by)| **by != Some(speaker))
+            .map(|(line, _)| line.as_str())
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    }
+}
 
 /// What the person sent to the debate of each thread, until the next speech
 /// reads it. A thread is here from the start of its debate to its end, also
 /// while the debate waits for the lead agent.
-static HEARD: std::sync::Mutex<BTreeMap<i64, Vec<(String, Option<usize>)>>> =
-    std::sync::Mutex::new(BTreeMap::new());
+type Heard = std::sync::Mutex<BTreeMap<i64, Vec<(String, Option<usize>)>>>;
 
-/// Adds what the person says to the debate of `thread`, as a reply to the
-/// line of the talk numbered `reply_to` when given; `false` when no debate
-/// of that thread is going on.
-pub(crate) fn say(thread: SessionId, text: String, reply_to: Option<usize>) -> bool {
-    match HEARD.lock().expect("debate inbox lock").get_mut(&thread.0) {
-        Some(heard) => {
-            heard.push((text, reply_to));
-            true
+/// The debates of one core's threads, in memory only: those paused for the
+/// lead agent by thread and id, the number of each thread's last pause, and
+/// what the person said to a debate going on.
+#[derive(Default)]
+pub(crate) struct Debates {
+    paused: std::sync::Mutex<BTreeMap<(i64, String), Paused>>,
+    pauses: std::sync::Mutex<BTreeMap<i64, u64>>,
+    heard: Arc<Heard>,
+}
+
+impl Debates {
+    /// Adds what the person says to the debate of `thread`, as a reply to
+    /// the line of the talk numbered `reply_to` when given; `false` when no
+    /// debate of that thread is going on.
+    pub(crate) fn say(&self, thread: SessionId, text: String, reply_to: Option<usize>) -> bool {
+        match self.heard.lock().expect("debate inbox lock").get_mut(&thread.0) {
+            Some(heard) => {
+                heard.push((text, reply_to));
+                true
+            }
+            None => false,
         }
-        None => false,
     }
 }
 
 /// Keeps the debate of a thread open to the person while it lives, unless
 /// it only waits for the lead agent.
 struct Listening {
+    heard: Arc<Heard>,
     thread: i64,
     waits: bool,
 }
 
 impl Listening {
-    fn open(thread: SessionId) -> Self {
-        HEARD
+    fn open(heard: &Arc<Heard>, thread: SessionId) -> Self {
+        heard
             .lock()
             .expect("debate inbox lock")
             .entry(thread.0)
             .or_default();
         Listening {
+            heard: heard.clone(),
             thread: thread.0,
             waits: false,
         }
@@ -1516,7 +1563,7 @@ impl Listening {
 
     /// What the person said since the last call, with the line each replies to.
     fn heard(&self) -> Vec<(String, Option<usize>)> {
-        HEARD
+        self.heard
             .lock()
             .expect("debate inbox lock")
             .get_mut(&self.thread)
@@ -1528,7 +1575,7 @@ impl Listening {
 impl Drop for Listening {
     fn drop(&mut self) {
         if !self.waits {
-            HEARD.lock().expect("debate inbox lock").remove(&self.thread);
+            self.heard.lock().expect("debate inbox lock").remove(&self.thread);
         }
     }
 }
@@ -1572,7 +1619,7 @@ pub(crate) async fn debate(
     let resumed = match &arguments.resume {
         Some(id) => {
             let key = (context.session.0, id.clone());
-            match PAUSED.lock().expect("paused debates lock").remove(&key) {
+            match company.debates.paused.lock().expect("paused debates lock").remove(&key) {
                 Some(debate) => Some(debate),
                 None => return (format!("No paused debate {id} in this thread."), true),
             }
@@ -1613,7 +1660,8 @@ pub(crate) async fn debate(
         (&member.llm, member_name.as_str()),
     ];
     // The speaker of the first turn is 1 - author: the lead, at turn 0.
-    let (question, mut talk, mut design, mut author, start) = match resumed {
+    // seen: how many lines of the talk each debater has been given or said.
+    let (question, mut talk, mut histories, mut seen, mut design, mut author, start) = match resumed {
         Some(debate) => {
             let mut talk = debate.talk;
             let results = arguments.results.trim();
@@ -1621,25 +1669,37 @@ pub(crate) async fn debate(
                 "" => "(no report)".into(),
                 results => results.chars().take(REPORT_CHARS).collect(),
             };
-            number(&mut talk, format!("{lead_name}, on what was asked: {results}"));
-            (debate.question, talk, debate.design, debate.author, debate.turn + 1)
+            let line = format!("{lead_name}, on what was asked: {results}");
+            talk.add(None, line.clone(), line);
+            (
+                debate.question,
+                talk,
+                debate.histories,
+                debate.seen,
+                debate.design,
+                debate.author,
+                debate.turn + 1,
+            )
         }
         None => {
             let question = arguments.question.trim().to_string();
             if question.is_empty() {
                 return ("debate needs a question".into(), true);
             }
-            (question, Vec::new(), String::new(), 1, 0)
+            (question, Talk::default(), Default::default(), [0, 0], String::new(), 1, 0)
         }
     };
     let speaking = |turn: usize, name: &str, line: usize| {
         serde_json::json!({"kind": "speaker", "turn": turn, "name": name, "line": line})
     };
-    let mut listening = Listening::open(context.session);
+    let mut listening = Listening::open(&company.debates.heard, context.session);
     for turn in start..=DEBATE_MAX_TURNS {
         for (text, reply_to) in listening.heard() {
             let text: String = text.trim().chars().take(REPORT_CHARS).collect();
-            let line = match reply_to.and_then(|at| at.checked_sub(1)).and_then(|at| talk.get(at)) {
+            let replied = reply_to
+                .and_then(|at| at.checked_sub(1))
+                .and_then(|at| talk.short.get(at));
+            let line = match replied {
                 Some(line) => format!(
                     "the person, replying to {} (\"{}\"): {text}",
                     line.split_once(' ').map_or("", |(at, _)| at),
@@ -1647,30 +1707,39 @@ pub(crate) async fn debate(
                 ),
                 None => format!("the person: {text}"),
             };
-            number(&mut talk, line);
+            talk.add(None, line.clone(), line);
         }
         let speaker = 1 - author;
         let (llm, name) = speakers[speaker];
-        let prompt = match turn {
-            0 if talk.is_empty() => format!(
-                "Question to design for:\n{question}\n\nYou speak first. Say what you want the \
-                 other to know, if anything, then `Design:` and your design, then `{CHANGES}`."
-            ),
-            0 => format!(
-                "Question to design for:\n{question}\n\nThe talk so far:\n{}\n\nYou speak \
+        let other = speakers[1 - speaker].1;
+        let new = talk.new_for(speaker, seen[speaker]);
+        let prompt = match (histories[speaker].is_empty(), turn) {
+            (true, 0) => format!(
+                "Question to design for:\n{question}\n\nYou debate with {other}. You speak \
                  first. Say what you want the other to know, if anything, then `Design:` and \
-                 your design, then `{CHANGES}`.",
-                talk.join("\n")
+                 your design, then `{CHANGES}`.{}",
+                match new.is_empty() {
+                    true => String::new(),
+                    false => format!("\n\n{new}"),
+                }
             ),
-            _ => format!(
-                "Question to design for:\n{question}\n\nThe talk so far:\n{}\n\nThe latest \
-                 design, by {}:\n{design}",
-                talk.join("\n"),
-                speakers[author].1
+            (true, _) => format!(
+                "Question to design for:\n{question}\n\nYou debate with {other}. The talk so \
+                 far:\n\n{new}"
             ),
+            (false, _) => new,
         };
-        crate::explore::show(context, &DEBATER, speaking(turn, name, talk.len() + 1)).await;
-        let answer = match crate::explore::read_only(llm, context, &DEBATER, prompt, usage).await {
+        crate::explore::show(context, &DEBATER, speaking(turn, name, talk.short.len() + 1)).await;
+        let answered = crate::explore::read_only_in(
+            llm,
+            context,
+            &DEBATER,
+            &mut histories[speaker],
+            prompt,
+            usage,
+        )
+        .await;
+        let answer = match answered {
             Ok((answer, _)) => answer,
             Err(error) if turn == 0 => return (error, true),
             Err(error) => {
@@ -1692,12 +1761,12 @@ pub(crate) async fn debate(
                     "{name} accepted the design by {} unchanged at turn {turn} of at most \
                      {DEBATE_MAX_TURNS}.{}\n\nAgreed design:\n{design}",
                     speakers[author].1,
-                    talk_so_far(&talk)
+                    talk_so_far(&talk.short)
                 ),
                 false,
             );
         }
-        let line = match asked.is_empty() {
+        let short = match asked.is_empty() {
             true => format!("{name}: {}", said(body)),
             false => format!(
                 "{name}: {}\nand asks the lead agent:\n{}",
@@ -1705,22 +1774,27 @@ pub(crate) async fn debate(
                 asked.join("\n")
             ),
         };
-        number(&mut talk, line);
+        let whole: String = answer.trim().chars().take(RELAY_CHARS).collect();
+        talk.add(Some(speaker), short, format!("{name} says:\n{whole}"));
+        seen[speaker] = talk.short.len();
         design = design_part(body).to_string();
         author = speaker;
         if !asked.is_empty() && turn < DEBATE_MAX_TURNS {
             let id = {
-                let mut pauses = PAUSES.lock().expect("debate pauses lock");
+                let mut pauses = company.debates.pauses.lock().expect("debate pauses lock");
                 let number = pauses.entry(context.session.0).or_insert(0);
                 *number += 1;
                 format!("debate-{number}")
             };
-            PAUSED.lock().expect("paused debates lock").insert(
+            let shown = talk_so_far(&talk.short);
+            company.debates.paused.lock().expect("paused debates lock").insert(
                 (context.session.0, id.clone()),
                 Paused {
                     question: question.clone(),
                     member: member.profile.name.clone(),
-                    talk: talk.clone(),
+                    talk,
+                    histories,
+                    seen,
                     design: design.clone(),
                     author,
                     turn,
@@ -1734,9 +1808,8 @@ pub(crate) async fn debate(
                      person's approval rules apply as usual. Refuse any you find wrong or \
                      needless, with the reason. Then call debate with resume \"{id}\" and \
                      results: what you did, what came out (short), and what you refused and \
-                     why.{}\n\nThe latest design, by {name}:\n{design}",
+                     why.{shown}\n\nThe latest design, by {name}:\n{design}",
                     asked.join("\n"),
-                    talk_so_far(&talk)
                 ),
                 false,
             );
@@ -1746,7 +1819,7 @@ pub(crate) async fn debate(
         format!(
             "No agreement within {DEBATE_MAX_TURNS} turns.{}\n\nThe last design, by {}, which \
              the other has not accepted:\n{design}",
-            talk_so_far(&talk),
+            talk_so_far(&talk.short),
             speakers[author].1
         ),
         false,
@@ -1796,12 +1869,6 @@ fn design_part(body: &str) -> &str {
         Some(at) => body[at + "Design:".len()..].trim(),
         None => body.trim(),
     }
-}
-
-/// Adds `line` to the talk with its number, `#1` first, by which the
-/// person replies to it.
-fn number(talk: &mut Vec<String>, line: String) {
-    talk.push(format!("#{} {line}", talk.len() + 1));
 }
 
 /// The start of a numbered line of the talk, to show which one a reply is
@@ -2039,6 +2106,7 @@ impl Core {
             members,
             max_budget: config.max_budget(),
             warnings,
+            debates: self.debates.clone(),
         })))
     }
 
@@ -2401,18 +2469,23 @@ mod tests {
         assert!(!verdict("Design: x").0);
         // The person reaches a debate only while it is going on.
         let thread = SessionId(-77);
-        assert!(!say(thread, "early".into(), None));
-        let listening = Listening::open(thread);
-        assert!(say(thread, "use Redis".into(), Some(2)));
+        let debates = Debates::default();
+        assert!(!debates.say(thread, "early".into(), None));
+        let listening = Listening::open(&debates.heard, thread);
+        assert!(debates.say(thread, "use Redis".into(), Some(2)));
         assert_eq!(listening.heard(), vec![("use Redis".to_string(), Some(2))]);
         assert!(listening.heard().is_empty());
         drop(listening);
-        assert!(!say(thread, "late".into(), None));
+        assert!(!debates.say(thread, "late".into(), None));
         // A reply shows the start of the line it answers, not all of it.
-        let mut talk = Vec::new();
-        number(&mut talk, format!("doubter: {}", "x".repeat(100)));
-        assert!(talk[0].starts_with("#1 doubter: "));
-        assert_eq!(quote(&talk[0]), format!("{}…", "x".repeat(QUOTE_CHARS)));
+        let mut talk = Talk::default();
+        talk.add(Some(1), format!("doubter: {}", "x".repeat(100)), "doubter says:\nall".into());
+        talk.add(None, "the person: go".into(), "the person: go".into());
+        assert!(talk.short[0].starts_with("#1 doubter: "));
+        assert_eq!(quote(&talk.short[0]), format!("{}…", "x".repeat(QUOTE_CHARS)));
+        // Each debater gets the lines it did not say, whole.
+        assert_eq!(talk.new_for(0, 0), "#1 doubter says:\nall\n\n#2 the person: go");
+        assert_eq!(talk.new_for(1, 0), "#2 the person: go");
         assert_eq!(design_part(verdict("Design: x").1), "x");
     }
 
