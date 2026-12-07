@@ -306,7 +306,7 @@ async fn a_debate_goes_back_and_forth_until_one_accepts_the_other_design() {
             debated.contains("accepted the design by doubter (listed/glm-reviewer) unchanged at turn 2"),
             "{debated}"
         );
-        assert!(debated.contains("The talk:\nthe lead agent ("), "{debated}");
+        assert!(debated.contains("The talk:\n#1 the lead agent ("), "{debated}");
         assert!(debated.contains("): simplest first.\n"), "{debated}");
         assert!(
             debated.contains("doubter (listed/glm-reviewer): plan A lets a stolen token work forever. why never?"),
@@ -453,7 +453,7 @@ async fn what_the_person_says_to_a_running_debate_joins_the_talk_before_the_next
             &mut other,
             4,
             json!({"id": 4, "method": "debate/say",
-                   "params": {"thread_id": thread, "prompt": "use Redis, we already run it"}}),
+                   "params": {"thread_id": thread, "prompt": "use Redis, we already run it", "reply_to": 1}}),
         )
         .await;
         assert_eq!(said["result"]["accepted"], true, "{said}");
@@ -467,12 +467,21 @@ async fn what_the_person_says_to_a_running_debate_joins_the_talk_before_the_next
         }
         assert_eq!(events.last().unwrap()["event"], "completed", "{events:?}");
         // The next speaker saw what the person said, after the member's speech.
-        let sent = chats(&lead)[2].body["messages"].to_string();
+        let messages = &chats(&lead)[2].body["messages"];
+        let sent: String = messages
+            .as_array()
+            .expect("messages")
+            .iter()
+            .map(|message| message["content"].as_str().unwrap_or_default())
+            .collect();
         let member_at = sent.find("memory is lost on restart.").expect("the member's speech");
-        let person_at = sent.find("the person: use Redis, we already run it").expect("the person's line");
+        let person_at = sent
+            .find("#3 the person, replying to #1 (\"(only a design)\"): use Redis, we already run it")
+            .unwrap_or_else(|| panic!("the person's reply, by number: {sent}"));
         assert!(member_at < person_at, "{sent}");
         let results = tool_results(&events);
-        assert!(results[0].contains("the person: use Redis"), "{}", results[0]);
+        assert!(results[0].contains("#2 doubter (listed/glm-reviewer): memory is lost on restart."), "{}", results[0]);
+        assert!(results[0].contains("replying to #1"), "{}", results[0]);
 
         let late = call(
             &mut other,

@@ -1815,9 +1815,10 @@ impl Core {
     }
 
     /// Adds what the person says to the debate of `thread`, read before its
-    /// next speech; `false` when no debate of that thread is going on.
-    pub fn debate_say(&self, thread: SessionId, text: String) -> bool {
-        company::say(thread, text)
+    /// next speech, as a reply to the numbered line `reply_to` of its talk
+    /// when given; `false` when no debate of that thread is going on.
+    pub fn debate_say(&self, thread: SessionId, text: String, reply_to: Option<usize>) -> bool {
+        company::say(thread, text, reply_to)
     }
 
     /// Adds `text` to the running turn of `thread`; `false` when none runs.

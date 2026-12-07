@@ -1440,8 +1440,11 @@ const DEBATER: crate::explore::Helper = crate::explore::Helper {
     web: true,
 };
 
-/// Characters of the lead agent's report on what it was asked that join the talk.
+/// Characters of the lead agent's report on what it was asked, or of what
+/// the person says, that join the talk.
 const REPORT_CHARS: usize = 3_000;
+/// Characters of the start of a line a reply of the person quotes.
+const QUOTE_CHARS: usize = 60;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1475,14 +1478,16 @@ static PAUSES: std::sync::Mutex<BTreeMap<i64, u64>> = std::sync::Mutex::new(BTre
 /// What the person sent to the debate of each thread, until the next speech
 /// reads it. A thread is here from the start of its debate to its end, also
 /// while the debate waits for the lead agent.
-static HEARD: std::sync::Mutex<BTreeMap<i64, Vec<String>>> = std::sync::Mutex::new(BTreeMap::new());
+static HEARD: std::sync::Mutex<BTreeMap<i64, Vec<(String, Option<usize>)>>> =
+    std::sync::Mutex::new(BTreeMap::new());
 
-/// Adds what the person says to the debate of `thread`; `false` when no
-/// debate of that thread is going on.
-pub(crate) fn say(thread: SessionId, text: String) -> bool {
+/// Adds what the person says to the debate of `thread`, as a reply to the
+/// line of the talk numbered `reply_to` when given; `false` when no debate
+/// of that thread is going on.
+pub(crate) fn say(thread: SessionId, text: String, reply_to: Option<usize>) -> bool {
     match HEARD.lock().expect("debate inbox lock").get_mut(&thread.0) {
         Some(heard) => {
-            heard.push(text);
+            heard.push((text, reply_to));
             true
         }
         None => false,
@@ -1509,8 +1514,8 @@ impl Listening {
         }
     }
 
-    /// What the person said since the last call.
-    fn heard(&self) -> Vec<String> {
+    /// What the person said since the last call, with the line each replies to.
+    fn heard(&self) -> Vec<(String, Option<usize>)> {
         HEARD
             .lock()
             .expect("debate inbox lock")
@@ -1616,7 +1621,7 @@ pub(crate) async fn debate(
                 "" => "(no report)".into(),
                 results => results.chars().take(REPORT_CHARS).collect(),
             };
-            talk.push(format!("{lead_name}, on what was asked: {results}"));
+            number(&mut talk, format!("{lead_name}, on what was asked: {results}"));
             (debate.question, talk, debate.design, debate.author, debate.turn + 1)
         }
         None => {
@@ -1627,14 +1632,22 @@ pub(crate) async fn debate(
             (question, Vec::new(), String::new(), 1, 0)
         }
     };
-    let speaking = |turn: usize, name: &str| {
-        serde_json::json!({"kind": "speaker", "turn": turn, "name": name})
+    let speaking = |turn: usize, name: &str, line: usize| {
+        serde_json::json!({"kind": "speaker", "turn": turn, "name": name, "line": line})
     };
     let mut listening = Listening::open(context.session);
     for turn in start..=DEBATE_MAX_TURNS {
-        for text in listening.heard() {
+        for (text, reply_to) in listening.heard() {
             let text: String = text.trim().chars().take(REPORT_CHARS).collect();
-            talk.push(format!("the person: {text}"));
+            let line = match reply_to.and_then(|at| at.checked_sub(1)).and_then(|at| talk.get(at)) {
+                Some(line) => format!(
+                    "the person, replying to {} (\"{}\"): {text}",
+                    line.split_once(' ').map_or("", |(at, _)| at),
+                    quote(line)
+                ),
+                None => format!("the person: {text}"),
+            };
+            number(&mut talk, line);
         }
         let speaker = 1 - author;
         let (llm, name) = speakers[speaker];
@@ -1656,7 +1669,7 @@ pub(crate) async fn debate(
                 speakers[author].1
             ),
         };
-        crate::explore::show(context, &DEBATER, speaking(turn, name)).await;
+        crate::explore::show(context, &DEBATER, speaking(turn, name, talk.len() + 1)).await;
         let answer = match crate::explore::read_only(llm, context, &DEBATER, prompt, usage).await {
             Ok((answer, _)) => answer,
             Err(error) if turn == 0 => return (error, true),
@@ -1684,10 +1697,15 @@ pub(crate) async fn debate(
                 false,
             );
         }
-        talk.push(format!("{name}: {}", said(body)));
-        if !asked.is_empty() {
-            talk.push(format!("{name} asks the lead agent:\n{}", asked.join("\n")));
-        }
+        let line = match asked.is_empty() {
+            true => format!("{name}: {}", said(body)),
+            false => format!(
+                "{name}: {}\nand asks the lead agent:\n{}",
+                said(body),
+                asked.join("\n")
+            ),
+        };
+        number(&mut talk, line);
         design = design_part(body).to_string();
         author = speaker;
         if !asked.is_empty() && turn < DEBATE_MAX_TURNS {
@@ -1778,6 +1796,24 @@ fn design_part(body: &str) -> &str {
         Some(at) => body[at + "Design:".len()..].trim(),
         None => body.trim(),
     }
+}
+
+/// Adds `line` to the talk with its number, `#1` first, by which the
+/// person replies to it.
+fn number(talk: &mut Vec<String>, line: String) {
+    talk.push(format!("#{} {line}", talk.len() + 1));
+}
+
+/// The start of a numbered line of the talk, to show which one a reply is
+/// to without repeating it: the whole line is in the talk already.
+fn quote(line: &str) -> String {
+    let text = line.split_once(' ').map_or(line, |(_, text)| text);
+    let text = text.split_once(": ").map_or(text, |(_, said)| said);
+    let mut start: String = text.chars().take(QUOTE_CHARS).collect();
+    if text.chars().count() > QUOTE_CHARS {
+        start.push('…');
+    }
+    start.replace('\n', " ")
 }
 
 /// What each speaker said, for the answer.
@@ -2365,13 +2401,18 @@ mod tests {
         assert!(!verdict("Design: x").0);
         // The person reaches a debate only while it is going on.
         let thread = SessionId(-77);
-        assert!(!say(thread, "early".into()));
+        assert!(!say(thread, "early".into(), None));
         let listening = Listening::open(thread);
-        assert!(say(thread, "use Redis".into()));
-        assert_eq!(listening.heard(), vec!["use Redis".to_string()]);
+        assert!(say(thread, "use Redis".into(), Some(2)));
+        assert_eq!(listening.heard(), vec![("use Redis".to_string(), Some(2))]);
         assert!(listening.heard().is_empty());
         drop(listening);
-        assert!(!say(thread, "late".into()));
+        assert!(!say(thread, "late".into(), None));
+        // A reply shows the start of the line it answers, not all of it.
+        let mut talk = Vec::new();
+        number(&mut talk, format!("doubter: {}", "x".repeat(100)));
+        assert!(talk[0].starts_with("#1 doubter: "));
+        assert_eq!(quote(&talk[0]), format!("{}…", "x".repeat(QUOTE_CHARS)));
         assert_eq!(design_part(verdict("Design: x").1), "x");
     }
 

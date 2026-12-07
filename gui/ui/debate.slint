@@ -4,14 +4,19 @@ import { Icon, Glyph } from "icons.slint";
 // One speech of a debate: what the speaker said, what it asked the lead agent to run or change,
 // and the design it ends with. verdict: 0 the first design, 1 changed the other's design,
 // 2 accepted it unchanged, 3 still thinking, 4 the lead agent's report on what was asked.
-// mine: the person said it, from the debate's own screen.
+// mine: the person said it, from the debate's own screen. number: its number in the talk (#1
+// first), by which the person replies to it; reply-to and quote: the line the person answered and
+// the start of it.
 export struct DebateTurn {
+    number: int,
     speaker: string,
     verdict: int,
     said: string,
     asked: string,
     design: string,
     mine: bool,
+    reply-to: int,
+    quote: string,
 }
 
 // A debate in the chat: the two speak in turn until one accepts the other's design.
@@ -24,11 +29,14 @@ export struct Debate {
 }
 
 // The debate shown on its own screen, and what the person writes to it.
+// replying: the number of the line the next message answers, 0 for none; reply-quote: its start.
 export global DebateState {
     in-out property <bool> open;
     in-out property <Debate> shown;
     in-out property <string> draft;
-    callback send(string);
+    in-out property <int> replying;
+    in-out property <string> reply-quote;
+    callback send(string, int);
 }
 
 component VerdictTag inherits Rectangle {
@@ -104,12 +112,34 @@ component Bubble inherits HorizontalLayout {
     VerticalLayout {
         spacing: 4px;
         horizontal-stretch: 0;
-        if !root.turn.mine: HorizontalLayout {
+        HorizontalLayout {
             spacing: 6px;
-            height: 18px;
-            alignment: start;
-            Text { text: root.turn.speaker; color: Theme.fg-secondary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
-            VerdictTag { verdict: root.turn.verdict; }
+            height: 20px;
+            alignment: root.turn.mine ? end : start;
+            if !root.turn.mine: Text { text: root.turn.speaker; color: Theme.fg-secondary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+            if !root.turn.mine: VerdictTag { y: 1px; verdict: root.turn.verdict; }
+            Text { text: "#" + root.turn.number; color: Theme.fg-tertiary; font-size: 11px; vertical-alignment: center; }
+            if root.turn.verdict != 3: Rectangle {
+                width: 20px;
+                border-radius: 4px;
+                background: rt.has-hover ? Theme.hover : transparent;
+                Icon { text: "\u{e15e}"; font-size: 14px; color: Theme.fg-tertiary; }
+                rt := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        DebateState.replying = root.turn.number;
+                        DebateState.reply-quote = root.turn.said != "" ? root.turn.said : root.turn.design;
+                    }
+                }
+            }
+        }
+        if root.turn.reply-to > 0: Text {
+            horizontal-alignment: root.turn.mine ? right : left;
+            text: "#" + root.turn.reply-to + " への返信「" + root.turn.quote + "」";
+            color: Theme.fg-tertiary;
+            font-size: 11px;
+            overflow: elide;
+            max-width: 560px;
         }
         Rectangle {
             max-width: 560px;
@@ -185,6 +215,24 @@ export component DebateDetail inherits Rectangle {
                 color: Theme.fg-tertiary;
                 font-size: 11px;
             }
+            if DebateState.replying > 0: HorizontalLayout {
+                height: 22px;
+                spacing: 6px;
+                Icon { width: 16px; text: "\u{e15e}"; font-size: 14px; color: Theme.accent; }
+                Text {
+                    text: "#" + DebateState.replying + " への返信「" + DebateState.reply-quote + "」";
+                    color: Theme.fg-secondary;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                Rectangle {
+                    width: 20px;
+                    Icon { text: "\u{e5cd}"; font-size: 14px; color: Theme.fg-tertiary; }
+                    TouchArea { mouse-cursor: pointer; clicked => { DebateState.replying = 0; } }
+                }
+            }
             Rectangle {
                 height: 40px;
                 border-radius: 12px;
@@ -204,8 +252,9 @@ export component DebateDetail inherits Rectangle {
                         horizontal-stretch: 1;
                         accepted => {
                             if self.text != "" {
-                                DebateState.send(self.text);
+                                DebateState.send(self.text, DebateState.replying);
                                 DebateState.draft = "";
+                                DebateState.replying = 0;
                             }
                         }
                     }
@@ -220,8 +269,9 @@ export component DebateDetail inherits Rectangle {
                             mouse-cursor: pointer;
                             clicked => {
                                 if DebateState.draft != "" {
-                                    DebateState.send(DebateState.draft);
+                                    DebateState.send(DebateState.draft, DebateState.replying);
                                     DebateState.draft = "";
+                                    DebateState.replying = 0;
                                 }
                             }
                         }

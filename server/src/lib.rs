@@ -638,14 +638,24 @@ async fn dispatch(
             .await
         }
         "turn/steer" | "debate/say" => {
-            let body = match (request.thread(), request.prompt()) {
-                (Ok(thread), Ok(prompt)) => ResponseBody::Result {
+            let reply_to = match request.method.as_str() {
+                "debate/say" => request.reply_to(),
+                _ => Ok(None),
+            };
+            let body = match (request.thread(), request.prompt(), reply_to) {
+                (Ok(thread), Ok(prompt), Ok(reply_to)) => ResponseBody::Result {
                     result: json!({ "accepted": match request.method.as_str() {
-                        "debate/say" => core.debate_say(thread, prompt.to_string()),
+                        "debate/say" => core.debate_say(
+                            thread,
+                            prompt.to_string(),
+                            reply_to.and_then(|at| usize::try_from(at).ok()),
+                        ),
                         _ => core.steer(thread, prompt.to_string()),
                     } }),
                 },
-                (Err(error), _) | (_, Err(error)) => ResponseBody::Error { error },
+                (Err(error), _, _) | (_, Err(error), _) | (_, _, Err(error)) => {
+                    ResponseBody::Error { error }
+                }
             };
             let response = Response {
                 id: Some(request.id),

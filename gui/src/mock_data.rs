@@ -26,12 +26,31 @@ fn member(name: &str, model: &str, role: &str, state: &str, label: &str, task: &
     }
 }
 
-fn turn(speaker: &str, verdict: i32, said: &str, asked: &str, design: &str) -> DebateTurn {
-    DebateTurn { speaker: speaker.into(), verdict, said: said.into(), asked: asked.into(), design: design.into(), mine: false }
+fn turn(number: i32, speaker: &str, verdict: i32, said: &str, asked: &str, design: &str) -> DebateTurn {
+    DebateTurn {
+        number,
+        speaker: speaker.into(),
+        verdict,
+        said: said.into(),
+        asked: asked.into(),
+        design: design.into(),
+        ..Default::default()
+    }
 }
 
-fn mine(said: &str) -> DebateTurn {
-    DebateTurn { speaker: "あなた".into(), verdict: 1, said: said.into(), mine: true, ..Default::default() }
+/// What the person says to the debate, as line `number`, replying to `reply_to` (0: none),
+/// quoting the start of what it answers.
+fn mine(number: i32, said: &str, reply_to: i32, quote: &str) -> DebateTurn {
+    DebateTurn {
+        number,
+        speaker: "あなた".into(),
+        verdict: 1,
+        said: said.into(),
+        mine: true,
+        reply_to,
+        quote: quote.chars().take(30).collect::<String>().into(),
+        ..Default::default()
+    }
 }
 
 fn model<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
@@ -100,13 +119,23 @@ pub(crate) fn install(app: &AppWindow) {
     });
 
     let weak = app.as_weak();
-    app.global::<DebateState>().on_send(move |text| {
+    app.global::<DebateState>().on_send(move |text, reply_to| {
         let Some(app) = weak.upgrade() else { return };
-        let turns = app.global::<DebateState>().get_shown().turns;
+        let state = app.global::<DebateState>();
+        let turns = state.get_shown().turns;
         if let Some(v) = turns.as_any().downcast_ref::<VecModel<DebateTurn>>() {
             // Before the speech still being written, as the engine reads it.
             let at = v.row_count().saturating_sub(1);
-            v.insert(at, mine(&text));
+            let quote = match reply_to {
+                0 => String::new(),
+                _ => state.get_reply_quote().to_string(),
+            };
+            let number = v.row_data(at).map_or(1, |t| t.number);
+            v.insert(at, mine(number, &text, reply_to, &quote));
+            if let Some(mut writing) = v.row_data(at + 1) {
+                writing.number = number + 1;
+                v.set_row_data(at + 1, writing);
+            }
         }
     });
     let demo = std::env::var("INOCODE_GUI_DEMO").unwrap_or_default();
@@ -125,12 +154,12 @@ pub(crate) fn install(app: &AppWindow) {
                         pair: "Claude Opus 5.5 ⇄ GPT luna".into(),
                         progress: "3/8 回目".into(),
                         turns: model(vec![
-                            turn("Claude Opus 5.5", 0, "まず単純な案。core/src/auth.rs:42 で発行、失効の処理は無い。", "", "アクセストークンを 24 時間で失効。失効したらログインし直し。"),
-                            turn("GPT luna", 1, "24 時間ごとにログインし直しは重い。盗まれたトークンも 24 時間使える。今のテストが失効を前提にしているか不明。", "cargo test -p core auth を走らせて結果を見せて", "アクセストークン 15 分、リフレッシュトークン 30 日。リフレッシュトークンはサーバーで取り消せる。"),
-                            turn("Claude Opus 5.5（メイン担当）", 4, "cargo test -p core auth: 12 通過、0 失敗。失効を確かめるテストは無い。", "", ""),
-                            mine("スマホのアプリは 30 日ログインを保ちたい。"),
-                            turn("Claude Opus 5.5", 1, "テストは失効を前提にしていない。30 日でいい。ただリフレッシュトークンを使い回すと、盗まれても気づけない。", "", "リフレッシュトークンは使うたびに新しいものに替える。古いものが再び使われたら、その系列を全部取り消す。"),
-                            turn("GPT luna", 3, "", "", ""),
+                            turn(1, "Claude Opus 5.5", 0, "まず単純な案。core/src/auth.rs:42 で発行、失効の処理は無い。", "", "アクセストークンを 24 時間で失効。失効したらログインし直し。"),
+                            turn(2, "GPT luna", 1, "24 時間ごとにログインし直しは重い。盗まれたトークンも 24 時間使える。今のテストが失効を前提にしているか不明。", "cargo test -p core auth を走らせて結果を見せて", "アクセストークン 15 分、リフレッシュトークン 30 日。リフレッシュトークンはサーバーで取り消せる。"),
+                            turn(3, "Claude Opus 5.5（メイン担当）", 4, "cargo test -p core auth: 12 通過、0 失敗。失効を確かめるテストは無い。", "", ""),
+                            mine(4, "スマホのアプリは 30 日ログインを保ちたい。", 2, "24 時間ごとにログインし直しは重い。"),
+                            turn(5, "Claude Opus 5.5", 1, "テストは失効を前提にしていない。30 日でいい。ただリフレッシュトークンを使い回すと、盗まれても気づけない。", "", "リフレッシュトークンは使うたびに新しいものに替える。古いものが再び使われたら、その系列を全部取り消す。"),
+                            turn(6, "GPT luna", 3, "", "", ""),
                         ]),
                         agreed: "".into(),
                     },
@@ -142,6 +171,8 @@ pub(crate) fn install(app: &AppWindow) {
                 if let Some(m) = messages.row_data(messages.row_count().saturating_sub(1)) {
                     app.global::<DebateState>().set_shown(m.debate);
                     app.global::<DebateState>().set_open(true);
+                    app.global::<DebateState>().set_replying(5);
+                    app.global::<DebateState>().set_reply_quote("テストは失効を前提にしていない。".into());
                 }
             }
         });
