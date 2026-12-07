@@ -396,6 +396,103 @@ async fn a_debate_pauses_for_what_a_debater_asks_the_lead_to_run_and_goes_on_wit
 }
 
 #[tokio::test]
+async fn a_long_debate_pauses_for_the_lead_to_go_on_or_narrow_it_once() {
+    with_timeout(async {
+        let folder = folder();
+        let project = folder.join("project");
+        let say = |design: &str| text_turn(&format!("Design:\n{design}\nVERDICT: CHANGES"));
+        let lead = scripted(vec![
+            tool_turn("b1", "debate", json!({"question": "Which cache?"})),
+            say("lru 1"),
+            say("lru 2"),
+            say("lru 3"),
+            tool_turn("b2", "debate", json!({"resume": "debate-1"})),
+            say("lru 4"),
+            say("lru 5"),
+            tool_turn(
+                "b3",
+                "debate",
+                json!({"narrows": "debate-2", "question": "Only: evict by size or by count?"}),
+            ),
+            say("by size 1"),
+            say("by size 2"),
+            say("by size 3"),
+            tool_turn(
+                "b4",
+                "debate",
+                json!({"narrows": "debate-3", "question": "again"}),
+            ),
+            text_turn("No agreement; I pick by size."),
+        ])
+        .await;
+        let member = scripted(vec![]).await;
+        let reviewer = scripted(vec![
+            say("ttl 1"),
+            say("ttl 2"),
+            say("ttl 3"),
+            say("ttl 4"),
+            say("by count 1"),
+            say("by count 2"),
+        ])
+        .await;
+        let core = core_with(&folder, settings(&lead, &member, &reviewer)).await;
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let thread = project_thread(&mut client, &project).await;
+
+        let events = turn(&mut client, 2, thread, "choose a cache").await;
+        assert_eq!(events.last().unwrap()["event"], "completed", "{events:?}");
+        let results = tool_results(&events);
+        assert_eq!(results.len(), 4, "{results:?}");
+        // After four turns past the first proposal the lead judges progress.
+        assert!(
+            results[0].starts_with("The debate is paused after turn 4 without agreement."),
+            "{}",
+            results[0]
+        );
+        assert!(results[0].contains("resume \"debate-1\""), "{}", results[0]);
+        assert!(
+            results[0].contains("narrows \"debate-1\""),
+            "{}",
+            results[0]
+        );
+        assert!(
+            results[0].contains("The last design by doubter (listed/glm-reviewer):\nttl 2"),
+            "{}",
+            results[0]
+        );
+        // Going on adds no report line, and pauses again four turns later.
+        assert!(
+            results[1].starts_with("The debate is paused after turn 8 without agreement."),
+            "{}",
+            results[1]
+        );
+        assert!(!results[1].contains("on what was asked"), "{}", results[1]);
+        // The narrowed debate starts over with the same member, and cannot be narrowed again.
+        assert!(
+            results[2].starts_with("The debate is paused after turn 4 without agreement."),
+            "{}",
+            results[2]
+        );
+        assert!(
+            results[2].contains("It was narrowed once already."),
+            "{}",
+            results[2]
+        );
+        assert!(!results[2].contains("narrows \""), "{}", results[2]);
+        assert!(
+            results[3].starts_with("Not run: debate-3 already narrowed a debate once."),
+            "{}",
+            results[3]
+        );
+        let sent = chats(&reviewer)[4].body["messages"].to_string();
+        assert!(sent.contains("Only: evict by size or by count?"), "{sent}");
+        assert!(!sent.contains("ttl 4"), "{sent}");
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn what_the_person_says_to_a_running_debate_joins_the_talk_before_the_next_speech() {
     with_timeout(async {
         let folder = folder();

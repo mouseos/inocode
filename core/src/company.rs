@@ -23,9 +23,11 @@ use crate::{settings, Core, ErrorInfo, Llm};
 pub(crate) const DELEGATE: &str = "delegate";
 pub(crate) const REVIEW: &str = "review";
 pub(crate) const DEBATE: &str = "debate";
-/// Turns of a debate after the first proposal at most, when the two do not
-/// agree before (an engineering limit; docs/evidence/debate.md).
-pub(crate) const DEBATE_MAX_TURNS: usize = 8;
+/// Turns after which a debate without agreement pauses for the lead agent
+/// to judge whether it makes progress (docs/evidence/debate.md).
+const DEBATE_CHECK_TURNS: usize = 4;
+/// Turns after which the lead agent asks the person before a debate goes on.
+const DEBATE_SAFE_TURNS: usize = 24;
 /// The last line with which a debater accepts the other's design unchanged.
 const AGREE: &str = "VERDICT: AGREE";
 /// The last line with which a debater proposes changes.
@@ -913,8 +915,12 @@ pub(crate) fn debate_spec(company: &Company) -> ToolSpec {
             member take turns talking, each checking facts in the project and on the web, \
             pointing out what is wrong in the other's latest design and writing the whole design \
             again, until one accepts the other's design unchanged. Answers with the design they \
-            agreed on, or, when they do not agree within the turns allowed, the last design and \
-            the talk. When a debater asks you to run or change something, the debate pauses and \
+            agreed on. Every few turns without agreement it pauses and answers with the talk: \
+            go on with resume when it makes progress, start over once with narrows and a \
+            question on only the points they differ on when it goes in circles, or stop. When \
+            both debaters say in a row that more talk will not bring agreement, \
+            it stops and answers with both last designs and the talk: decide between them, or \
+            ask the person. When a debater asks you to run or change something, the debate pauses and \
             answers with the requests: do or refuse them, then call debate with resume and \
             results to go on. Use it to settle a design before building it, not for small \
             changes."
@@ -925,7 +931,8 @@ pub(crate) fn debate_spec(company: &Company) -> ToolSpec {
                 "question": {"type": "string", "description": "What to design: the goal, the constraints, and the paths it concerns. Not with resume."},
                 "member": {"type": "string", "enum": names},
                 "resume": {"type": "string", "description": "The id of a debate paused for requests, to go on with it."},
-                "results": {"type": "string", "description": "With resume: what you did of the requests, what came out, and what you refused and why."}
+                "results": {"type": "string", "description": "With resume after requests: what you did of the requests, what came out, and what you refused and why."},
+                "narrows": {"type": "string", "description": "The id of a debate paused to be checked, to replace it with a new debate on the question given, narrowed to the points they differ on. Once per debate."}
             }
         }),
     }
@@ -1469,11 +1476,19 @@ struct DebateArguments {
     resume: Option<String>,
     #[serde(default)]
     results: String,
+    #[serde(default)]
+    narrows: Option<String>,
 }
 
-/// A debate waiting for the lead agent to do what a debater asked: kept in
-/// memory only, for the thread that started it, until it is resumed.
+/// A debate waiting for the lead agent, to do what a debater asked or to
+/// judge its progress: kept in memory only, for the thread that started it,
+/// until it is resumed or narrowed.
 struct Paused {
+    /// Whether a debater asked the lead agent for something, whose report
+    /// joins the talk on resume.
+    asked: bool,
+    /// Whether this debate already replaced one with a narrowed question.
+    narrowed: bool,
     question: String,
     member: String,
     talk: Talk,
@@ -1616,10 +1631,11 @@ pub(crate) fn verdict(answer: &str) -> (bool, &str) {
 }
 
 /// Has the calling model and a member of another vendor work out a design
-/// in turns until one accepts the other's latest design unchanged, at most
-/// [`DEBATE_MAX_TURNS`] turns after the first proposal. A debater's
-/// requests pause it until the lead agent resumes it with what it did
-/// (docs/evidence/debate.md).
+/// in turns until one accepts the other's latest design unchanged, or both
+/// say in a row that they are stuck. A debater's requests pause it until the
+/// lead agent resumes it with what it did; so does every
+/// [`DEBATE_CHECK_TURNS`] turns without agreement, for the lead agent to
+/// judge its progress (docs/evidence/debate.md).
 pub(crate) async fn debate(
     company: &Company,
     lead: &Llm,
@@ -1632,6 +1648,30 @@ pub(crate) async fn debate(
         Err(error) => return (format!("debate needs a question or resume: {error}"), true),
     };
     let lead_name = format!("the lead agent ({})", lead.model());
+    // A narrowing debate takes the place of a paused one, with its member.
+    let replaced = match (&arguments.resume, &arguments.narrows) {
+        (Some(_), Some(_)) => return ("debate takes resume or narrows, not both".into(), true),
+        (None, Some(id)) => {
+            let key = (context.session.0, id.clone());
+            let mut paused = company.debates.paused.lock().expect("paused debates lock");
+            match paused.remove(&key) {
+                Some(debate) if debate.narrowed => {
+                    paused.insert(key, debate);
+                    return (
+                        format!(
+                            "Not run: {id} already narrowed a debate once. Ask the person \
+                             whether to try again, and how."
+                        ),
+                        true,
+                    );
+                }
+                Some(debate) => Some(debate.member),
+                None => return (format!("No paused debate {id} in this thread."), true),
+            }
+        }
+        _ => None,
+    };
+    let narrowed = replaced.is_some();
     let resumed = match &arguments.resume {
         Some(id) => {
             let key = (context.session.0, id.clone());
@@ -1648,9 +1688,10 @@ pub(crate) async fn debate(
         }
         None => None,
     };
-    let member_choice = match &resumed {
-        Some(debate) => Some(debate.member.clone()),
-        None => arguments.member.clone(),
+    let member_choice = match (&resumed, replaced) {
+        (Some(debate), _) => Some(debate.member.clone()),
+        (None, Some(member)) => Some(member),
+        (None, None) => arguments.member.clone(),
     };
     let member = match &member_choice {
         Some(name) => match company.named(name) {
@@ -1687,6 +1728,7 @@ pub(crate) async fn debate(
     // more talk will not bring agreement, while the other has not answered.
     let (
         question,
+        narrowed,
         mut talk,
         mut histories,
         mut seen,
@@ -1698,15 +1740,18 @@ pub(crate) async fn debate(
     ) = match resumed {
         Some(debate) => {
             let mut talk = debate.talk;
-            let results = arguments.results.trim();
-            let results: String = match results {
-                "" => "(no report)".into(),
-                results => results.chars().take(REPORT_CHARS).collect(),
-            };
-            let line = format!("{lead_name}, on what was asked: {results}");
-            talk.add(None, line.clone(), line);
+            if debate.asked {
+                let results = arguments.results.trim();
+                let results: String = match results {
+                    "" => "(no report)".into(),
+                    results => results.chars().take(REPORT_CHARS).collect(),
+                };
+                let line = format!("{lead_name}, on what was asked: {results}");
+                talk.add(None, line.clone(), line);
+            }
             (
                 debate.question,
+                debate.narrowed,
                 talk,
                 debate.histories,
                 debate.seen,
@@ -1724,6 +1769,7 @@ pub(crate) async fn debate(
             }
             (
                 question,
+                narrowed,
                 Talk::default(),
                 Default::default(),
                 [0, 0],
@@ -1737,7 +1783,8 @@ pub(crate) async fn debate(
     };
     let speaking = |turn: usize, name: &str, line: usize| serde_json::json!({"kind": "speaker", "turn": turn, "name": name, "line": line});
     let mut listening = Listening::open(&company.debates.heard, context.session);
-    for turn in start..=DEBATE_MAX_TURNS {
+    let mut turn = start;
+    loop {
         for (text, reply_to) in listening.heard() {
             let text: String = text.trim().chars().take(REPORT_CHARS).collect();
             let replied = reply_to
@@ -1807,8 +1854,8 @@ pub(crate) async fn debate(
         if agrees && turn > 0 && asked.is_empty() {
             return (
                 format!(
-                    "{name} accepted the design by {} unchanged at turn {turn} of at most \
-                     {DEBATE_MAX_TURNS}.{}\n\nAgreed design:\n{design}",
+                    "{name} accepted the design by {} unchanged at turn {turn}.{}\n\nAgreed \
+                     design:\n{design}",
                     speakers[author].1,
                     talk_so_far(&talk.short)
                 ),
@@ -1857,7 +1904,8 @@ pub(crate) async fn debate(
             true => Some(speaker),
             false => None,
         };
-        if !asked.is_empty() && turn < DEBATE_MAX_TURNS {
+        let checked = turn > 0 && turn % DEBATE_CHECK_TURNS == 0;
+        if !asked.is_empty() || checked {
             let id = {
                 let mut pauses = company.debates.pauses.lock().expect("debate pauses lock");
                 let number = pauses.entry(context.session.0).or_insert(0);
@@ -1873,12 +1921,14 @@ pub(crate) async fn debate(
                 .insert(
                     (context.session.0, id.clone()),
                     Paused {
+                        asked: !asked.is_empty(),
+                        narrowed,
                         question: question.clone(),
                         member: member.profile.name.clone(),
                         talk,
                         histories,
                         seen,
-                        designs,
+                        designs: designs.clone(),
                         stuck: stuck_by,
                         design: design.clone(),
                         author,
@@ -1886,29 +1936,52 @@ pub(crate) async fn debate(
                     },
                 );
             listening.waits = true;
+            if !asked.is_empty() {
+                return (
+                    format!(
+                        "The debate is paused after turn {turn}: {name} asks you to do this \
+                         first:\n{}\n\nDo each request you agree with, with your own tools; \
+                         the person's approval rules apply as usual. Refuse any you find wrong \
+                         or needless, with the reason. Then call debate with resume \"{id}\" \
+                         and results: what you did, what came out (short), and what you \
+                         refused and why.{shown}\n\nThe latest design, by {name}:\n{design}",
+                        asked.join("\n"),
+                    ),
+                    false,
+                );
+            }
+            let choices = match (turn % DEBATE_SAFE_TURNS == 0, narrowed) {
+                (true, _) => format!(
+                    "It has gone {turn} turns: ask the person whether to go on, and call \
+                     debate with resume \"{id}\" only if the person says so."
+                ),
+                (false, false) => format!(
+                    "Read the talk and choose: when it makes progress (new facts, points \
+                     settled, the designs coming closer), call debate with resume \"{id}\"; \
+                     when it goes in circles on the same points, call debate with narrows \
+                     \"{id}\" and a question on only the points they differ on, said \
+                     concretely (once); otherwise stop and decide between the designs, or ask \
+                     the person."
+                ),
+                (false, true) => format!(
+                    "Read the talk and choose: when it makes progress (new facts, points \
+                     settled, the designs coming closer), call debate with resume \"{id}\"; \
+                     otherwise stop and decide between the designs, or ask the person. It \
+                     was narrowed once already."
+                ),
+            };
             return (
                 format!(
-                    "The debate is paused after turn {turn}: {name} asks you to do this \
-                     first:\n{}\n\nDo each request you agree with, with your own tools; the \
-                     person's approval rules apply as usual. Refuse any you find wrong or \
-                     needless, with the reason. Then call debate with resume \"{id}\" and \
-                     results: what you did, what came out (short), and what you refused and \
-                     why.{shown}\n\nThe latest design, by {name}:\n{design}",
-                    asked.join("\n"),
+                    "The debate is paused after turn {turn} without agreement. \
+                     {choices}{shown}\n\nThe last design by {}:\n{}\n\nThe last design by \
+                     {}:\n{}",
+                    speakers[0].1, designs[0], speakers[1].1, designs[1]
                 ),
                 false,
             );
         }
+        turn += 1;
     }
-    (
-        format!(
-            "No agreement within {DEBATE_MAX_TURNS} turns.{}\n\nThe last design, by {}, which \
-             the other has not accepted:\n{design}",
-            talk_so_far(&talk.short),
-            speakers[author].1
-        ),
-        false,
-    )
 }
 
 /// Whether a debater's answer ends with the line that says more talk will
