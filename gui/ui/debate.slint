@@ -3,7 +3,9 @@ import { Icon, Glyph } from "icons.slint";
 
 // One speech of a debate: what the speaker said, what it asked the lead agent to run or change,
 // and the design it ends with. verdict: 0 the first design, 1 changed the other's design,
-// 2 accepted it unchanged, 3 still thinking, 4 the lead agent's report on what was asked.
+// 2 accepted it unchanged, 3 still thinking, 4 the lead agent's report on what was asked,
+// 5 says more talk will not bring agreement, 6 the lead agent's choice when the debate paused to
+// be checked.
 // mine: the person said it, from the debate's own screen. number: its number in the talk (#1
 // first), by which the person replies to it; reply-to and quote: the line the person answered and
 // the start of it.
@@ -19,13 +21,24 @@ export struct DebateTurn {
     quote: string,
 }
 
+export struct DebateDesign {
+    by: string,
+    design: string,
+}
+
 // A debate in the chat: the two speak in turn until one accepts the other's design.
+// halt: 0 going on or agreed, 1 paused for the lead agent to judge its progress, 2 stopped
+// because both said in a row that more talk will not bring agreement; halt-note says what happens
+// next. designs: the last design of each debater, shown when it stopped without agreement.
 export struct Debate {
     title: string,
     pair: string,
     progress: string,
     turns: [DebateTurn],
     agreed: string,
+    halt: int,
+    halt-note: string,
+    designs: [DebateDesign],
 }
 
 // The debate shown on its own screen, and what the person writes to it.
@@ -44,10 +57,10 @@ component VerdictTag inherits Rectangle {
     height: 18px;
     width: vt.preferred-width + 12px;
     border-radius: 9px;
-    background: root.verdict == 2 ? Theme.accent.transparentize(0.82) : Theme.selected;
+    background: root.verdict == 2 ? Theme.accent.transparentize(0.82) : root.verdict == 5 ? Theme.warning.transparentize(0.82) : Theme.selected;
     vt := Text {
-        text: root.verdict == 0 ? "最初の案" : root.verdict == 1 ? "直した" : root.verdict == 2 ? "受け入れた" : root.verdict == 4 ? "頼まれたことの報告" : "考え中…";
-        color: root.verdict == 2 ? Theme.accent : Theme.fg-secondary;
+        text: root.verdict == 0 ? "最初の案" : root.verdict == 1 ? "直した" : root.verdict == 2 ? "受け入れた" : root.verdict == 4 ? "頼まれたことの報告" : root.verdict == 5 ? "行き詰まり" : root.verdict == 6 ? "途中の確認" : "考え中…";
+        color: root.verdict == 2 ? Theme.accent : root.verdict == 5 ? Theme.warning : Theme.fg-secondary;
         font-size: 11px;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -95,6 +108,12 @@ export component DebateView inherits Rectangle {
             }
         }
         if root.debate.agreed != "": Text { text: "合意: " + root.debate.agreed; color: Theme.accent; font-size: 12px; wrap: word-wrap; }
+        if root.debate.halt != 0: Text {
+            text: (root.debate.halt == 1 ? "一時停止: " : "合意せず終了: ") + root.debate.halt-note;
+            color: root.debate.halt == 2 ? Theme.warning : Theme.fg-secondary;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
     }
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -203,9 +222,39 @@ export component DebateDetail inherits Rectangle {
                         Text { text: DebateState.shown.agreed; color: Theme.fg; font-size: 13px; wrap: word-wrap; }
                     }
                 }
+                if DebateState.shown.halt != 0: Rectangle {
+                    border-radius: Theme.radius-bubble;
+                    border-width: 1px;
+                    border-color: DebateState.shown.halt == 2 ? Theme.warning : Theme.border;
+                    VerticalLayout {
+                        padding: 10px;
+                        padding-left: 12px;
+                        spacing: 6px;
+                        Text {
+                            text: DebateState.shown.halt == 1 ? "一時停止中" : "合意せず終了";
+                            color: DebateState.shown.halt == 2 ? Theme.warning : Theme.fg-secondary;
+                            font-size: 12px;
+                            font-weight: 600;
+                        }
+                        Text { text: DebateState.shown.halt-note; color: Theme.fg; font-size: 13px; wrap: word-wrap; }
+                        for d in DebateState.shown.designs: VerticalLayout {
+                            spacing: 2px;
+                            Text { text: d.by + " の最後の設計"; color: Theme.fg-secondary; font-size: 12px; font-weight: 600; }
+                            Text { text: d.design; color: Theme.fg; font-size: 13px; wrap: word-wrap; }
+                        }
+                    }
+                }
             }
         }
-        VerticalLayout {
+        if DebateState.shown.halt == 2: Text {
+            height: 40px;
+            text: "この議論は終わりました。";
+            color: Theme.fg-tertiary;
+            font-size: 12px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        if DebateState.shown.halt != 2: VerticalLayout {
             padding: 12px;
             padding-left: 28px;
             padding-right: 28px;

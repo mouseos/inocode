@@ -2,7 +2,7 @@
 //! not reach yet (ui/mock_data.slint): notes, issues, promises, the inbox, the side chat and the
 //! members. INOCODE_GUI_DEMO=refused also shows a turn the conversation's model refused.
 
-use crate::{AppState, AppWindow, Debate, DebateState, DebateTurn, Message, MockData, MockItem, MockMember, MockMsg, MockStep};
+use crate::{AppState, AppWindow, Debate, DebateDesign, DebateState, DebateTurn, Message, MockData, MockItem, MockMember, MockMsg, MockStep};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::rc::Rc;
 
@@ -57,6 +57,47 @@ fn model<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
     ModelRc::from(Rc::new(VecModel::from(v)))
 }
 
+/// The speeches of the sample debate. INOCODE_GUI_DEMO=debate-check shows it paused after four
+/// turns without agreement and the lead agent's choice; debate-stuck shows it stopped because both
+/// said more talk will not bring agreement; debate shows it going on.
+fn demo_turns(demo: &str) -> Vec<DebateTurn> {
+    let mut turns = vec![
+        turn(1, "Claude Opus 5.5", 0, "まず単純な案。core/src/auth.rs:42 で発行、失効の処理は無い。", "", "アクセストークンを 24 時間で失効。失効したらログインし直し。"),
+        turn(2, "GPT luna", 1, "24 時間ごとにログインし直しは重い。盗まれたトークンも 24 時間使える。今のテストが失効を前提にしているか不明。", "cargo test -p core auth を走らせて結果を見せて", "アクセストークン 15 分、リフレッシュトークン 30 日。リフレッシュトークンはサーバーで取り消せる。"),
+        turn(3, "Claude Opus 5.5（メイン担当）", 4, "cargo test -p core auth: 12 通過、0 失敗。失効を確かめるテストは無い。", "", ""),
+        mine(4, "スマホのアプリは 30 日ログインを保ちたい。", 2, "24 時間ごとにログインし直しは重い。"),
+        turn(5, "Claude Opus 5.5", 1, "テストは失効を前提にしていない。30 日でいい。ただリフレッシュトークンを使い回すと、盗まれても気づけない。", "", "リフレッシュトークンは使うたびに新しいものに替える。古いものが再び使われたら、その系列を全部取り消す。"),
+    ];
+    match demo {
+        "debate-check" | "debate-check-open" => {
+            turns.push(turn(6, "GPT luna", 1, "替えると、電波の悪い所で替えた直後の応答を落としたとき、正しい端末まで締め出される。", "", "リフレッシュトークンは替えず、端末ごとに 1 本。盗まれたら端末の一覧から取り消す。"));
+            turns.push(turn(7, "Claude Opus 5.5（メイン担当）", 6, "4 番進んで合意なし。二人とも「替えるか替えないか」を行き来しているので、問いを「替えた直後の応答を落としたときの扱い」だけに絞って、同じ二人でやり直します（絞り直しは 1 回まで）。", "", ""));
+        }
+        "debate-stuck" | "debate-stuck-open" => {
+            turns.push(turn(6, "GPT luna", 5, "替えると、電波の悪い所で正しい端末まで締め出される。これ以上話しても、同じ点を行き来するだけ。", "", "リフレッシュトークンは替えず、端末ごとに 1 本。盗まれたら端末の一覧から取り消す。"));
+            turns.push(turn(7, "Claude Opus 5.5", 5, "締め出しは猶予の秒数で防げるが、そこはもう二回言った。私もこれ以上は進まないと思う。", "", "リフレッシュトークンは使うたびに替え、古いものが再び使われたら系列を全部取り消す。"));
+        }
+        _ => turns.push(turn(6, "GPT luna", 3, "", "", "")),
+    }
+    turns
+}
+
+fn demo_halt(demo: &str) -> i32 {
+    match demo {
+        "debate-check" | "debate-check-open" => 1,
+        "debate-stuck" | "debate-stuck-open" => 2,
+        _ => 0,
+    }
+}
+
+fn demo_halt_note(demo: &str) -> &'static str {
+    match demo_halt(demo) {
+        1 => "4 番進んでも合意しないので止まりました。メイン担当は、続ける・問いを絞ってやり直す（1 回まで）・止めて自分で選ぶ、の中から「絞ってやり直す」を選びました。",
+        2 => "二人とも続けて「これ以上話しても合意しない」と言いました。メイン担当が二人の設計から選ぶか、あなたに聞きます。",
+        _ => "",
+    }
+}
+
 pub(crate) fn install(app: &AppWindow) {
     let d = app.global::<MockData>();
     d.set_notes(model(vec![
@@ -78,13 +119,13 @@ pub(crate) fn install(app: &AppWindow) {
         item("ベンチマークの集計", "ターンが終わりました", true),
     ]));
     d.set_members(model(vec![
-        member("設計担当", "Claude Opus 5.5", "議論・レビュー", "debating", "議論中", "認証の設計を 別の目 と議論しています（3/8 回目）",
+        member("設計担当", "Claude Opus 5.5", "議論・レビュー", "debating", "議論中", "認証の設計を 別の目 と議論しています（3 番目）",
             vec![step("read", "core/src/auth.rs", "", false), step("find", "token の失効", "考え中…", true)]),
         member("実装担当", "Claude Sonnet 5.5", "委任", "running", "作業中", "ログイン画面の入力欄が隠れるのを直す",
             vec![step("read", "gui/ui/login.slint", "", false), step("edit", "gui/ui/login.slint", "+12 −3", false), step("run", "cargo test -p gui", "実行中…", true)]),
         member("下調べ", "Claude Haiku 5.5", "探索", "waiting", "承認待ち", "依存の版を上げてよいか、あなたの承認を待っています",
             vec![step("run", "cargo update -p slint", "承認待ち", true)]),
-        member("別の目", "GPT luna", "レビュー", "debating", "議論中", "認証の設計を 設計担当 と議論しています（3/8 回目）",
+        member("別の目", "GPT luna", "レビュー", "debating", "議論中", "認証の設計を 設計担当 と議論しています（3 番目）",
             vec![step("read", "core/src/auth.rs", "", false)]),
         member("記録係", "DeepAI（無料）", "メモ", "idle", "待機", "最後: 変更点をメモにまとめた（5 分前）", vec![]),
     ]));
@@ -139,7 +180,7 @@ pub(crate) fn install(app: &AppWindow) {
         }
     });
     let demo = std::env::var("INOCODE_GUI_DEMO").unwrap_or_default();
-    if demo == "debate" || demo == "debate-open" {
+    if demo.starts_with("debate") {
         let weak = app.as_weak();
         let timer = slint::Timer::default();
         timer.start(slint::TimerMode::SingleShot, std::time::Duration::from_secs(6), move || {
@@ -152,27 +193,36 @@ pub(crate) fn install(app: &AppWindow) {
                     debate: Debate {
                         title: "トークンの失効".into(),
                         pair: "Claude Opus 5.5 ⇄ GPT luna".into(),
-                        progress: "3/8 回目".into(),
-                        turns: model(vec![
-                            turn(1, "Claude Opus 5.5", 0, "まず単純な案。core/src/auth.rs:42 で発行、失効の処理は無い。", "", "アクセストークンを 24 時間で失効。失効したらログインし直し。"),
-                            turn(2, "GPT luna", 1, "24 時間ごとにログインし直しは重い。盗まれたトークンも 24 時間使える。今のテストが失効を前提にしているか不明。", "cargo test -p core auth を走らせて結果を見せて", "アクセストークン 15 分、リフレッシュトークン 30 日。リフレッシュトークンはサーバーで取り消せる。"),
-                            turn(3, "Claude Opus 5.5（メイン担当）", 4, "cargo test -p core auth: 12 通過、0 失敗。失効を確かめるテストは無い。", "", ""),
-                            mine(4, "スマホのアプリは 30 日ログインを保ちたい。", 2, "24 時間ごとにログインし直しは重い。"),
-                            turn(5, "Claude Opus 5.5", 1, "テストは失効を前提にしていない。30 日でいい。ただリフレッシュトークンを使い回すと、盗まれても気づけない。", "", "リフレッシュトークンは使うたびに新しいものに替える。古いものが再び使われたら、その系列を全部取り消す。"),
-                            turn(6, "GPT luna", 3, "", "", ""),
-                        ]),
+                        progress: match demo_halt(&demo) {
+                            1 => "4 番で一時停止",
+                            2 => "4 番で終了",
+                            _ => "3 番目",
+                        }
+                        .into(),
+                        turns: model(demo_turns(&demo)),
                         agreed: "".into(),
+                        halt: demo_halt(&demo),
+                        halt_note: demo_halt_note(&demo).into(),
+                        designs: model(match demo_halt(&demo) {
+                            0 => vec![],
+                            _ => vec![
+                                DebateDesign { by: "Claude Opus 5.5".into(), design: "リフレッシュトークンは使うたびに替え、古いものが再び使われたら系列を全部取り消す。".into() },
+                                DebateDesign { by: "GPT luna".into(), design: "リフレッシュトークンは替えず、端末ごとに 1 本。盗まれたら端末の一覧から取り消す。".into() },
+                            ],
+                        }),
                     },
                     ..Default::default()
                 });
             });
-            if std::env::var("INOCODE_GUI_DEMO").as_deref() == Ok("debate-open") {
+            if demo.ends_with("-open") {
                 let messages = app.global::<AppState>().get_messages();
                 if let Some(m) = messages.row_data(messages.row_count().saturating_sub(1)) {
                     app.global::<DebateState>().set_shown(m.debate);
                     app.global::<DebateState>().set_open(true);
-                    app.global::<DebateState>().set_replying(5);
-                    app.global::<DebateState>().set_reply_quote("テストは失効を前提にしていない。".into());
+                    if demo == "debate-open" {
+                        app.global::<DebateState>().set_replying(5);
+                        app.global::<DebateState>().set_reply_quote("テストは失効を前提にしていない。".into());
+                    }
                 }
             }
         });
