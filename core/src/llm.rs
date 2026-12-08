@@ -131,8 +131,8 @@ impl LlmConfig {
 pub struct Llm {
     client: reqwest::Client,
     config: LlmConfig,
-    /// Check-in, catalog and slot state of each DeepAI account, by account.
-    deepai: Option<std::sync::Mutex<HashMap<String, std::sync::Arc<crate::deepai::Session>>>>,
+    /// Whether this client speaks to DeepAI.
+    deepai: bool,
     /// The configured model's catalog default effort, looked up once.
     catalog_effort: tokio::sync::OnceCell<Option<crate::reasoning::Effort>>,
     /// The configured model's context window, looked up once.
@@ -193,8 +193,7 @@ impl Llm {
     pub fn new(config: LlmConfig) -> Result<Self, ErrorInfo> {
         let stream_idle = Duration::from_secs(crate::settings::DEFAULT_STREAM_IDLE_SECONDS);
         let client = http_client(stream_idle)?;
-        let deepai =
-            (config.auth == AuthKind::DeepAi).then(|| std::sync::Mutex::new(HashMap::new()));
+        let deepai = config.auth == AuthKind::DeepAi;
         Ok(Self {
             stream_idle,
             client,
@@ -403,13 +402,13 @@ impl Llm {
     /// Whether the provider is a DeepAI account, which has its own tool
     /// review service.
     pub(crate) fn is_deepai(&self) -> bool {
-        self.deepai.is_some()
+        self.deepai
     }
 
     /// Sends `body` to the DeepAI account's tool review endpoint and returns
     /// its JSON answer.
     pub(crate) async fn deepai_review(&self, body: &Value) -> Result<Value, ErrorInfo> {
-        if self.deepai.is_none() {
+        if !self.deepai {
             return Err(ErrorInfo::new(
                 "provider_config",
                 "the provider is not DeepAI",
@@ -515,7 +514,7 @@ impl Llm {
         let started = Instant::now();
         let format = self.config.provider;
         let mut aliases = Vec::new();
-        let body = if self.deepai.is_some() {
+        let body = if self.deepai {
             Value::Null
         } else {
             let effort = self.effort().await;
@@ -547,20 +546,17 @@ impl Llm {
         let attempt = |account: Option<String>| {
             let body = &body;
             async move {
-                match self.deepai {
-                    Some(_) => {
-                        self.deepai_chat(account.as_deref(), conversation, tools, output, choice)
-                            .await
-                    }
-                    None => {
-                        let response = self.send(account.as_deref(), body).await?;
-                        Ok(ChatStream::new(
-                            format,
-                            &self.config.model,
-                            response,
-                            self.stream_idle,
-                        ))
-                    }
+                if self.deepai {
+                    self.deepai_chat(account.as_deref(), conversation, tools, output, choice)
+                        .await
+                } else {
+                    let response = self.send(account.as_deref(), body).await?;
+                    Ok(ChatStream::new(
+                        format,
+                        &self.config.model,
+                        response,
+                        self.stream_idle,
+                    ))
                 }
             }
         };
@@ -1033,19 +1029,14 @@ impl Llm {
         .await
     }
 
-    /// The DeepAI state of `account`, made when first needed.
+    /// The DeepAI state of `account`, shared with every other client of
+    /// this process that uses the same account.
     fn deepai_session(&self, account: &str) -> std::sync::Arc<crate::deepai::Session> {
-        let sessions = self.deepai.as_ref().expect("a DeepAI client");
-        sessions
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .entry(account.to_string())
-            .or_insert_with(|| {
-                std::sync::Arc::new(crate::deepai::Session::new(
-                    self.config.auth_store_path.as_deref(),
-                ))
-            })
-            .clone()
+        crate::deepai::Session::shared(
+            self.config.auth_store_path.as_deref(),
+            &self.config.base_url,
+            account,
+        )
     }
 
     fn store_path(&self) -> Result<std::path::PathBuf, ErrorInfo> {
@@ -1170,7 +1161,7 @@ impl Llm {
     /// The account's usage: rate-limit windows for the OAuth kinds, the
     /// Theos allowance for DeepAI. Static-key kinds have none.
     pub async fn usage(&self) -> Result<crate::Usage, ErrorInfo> {
-        if self.deepai.is_some() {
+        if self.deepai {
             let (account, credential) = self.signed_in().await?;
             let api_key = deepai_api_key(&credential)?;
             let theos = self
@@ -1366,7 +1357,7 @@ impl Llm {
 
     /// Lists the models the configured endpoint advertises.
     pub async fn models(&self) -> Result<Vec<ModelInfo>, ErrorInfo> {
-        if self.deepai.is_some() {
+        if self.deepai {
             let (account, credential) = self.signed_in().await?;
             let api_key = deepai_api_key(&credential)?;
             let catalog = self

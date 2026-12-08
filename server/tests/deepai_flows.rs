@@ -29,6 +29,11 @@ fn store_path(name: &str) -> std::path::PathBuf {
 }
 
 fn llm_for(mock: &MockApi, model: &str, name: &str) -> Llm {
+    client_of(mock, model, signed_in_store(name))
+}
+
+/// A temporary credential store signed in to DeepAI.
+fn signed_in_store(name: &str) -> std::path::PathBuf {
     let path = store_path(name);
     // Temporary stores in tests: no OS store entries, no passphrase.
     inocode_core::secrets::set_mode(inocode_core::secrets::StoreMode::Plaintext);
@@ -47,6 +52,10 @@ fn llm_for(mock: &MockApi, model: &str, name: &str) -> Llm {
             },
         )
         .expect("write the test store");
+    path
+}
+
+fn client_of(mock: &MockApi, model: &str, path: std::path::PathBuf) -> Llm {
     Llm::new(LlmConfig {
         provider: ProviderKind::OpenAi,
         auth: AuthKind::DeepAi,
@@ -153,6 +162,37 @@ async fn chat_checks_in_first_and_sends_the_lane_headers() {
         "no nonce has been received yet"
     );
     assert!(!requests[2].headers.contains_key("x-deepai-code-beacon"));
+}
+
+#[tokio::test]
+async fn the_clients_of_one_account_share_one_instance_and_check_in() {
+    let mock = start_mock(|request: &MockRequest| match request.path.as_str() {
+        "/v1/models" => catalog(),
+        "/v1/theos" => theos(600),
+        "/v1/chat/completions" => chat_reply(),
+        other => panic!("unexpected path {other}"),
+    })
+    .await;
+    let store = signed_in_store("shared");
+    let lead = client_of(&mock, "glm-5.3-flash", store.clone());
+    let member = client_of(&mock, "deepseek-v4.1-flash", store);
+    assert_eq!(with_timeout(collect(&lead)).await.expect("chat"), "hello");
+    assert_eq!(with_timeout(collect(&member)).await.expect("chat"), "hello");
+
+    assert_eq!(
+        paths(&mock),
+        [
+            "/v1/models",
+            "/v1/theos",
+            "/v1/chat/completions",
+            "/v1/chat/completions"
+        ]
+    );
+    let requests = mock.requests();
+    let instance = &requests[0].headers["x-deepai-code-instance"];
+    assert!(requests
+        .iter()
+        .all(|request| &request.headers["x-deepai-code-instance"] == instance));
 }
 
 #[tokio::test]

@@ -61,10 +61,11 @@ const SIGN_IN_WAIT: Duration = Duration::from_secs(300);
 /// Longest accepted sign-in code.
 const MAX_CODE_LEN: usize = 4096;
 
-/// Per-process DeepAI state shared by every request of one [`crate::Llm`].
+/// DeepAI state of one account, shared by every client of the process
+/// ([`Session::shared`]): the reference keeps one instance identifier per
+/// process and one check-in per account, so separate clients must not check
+/// in on their own.
 pub(crate) struct Session {
-    instance: String,
-    started: Instant,
     machine: OnceCell<Option<String>>,
     /// Held across the `/theos` request, so concurrent requests check in once.
     check_in: tokio::sync::Mutex<CheckIn>,
@@ -375,17 +376,44 @@ fn account_slot(store: Option<&std::path::Path>) -> Arc<Semaphore> {
         .clone()
 }
 
-impl Session {
-    /// The state of the DeepAI account signed in from the credential store
-    /// at `store` (the default one when `None`).
-    pub(crate) fn new(store: Option<&std::path::Path>) -> Self {
+/// The instance identifier and start time of this process, sent with every
+/// DeepAI request.
+fn process_instance() -> &'static (String, Instant) {
+    static INSTANCE: std::sync::OnceLock<(String, Instant)> = std::sync::OnceLock::new();
+    INSTANCE.get_or_init(|| {
         let mut instance = [0u8; 16];
         getrandom::getrandom(&mut instance)
             .map_err(|e| e.to_string())
             .expect("OS CSPRNG");
+        (hex(&instance), Instant::now())
+    })
+}
+
+impl Session {
+    /// The state of `account` signed in from the credential store at `store`
+    /// (the default one when `None`) against `base`, made when first needed
+    /// and then shared by every client of this process.
+    pub(crate) fn shared(store: Option<&std::path::Path>, base: &str, account: &str) -> Arc<Self> {
+        type Key = (Option<std::path::PathBuf>, String, String);
+        static SESSIONS: std::sync::OnceLock<Mutex<std::collections::HashMap<Key, Arc<Session>>>> =
+            std::sync::OnceLock::new();
+        SESSIONS
+            .get_or_init(Default::default)
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .entry((
+                store.map(std::path::Path::to_path_buf),
+                base.trim_end_matches('/').to_string(),
+                account.to_string(),
+            ))
+            .or_insert_with(|| Arc::new(Self::new(store)))
+            .clone()
+    }
+
+    /// The state of the DeepAI account signed in from the credential store
+    /// at `store` (the default one when `None`).
+    fn new(store: Option<&std::path::Path>) -> Self {
         Self {
-            instance: hex(&instance),
-            started: Instant::now(),
             machine: OnceCell::new(),
             check_in: tokio::sync::Mutex::new(CheckIn::default()),
             catalog: Mutex::new(None),
@@ -402,7 +430,7 @@ impl Session {
     ) -> reqwest::RequestBuilder {
         let mut request = request
             .header(LANE_HEADER, LANE_VERSION)
-            .header(INSTANCE_HEADER, &self.instance)
+            .header(INSTANCE_HEADER, &process_instance().0)
             .header("api-key", api_key);
         if let Some(machine) = self.machine.get_or_init(machine_id).await {
             request = request.header(MACHINE_HEADER, machine);
@@ -541,7 +569,11 @@ impl Session {
             .header("content-type", "application/json")
             .header(
                 BEACON_HEADER,
-                state.beacon(Instant::now(), self.started, &app_version(client).await),
+                state.beacon(
+                    Instant::now(),
+                    process_instance().1,
+                    &app_version(client).await,
+                ),
             );
         if let Some(nonce) = &state.nonce {
             request = request.header(CHECK_IN_HEADER, nonce);
