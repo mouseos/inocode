@@ -468,6 +468,14 @@ async fn a_long_debate_pauses_for_the_lead_to_go_on_or_narrow_it_once() {
             results[1]
         );
         assert!(!results[1].contains("on what was asked"), "{}", results[1]);
+        // The second pause gives only the talk since the first.
+        assert!(
+            results[1].contains("The talk since the last pause (#1 to #5 are in the earlier answers of this debate):\n#6 "),
+            "{}",
+            results[1]
+        );
+        assert!(!results[1].contains("\n#5 "), "{}", results[1]);
+        assert!(results[2].contains("The talk:\n#1 the lead agent ("), "{}", results[2]);
         // The narrowed debate starts over with the same member, and cannot be narrowed again.
         assert!(
             results[2].starts_with("The debate is paused after turn 4 without agreement."),

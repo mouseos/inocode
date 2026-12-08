@@ -1492,6 +1492,8 @@ struct Paused {
     question: String,
     member: String,
     talk: Talk,
+    /// Lines of the talk the lead agent has been given in earlier answers.
+    shown: usize,
     histories: [Vec<crate::conversation::Message>; 2],
     seen: [usize; 2],
     designs: [String; 2],
@@ -1723,13 +1725,15 @@ pub(crate) async fn debate(
         (&member.llm, member_name.as_str()),
     ];
     // The speaker of the first turn is 1 - author: the lead, at turn 0.
-    // seen: how many lines of the talk each debater has been given or said.
+    // seen: how many lines of the talk each debater has been given or said;
+    // shown: how many the lead agent has been given in earlier answers.
     // designs: the last design of each debater; stuck: who said last that
     // more talk will not bring agreement, while the other has not answered.
     let (
         question,
         narrowed,
         mut talk,
+        shown,
         mut histories,
         mut seen,
         mut designs,
@@ -1753,6 +1757,7 @@ pub(crate) async fn debate(
                 debate.question,
                 debate.narrowed,
                 talk,
+                debate.shown,
                 debate.histories,
                 debate.seen,
                 debate.designs,
@@ -1771,6 +1776,7 @@ pub(crate) async fn debate(
                 question,
                 narrowed,
                 Talk::default(),
+                0,
                 Default::default(),
                 [0, 0],
                 Default::default(),
@@ -1857,7 +1863,7 @@ pub(crate) async fn debate(
                     "{name} accepted the design by {} unchanged at turn {turn}.{}\n\nAgreed \
                      design:\n{design}",
                     speakers[author].1,
-                    talk_so_far(&talk.short)
+                    talk_so_far(&talk.short, shown)
                 ),
                 false,
             );
@@ -1891,7 +1897,7 @@ pub(crate) async fn debate(
                     "No agreement: both said at turn {turn} that more talk will not bring it. \
                      Decide between the designs, or ask the person.{}\n\nThe last design by \
                      {}:\n{}\n\nThe last design by {}:\n{}",
-                    talk_so_far(&talk.short),
+                    talk_so_far(&talk.short, shown),
                     speakers[0].1,
                     designs[0],
                     speakers[1].1,
@@ -1912,7 +1918,7 @@ pub(crate) async fn debate(
                 *number += 1;
                 format!("debate-{number}")
             };
-            let shown = talk_so_far(&talk.short);
+            let new_talk = talk_so_far(&talk.short, shown);
             company
                 .debates
                 .paused
@@ -1925,6 +1931,7 @@ pub(crate) async fn debate(
                         narrowed,
                         question: question.clone(),
                         member: member.profile.name.clone(),
+                        shown: talk.short.len(),
                         talk,
                         histories,
                         seen,
@@ -1944,7 +1951,7 @@ pub(crate) async fn debate(
                          the person's approval rules apply as usual. Refuse any you find wrong \
                          or needless, with the reason. Then call debate with resume \"{id}\" \
                          and results: what you did, what came out (short), and what you \
-                         refused and why.{shown}\n\nThe latest design, by {name}:\n{design}",
+                         refused and why.{new_talk}\n\nThe latest design, by {name}:\n{design}",
                         asked.join("\n"),
                     ),
                     false,
@@ -1973,7 +1980,7 @@ pub(crate) async fn debate(
             return (
                 format!(
                     "The debate is paused after turn {turn} without agreement. \
-                     {choices}{shown}\n\nThe last design by {}:\n{}\n\nThe last design by \
+                     {choices}{new_talk}\n\nThe last design by {}:\n{}\n\nThe last design by \
                      {}:\n{}",
                     speakers[0].1, designs[0], speakers[1].1, designs[1]
                 ),
@@ -2050,9 +2057,19 @@ fn quote(line: &str) -> String {
     start.replace('\n', " ")
 }
 
-/// What each speaker said, for the answer.
-fn talk_so_far(talk: &[String]) -> String {
-    format!("\n\nThe talk:\n{}", talk.join("\n"))
+/// What each speaker said since the lead agent's last answer from this
+/// debate, for the answer: the lines before `shown` are in that earlier
+/// answer, and repeating them at every pause would grow the lead agent's
+/// context with each one.
+fn talk_so_far(talk: &[String], shown: usize) -> String {
+    match shown {
+        0 => format!("\n\nThe talk:\n{}", talk.join("\n")),
+        _ => format!(
+            "\n\nThe talk since the last pause (#1 to #{shown} are in the earlier answers of \
+             this debate):\n{}",
+            talk[shown..].join("\n")
+        ),
+    }
 }
 
 /// The repository file of the project folder `project`, when it has one.
