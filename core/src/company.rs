@@ -15,7 +15,7 @@ use sha2::Digest;
 use tokio::sync::{mpsc, watch};
 
 use crate::agent_tools::{Answer, Context};
-use crate::conversation::{AssistantPart, Body, ToolSpec};
+use crate::conversation::{AssistantPart, Body, Message, ToolSpec};
 use crate::store::{ProjectId, SessionId, Store};
 use crate::turn::{Mode, TurnUsage};
 use crate::{settings, Core, ErrorInfo, Llm};
@@ -1810,7 +1810,19 @@ pub(crate) async fn debate(
         let (llm, name) = speakers[speaker];
         let other = speakers[1 - speaker].1;
         let new = talk.new_for(speaker, seen[speaker]);
+        let restart = !histories[speaker].is_empty()
+            && fills_window(llm, context.session.0, &histories[speaker], &new).await;
+        if restart {
+            histories[speaker].clear();
+        }
         let prompt = match (histories[speaker].is_empty(), turn) {
+            (true, _) if restart => format!(
+                "Question to design for:\n{question}\n\nYou debate with {other}. Your earlier \
+                 messages were dropped to fit your input limit. The talk up to your last \
+                 turn, in short:\n{}\n\nYour last design:\n{}\n\nSince your last turn:\n\n{new}",
+                talk.short[..seen[speaker]].join("\n"),
+                designs[speaker]
+            ),
             (true, 0) => format!(
                 "Question to design for:\n{question}\n\nYou debate with {other}. You speak \
                  first. Say what you want the other to know, if anything, then `Design:` and \
@@ -2061,6 +2073,20 @@ fn quote(line: &str) -> String {
 /// debate, for the answer: the lines before `shown` are in that earlier
 /// answer, and repeating them at every pause would grow the lead agent's
 /// context with each one.
+/// Whether a debater's `history` with the `new` talk would fill most of
+/// `llm`'s input window, estimated as compaction does.
+async fn fills_window(llm: &Llm, thread: i64, history: &[Message], new: &str) -> bool {
+    let Some(window) = llm.context_window().await else {
+        return false;
+    };
+    let bytes =
+        crate::compaction::request_bytes(Some(DEBATER.system), history, &[]) + new.len() as u64;
+    let ratio = llm
+        .bytes_per_token(thread)
+        .unwrap_or(crate::compaction::FALLBACK_BYTES_PER_TOKEN);
+    crate::compaction::due(crate::compaction::tokens(bytes, ratio), window)
+}
+
 fn talk_so_far(talk: &[String], shown: usize) -> String {
     match shown {
         0 => format!("\n\nThe talk:\n{}", talk.join("\n")),

@@ -60,6 +60,10 @@ const EXCHANGE_TIMEOUT: Duration = Duration::from_secs(20);
 const SIGN_IN_WAIT: Duration = Duration::from_secs(300);
 /// Longest accepted sign-in code.
 const MAX_CODE_LEN: usize = 4096;
+/// Input tokens DeepAI keeps of a request, whatever `contextWindow` its
+/// catalog lists: above it the oldest messages, or a message alone too
+/// large, are dropped without an error (docs/evidence/deepai-code-provider.md).
+const ACCEPTED_INPUT_TOKENS: u64 = 45_000;
 
 /// DeepAI state of one account, shared by every client of the process
 /// ([`Session::shared`]): the reference keeps one instance identifier per
@@ -218,7 +222,8 @@ fn is_legacy_answer(payload: &Value) -> bool {
 pub(crate) struct CatalogModel {
     pub(crate) id: String,
     pub(crate) name: Option<String>,
-    /// Input tokens the model accepts (`contextWindow`).
+    /// Input tokens the model accepts: `contextWindow`, at most what DeepAI
+    /// keeps of a request.
     pub(crate) context_window: Option<u64>,
     responses: bool,
     pub(crate) theos_per_request: Option<String>,
@@ -278,7 +283,10 @@ pub(crate) fn parse_catalog(value: &Value) -> Result<Vec<CatalogModel>, ErrorInf
             usable.then(|| CatalogModel {
                 id: id.to_string(),
                 name: item.get("name").and_then(Value::as_str).map(str::to_string),
-                context_window: item.get("contextWindow").and_then(Value::as_u64),
+                context_window: item
+                    .get("contextWindow")
+                    .and_then(Value::as_u64)
+                    .map(|window| window.min(ACCEPTED_INPUT_TOKENS)),
                 responses: item.get("api").and_then(Value::as_str) == Some("openai-responses"),
                 theos_per_request: item
                     .get("theosPerRequest")
@@ -1084,6 +1092,18 @@ mod tests {
                 .responses
         );
         assert!(parse_catalog(&json!({"models": []})).is_err());
+    }
+
+    #[test]
+    fn the_window_is_at_most_what_deepai_keeps() {
+        let catalog = parse_catalog(&json!({"models": [
+            {"id": "listed-large", "contextWindow": 320000},
+            {"id": "listed-small", "contextWindow": 8000},
+            {"id": "unlisted"}
+        ]}))
+        .expect("catalog");
+        let windows: Vec<Option<u64>> = catalog.iter().map(|m| m.context_window).collect();
+        assert_eq!(windows, [Some(ACCEPTED_INPUT_TOKENS), Some(8000), None]);
     }
 
     #[test]

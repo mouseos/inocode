@@ -346,6 +346,82 @@ async fn a_debate_goes_back_and_forth_until_one_accepts_the_other_design() {
 }
 
 #[tokio::test]
+async fn a_debater_near_its_input_limit_starts_over_from_the_short_talk() {
+    with_timeout(async {
+        let folder = folder();
+        let project = folder.join("project");
+        let lead = scripted(vec![
+            tool_turn(
+                "b1",
+                "debate",
+                json!({"question": "How should tokens expire?"}),
+            ),
+            text_turn("Design:\nplan A: tokens never expire\nVERDICT: CHANGES"),
+            text_turn("Design:\nplan C: tokens expire after an hour\nVERDICT: CHANGES"),
+            text_turn("We agreed on plan C."),
+        ])
+        .await;
+        let member = scripted(vec![]).await;
+        let long = "a stolen token works forever. ".repeat(100);
+        let replies = [
+            text_turn(&format!("{long}\nDesign:\nplan B: a day\nVERDICT: CHANGES")),
+            text_turn("VERDICT: AGREE"),
+        ];
+        let answered = AtomicUsize::new(0);
+        let reviewer = start_mock(move |request: &MockRequest| {
+            if request.method == "GET" {
+                return MockReply::status(
+                    200,
+                    &json!({"data": [{"id": "glm-reviewer", "context_window": 1000}]}).to_string(),
+                );
+            }
+            let index = answered.fetch_add(1, Ordering::SeqCst);
+            MockReply::stream(
+                replies
+                    .get(index)
+                    .cloned()
+                    .unwrap_or_else(|| text_turn("done")),
+            )
+        })
+        .await;
+        let core = core_with(&folder, settings(&lead, &member, &reviewer)).await;
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let thread = project_thread(&mut client, &project).await;
+
+        let events = turn(&mut client, 2, thread, "design token expiry").await;
+        assert_eq!(events.last().unwrap()["event"], "completed", "{events:?}");
+        let results = tool_results(&events);
+        assert!(
+            results[0].contains("accepted the design by the lead agent ("),
+            "{results:?}"
+        );
+        // Its first speech and answer filled most of 1000 tokens, so the
+        // second speech is one message from the short talk.
+        let chats = chats(&reviewer);
+        assert_eq!(chats.len(), 2, "{chats:?}");
+        let messages = chats[1].body["messages"].as_array().expect("messages");
+        assert_eq!(messages.len(), 2, "{messages:?}");
+        let sent = messages[1]["content"].to_string();
+        assert!(
+            sent.contains("Your earlier messages were dropped"),
+            "{sent}"
+        );
+        assert!(
+            sent.contains("#2 doubter (listed/glm-reviewer): "),
+            "{sent}"
+        );
+        assert!(sent.contains("Your last design:\\nplan B: a day"), "{sent}");
+        assert!(
+            sent.contains("plan C: tokens expire after an hour"),
+            "{sent}"
+        );
+        assert!(!sent.contains(&long), "{sent}");
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn a_debate_pauses_for_what_a_debater_asks_the_lead_to_run_and_goes_on_with_the_report() {
     with_timeout(async {
         let folder = folder();
