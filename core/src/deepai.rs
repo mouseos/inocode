@@ -888,6 +888,16 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// The `prompt_cache_key` of `thread`'s requests in the auth store at
+/// `store`: stable for the thread across restarts and opaque, as the
+/// reference sends its thread's id so DeepAI routes and caches a thread's
+/// requests together (`T3_DEEPAI_THREAD_ID`).
+pub(crate) fn thread_key(store: &std::path::Path, thread: i64) -> String {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(format!("{}\n{thread}", store.display()).as_bytes());
+    hex(&digest[..16])
+}
+
 /// SHA-256 of the machine identifier, or `None` when none is readable; the
 /// raw identifier never leaves the machine.
 async fn machine_id() -> Option<String> {
@@ -1092,6 +1102,17 @@ mod tests {
                 .responses
         );
         assert!(parse_catalog(&json!({"models": []})).is_err());
+    }
+
+    #[test]
+    fn a_thread_key_is_stable_and_differs_by_thread_and_store() {
+        let store = std::path::Path::new("a/auth.json");
+        let key = thread_key(store, 1);
+        assert_eq!(key, thread_key(store, 1));
+        assert_eq!(key.len(), 32);
+        assert!(key.chars().all(|c| c.is_ascii_hexdigit()));
+        assert_ne!(key, thread_key(store, 2));
+        assert_ne!(key, thread_key(std::path::Path::new("b/auth.json"), 1));
     }
 
     #[test]

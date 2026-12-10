@@ -3841,6 +3841,16 @@ async fn a_deepai_account_uses_its_own_review_service() {
             2,
             "no model was asked to review"
         );
+        // Both requests of the thread carry its key, as the reference's do.
+        let keys: Vec<Value> = mock
+            .requests()
+            .into_iter()
+            .filter(|request| request.path == "/v1/chat/completions")
+            .map(|request| request.body["prompt_cache_key"].clone())
+            .collect();
+        assert_eq!(keys.len(), 2);
+        assert_eq!(keys[0], keys[1]);
+        assert_eq!(keys[0].as_str().map(str::len), Some(32), "{keys:?}");
     })
     .await;
 }

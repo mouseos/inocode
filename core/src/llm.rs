@@ -1227,6 +1227,9 @@ impl Llm {
         if let Some(choice) = choice {
             tool_choice(&mut body, format, choice);
         }
+        if let (Some(thread), Ok(store)) = (crate::pool::current_thread(), self.store_path()) {
+            body["prompt_cache_key"] = json!(crate::deepai::thread_key(&store, thread.0));
+        }
         let busy_until = Instant::now() + SESSION_BUSY_LIMIT;
         loop {
             session
