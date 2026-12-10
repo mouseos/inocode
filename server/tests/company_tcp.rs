@@ -338,6 +338,19 @@ async fn a_debate_goes_back_and_forth_until_one_accepts_the_other_design() {
             assert!(tools.contains(name), "{name} {tools}");
         }
         assert!(!tools.contains("\"edit\""), "{tools}");
+        // The lead is told whom it may debate with and who is picked without a name.
+        let debate = chats(&lead)[0].body["tools"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|tool| tool["function"]["name"] == "debate")
+            .map(|tool| tool["function"]["description"].to_string())
+            .expect("debate tool");
+        assert!(debate.contains("Without member, the harness picks"), "{debate}");
+        assert!(
+            debate.contains("- doubter | always doubts other vendors' code; strict reviewer | listed/glm-reviewer | vendor "),
+            "{debate}"
+        );
         // The lead answered seeing what the member said, not only its design.
         let sent = chats(&lead)[2].body["messages"].to_string();
         assert!(sent.contains("why never?"), "{sent}");

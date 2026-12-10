@@ -911,7 +911,8 @@ pub(crate) fn debate_spec(company: &Company) -> ToolSpec {
         .collect();
     ToolSpec {
         name: DEBATE.into(),
-        description: "Work out a design together with a member of another vendor: you and the \
+        description: format!(
+            "Work out a design together with a member of another vendor: you and the \
             member take turns talking, each checking facts in the project and on the web, \
             pointing out what is wrong in the other's latest design and writing the whole design \
             again, until one accepts the other's design unchanged. Answers with the design they \
@@ -923,8 +924,12 @@ pub(crate) fn debate_spec(company: &Company) -> ToolSpec {
             ask the person. When a debater asks you to run or change something, the debate pauses and \
             answers with the requests: do or refuse them, then call debate with resume and \
             results to go on. Use it to settle a design before building it, not for small \
-            changes."
-            .into(),
+            changes. Without member, the harness picks a member of another vendor than you, \
+            preferring one whose role says strict reviewer.\nMembers (name | role | \
+            provider/model | vendor | list price | scores 0-1 by benchmark rank, 1 best | \
+            speed):\n{}",
+            company.roster()
+        ),
         parameters: json!({
             "type": "object",
             "properties": {
