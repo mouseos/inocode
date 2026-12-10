@@ -98,8 +98,45 @@ fn demo_halt_note(demo: &str) -> &'static str {
     }
 }
 
+/// With inocode-server (not INOCODE_GUI_MOCK, INOCODE_WS_URL or INOCODE_STDIO=1) the panels start
+/// empty; members and promises come from the server (`on_notify`).
+fn samples() -> bool {
+    std::env::var("INOCODE_GUI_MOCK").is_ok_and(|v| v == "1")
+        || std::env::var("INOCODE_WS_URL").is_ok()
+        || std::env::var("INOCODE_STDIO").is_ok_and(|v| v == "1")
+}
+
+/// `members/list` and `thread/promises` of inocode-server, as the client passes them on.
+pub(crate) fn on_notify(app: &AppWindow, method: &str, params: &serde_json::Value) {
+    let d = app.global::<MockData>();
+    let text = |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+    match method {
+        "members/list" => {
+            let list = params.get("members").and_then(|m| m.as_array()).cloned().unwrap_or_default();
+            d.set_members(model(
+                list.iter()
+                    .map(|m| member(&text(m, "name"), &text(m, "model"), &text(m, "role"), "idle", "待機", "", vec![]))
+                    .collect(),
+            ));
+        }
+        "thread/promises" => {
+            let items = params.get("promises").map(|p| p.get("items").unwrap_or(p)).and_then(|p| p.as_array()).cloned().unwrap_or_default();
+            d.set_promises(model(
+                items.iter()
+                    .map(|p| {
+                        let t = p.as_str().map(str::to_string).unwrap_or_else(|| text(p, "quote"));
+                        item(&t, "", false)
+                    })
+                    .collect(),
+            ));
+        }
+        _ => {}
+    }
+}
+
 pub(crate) fn install(app: &AppWindow) {
     let d = app.global::<MockData>();
+    if samples() {
     d.set_notes(model(vec![
         item("ビルドは -j 1 で回す", "", false),
         item("GUI の書体は Segoe UI", "", false),
@@ -133,6 +170,7 @@ pub(crate) fn install(app: &AppWindow) {
         MockMsg { user: true, text: "今の変更で壊れそうなところは？".into() },
         MockMsg { user: false, text: "設定の読み込みです。新しい項目が無い古い設定ファイルでも起動できるか、確かめてください。".into() },
     ]));
+    }
 
     d.set_inbox_open(std::env::var("INOCODE_GUI_INBOX").is_ok());
     let weak = app.as_weak();

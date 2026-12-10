@@ -64,7 +64,7 @@ fn start_server() -> Result<Child, String> {
     let mut child = Proc::new(&binary)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("{} を起動できません: {e}", binary.display()))?;
     let stdout = child.stdout.take().ok_or("サーバーの出力を読めません")?;
@@ -76,11 +76,20 @@ fn start_server() -> Result<Child, String> {
         // Keep reading so the server never blocks on a full pipe.
         for _ in lines {}
     });
+    let stderr = child.stderr.take();
+    let (etx, erx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut lines = stderr.map(|e| BufReader::new(e).lines());
+        let first = lines.as_mut().and_then(|l| l.next()).and_then(Result::ok).unwrap_or_default();
+        let _ = etx.send(first);
+        for _ in lines.into_iter().flatten() {}
+    });
     match rx.recv_timeout(SERVER_START) {
         Ok(line) if line.contains("listening") => Ok(child),
         Ok(line) => {
             let _ = child.kill();
-            Err(format!("サーバーが起動しませんでした: {line}"))
+            let said = erx.recv_timeout(Duration::from_secs(2)).unwrap_or_default();
+            Err(format!("サーバーが起動しませんでした: {}", if said.is_empty() { line } else { said }))
         }
         Err(_) => {
             let _ = child.kill();
@@ -452,6 +461,8 @@ enum Pending {
     Answer(String),
     Defaults,
     DefaultModels,
+    /// A panel's data, passed on as a notification named after the method.
+    Panel(&'static str),
     Ignore,
 }
 
@@ -525,6 +536,12 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
     fn open(&mut self, thread: i64) -> Result<(), String> {
         self.request("thread/read", json!({ "thread_id": thread }), Pending::ThreadRead(thread))?;
         self.request("thread/settings", json!({ "thread_id": thread }), Pending::ThreadSettings)?;
+        self.panels(thread)
+    }
+
+    fn panels(&mut self, thread: i64) -> Result<(), String> {
+        self.request("members/list", json!({}), Pending::Panel("members/list"))?;
+        self.request("thread/promises", json!({ "thread_id": thread }), Pending::Panel("thread/promises"))?;
         Ok(())
     }
 
@@ -752,6 +769,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     if prompt.is_none() {
                         self.emit(Event::History(Vec::new()));
                     }
+                    self.panels(thread)?;
                     if let Some((text, attach)) = prompt {
                         self.prompt(text, attach)?;
                     }
@@ -834,6 +852,11 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     self.emit(Event::Error(format!("答えを送れません: {e}")));
                 }
                 self.emit(Event::ApprovalResolved(key));
+            }
+            Pending::Panel(method) => {
+                if let Ok(params) = result {
+                    self.emit(Event::Notify { method: method.into(), params });
+                }
             }
             Pending::Ignore => {}
         }
@@ -969,6 +992,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 }
                 self.emit(Event::TurnDone { interrupted: matches!(event, "interrupted" | "cancelled") });
                 self.emit(Event::Threads(Vec::new()));
+                self.panels(thread)?;
             }
             _ => {}
         }
