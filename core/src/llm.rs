@@ -2240,8 +2240,12 @@ pub struct ChatStream {
     started: Instant,
     first_output: Option<Instant>,
     provider: String,
-    /// How long the provider may send nothing (the client's read timeout).
+    /// How long the provider may send no event: the client's read timeout,
+    /// and also the limit while only SSE comments come, as the keep-alive
+    /// lines some providers send while the answer is stalled.
     idle: Duration,
+    /// When the last event of the answer arrived, or the stream started.
+    heard: Instant,
     ticket: Option<Ticket>,
 }
 
@@ -2249,6 +2253,7 @@ impl ChatStream {
     fn new(format: ProviderKind, model: &str, response: reqwest::Response, idle: Duration) -> Self {
         Self {
             idle,
+            heard: Instant::now(),
             format,
             response,
             parser: SseParser::new(),
@@ -2367,7 +2372,11 @@ impl ChatStream {
             return Ok(None);
         }
         loop {
-            match self.parser.next_item() {
+            let item = self.parser.next_item();
+            if let Some(Ok(_)) = item {
+                self.heard = Instant::now();
+            }
+            match item {
                 Some(Ok(data)) => match interpret(
                     self.format,
                     &data,
@@ -2400,7 +2409,22 @@ impl ChatStream {
                 self.done = true;
                 return self.end_of_body();
             }
-            match self.response.chunk().await {
+            let quiet = self.idle.saturating_sub(self.heard.elapsed());
+            let chunk = match tokio::time::timeout(quiet, self.response.chunk()).await {
+                Ok(chunk) => chunk,
+                Err(_) => {
+                    return self
+                        .broken(ErrorInfo::new(
+                            "provider_idle",
+                            format!(
+                                "the provider sent no part of the answer for {} seconds                                  (server.stream_idle_seconds), so the answer was given up",
+                                self.idle.as_secs()
+                            ),
+                        ))
+                        .await;
+                }
+            };
+            match chunk {
                 Ok(Some(chunk)) => self.parser.push(&chunk),
                 Ok(None) => {
                     self.parser.end();

@@ -4227,6 +4227,31 @@ async fn a_provider_that_goes_silent_ends_the_turn_with_an_error() {
 }
 
 #[tokio::test]
+async fn a_provider_that_sends_only_keep_alive_lines_ends_the_turn_with_an_error() {
+    with_timeout(async {
+        let mock = start_mock(|_: &MockRequest| {
+            let mut chunks = vec![b": keep-alive\n\n".to_vec(); 20];
+            chunks.extend([sse_delta("a"), finish("stop"), sse_done()]);
+            MockReply::stream(chunks).with_delay(Duration::from_millis(200))
+        })
+        .await;
+        let llm = llm_for(&mock)
+            .with_stream_idle(Duration::from_millis(1_000))
+            .expect("client");
+        let store = Store::open(database()).await.expect("store");
+        let core = Arc::new(Core::with_llm(llm).with_store(store));
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let thread = thread(&mut client).await;
+        let events = turn(&mut client, 2, thread, "hello").await;
+        let last = events.last().unwrap();
+        assert_eq!(last["event"], "failed", "{events:?}");
+        assert_eq!(last["error"]["code"], "provider_idle", "{last}");
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn an_approval_for_the_project_outlives_a_restart_and_covers_its_other_threads() {
     with_timeout(async {
         let (project, _) = project_and_outside("allow-project");
