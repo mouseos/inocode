@@ -800,6 +800,11 @@ the format asked for, after the person approves; transcribe turns speech in an a
 file into text through the person's Claude or ChatGPT sign-in, or Google's speech \
 service.\n\
 - exit_plan, offered only in plan mode, presents your plan to the person for approval.\n\
+- delegate, review and debate, offered when the project allows members (other models), \
+work with them: delegate hands a task to a member, review has a member check work, and \
+debate works out a design with a member of another vendor.\n\
+- goal, offered only under a goal, claims that the goal is achieved or cannot be.\n\
+- title proposes a new title for this thread.\n\
 - Tools named mcp__<server>__<tool> come from the MCP servers the person set up.\n\
 - plugin_search finds plugins in the Claude Code and Codex catalogs; plugin_install \
 installs one after the person approves.";
@@ -4226,6 +4231,20 @@ mod tests {
                     || TOOL_GUIDE.contains(&format!(" {};", spec.name));
                 assert!(listed, "{} is not in the tool guide", spec.name);
             }
+        }
+        for name in [
+            crate::company::DELEGATE,
+            crate::company::REVIEW,
+            crate::company::DEBATE,
+            crate::goal::GOAL,
+            crate::title::TITLE,
+        ] {
+            assert!(
+                TOOL_GUIDE.contains(&format!("- {name} "))
+                    || TOOL_GUIDE.contains(&format!(" {name} "))
+                    || TOOL_GUIDE.contains(&format!("- {name},")),
+                "{name} is not in the tool guide"
+            );
         }
         assert!(system_prompt(None, None, None).contains(TOOL_GUIDE));
         assert!(STATE_GUIDE.contains(&format!("<{STATE_TAG}>")));
