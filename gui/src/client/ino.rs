@@ -396,12 +396,18 @@ pub(super) fn history(messages: &Value) -> Vec<Msg> {
                     match part.get("type").and_then(Value::as_str) {
                         Some("text") => text.push_str(part.get("text").and_then(Value::as_str).unwrap_or("")),
                         Some("reasoning") => {
+                            if !text.trim().is_empty() {
+                                out.push(row(format!("m{seq}-{i}"), "assistant", std::mem::take(&mut text), String::new()));
+                            }
                             let t = part.get("text").and_then(Value::as_str).unwrap_or("");
                             if !t.trim().is_empty() {
                                 out.push(row(format!("think{seq}-{i}"), "tool", "思考しました".into(), t.to_string()));
                             }
                         }
                         Some("tool_call") => {
+                            if !text.trim().is_empty() {
+                                out.push(row(format!("m{seq}-{i}"), "assistant", std::mem::take(&mut text), String::new()));
+                            }
                             let call = part.get("call_id").and_then(Value::as_str).unwrap_or("").to_string();
                             let name = part.get("name").and_then(Value::as_str).unwrap_or("").to_string();
                             let args = part.get("arguments").and_then(Value::as_str).unwrap_or("").to_string();
@@ -787,12 +793,20 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                         r.get("effort").and_then(Value::as_str).map(str::to_string),
                         r.get("plan").and_then(Value::as_bool).unwrap_or(false),
                     ));
+                    // The screens read the mode as the other server's policy, sandbox and reviewer.
+                    let (approval, sandbox, reviewer) = match text("mode").as_str() {
+                        "on-request" => ("on-request", "workspaceWrite", ""),
+                        "auto" => ("on-request", "workspaceWrite", "auto_review"),
+                        "full" => ("never", "dangerFullAccess", ""),
+                        "" => ("", "", ""),
+                        _ => ("untrusted", "readOnly", ""),
+                    };
                     self.emit(Event::Applied {
                         model: text("model"),
                         effort: text("effort"),
-                        approval: text("mode"),
-                        sandbox: String::new(),
-                        reviewer: String::new(),
+                        approval: approval.into(),
+                        sandbox: sandbox.into(),
+                        reviewer: reviewer.into(),
                         cwd: self.cwd.clone().unwrap_or_default(),
                     });
                 }
@@ -1092,12 +1106,12 @@ mod tests {
         let shown: Vec<(&str, &str)> = rows.iter().map(|m| (m.role.as_str(), m.text.as_str())).collect();
         assert_eq!(shown, [
             ("user", "hello を出して"),
-            ("tool", "実行: echo hello — 完了"),
             ("assistant", "実行します。"),
+            ("tool", "実行: echo hello — 完了"),
             ("tool", "思考しました"),
             ("assistant", "終わりました。"),
         ]);
-        assert!(rows[1].detail.ends_with("hello"));
+        assert!(rows[2].detail.ends_with("hello"));
     }
 
     #[test]
