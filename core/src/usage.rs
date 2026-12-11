@@ -23,6 +23,11 @@ pub struct Usage {
     /// The ChatGPT credits, for the account pool only.
     #[serde(skip)]
     pub credits: Option<Credits>,
+    /// How many rate-limit reset credits the ChatGPT account can spend
+    /// (`rate_limit_reset_credits.available_count`; absent for accounts
+    /// that have none to keep, such as a workspace's).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reset_credits: Option<i64>,
 }
 
 /// What a ChatGPT usage read says of the account's credits (`credits`:
@@ -120,6 +125,10 @@ pub(crate) fn from_wham(value: &Value) -> Result<Usage, ErrorInfo> {
         windows,
         theos: None,
         credits: value.get("credits").and_then(Credits::of),
+        reset_credits: value
+            .pointer("/rate_limit_reset_credits/available_count")
+            .and_then(Value::as_i64)
+            .filter(|count| *count >= 0),
     })
 }
 
@@ -181,6 +190,7 @@ pub(crate) fn from_anthropic(value: &Value) -> Result<Usage, ErrorInfo> {
         windows,
         theos: None,
         credits: None,
+        reset_credits: None,
     })
 }
 
@@ -199,6 +209,7 @@ pub(crate) fn from_muse(value: &Value) -> Result<Usage, ErrorInfo> {
             windows: Vec::new(),
             theos: None,
             credits: None,
+            reset_credits: None,
         });
     }
     let usage = value.get("subs_usage").filter(|usage| usage.is_object());
@@ -236,6 +247,7 @@ pub(crate) fn from_muse(value: &Value) -> Result<Usage, ErrorInfo> {
         windows,
         theos: None,
         credits: None,
+        reset_credits: None,
     })
 }
 
@@ -267,15 +279,18 @@ mod tests {
         assert_eq!(usage.windows.len(), 2);
         assert_eq!(usage.windows[0].used_percent, Some(12.5));
         assert_eq!(usage.windows[0].resets_at.as_deref(), Some("1794894516"));
+        assert_eq!(usage.reset_credits, None);
         assert_eq!(usage.windows[0].window_seconds, Some(18000));
         assert_eq!(usage.windows[1].used_percent, Some(100.0), "clamped");
         assert_eq!(usage.credits, None);
         assert!(from_wham(&json!({"rate_limit": {}})).is_err());
         let funded = from_wham(&json!({
             "rate_limit": {"primary_window": {"used_percent": 100}},
-            "credits": {"has_credits": true, "unlimited": false, "balance": "12.5"}
+            "credits": {"has_credits": true, "unlimited": false, "balance": "12.5"},
+            "rate_limit_reset_credits": {"available_count": 2}
         }))
         .expect("usage");
+        assert_eq!(funded.reset_credits, Some(2));
         assert_eq!(
             funded.credits,
             Some(Credits {
@@ -285,10 +300,9 @@ mod tests {
                 balance: Some(12.5),
             })
         );
-        assert!(
-            !serde_json::to_string(&funded).unwrap().contains("credits"),
-            "for the pool only"
-        );
+        let shown = serde_json::to_value(&funded).unwrap();
+        assert_eq!(shown.get("credits"), None, "for the pool only");
+        assert_eq!(shown["reset_credits"], 2);
     }
 
     #[test]

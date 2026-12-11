@@ -112,6 +112,7 @@
 | [input-attachments.md](input-attachments.md) | 人のメッセージに画像・PDF・文字のファイルを添える（`turn/start` の `attachments`。画像はそのまま見せ、画像を読めないモデルは断る） | UNSUPPORTED_APPROVED | `core/src/attach.rs`、`core/src/conversation.rs`（`Body::User` の `images`）、`core/src/lib.rs`（`turn_prompt`） |
 | [plan-mode.md](plan-mode.md) | プランモード：ファイルを変えずに調べ、`exit_plan` の計画を人が承認したら、そのまま実装へ（`thread/settings` の `plan`、`/plan on`・`off`、`plan` の問い、`plan_mode` のイベント） | UNSUPPORTED_APPROVED | `core/src/plan_mode.rs`、`core/src/turn.rs`（`plan_refuses`・`plan_asks`・`exit_plan`）、`core/src/lib.rs`（`ThreadChoice::plan`） |
 | [file-mentions.md](file-mentions.md) | @ で指したファイルの中身を渡す（大きいものは頭だけ、`turn/start` の `mentions`）と、補完のためのパスの検索（`files/search`） | UNSUPPORTED_APPROVED | `core/src/attach.rs`、`core/src/find.rs`（`fuzzy_paths`）、`core/src/lib.rs`（`search_files`） |
+| [settings-screen.md](settings-screen.md) | 設定画面とアカウント画面の要求：`mcp.json` のサーバーの追加・削除・入り切り（`config/value/write`）、スキルの入り切り（`skills/config/write`）、既定のプロバイダーのログアウト（`account/logout`）、ChatGPT のリセット券（`accounts/resetCredit/*`） | UNSUPPORTED_APPROVED | `core/src/gui_requests.rs`、`core/src/reset_credit.rs`、`core/src/mcp/mod.rs`、`core/src/plugins.rs`、`core/src/commands.rs` |
 
 ## 状態の判定
 

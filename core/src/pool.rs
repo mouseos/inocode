@@ -258,6 +258,8 @@ pub(crate) struct Quota {
     pub plan: Option<String>,
     /// The ChatGPT credits and when they were read.
     pub credits: Option<(crate::usage::Credits, u64)>,
+    /// The ChatGPT rate-limit reset credits that can be spent.
+    pub reset_credits: Option<i64>,
     pub updated_ms: u64,
 }
 
@@ -286,6 +288,9 @@ impl Quota {
         }
         if newer.credits.is_some() {
             self.credits = newer.credits.clone();
+        }
+        if newer.reset_credits.is_some() {
+            self.reset_credits = newer.reset_credits;
         }
         if newer.weekly.is_some() {
             self.weekly = newer.weekly;
@@ -399,6 +404,7 @@ impl Quota {
             "monthly_resets_at": self.monthly_reset_ms,
             "families": self.families,
             "plan": self.plan,
+            "reset_credits": self.reset_credits,
             "updated": self.updated_ms,
         })
     }
@@ -719,6 +725,7 @@ pub(crate) fn usage_quota(usage: &crate::Usage, now: u64) -> Option<Quota> {
     }
     quota.plan = usage.plan.clone().filter(|plan| !plan.trim().is_empty());
     quota.credits = usage.credits.clone().map(|credits| (credits, now));
+    quota.reset_credits = usage.reset_credits;
     (!quota.is_empty() || quota.plan.is_some()).then_some(quota)
 }
 
@@ -3981,6 +3988,7 @@ mod tests {
             ],
             theos: None,
             credits: None,
+            reset_credits: None,
         };
         let quota = usage_quota(&usage, NOW).unwrap();
         assert_eq!(
@@ -3995,6 +4003,7 @@ mod tests {
             ],
             theos: None,
             credits: None,
+            reset_credits: None,
         };
         let quota = usage_quota(&usage, NOW).unwrap();
         assert_eq!((quota.short, quota.weekly), (Some(3.0), Some(8.0)));

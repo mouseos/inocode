@@ -49,6 +49,9 @@ const MUSE_USAGE_TIMEOUT: Duration = Duration::from_secs(20);
 const SESSION_BUSY_LIMIT: Duration = Duration::from_secs(300);
 /// Largest usage body read (reference `quota-wire.ts`).
 const USAGE_BODY_MAX_BYTES: usize = 512 * 1024;
+/// Bound for spending a ChatGPT rate-limit reset credit (Codex's
+/// `RATE_LIMIT_RESET_REQUEST_TIMEOUT`; docs/evidence/settings-screen.md).
+const RESET_CREDIT_TIMEOUT: Duration = Duration::from_secs(10);
 const CLAUDE_USAGE_BETA: &str = "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14,context-management-2025-06-27,prompt-caching-scope-2026-01-05";
 /// The ChatGPT backend filters `/models` by a required `client_version`
 /// parameter; asking as a client newer than any release shows the whole
@@ -1173,6 +1176,7 @@ impl Llm {
                 windows: Vec::new(),
                 theos: Some(theos),
                 credits: None,
+                reset_credits: None,
             });
         }
         if matches!(self.config.auth, AuthKind::ApiKey | AuthKind::DeepAi) {
@@ -1183,6 +1187,56 @@ impl Llm {
         }
         let credential = self.credential().await?;
         read_usage(&self.client, &self.config, &credential).await
+    }
+
+    /// Asks the ChatGPT backend about the rate-limit reset credits of
+    /// `account`: with `spend`, spends one under that request id
+    /// (`POST /wham/rate-limit-reset-credits/consume`, answered with a
+    /// `code`), else lists them (`GET /wham/rate-limit-reset-credits`).
+    /// The answer as the backend gives it. Only `gpt-oauth` has them.
+    pub(crate) async fn reset_credits(
+        &self,
+        account: &str,
+        spend: Option<&str>,
+    ) -> Result<Value, WhamError> {
+        if self.config.auth != AuthKind::GptOauth {
+            return Err(WhamError::Unsent(ErrorInfo::new(
+                "provider_unsupported",
+                "rate-limit reset credits are only kept by gpt-oauth accounts",
+            )));
+        }
+        let (_, credential) = self
+            .credential_of(Some(account))
+            .await
+            .map_err(WhamError::Unsent)?;
+        let account_id = chatgpt_account_id(&credential).map_err(WhamError::Unsent)?;
+        let base = self.config.base_url.trim_end_matches('/');
+        let backend = base.strip_suffix("/codex").unwrap_or(base);
+        let url = format!("{backend}/wham/rate-limit-reset-credits");
+        let request = match spend {
+            Some(id) => self
+                .client
+                .post(format!("{url}/consume"))
+                .json(&serde_json::json!({ "redeem_request_id": id })),
+            None => self.client.get(url),
+        };
+        let mut response = request
+            .timeout(RESET_CREDIT_TIMEOUT)
+            .bearer_auth(&credential.access)
+            .header("ChatGPT-Account-Id", account_id)
+            .send()
+            .await
+            .map_err(|error| WhamError::Unknown(format!("request failed: {error}")))?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(WhamError::Status(status.as_u16()));
+        }
+        let bytes = read_capped(&mut response, USAGE_BODY_MAX_BYTES)
+            .await
+            .map_err(|error| WhamError::Unknown(format!("stream failed: {error}")))?
+            .ok_or_else(|| WhamError::Unknown("the answer is too large".to_string()))?;
+        serde_json::from_slice(&bytes)
+            .map_err(|_| WhamError::Unknown("the answer is not JSON".to_string()))
     }
 
     /// A DeepAI chat on `account` (the only usable one when `None`): the
@@ -1540,6 +1594,17 @@ fn alias_conversation(conversation: &Conversation, aliases: &[(String, String)])
         }
     }
     conversation
+}
+
+/// Why a request about reset credits gave no answer.
+#[derive(Debug)]
+pub(crate) enum WhamError {
+    /// Nothing was sent: the account cannot ask, or has no usable sign-in.
+    Unsent(ErrorInfo),
+    /// The backend answered with this HTTP status.
+    Status(u16),
+    /// Sent, without a readable answer: what the backend did is not known.
+    Unknown(String),
 }
 
 /// Reads one provider's usage payload.

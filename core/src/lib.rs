@@ -52,6 +52,7 @@ mod queue;
 mod read;
 pub mod reasoning;
 pub mod remote_password;
+mod reset_credit;
 mod review;
 pub mod rules;
 mod rules_import;

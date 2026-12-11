@@ -314,7 +314,27 @@ pub fn write(path: &Path, servers: &[(String, Value)]) -> Result<String, String>
     for (name, settings) in servers {
         listed.insert(name.clone(), settings.clone());
     }
-    let text = serde_json::to_string_pretty(&file).map_err(|error| error.to_string())?;
+    save(path, &file)
+}
+
+/// Removes the server `name` from the `mcpServers` of `mcp.json` at
+/// `path`, keeping the rest of the file; `false` when it lists no such
+/// server.
+pub fn remove(path: &Path, name: &str) -> Result<bool, String> {
+    let mut file = written(path)?;
+    let removed = file
+        .get_mut("mcpServers")
+        .and_then(Value::as_object_mut)
+        .and_then(|listed| listed.remove(name))
+        .is_some();
+    if removed {
+        save(path, &file)?;
+    }
+    Ok(removed)
+}
+
+fn save(path: &Path, file: &Value) -> Result<String, String> {
+    let text = serde_json::to_string_pretty(file).map_err(|error| error.to_string())?;
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder)
             .map_err(|error| format!("cannot create {}: {error}", folder.display()))?;

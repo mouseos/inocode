@@ -760,6 +760,9 @@ async fn dispatch(
         | "accounts/priority"
         | "accounts/clear_cooldown"
         | "accounts/add_key"
+        | "accounts/resetCredit/consume"
+        | "accounts/resetCredit/history"
+        | "account/logout"
         | "pool/get"
         | "pool/set"
         | "pool/reset_affinity"
@@ -843,6 +846,8 @@ async fn dispatch(
         | "mcp/list"
         | "mcp/restart"
         | "mcp/project/allow"
+        | "config/value/write"
+        | "skills/config/write"
         | "import/mcp/list"
         | "import/mcp"
         | "import/plugins/list"
@@ -1050,6 +1055,9 @@ async fn settings_request(
             "accounts/priority" => core.set_account_priority(&params).await,
             "accounts/clear_cooldown" => core.clear_account_cooldown(&params).await,
             "accounts/add_key" => core.add_key(&params).await,
+            "accounts/resetCredit/consume" => core.reset_credit_consume(&params).await,
+            "accounts/resetCredit/history" => core.reset_credit_history(&params).await,
+            "account/logout" => core.account_logout().await,
             "pool/get" => core.pool_get(&params).await,
             "pool/set" => core.pool_set(&params).await,
             "pool/reset_affinity" => core.pool_reset_affinity(&params).await,
@@ -1978,6 +1986,8 @@ async fn screen_request(method: &str, params: &Value, core: &Core) -> Result<Val
         }
         "mcp/restart" => core.mcp_restart().await,
         "mcp/project/allow" => core.mcp_project_allow(params).await,
+        "config/value/write" => core.config_value_write(params).await,
+        "skills/config/write" => core.skills_config_write(params).await,
         "import/mcp/list" => core.import_mcp_list(params).await,
         "import/mcp" => core.import_mcp(params).await,
         "import/plugins/list" => core.import_plugins_list().await,

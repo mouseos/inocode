@@ -120,6 +120,87 @@ impl Core {
         Ok(crate::mcp::listed(store, folder.as_deref()).await)
     }
 
+    /// `config/value/write {keyPath, value}` for the servers of `mcp.json`:
+    /// `mcp_servers.<name>` with the server's settings in the place of any
+    /// of that name, or `null` to remove it; `mcp_servers.<name>.enabled`
+    /// with `true` or `false`. The other settings have their own requests.
+    /// The servers start anew at their next use, as after any change of
+    /// `mcp.json`.
+    pub async fn config_value_write(&self, params: &Value) -> Result<Value, ErrorInfo> {
+        let key = text(params, "keyPath")?;
+        let value = params.get("value").cloned().unwrap_or(Value::Null);
+        let rest = key.strip_prefix("mcp_servers.").ok_or_else(|| {
+            invalid(format!(
+                "{key} cannot be written here; config/value/write takes mcp_servers.<name> \
+                 and mcp_servers.<name>.enabled"
+            ))
+        })?;
+        let (name, enabled) = match rest.strip_suffix(".enabled") {
+            Some(name) => (name, true),
+            None => (rest, false),
+        };
+        if name.is_empty() || name.contains('.') {
+            return Err(invalid(format!("{key} names no server")));
+        }
+        let store = self.store()?;
+        let path = crate::plugins::data_folder(store).join("mcp.json");
+        let failed = |error: String| ErrorInfo::new("mcp_config", error);
+        if enabled {
+            let on = value
+                .as_bool()
+                .ok_or_else(|| invalid(format!("{key} is true or false")))?;
+            let listed = crate::import::listed(&path).map_err(failed)?;
+            let Some(mut settings) = listed.get(name).cloned() else {
+                return Err(invalid(match crate::mcp::plugin_of_server(store, name) {
+                    Some(plugin) => format!(
+                        "the server {name} comes with the plugin {plugin}; turn the plugin off \
+                         instead"
+                    ),
+                    None => format!("mcp.json names no server {name}"),
+                }));
+            };
+            let fields = settings
+                .as_object_mut()
+                .ok_or_else(|| failed(format!("the server {name} of mcp.json is not an object")))?;
+            match on {
+                true => fields.remove("enabled"),
+                false => fields.insert("enabled".to_string(), json!(false)),
+            };
+            crate::import::write(&path, &[(name.to_string(), settings)]).map_err(failed)?;
+        } else if value.is_null() {
+            if !crate::import::remove(&path, name).map_err(failed)? {
+                return Err(invalid(format!("mcp.json names no server {name}")));
+            }
+        } else {
+            if let Some(why) = crate::mcp::unwritable(&value) {
+                return Err(invalid(why));
+            }
+            crate::import::write(&path, &[(name.to_string(), value)]).map_err(failed)?;
+        }
+        let written = crate::import::listed(&path).map_err(failed)?;
+        Ok(json!({ "server": name, "settings": written.get(name) }))
+    }
+
+    /// `skills/config/write {path, enabled}`: turns the skill of the
+    /// `SKILL.md` at `path` on or off. One turned off is not offered to the
+    /// model and its command cannot be run; it stays listed.
+    pub async fn skills_config_write(&self, params: &Value) -> Result<Value, ErrorInfo> {
+        let path = PathBuf::from(text(params, "path")?);
+        let enabled = field(params, "enabled")
+            .and_then(Value::as_bool)
+            .ok_or_else(|| invalid("requires \"enabled\", true or false"))?;
+        if path.file_name().and_then(|name| name.to_str()) != Some("SKILL.md") {
+            return Err(invalid(format!(
+                "{} is not a skill's SKILL.md",
+                path.display()
+            )));
+        }
+        let data = crate::plugins::data_folder(self.store()?);
+        let changed = crate::plugins::set_skill_enabled(&data, &path, enabled)
+            .map_err(|error| ErrorInfo::new("skills_config", error))?;
+        Ok(json!({ "path": path, "enabled": enabled, "changed": changed }))
+    }
+
     /// `mcp/restart`: every MCP server starts again at its next use.
     pub async fn mcp_restart(&self) -> Result<Value, ErrorInfo> {
         self.store()?.forget_mcp().await;

@@ -137,6 +137,9 @@ struct ServerConfig {
     /// (`debug` … `emergency`); none are asked for when missing.
     #[serde(default)]
     log_level: Option<String>,
+    /// Whether a server of `mcp.json` is started; Codex's name for it.
+    #[serde(default = "turned_on")]
+    enabled: bool,
     /// Where a started server runs: an installed plugin's folder.
     #[serde(skip)]
     folder: Option<PathBuf>,
@@ -1945,6 +1948,48 @@ fn configured(config: &Path) -> Config {
     })
 }
 
+/// Why `settings` cannot be written into `mcp.json` as a server, if it
+/// cannot: it must start a program or name an `http(s)` URL, not both, and
+/// read as a server's settings.
+pub(crate) fn unwritable(settings: &Value) -> Option<String> {
+    let Some(fields) = settings.as_object() else {
+        return Some("a server's settings are an object".to_string());
+    };
+    if fields.contains_key("bearer_token_env_var") {
+        return Some(
+            "inocode does not read a bearer token from a variable; give an \"Authorization\" \
+             header in \"headers\" instead"
+                .to_string(),
+        );
+    }
+    let server = match serde_json::from_value::<ServerConfig>(settings.clone()) {
+        Ok(server) => server,
+        Err(error) => return Some(format!("the server's settings are not valid: {error}")),
+    };
+    match (&server.command, &server.url) {
+        (Some(command), None) if !command.trim().is_empty() => None,
+        (None, Some(url)) if url.starts_with("http://") || url.starts_with("https://") => None,
+        (Some(_), Some(_)) => {
+            Some("give a server a \"command\" or a \"url\", not both".to_string())
+        }
+        (None, Some(_)) => Some("a server's \"url\" starts with http:// or https://".to_string()),
+        _ => Some("give the server a \"command\" to start or a \"url\"".to_string()),
+    }
+}
+
+/// The plugin turned on whose MCP servers include `name`.
+pub(crate) fn plugin_of_server(store: &Store, name: &str) -> Option<String> {
+    let plugins = crate::plugins::folder(store);
+    let installed = crate::plugins::Installed::all(&plugins);
+    installed.iter().find_map(|plugin| {
+        plugin
+            .mcp_servers(&[], ambiguous(&installed, plugin))
+            .iter()
+            .any(|server| server.name == name)
+            .then(|| plugin.id())
+    })
+}
+
 /// How a server is reached: as `mcp.json` says, or as an account's
 /// connector.
 enum Source {
@@ -2097,6 +2142,7 @@ pub(crate) async fn listed(store: &Store, project: Option<&Path>) -> Value {
                 "url": settings.url,
                 "plugin": plugin,
                 "sign_in": sign_in,
+                "enabled": settings.enabled,
             })
         })
         .collect();
@@ -2246,6 +2292,7 @@ fn sources(
     let mut config = configured(config);
     let mut sources: Vec<(String, Source, Print)> = std::mem::take(&mut config.servers)
         .into_iter()
+        .filter(|(_, settings)| settings.enabled)
         .map(|(name, mut settings)| {
             settings.sign_ins = Some(accounts.to_path_buf());
             let print = Print::of(None, &settings);

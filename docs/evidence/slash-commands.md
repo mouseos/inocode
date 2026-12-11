@@ -210,16 +210,17 @@
 | `/models [プロバイダ]` | `models/catalog` |
 | `/login [プロバイダ] [callback・code・device]`・`code 〈番号〉 〈コード〉`・`status 〈番号〉`・`cancel 〈番号〉` | `accounts/login/*`。プロバイダを書かなければこの会話のプロバイダ。結果の `url`（と Muse の `user_code`）を人が開く。`code` は Claude でブラウザがこの機械に戻れないとき。〈番号〉は結果の `login_id` |
 | `/logout [アカウント]` | この会話のプロバイダのアカウントを `accounts/remove` で消す（秘密も消える）。書かなければ、いまそのプロバイダが使っているアカウント |
-| `/accounts`・`list [プロバイダ]`・`use 〈プロバイダ〉 〈アカウント〉`・`pause`・`resume`・`remove 〈プロバイダ〉 〈アカウント〉`・`rename 〈プロバイダ〉 〈アカウント〉 〈別名〉`・`priority 〈プロバイダ〉 〈アカウント〉 〈-100〜100〉`・`clear-cooldown 〈プロバイダ〉 〈アカウント〉`・`strategy 〈プロバイダ〉 〈quota・round-robin・fill-first・reset-first〉`・`status [プロバイダ]` | `accounts/*`・`pool/set`（`strategy`）・`pool/status`（`status`）。アカウントは id か別名で書ける。何も付けなければ `list`。プールの中身は `account-pool.md` |
+| `/accounts`・`list [プロバイダ]`・`use 〈プロバイダ〉 〈アカウント〉`・`pause`・`resume`・`remove 〈プロバイダ〉 〈アカウント〉`・`rename 〈プロバイダ〉 〈アカウント〉 〈別名〉`・`priority 〈プロバイダ〉 〈アカウント〉 〈-100〜100〉`・`clear-cooldown 〈プロバイダ〉 〈アカウント〉`・`strategy 〈プロバイダ〉 〈quota・round-robin・fill-first・reset-first〉`・`status [プロバイダ]`・`reset-credit 〈プロバイダ〉 〈アカウント〉`・`reset-history 〈プロバイダ〉 〈アカウント〉` | `accounts/*`・`pool/set`（`strategy`）・`pool/status`（`status`）・`accounts/resetCredit/*`（ChatGPT のリセット券、`settings-screen.md`）。アカウントは id か別名で書ける。何も付けなければ `list`。プールの中身は `account-pool.md` |
 | `/usage`・`/stats [日数]` | `usage`・`stats/models`。`/stats` の時刻はサーバーの時間帯で数える |
 | `/status` | 会話の概要、モデルとモード、走っているか、この会話の要求のトークンの合計、目標 |
 | `/translate`・`thinking`・`answer`・`service`・`to`・`models [remove …]`・`languages [方式]` | `settings/translation`・`translation/*` |
 | `/devices` | `camera`・`audio` の道具の `list` |
 | `/transcribe 〈ファイル〉 〈サービス〉 [言語]` | `transcribe` の道具。サービスの既定は無いので必須にした |
 | `/plugins`・`search`・`install` | 入っているプラグイン（スキル・MCP サーバー・コマンド）、カタログの検索、入れる |
-| `/skills` | プラグインのスキルと、その呼び名 |
+| `/skills`・`disable 〈スキル〉`・`enable 〈スキル〉` | プラグイン・利用者・プロジェクトのスキルと、その呼び名と入り切り（`enabled`）。切る・戻すは名前か SKILL.md のパスで（`skills/config/write`、`settings-screen.md`） |
 | `/mcp` | `mcp.json` とプラグインの MCP サーバー、起動済みならその道具、コネクタのオンオフ。サーバーは起動しない |
 | `/mcp login 〈サーバー〉`・`/mcp status 〈ログイン〉`・`/mcp logout 〈サーバー〉` | HTTP のサーバーへの OAuth のサインインを始める（開くページ）・終わったか・保存したサインインを消す。`/mcp` が各サーバーのサインインの状態を見せる（`mcp-client.md`） |
+| `/mcp add 〈サーバー〉 〈URL かプログラムと引数〉`・`remove 〈サーバー〉`・`disable 〈サーバー〉`・`enable 〈サーバー〉` | `mcp.json` のサーバーを足す・置き換える・消す・入り切りする（`config/value/write`、`settings-screen.md`） |
 | `/connectors` | サインイン中のアカウントのコネクタ（通信して取る） |
 | `/init`・`/review [観点]` | 決まった指示文でターンを始める（プロジェクトのフォルダが要る） |
 | `/diff` | `git status --short` と `git diff HEAD` |
