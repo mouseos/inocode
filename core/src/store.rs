@@ -18,7 +18,7 @@ pub use crate::store_pool::{PoolBinding, PoolCooldown};
 pub use crate::store_threads::{Queued, SessionUsage, ThreadSummary};
 use crate::ErrorInfo;
 
-const SCHEMA_VERSION: i64 = 20;
+const SCHEMA_VERSION: i64 = 21;
 /// Tool results above this size are stored once in `blobs` and referenced.
 const BLOB_THRESHOLD: usize = 16 * 1024;
 /// Text indexed per message; the rest stays readable but unsearchable.
@@ -426,11 +426,65 @@ CREATE TABLE imports(
 CREATE UNIQUE INDEX imports_origin ON imports(source, origin);
 "#;
 
+/// A project's knowledge base: its overview, its pages and every version
+/// of them, its checklists by role, and the person's relaxations of its
+/// rules (docs/evidence/kb-screens.md).
+const SCHEMA_V21: &str = r#"
+CREATE TABLE kb_overviews(
+    project_id INTEGER PRIMARY KEY REFERENCES projects(id),
+    text TEXT NOT NULL,
+    rev INTEGER NOT NULL,
+    updated INTEGER NOT NULL
+);
+CREATE TABLE kb_pages(
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id),
+    title TEXT NOT NULL,
+    confirmed INTEGER NOT NULL,
+    deleted INTEGER
+);
+CREATE UNIQUE INDEX kb_pages_title ON kb_pages(project_id, title) WHERE deleted IS NULL;
+CREATE TABLE kb_page_revs(
+    page_id INTEGER NOT NULL REFERENCES kb_pages(id),
+    rev INTEGER NOT NULL,
+    body TEXT NOT NULL,
+    author TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY(page_id, rev)
+) WITHOUT ROWID;
+CREATE TABLE kb_checklist(
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id),
+    role TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    at_when TEXT NOT NULL,
+    check_by TEXT NOT NULL,
+    origin TEXT,
+    done INTEGER NOT NULL DEFAULT 0,
+    done_at INTEGER
+);
+CREATE INDEX kb_checklist_role ON kb_checklist(project_id, role, position);
+CREATE TABLE kb_relaxations(
+    id INTEGER PRIMARY KEY,
+    rule_id INTEGER NOT NULL REFERENCES notes(id),
+    scope TEXT NOT NULL,
+    effect TEXT NOT NULL,
+    allow TEXT NOT NULL,
+    author TEXT NOT NULL,
+    session_id INTEGER,
+    since_seq INTEGER,
+    at INTEGER NOT NULL,
+    revoked_at INTEGER
+);
+CREATE INDEX kb_relaxations_rule ON kb_relaxations(rule_id);
+"#;
+
 /// Schema steps; step `i` brings the database to version `i + 1`.
-const MIGRATIONS: [&str; 20] = [
+const MIGRATIONS: [&str; 21] = [
     SCHEMA, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9,
     SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17,
-    SCHEMA_V18, SCHEMA_V19, SCHEMA_V20,
+    SCHEMA_V18, SCHEMA_V19, SCHEMA_V20, SCHEMA_V21,
 ];
 
 /// A thread id never given before (`SCHEMA_V10`).

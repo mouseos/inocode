@@ -36,6 +36,7 @@ pub mod history_lessons;
 mod hooks;
 pub mod import;
 pub mod import_history;
+mod kb;
 mod language;
 mod llm;
 mod mcp;
@@ -374,6 +375,9 @@ pub struct EventPayload {
     /// One request's usage, the turn's totals and the context (`usage`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tokens: Option<Value>,
+    /// What a notice for the screen says (`kb_changed`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub params: Option<Value>,
 }
 
 fn translation_service(name: &str) -> Result<translate::Service, ErrorInfo> {
@@ -570,6 +574,14 @@ impl EventPayload {
         }
     }
 
+    /// A notice for the screen whose content is `params` (`kb_changed`).
+    pub fn notice(id: u64, event: &'static str, params: Value) -> Self {
+        Self {
+            params: Some(params),
+            ..Self::new(id, event)
+        }
+    }
+
     pub fn diff(id: u64, diff: Value) -> Self {
         Self {
             diff: Some(diff),
@@ -685,6 +697,7 @@ impl EventPayload {
             diff: None,
             plan: None,
             tokens: None,
+            params: None,
         }
     }
 }
@@ -754,6 +767,9 @@ pub enum Activity {
     /// the lessons of an imported thread, finished or failed
     /// (docs/evidence/gui-protocol.md).
     Background(Value),
+    /// A project's knowledge base changed, `{cwd, area}`; it belongs to no
+    /// thread (docs/evidence/kb-screens.md).
+    KbChanged(Value),
 }
 
 /// A change to the list of threads, for the subscriptions

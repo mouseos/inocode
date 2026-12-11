@@ -11,6 +11,7 @@ mod compaction_tcp;
 mod company_tcp;
 mod deepai_flows;
 mod import_command;
+mod kb_tcp;
 mod live_api;
 mod live_company;
 mod live_environment;
