@@ -76,6 +76,14 @@ async fn take_locked(store: &Path, folder: &Path) -> Result<String, ErrorInfo> {
             .map_err(|error| ErrorInfo::new("snapshot", error.to_string()))?;
         run(git(store, folder, &["init", "-q"]), "init").await?;
     }
+    // Copies are taken one at a time and one server uses a store, so a lock
+    // found here was left by a git that was stopped (the timeout kills it):
+    // left in place, it would fail every later copy.
+    let lock = store.join("index.lock");
+    if lock.exists() {
+        std::fs::remove_file(&lock)
+            .map_err(|error| ErrorInfo::new("snapshot", format!("{}: {error}", lock.display())))?;
+    }
     run(git(store, folder, &["add", "-A", "--", "."]), "add").await?;
     let tree = run(git(store, folder, &["write-tree"]), "write-tree").await?;
     Ok(String::from_utf8_lossy(&tree).trim().to_string())
@@ -256,6 +264,18 @@ mod tests {
         ));
         std::fs::create_dir_all(&folder).expect("folder");
         folder
+    }
+
+    #[tokio::test]
+    async fn a_lock_left_by_a_stopped_git_does_not_stop_the_next_copy() {
+        let (project, store) = (folder("locked-project"), folder("locked-store").join("copies"));
+        std::fs::create_dir_all(&project).expect("project");
+        std::fs::write(project.join("a.txt"), "one").expect("write");
+        take(&store, &project).await.expect("first copy");
+        std::fs::write(store.join("index.lock"), "").expect("lock");
+        std::fs::write(project.join("a.txt"), "two").expect("write");
+        take(&store, &project).await.expect("copy after a left lock");
+        assert!(!store.join("index.lock").exists());
     }
 
     #[tokio::test]

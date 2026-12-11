@@ -1,9 +1,11 @@
 # シェルの命令を OS のサンドボックスに閉じ込める
 
-- **対象と範囲：** `shell` の道具で実行する命令が書き込める場所を、プロジェクトのフォルダーとスレッド専用の一時フォルダー（ログのフォルダーの `tmp`）に限る。Linux・macOS・Windows。読み取りは、inocode 自身のフォルダー（`~/.inocode`、認証情報とサーバーの合言葉がある）だけを、OS が許す範囲で禁じる（`server-auth.md`。Windows はラベル、Linux は bwrap のときだけ、macOS はプロファイル）。範囲外：そのほかの読み取り・ネットワーク・ほかのプロセスの制限、inocode 自身の edit・write（サーバーの中で動く）、写しと巻き戻し、命令の文字列による判定。
+- **対象と範囲：** `shell` の道具で実行する命令が書き込める場所を、プロジェクトのフォルダーとスレッド専用の一時フォルダー（ログのフォルダーの `tmp`）に限る。Linux・macOS・Windows。読み取りは、inocode 自身のフォルダー（`~/.inocode`、認証情報とサーバーの合言葉がある）だけを、OS が許す範囲で禁じる（`server-auth.md`。Windows は AppContainer と DACL、Linux は bwrap のときだけ、macOS はプロファイル）。Windows では仕組みの都合で、許した場所（下記）以外の読み取りもできない。範囲外：ネットワーク・ほかのプロセスの制限、inocode 自身の edit・write（サーバーの中で動く）、写しと巻き戻し、命令の文字列による判定。
 - **関連コード：** `core/src/sandbox/`（`mod.rs` が共通の入口、OS ごとに `linux.rs`・`macos.rs`・`windows.rs`）、`core/src/shell.rs`（命令を `sandbox::confine` に通す）、`server/src/main.rs`（`sandbox-run` で自分を実行役として起動、`INOCODE_SANDBOX=off`）。
 - **根拠の状態：** UNSUPPORTED_APPROVED
-- **ユーザーの承認：** 2026-11-19、DSH のサンドボックスを MIT の表示つきで移植する案に「承認。違うOSの機能はできれば並列に作って早く仕上げて」。
+- **ユーザーの承認：**
+  - 2026-11-19、DSH のサンドボックスを MIT の表示つきで移植する案に「承認。違うOSの機能はできれば並列に作って早く仕上げて」。
+  - 2026-12-11、Windows の閉じ込めを AppContainer で作り直す案に「安全装置を作り直す (推奨)」。理由：旧方式がプロジェクトに付けた Low のラベルがプロジェクト内の実行ファイルにも引き継がれ、ユーザーが普通に起動した `target\gui\inocode-desktop.exe` も Low 整合性で動き、`~/.inocode/server-token` を読めず、サーバーが `~/.inocode` に書けなかった（このマシンで、リポジトリ内に写した whoami.exe が S-1-16-4096 を報告することで確認）。
 
 ## 方式
 
@@ -11,7 +13,7 @@
 - OS ごと（DSH と同じ）：
   - Linux：bwrap が使えればそれで、なければ Landlock（実行役が自分に Landlock をかけてから命令を起動する）。
   - macOS：Seatbelt（`sandbox-exec` とプロファイル）。
-  - Windows：書き込み制限トークン（WRITE_RESTRICTED）と、書き込める場所への ACL の付与。実行役がそのトークンで命令を起動する。
+  - Windows：AppContainer（DSH の方式ではない。下記）。実行役が命令を AppContainer の中で起動する。
 - 閉じ込めるかどうかは、設定の `server.sandbox` を `settings/set` で変えると、それ以後に始める命令から効く（`--sandbox` で起動したときはコマンドラインが勝つ）。
 - 閉じ込められないときは命令を実行しない（DSH と同じ）。`INOCODE_SANDBOX=off` で閉じ込めをやめられる。
 - 実行役の失敗は `inocode-sandbox:` で始まる文を出し、終了コード 127 で終わる。
@@ -36,16 +38,39 @@
   - DSH との違い：Landlock では実の `/tmp` への書き込みを許さない（約束の 2 つのフォルダーに合わせた）。古い Landlock の ABI では一部だけの強制になり、そのことを `inocode-sandbox:` の 1 行で出す（DSH と同じく実行はする）。
 - macOS（`macos.rs`）：`/usr/bin/sandbox-exec -p <プロファイル>`。`(allow default)(deny file-write*)` に、`/dev/null` と 2 つのフォルダー（実体のパス）の書き込みを足す。DSH が許す `/tmp` は許さない。
 - Windows（`windows.rs`）：
-  - 実行役が、ログオン SID・Everyone・プロジェクトのフォルダーの SID・一時フォルダーの SID を制限 SID とする WRITE_RESTRICTED・Low 整合性のトークンを作り、`CreateProcessAsUserW` で命令を起動する。kill-on-close の Job に入れる。
-  - 各フォルダーに、その SID への書き込みの許可、サブフォルダーでの Everyone の `FILE_DELETE_CHILD` の拒否、Low の no-write-up のラベルを付ける。すでにあれば付け直さない。
-  - **DSH にない追加：** ラベルを付けるには `WRITE_OWNER` が要る。D: ドライブなどユーザーが「変更」権限しか持たないフォルダーでは DSH の方式だと失敗し、すべての命令が拒否された。そこで、フォルダーの所有者であるユーザー自身に、そのフォルダーだけの `WRITE_OWNER` を付けてからラベルを付ける。閉じ込めた命令にはこの権限はない（手で確認）。
-  - **ユーザーのデータへの影響：** 付けた許可とラベルは、フォルダーに残り続ける（DSH と同じ。次から付け直しを省くため）。最初の 1 回は、継承のためにフォルダーの木全体の ACL が書き換わる（大きなプロジェクトでは数十秒、DSH の説明）。ラベルが残るので、同じユーザーのほかの Low 整合性のプロセスも、そのフォルダーに書ける。
+  - 実行役が、固定の名前 `inocode.sandbox` の AppContainerで命令を起動する。`STARTUPINFOEX` に `PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES` を付けて `CreateProcessW`。kill-on-close の Job、Ctrl+C の扱い、終了コード、`inocode-sandbox:` の文は前と同じ。
+  - AppContainer のプロセスは、ファイルの DACL がそのパッケージ SID・持っているケーパビリティの SID・ALL APPLICATION PACKAGES のどれかを許すときだけ、そのファイルに触れる（Microsoft の [AppContainer isolation](https://learn.microsoft.com/en-us/windows/win32/secauthz/appcontainer-isolation)）。必須ラベルはユーザーのフォルダーに一切付けない。Windows のパッケージの LocalState フォルダーと同じく、S-1-15-… の SID への ACE だけで許す。
+  - 書き込み：プロジェクトのフォルダーと一時フォルダーに、それぞれのパスから求めた独自のケーパビリティ SID（`DeriveCapabilitySidsFromName("inocode.sandbox.write.<SHA-256 の先頭 16 バイト>")`、一時フォルダーは名前に `temp` を混ぜる）への、下に引き継ぐ許可（`WRITE_DAC`・`WRITE_OWNER` 以外のすべて）を付ける。命令には自分の 2 つのフォルダーのケーパビリティだけを渡す。旧方式もフォルダーごとの SID だったので、ある命令が前に使われた別のプロジェクトに書けることはない（すべてをパッケージ SID 1 つに許すと、それができてしまう）。
+  - 読み取り：システムのフォルダーは、もともと ALL APPLICATION PACKAGES に許されている。それ以外に、次の場所のうちパッケージ SID も ALL APPLICATION PACKAGES も読めないものに、パッケージ SID への読み取り・実行の許可（下に引き継ぐ）を付ける：`PATH` の各フォルダー、`CARGO_HOME`（なければ `~/.cargo`）、`RUSTUP_HOME`（なければ `~/.rustup`）、`GIT_CONFIG_GLOBAL`、`XDG_CONFIG_HOME/git`（なければ `~/.config/git`）、`~/.gitconfig`。ドライブのルートと、ユーザーのプロファイルを含むフォルダー（プロファイル自身も）は、下のすべてに届くので除く。DACL を変えられない場所（ほかの所有者のもの）は黙って飛ばし、命令はそこを読めない。
+  - プロジェクトの上のフォルダー（`D:\`、`D:\work` など）に、パッケージ SID がそのフォルダー自身を一覧できる許可（`FILE_LIST_DIRECTORY`・`FILE_READ_ATTRIBUTES`・`SYNCHRONIZE`、引き継がない）を付ける。PowerShell は作業フォルダーまでの各フォルダーを確かめ、1 つでも読めないと `C:\` で始まる（このマシンで確認）。引き継がない ACE なので、下を書き換えない `SetFileSecurityW` で書く（`SetNamedSecurityInfoW` だとドライブ全体をたどる）。
+  - ネットワーク：internetClient・internetClientServer・privateNetworkClientServer のケーパビリティを渡す。
+  - 一時フォルダー：Windows は AppContainer に起動するプロセスの TMP・TEMP を、渡した環境に関係なくコンテナーのプロファイルの `AC\Temp` に書き換える（このマシンで確認）。そのプロセスがさらに起動するプロセスは、渡された環境のまま。そこで実行役は、AppContainer の中に自分自身を `sandbox-run --inside --temp <一時フォルダー> -- <命令>` として起動し、中の実行役が TMP・TEMP を一時フォルダーに直してから命令を起動する。実行役の実行ファイルにはパッケージ SID への読み取り・実行の許可（そのファイルだけ）を付ける。
+  - 実行役は、AppContainer のプロファイル（`%LOCALAPPDATA%\Packages\inocode.sandbox` とレジストリのキー）がなければ `CreateAppContainerProfile` で作る。プロファイルのないコンテナーでは `CreateProcessW` が「ファイルが見つかりません」で失敗した（このマシンで確認）。プロファイルは消さずに残す。`hide` は SID を名前から求めるだけで、プロファイルは作らない。
+  - **旧方式からの移行：** 実行役は、プロジェクトのフォルダーと一時フォルダーを書き換えるときに、旧方式がそこに付けたもの（`S-1-4-…` への書き込みの許可、Everyone の `FILE_DELETE_CHILD` の拒否、本人の `WRITE_OWNER`、Low の no-write-up のラベル）を外す。外すのは引き継がれていない ACE だけで、Windows がそれを下のファイルにも伝える（Low のラベルが下のすべてから消えることを試験で確認）。`hide` は `~/.inocode` とその中のすべてから、旧方式の Medium のラベルと Low のラベル・許可を外す（`server-auth.md`）。
+  - **ユーザーのデータへの影響：** 付けた許可は、フォルダーに残り続ける。最初の 1 回は、引き継ぎのためにフォルダーの木全体の ACL が書き換わる（このリポジトリ、`target` を含めて約 24 秒）。
+  - **残る危険と制約（確認したもの）：**
+    - AppContainer のプロセスは 127.0.0.1 などのループバックにつなげない（Windows のネットワーク分離。例外の登録 `CheckNetIsolation LoopbackExempt` は管理者権限が要る）。このマシンでは `HTTPS_PROXY` が 127.0.0.1 の中継を指しているので、curl は中継につなげず失敗し、`--noproxy *` で直接つなぐと HTTPS で 200 が返った。
+    - コンソールの画面の内容を読むことは拒否される。PowerShell 5.1 の `Invoke-WebRequest` は進み具合の表示でコンソールを読み、`ReadConsoleOutput` の Access is denied で失敗した（`$ProgressPreference = 'SilentlyContinue'` で避けられるかは未確認）。
+    - ユーザーのプロファイルの中で、上の一覧にない場所（`~/.ssh`、`AppData` の各アプリの設定、npm・pip のキャッシュなど）は読めない。読み取りの範囲は旧方式（`~/.inocode` 以外はすべて読めた）より狭い。命令がそこを読もうとすると失敗する。
+    - `PATH` のフォルダーの許可は、そのフォルダーの下にだけ届く。ツールが `PATH` の外の兄弟フォルダー（例：`…\Python312\Scripts` に対する `…\Python312\Lib`）を読む場合は、そちらが `PATH` に入っていなければ読めない。
+    - プロジェクトの上のフォルダーの所有者が SYSTEM などで、ユーザーが DACL を変えられないとき（このマシンの `D:\` は SYSTEM の所有で、通常の権限の利用者には変えられない）、一覧の許可を付けられず、PowerShell は `C:\` で始まって相対パスが外れる。今回の確認は管理者として昇格したプロセスで行ったので、`D:\` に付けられた。通常の権限では未確認。
+    - **未解決：閉じ込めた命令が作ったファイルには、Windows が Low のラベル（no-write-up、引き継がない）を付ける。** AppContainer のプロセスは Low 整合性で動き、Low のプロセスが作るものには作った側の整合性のラベルが付くため（このマシンで、サンドボックスの中で写した whoami.exe に `Mandatory Label\Low Mandatory Level:(NW)` が付き、ユーザーが起動すると S-1-16-4096 で動いた）。つまり、サンドボックスの中の `cargo build` が作った実行ファイルをユーザーが起動すると Low で動き、元の問題（`server-token` を読めない）が、その実行ファイルについては残る。フォルダーにはラベルを付けないので、ユーザー自身が作った・置いたファイルはユーザーの整合性で動く（試験で確認）。親のフォルダーに引き継ぐ Medium（方針なし）のラベルを付けて避ける案は、Low のプロセスがファイルを作れなくなった（「必要な特権を保有していません」、このマシンで確認）。命令の後で実行役がラベルを外す案は、ファイルごとの `WRITE_OWNER` と、プロジェクト全体をたどる時間が要り、未実装。対応はユーザーの判断待ち。
+    - 付けた許可は、別の AppContainer のアプリには効かない（パッケージ SID と独自のケーパビリティ SID はこのコンテナー専用）。
+    - コンテナーのプロファイルのフォルダー（`%LOCALAPPDATA%\Packages\inocode.sandbox`、特に `AC\Temp`）には、Windows がパッケージ SID に書き込みを許しているので、命令はそこにも書ける。すべてのスレッド・プロジェクトの命令が共有する。プロファイルの上に拒否を付ける案は、`AC` などに Windows が付けた明示の許可が先に効き、防げなかった（このマシンで確認）ので入れていない。
+    - DACL で ALL APPLICATION PACKAGES に書き込みを許している場所があれば、命令はそこにも書ける（このマシンで探してはいない）。
+    - レジストリ・名前付きパイプ・COM・資格情報マネージャーなどへの到達は、AppContainer の既定どおりほぼ拒否される。これらに頼る命令（例：Git の資格情報マネージャー）は失敗しうる。未検証。
   - DSH から移さなかったもの：一時フォルダーの許可の取り消し（inocode の一時フォルダーはスレッドの複数の命令で共有するため）、許可の付与のロックファイル、読み取り専用モードなど。
 
 ## 実装・検証の状況
 
-- Windows（このマシン）：`cargo fmt`・`clippy -D warnings`・`cargo test --workspace` が通過（Windows の担当による。統合後に再実行）。`server/tests/sandbox_windows.rs` で、プロジェクトと `$env:TEMP` には書ける、外のフォルダーには書けない、終了コード 7 がそのまま返ることを確認。既存の端末のテスト（`turn_tcp`）も実行役を通って通過。
+- Windows（AppContainer、2026-12-11、このマシン。Windows 11 Home 10.0.26300、作業のプロセスは管理者として昇格した High 整合性）：
+  - `cargo test -p inocode-server --test integration sandbox_windows`：4 件通過。プロジェクトと `$env:TEMP`（一時フォルダー）に書けて外には書けない・終了コード 7 がそのまま返る、隠したフォルダーは読めず中の一時フォルダーには書けて読める、サンドボックスを通した後のプロジェクトにユーザーが置いたプログラムはユーザーと同じ整合性で動く、旧方式のラベルと許可（icacls と .NET で付けたもの）が外れて下のプログラムが Low から元の整合性に戻る。
+  - `cargo test -p inocode-core --lib sandbox`：1 件通過（引数の引用）。
+  - このリポジトリをプロジェクトとして、サンドボックスの中で：`cmd /c echo`、`powershell -Command`（作業フォルダーが `D:\work\software\OSS\inocode` になり、相対パスで `Cargo.toml` を読めた。整合性は S-1-16-4096、`$env:TEMP` は一時フォルダー）、`git status`、`cargo --version` が終了コード 0。プロジェクトの外（`D:\work\software\OSS`）への書き込みは Access denied、`~/.inocode/server-token` の読み取りは Access is denied。`curl --noproxy * -I https://example.com` は 200、127.0.0.1 の中継を通すと接続できなかった。
+  - 移行：旧方式のラベルが付いていたこのリポジトリで、ラベルの付いていない場所に写した実行役を 1 回動かすと、約 24 秒でルートの Low のラベルと `S-1-4-…` の許可などが外れ、`target\gui\inocode-desktop.exe` と `target\debug\inocode-server.exe` からも Low のラベルが消えた（icacls で確認）。リポジトリ内に写した whoami.exe は作業のプロセスと同じ整合性（S-1-16-12288）で動いた。
+  - 移行の制約：旧方式のラベルが付いたプロジェクトの中にある実行役自身は Low で動くため、自分では移行できない（`CreateAppContainerProfile` が拒否され、DACL も書けない）。このリポジトリは、外に写した実行役で移行した。ほかに旧方式で使ったプロジェクトは、次にそこで命令を動かしたときに移行される（実行役がラベルのない場所にあれば）。
+  - 通常の権限（Medium、昇格なし）での動作は未確認。
+- 以前の方式（書き込み制限トークンと Low のラベル）での検証の記録は、Git の履歴を参照。
 - Linux（WSL2、カーネル 6.6、bwrap なし）：Landlock の経路で、2 つのフォルダーには書ける、`$HOME` と `/tmp` には書けない、終了コードがそのまま返る、実行役の失敗は 127。`turn_tcp` 14 件が通過。bwrap の経路と、Landlock のないカーネルでの拒否は未検証。
 - macOS：GitHub Actions の macos-latest（[実行 44499742250](https://github.com/mouseos/inocode/actions/runs/44499742250)）で `macos.rs` の 3 件が通過。2 つのフォルダーには書ける、別のフォルダーには書けない、`/dev/null` には書ける、終了コード 7 がそのまま返る。
-- 同じ実行で、ubuntu-latest の Linux の 3 件（Landlock の経路を含む）と、windows-latest の `sandbox_windows` と端末のテストも通過。3 つの OS の protocol test がすべて成功。
-- 同じ実行の windows-latest のライブ試験で、Logfare の生成のテスト 1 件が時間切れで失敗した。シェルを使わないテストで、サンドボックスとは関係しない。同じジョブの公式 Anthropic のライブ試験は通過。
+- 同じ CI の実行で、ubuntu-latest の Linux の 3 件（Landlock の経路を含む）が通過（windows-latest の結果は以前の方式のもの）。
