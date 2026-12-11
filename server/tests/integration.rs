@@ -31,6 +31,7 @@ mod run_command;
 mod sandbox_windows;
 mod server_start;
 mod server_tcp;
+mod settings_screen_tcp;
 mod settings_tcp;
 mod stats_tcp;
 mod turn_tcp;

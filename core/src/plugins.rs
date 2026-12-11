@@ -1523,13 +1523,54 @@ pub(crate) fn own_skills(folders: &Folders) -> Vec<Skill> {
     skills
 }
 
-/// The skills of the installed plugins and `own` skills, for the model;
-/// `None` when there are none.
-pub(crate) fn render_skills(root: &Path, own: &[Skill]) -> Option<String> {
+/// The skills turned off, by the path of their `SKILL.md`, in the folder
+/// of the database; they stay where they are
+/// (docs/evidence/settings-screen.md).
+const SKILLS_OFF_FILE: &str = "skills-disabled.json";
+
+/// The `SKILL.md` files of the skills turned off, under the folder `data`
+/// of the database.
+pub(crate) fn skills_off(data: &Path) -> std::collections::BTreeSet<PathBuf> {
+    std::fs::read_to_string(data.join(SKILLS_OFF_FILE))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+/// Turns the skill of the `SKILL.md` at `path` on or off; `false` when it
+/// already was.
+pub(crate) fn set_skill_enabled(data: &Path, path: &Path, enabled: bool) -> Result<bool, String> {
+    let mut off = skills_off(data);
+    let changed = match enabled {
+        true => off.remove(path),
+        false => off.insert(path.to_path_buf()),
+    };
+    if changed {
+        std::fs::create_dir_all(data)
+            .map_err(|error| format!("cannot make {}: {error}", data.display()))?;
+        let file = data.join(SKILLS_OFF_FILE);
+        let partial = data.join(format!(".{SKILLS_OFF_FILE}.partial"));
+        let text = serde_json::to_string_pretty(&off).map_err(|error| error.to_string())?;
+        std::fs::write(&partial, text)
+            .and_then(|()| std::fs::rename(&partial, &file))
+            .map_err(|error| format!("cannot write {}: {error}", file.display()))?;
+    }
+    Ok(changed)
+}
+
+/// The skills of the installed plugins and `own` skills, for the model,
+/// leaving out those whose `SKILL.md` is in `off`; `None` when there are
+/// none.
+pub(crate) fn render_skills(
+    root: &Path,
+    own: &[Skill],
+    off: &std::collections::BTreeSet<PathBuf>,
+) -> Option<String> {
     let lines: Vec<String> = Installed::all(root)
         .iter()
         .flat_map(Installed::skills)
         .chain(own.iter().cloned())
+        .filter(|skill| !off.contains(&skill.path))
         .map(|skill| {
             let description: String = skill.description.chars().take(DESCRIPTION_CHARS).collect();
             format!(
@@ -1789,7 +1830,7 @@ mod tests {
         .await
         .is_err());
 
-        let skills = render_skills(&root, &[]).expect("skills");
+        let skills = render_skills(&root, &[], &Default::default()).expect("skills");
         assert!(
             skills.contains("- linter:lint: Lints Rust code with clippy."),
             "{skills}"

@@ -754,6 +754,19 @@ pub const BUILTINS: &[Builtin] = &[
                 &[optional("provider", Text)],
                 Now,
             ),
+            sub(
+                "reset-credit",
+                "Spend one rate-limit reset credit of a ChatGPT account: its usage windows start \
+                 anew.",
+                ACCOUNT,
+                Now,
+            ),
+            sub(
+                "reset-history",
+                "The reset credits a ChatGPT account has and those this app spent.",
+                ACCOUNT,
+                Now,
+            ),
         ],
         Some("list"),
     ),
@@ -984,8 +997,23 @@ pub const BUILTINS: &[Builtin] = &[
     ),
     builtin(
         "skills",
-        "The skills of the installed plugins.",
-        &[form("The skills.", &[], Now)],
+        "The skills of the installed plugins, the person and the project, and turning them off.",
+        &[
+            form("The skills.", &[], Now),
+            sub(
+                "disable",
+                "Turn a skill off, by its name or the path of its SKILL.md: it is no longer \
+                 offered to the model.",
+                &[arg("skill", Text)],
+                Now,
+            ),
+            sub(
+                "enable",
+                "Turn a skill back on, by its name or the path of its SKILL.md.",
+                &[arg("skill", Text)],
+                Now,
+            ),
+        ],
         None,
     ),
     builtin(
@@ -1019,6 +1047,31 @@ pub const BUILTINS: &[Builtin] = &[
                 "restart",
                 "Start every MCP server again at its next use, such as after its program was updated.",
                 &[],
+                Now,
+            ),
+            sub(
+                "add",
+                "Add a server to mcp.json, or replace the one of that name: an http(s) URL, or a \
+                 program and its arguments separated by spaces.",
+                &[arg("server", Text), arg("target", Text)],
+                Now,
+            ),
+            sub(
+                "remove",
+                "Remove a server from mcp.json.",
+                &[arg("server", Text)],
+                Now,
+            ),
+            sub(
+                "disable",
+                "Turn a server of mcp.json off without removing it.",
+                &[arg("server", Text)],
+                Now,
+            ),
+            sub(
+                "enable",
+                "Turn a server of mcp.json back on.",
+                &[arg("server", Text)],
                 Now,
             ),
         ],
@@ -1300,6 +1353,8 @@ pub(crate) struct Registry {
     customs: Vec<Custom>,
     /// The prompts of the MCP servers, each `/mcp__<server>__<prompt>`.
     prompts: Vec<crate::mcp::PromptCommand>,
+    /// The `SKILL.md` files of the skills turned off.
+    off: std::collections::BTreeSet<PathBuf>,
 }
 
 /// What a typed name refers to.
@@ -1320,6 +1375,7 @@ impl Registry {
         Self {
             customs,
             prompts: Vec::new(),
+            off: Default::default(),
         }
     }
 
@@ -1339,11 +1395,12 @@ impl Registry {
 
     /// The commands of the installed plugins under `plugins`, and the
     /// person's and the project's commands and skills in `commands` and
-    /// `skills`.
+    /// `skills`; the skills whose `SKILL.md` is in `off` are turned off.
     pub(crate) fn load(
         plugins: &Path,
         commands: &crate::plugins::Folders,
         skills: &crate::plugins::Folders,
+        off: std::collections::BTreeSet<PathBuf>,
     ) -> Self {
         let mut customs = Vec::new();
         for plugin in crate::plugins::Installed::all(plugins) {
@@ -1398,11 +1455,21 @@ impl Registry {
             }
         }
         customs.extend(own);
-        Self::new(customs)
+        Self {
+            off,
+            ..Self::new(customs)
+        }
+    }
+
+    fn turned_off(&self, custom: &Custom) -> bool {
+        custom.origin.is_skill() && self.off.contains(&custom.path)
     }
 
     /// Why `custom` cannot be called at all, if it cannot.
     fn blocked(&self, custom: &Custom) -> Option<String> {
+        if self.turned_off(custom) {
+            return Some(format!("the skill {} is turned off", custom.full()));
+        }
         let full = custom.full();
         let same = self.customs.iter().filter(|other| other.full() == full);
         (same.count() > 1).then(|| format!("another command is also named /{full}"))
@@ -1495,6 +1562,7 @@ impl Registry {
             "plugin": plugin,
             "kind": kind,
             "path": custom.path,
+            "enabled": !self.turned_off(custom),
             "forms": [{
                 "sub": null,
                 "description": custom.description,
@@ -2185,10 +2253,12 @@ impl Core {
         let of =
             |kind| crate::plugins::Folders::of(kind, &data, home.as_deref(), project.as_deref());
         let (commands, skills) = (of("commands"), of("skills"));
-        let registry =
-            tokio::task::spawn_blocking(move || Registry::load(&plugins, &commands, &skills))
-                .await
-                .map_err(|error| ErrorInfo::new("internal", error.to_string()))?;
+        let registry = tokio::task::spawn_blocking(move || {
+            let off = crate::plugins::skills_off(&data);
+            Registry::load(&plugins, &commands, &skills, off)
+        })
+        .await
+        .map_err(|error| ErrorInfo::new("internal", error.to_string()))?;
         Ok(match prompts {
             Some(start) => registry
                 .with_prompts(crate::mcp::prompt_commands(store, project.as_deref(), start).await),
@@ -2665,23 +2735,7 @@ impl Core {
             ("login", Some(_)) => self.login_cancel(&json!({ "login_id": value(0) })).await?,
             ("logout", _) => {
                 let provider = self.thread_provider(thread).await?;
-                let account = match value(0) {
-                    Some(account) => account.to_string(),
-                    None => self.accounts_list(&json!({ "provider": provider })).await?["accounts"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .find(|account| account["active"] == true)
-                        .and_then(|account| account["id"].as_str())
-                        .map(str::to_string)
-                        .ok_or_else(|| {
-                            invalid(format!(
-                                "{provider} uses no single account; name the account to sign out of"
-                            ))
-                        })?,
-                };
-                self.remove_account(&json!({ "provider": provider, "account": account }))
-                    .await?
+                self.logout(&provider, value(0)).await?
             }
             ("accounts", Some("list")) => {
                 self.accounts_list(&json!({ "provider": value(0) })).await?
@@ -2723,6 +2777,14 @@ impl Core {
             }
             ("accounts", Some("status")) => {
                 self.pool_status(&json!({ "provider": value(0) })).await?
+            }
+            ("accounts", Some("reset-credit")) => {
+                self.reset_credit_consume(&json!({ "provider": value(0), "id": value(1) }))
+                    .await?
+            }
+            ("accounts", Some("reset-history")) => {
+                self.reset_credit_history(&json!({ "provider": value(0), "id": value(1) }))
+                    .await?
             }
             ("accounts", _) => {
                 self.remove_account(&json!({ "provider": value(0), "account": value(1) }))
@@ -2812,7 +2874,21 @@ impl Core {
                     .await?
             }
             ("plugins", _) => self.install_plugin(value(0).unwrap_or_default()).await?,
-            ("skills", _) => {
+            ("skills", Some(sub)) => {
+                let named = value(0).unwrap_or_default().trim_start_matches('/');
+                let path = registry
+                    .customs
+                    .iter()
+                    .filter(|custom| custom.origin.is_skill())
+                    .find(|skill| skill.full() == named || skill.path == Path::new(named))
+                    .map(|skill| skill.path.clone())
+                    .ok_or_else(|| {
+                        invalid(format!("no skill is named {named}; /skills lists them"))
+                    })?;
+                self.skills_config_write(&json!({ "path": path, "enabled": sub == "enable" }))
+                    .await?
+            }
+            ("skills", None) => {
                 let skills: Vec<Value> = registry
                     .customs
                     .iter()
@@ -2821,6 +2897,7 @@ impl Core {
                         json!({
                             "name": skill.full(), "description": skill.description,
                             "path": skill.path, "command": format!("/{}", skill.full()),
+                            "enabled": !registry.turned_off(skill),
                         })
                     })
                     .collect();
@@ -2833,6 +2910,37 @@ impl Core {
             ("mcp", Some("restart")) => {
                 store.forget_mcp().await;
                 json!({ "restarted": true })
+            }
+            ("mcp", Some("add")) => {
+                let target = value(1).unwrap_or_default();
+                let settings = match target.starts_with("http://") || target.starts_with("https://")
+                {
+                    true => json!({ "url": target }),
+                    false => {
+                        let mut words = target.split_whitespace();
+                        json!({
+                            "command": words.next().unwrap_or_default(),
+                            "args": words.collect::<Vec<_>>(),
+                        })
+                    }
+                };
+                self.config_value_write(&json!({
+                    "keyPath": format!("mcp_servers.{}", value(0).unwrap_or_default()),
+                    "value": settings,
+                }))
+                .await?
+            }
+            ("mcp", Some(sub @ ("remove" | "enable" | "disable"))) => {
+                let server = value(0).unwrap_or_default();
+                let (key, value) = match sub {
+                    "remove" => (format!("mcp_servers.{server}"), Value::Null),
+                    on => (
+                        format!("mcp_servers.{server}.enabled"),
+                        json!(on == "enable"),
+                    ),
+                };
+                self.config_value_write(&json!({ "keyPath": key, "value": value }))
+                    .await?
             }
             ("mcp", Some(sub)) => {
                 let (method, params) = match sub {
@@ -3720,7 +3828,12 @@ mod tests {
                 Some(&root.path().join("project")),
             )
         };
-        let registry = Registry::load(&root.path().join("plugins"), &of("commands"), &of("skills"));
+        let registry = Registry::load(
+            &root.path().join("plugins"),
+            &of("commands"),
+            &of("skills"),
+            Default::default(),
+        );
         let names: Vec<(String, &str)> = registry
             .customs
             .iter()
@@ -3745,6 +3858,7 @@ mod tests {
         let rendered = crate::plugins::render_skills(
             &root.path().join("plugins"),
             &crate::plugins::own_skills(&of("skills")),
+            &Default::default(),
         )
         .expect("skills");
         assert!(
@@ -3753,6 +3867,52 @@ mod tests {
         );
         assert!(rendered.contains("- project:deploy: "), "{rendered}");
         assert!(!rendered.contains("the other deploy"), "{rendered}");
+    }
+
+    #[test]
+    fn a_skill_turned_off_is_listed_but_neither_offered_nor_run() {
+        let root = tempfile::tempdir().expect("temp");
+        let data = root.path().join("data");
+        let notes = data.join("skills").join("notes").join("SKILL.md");
+        std::fs::create_dir_all(notes.parent().expect("folder")).expect("folder");
+        std::fs::write(&notes, "---\ndescription: Keep notes\n---\nbody").expect("write");
+        let folders = crate::plugins::Folders::of("skills", &data, None, None);
+        let commands = crate::plugins::Folders::of("commands", &data, None, None);
+        assert!(crate::plugins::set_skill_enabled(&data, &notes, false).expect("off"));
+        assert!(!crate::plugins::set_skill_enabled(&data, &notes, false).expect("off again"));
+        let off = crate::plugins::skills_off(&data);
+        let registry = Registry::load(
+            &root.path().join("plugins"),
+            &commands,
+            &folders,
+            off.clone(),
+        );
+        let listed = registry.list();
+        let entry = listed
+            .iter()
+            .find(|entry| entry["name"] == "user:notes")
+            .expect("listed");
+        assert_eq!(entry["enabled"], false);
+        assert_eq!(entry["available"], false);
+        let Ok(Target::Custom(skill)) = registry.resolve("user:notes") else {
+            panic!("the skill resolves");
+        };
+        assert!(registry
+            .blocked(skill)
+            .expect("blocked")
+            .contains("turned off"));
+        let own = crate::plugins::own_skills(&folders);
+        assert_eq!(
+            crate::plugins::render_skills(&root.path().join("plugins"), &own, &off),
+            None
+        );
+        assert!(crate::plugins::set_skill_enabled(&data, &notes, true).expect("on"));
+        let off = crate::plugins::skills_off(&data);
+        let registry = Registry::load(&root.path().join("plugins"), &commands, &folders, off);
+        let Ok(Target::Custom(skill)) = registry.resolve("user:notes") else {
+            panic!("the skill resolves");
+        };
+        assert_eq!(registry.blocked(skill), None);
     }
 
     #[test]

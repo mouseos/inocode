@@ -1431,13 +1431,18 @@ impl Thread<'_> {
         let promises = crate::promise::render(self.store, self.session, latest).await?;
         let jobs = shell::render_jobs(&self.store.files_folder().join("logs"), self.session);
         let language = self.language.as_deref().map(crate::language::instruction);
+        let data = crate::plugins::data_folder(self.store);
         let own = crate::plugins::own_skills(&crate::plugins::Folders::of(
             "skills",
-            &crate::plugins::data_folder(self.store),
+            &data,
             crate::plugins::home().as_deref(),
             self.folder.as_deref(),
         ));
-        let skills = crate::plugins::render_skills(&crate::plugins::folder(self.store), &own);
+        let skills = crate::plugins::render_skills(
+            &crate::plugins::folder(self.store),
+            &own,
+            &crate::plugins::skills_off(&data),
+        );
         let mcp = crate::mcp::render_problems(self.store, self.folder.as_deref()).await;
         let goal = self
             .goal
