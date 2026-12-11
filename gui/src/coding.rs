@@ -157,7 +157,8 @@ pub(crate) fn render_approvals(app: &AppWindow, st: &State) {
 /// The server told what the thread runs with.
 pub(crate) fn on_applied(app: &AppWindow, st: &mut State, sandbox: &str, cwd: &str) {
     // Writing was meant (workspace-write or full access) but the server runs it read-only.
-    let downgraded = !sandbox.is_empty() && sandbox == "readOnly" && st.settings.wants_write();
+    // inocode-server has no Windows sandbox to set up, so its banner belongs to the other server only.
+    let downgraded = crate::client::legacy() && !sandbox.is_empty() && sandbox == "readOnly" && st.settings.wants_write();
     if downgraded {
         start_check(app, cwd);
     } else {

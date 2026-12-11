@@ -122,6 +122,11 @@ pub(crate) fn on_notify(app: &AppWindow, method: &str, params: &Value) {
             }
         }
         "mcpServer/startupStatus/updated" => rpc("panel.mcp", "mcpServerStatus/list", json!({})),
+        "thread/backgroundTerminals/changed" => {
+            if let Some(t) = params.get("threadId").and_then(Value::as_str) {
+                refresh_terminals(t);
+            }
+        }
         _ => {}
     }
 }

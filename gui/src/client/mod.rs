@@ -10,6 +10,7 @@
 
 mod approval;
 mod ino;
+mod ino_rpc;
 mod mock;
 mod notify;
 mod parse;
@@ -35,10 +36,14 @@ const FLUSH_INTERVAL: Duration = Duration::from_millis(16);
 const POLL: Duration = Duration::from_millis(8);
 const MODELS_STALE: Duration = Duration::from_secs(300);
 
+/// The other server's protocol is used: only when asked for by INOCODE_WS_URL or INOCODE_STDIO=1.
+pub fn legacy() -> bool {
+    std::env::var("INOCODE_WS_URL").is_ok() || std::env::var("INOCODE_STDIO").is_ok_and(|v| v == "1")
+}
+
 pub fn spawn(cfg: Config, on_event: impl Fn(Event) + Send + 'static) -> Handle {
     let (tx, rx) = mpsc::channel();
-    // The other server's protocol only when asked for by INOCODE_WS_URL or INOCODE_STDIO=1.
-    let legacy = std::env::var("INOCODE_WS_URL").is_ok() || std::env::var("INOCODE_STDIO").is_ok_and(|v| v == "1");
+    let legacy = legacy();
     let thread = std::thread::spawn(move || if legacy { supervise(cfg, rx, on_event) } else { ino::supervise(rx, on_event) });
     Handle { tx, thread: std::sync::Mutex::new(Some(thread)) }
 }

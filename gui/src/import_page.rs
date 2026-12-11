@@ -280,7 +280,10 @@ pub(crate) fn install(app: &AppWindow) {
         let Some((id, source)) = D.with(|d| d.borrow_mut().asking.take()) else { return };
         app.global::<ImportState>().set_ask(false);
         rpc("spage.import.decide", "inocode/import/decide", json!({ "threadId": id, "decision": "started" }));
-        app.invoke_submit(extraction_prompt(&source).into());
+        // inocode-server extracts by itself when told to start; the other server is asked in the chat.
+        if crate::client::legacy() {
+            app.invoke_submit(extraction_prompt(&source).into());
+        }
     });
     for (decision, quiet) in [("later", false), ("declined", true)] {
         let weak = app.as_weak();

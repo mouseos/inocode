@@ -5,6 +5,7 @@
 //! The screens were written against another server's methods; the ones the inocode server has
 //! are translated here (`translate`), and the others are answered with an error that names them.
 
+use super::ino_rpc::{convert, gui_provider, models_in_codex_shape, server_provider, translate, Conv, Ctx, Translation};
 use super::mock::mock_rpc;
 use super::*;
 use serde_json::{json, Value};
@@ -157,172 +158,6 @@ impl Frames {
     }
 }
 
-/// How a translated answer is turned back into the shape the screens read.
-#[derive(Clone, Copy)]
-enum Conv {
-    Raw,
-    Threads,
-    Projects,
-    Accounts,
-    Models,
-    Config,
-    Fork,
-}
-
-enum Translation {
-    Send(&'static str, Value, Conv),
-    Local(Result<Value, String>),
-}
-
-fn thread_id(params: &Value) -> Option<i64> {
-    let v = params.get("threadId").or_else(|| params.get("thread_id"))?;
-    v.as_i64().or_else(|| v.as_str()?.parse().ok())
-}
-
-fn translate(method: &str, params: &Value) -> Translation {
-    let thread = || thread_id(params).map(|t| json!({ "thread_id": t }));
-    let with_thread = |name: &'static str, conv: Conv| match thread() {
-        Some(p) => Translation::Send(name, p, conv),
-        None => Translation::Local(Err("スレッドが指定されていません".into())),
-    };
-    match method {
-        "thread/list" => {
-            let archived = params.get("archived").and_then(Value::as_bool).unwrap_or(false);
-            Translation::Send("thread/list", json!({ "archived": archived }), Conv::Threads)
-        }
-        "project/list" => Translation::Send("thread/list", json!({}), Conv::Projects),
-        "project/create" => {
-            let roots = params.get("roots").cloned().unwrap_or_else(|| json!([]));
-            Translation::Local(Ok(json!({ "project": { "roots": roots } })))
-        }
-        "inocode/accounts/list" => Translation::Send("providers/list", json!({}), Conv::Accounts),
-        "modelProvider/list" => Translation::Local(Ok(json!({ "data": [] }))),
-        "model/list" => match params.get("modelProvider").and_then(Value::as_str) {
-            Some(p) => Translation::Send("models/list", json!({ "provider": p }), Conv::Models),
-            None => Translation::Local(Ok(json!({ "data": [] }))),
-        },
-        "config/read" => Translation::Send("settings/get", json!({}), Conv::Config),
-        "thread/name/set" => match thread() {
-            Some(mut p) => {
-                p["title"] = params.get("name").cloned().unwrap_or(Value::Null);
-                Translation::Send("thread/rename", p, Conv::Raw)
-            }
-            None => Translation::Local(Err("スレッドが指定されていません".into())),
-        },
-        "thread/archive" => with_thread("thread/archive", Conv::Raw),
-        "thread/unarchive" => with_thread("thread/unarchive", Conv::Raw),
-        "thread/fork" => with_thread("thread/fork", Conv::Fork),
-        "thread/compact/start" => match thread() {
-            Some(mut p) => {
-                p["text"] = json!("/compact");
-                Translation::Send("command/run", p, Conv::Raw)
-            }
-            None => Translation::Local(Err("スレッドが指定されていません".into())),
-        },
-        _ => Translation::Local(Err(format!("このサーバーにはまだない機能です（{method}）"))),
-    }
-}
-
-fn threads_of(result: &Value) -> Vec<&Value> {
-    result.get("threads").and_then(Value::as_array).map(|a| a.iter().collect()).unwrap_or_default()
-}
-
-fn convert(conv: Conv, result: Value, default_model: Option<&(String, String)>) -> Value {
-    match conv {
-        Conv::Raw => result,
-        Conv::Threads => {
-            let data: Vec<Value> = threads_of(&result)
-                .into_iter()
-                .map(|t| {
-                    let title = t.get("title").and_then(Value::as_str).unwrap_or("");
-                    let running = t.get("status").and_then(Value::as_str) == Some("running");
-                    let waiting = t.get("status").and_then(Value::as_str) == Some("waiting");
-                    json!({
-                        "id": t.get("thread_id").map(|v| v.to_string()).unwrap_or_default(),
-                        "name": title,
-                        "preview": title,
-                        "cwd": t.get("project").cloned().unwrap_or(Value::Null),
-                        "createdAt": t.get("created").and_then(Value::as_i64).map(|ms| ms / 1000),
-                        "updatedAt": t.get("last_activity").and_then(Value::as_i64).map(|ms| ms / 1000),
-                        "status": if waiting {
-                            json!({ "type": "active", "activeFlags": ["waitingOnApproval"] })
-                        } else if running {
-                            json!({ "type": "active", "activeFlags": [] })
-                        } else {
-                            json!({ "type": "idle" })
-                        },
-                    })
-                })
-                .collect();
-            json!({ "data": data, "nextCursor": null })
-        }
-        Conv::Projects => {
-            let mut seen: Vec<String> = Vec::new();
-            for t in threads_of(&result) {
-                if let Some(p) = t.get("project").and_then(Value::as_str) {
-                    if !seen.iter().any(|s| s == p) {
-                        seen.push(p.to_string());
-                    }
-                }
-            }
-            json!({ "data": seen.iter().map(|p| json!({ "roots": [{ "path": p }] })).collect::<Vec<_>>() })
-        }
-        Conv::Accounts => {
-            let ids: Vec<String> = match result.get("providers") {
-                Some(Value::Array(list)) => list
-                    .iter()
-                    .filter(|p| !p.get("disabled").and_then(Value::as_bool).unwrap_or(false))
-                    .filter_map(|p| p.get("id").or_else(|| p.get("name")).and_then(Value::as_str).map(str::to_string))
-                    .collect(),
-                Some(Value::Object(map)) => map.keys().cloned().collect(),
-                _ => Vec::new(),
-            };
-            json!({ "accounts": ids.iter().map(|p| json!({ "provider": p })).collect::<Vec<_>>() })
-        }
-        Conv::Models => models_in_codex_shape(&result, default_model),
-        Conv::Config => {
-            let model = result.pointer("/default/model").cloned().unwrap_or(Value::Null);
-            let provider = result.pointer("/default/provider").cloned().unwrap_or(Value::Null);
-            json!({ "config": { "model": model, "model_provider": provider } })
-        }
-        Conv::Fork => {
-            let id = result.get("thread_id").map(|v| v.to_string()).unwrap_or_default();
-            json!({ "thread": { "id": id } })
-        }
-    }
-}
-
-fn models_in_codex_shape(result: &Value, default_model: Option<&(String, String)>) -> Value {
-    let data: Vec<Value> = result
-        .get("models")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|m| {
-            let id = m.get("id")?.as_str()?;
-            let levels: Vec<Value> = m
-                .get("reasoning_levels")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .map(|l| json!({ "reasoningEffort": l, "description": "" }))
-                .collect();
-            Some(json!({
-                "id": id,
-                "model": id,
-                "displayName": m.get("display_name").and_then(Value::as_str).unwrap_or(id),
-                "description": m.get("owned_by").and_then(Value::as_str).unwrap_or(""),
-                "supportedReasoningEfforts": levels,
-                "defaultReasoningEffort": m.get("default_reasoning").and_then(Value::as_str).unwrap_or("medium"),
-                "isDefault": default_model.is_some_and(|(_, d)| d == id),
-                "hidden": false,
-            }))
-        })
-        .collect();
-    json!({ "data": data })
-}
-
 fn text_of_parts(parts: Option<&Value>) -> String {
     parts
         .and_then(Value::as_array)
@@ -448,22 +283,46 @@ pub(super) fn history(messages: &Value) -> Vec<Msg> {
 #[derive(Clone)]
 enum Pending {
     Rpc(String, Conv),
+    /// One answer of a `Translation::Gather`: the gather and the answer's place.
+    Part(u64, usize),
+    /// thread/jobs/list of `thread/backgroundTerminals/clean`.
+    StopJobs(String, i64),
     /// thread/start; the prompt waiting for it, if any.
-    ThreadStart(Option<(String, Option<String>)>),
+    ThreadStart(Option<(String, Vec<Value>)>),
     ThreadRead(i64),
     /// thread/list to find an empty thread of the project to open instead of starting one.
     FindEmpty(String),
     ThreadSettings,
     /// thread/settings change before a turn: the prompt to start after it.
-    SettingsThenTurn(String, Option<String>),
-    TurnStart,
-    Steer(String),
+    SettingsThenTurn(String, Vec<Value>),
     Answer(String),
     Defaults,
     DefaultModels,
     /// A panel's data, passed on as a notification named after the method.
     Panel(&'static str),
+    /// A sign-in's progress: what to tell when it ends.
+    LoginStatus(Watched),
     Ignore,
+}
+
+/// A sign-in the screens wait to hear the end of.
+#[derive(Clone)]
+enum Watched {
+    Account,
+    Mcp(String),
+}
+
+struct Gather {
+    tag: String,
+    conv: Conv,
+    answers: Vec<Option<Result<Value, String>>>,
+}
+
+/// Questions the agent asked with its `ask` tool: answered by a new turn that replies to them.
+struct Asked {
+    thread: i64,
+    seq: i64,
+    questions: Vec<String>,
 }
 
 struct Session<'a, F: Fn(Event)> {
@@ -475,21 +334,57 @@ struct Session<'a, F: Fn(Event)> {
     /// The folder a new thread is started in.
     cwd: &'a mut Option<String>,
     settings: &'a mut Settings,
+    ctx: Ctx,
     /// What the active thread was last told (provider, model, effort, plan).
     told: Option<(Option<String>, Option<String>, Option<String>, bool)>,
-    default_model: Option<(String, String)>,
-    /// The request id of the running turn and its thread.
-    turn: Option<(u64, i64)>,
+    /// `thread/subscribe` of the active thread: the request id and the thread.
+    sub: Option<(u64, i64)>,
+    /// `thread/status/subscribe`.
+    status_sub: Option<u64>,
+    /// A turn of the active thread runs.
+    live: bool,
+    /// The request id of this client's own turn/start, until its turn is seen starting.
+    own: Option<u64>,
     assistant_open: bool,
     thinking: Option<String>,
     think_count: u32,
     calls: HashMap<String, (String, String)>,
-    titles: HashMap<i64, String>,
+    gathers: HashMap<u64, Gather>,
+    /// MCP form questions waiting for their answers, by key.
+    forms: HashMap<String, Value>,
+    asked: HashMap<String, Asked>,
+    /// Sign-ins in progress: login id, what to tell, when to ask next.
+    logins: Vec<(String, Watched, Instant)>,
 }
 
 enum End {
     Quit,
     Lost(String),
+}
+
+const LOGIN_POLL: Duration = Duration::from_secs(2);
+
+/// The screens' items besides text (attach.rs): files and images as the server's attachments and
+/// mentions, skills as their command in front of the text.
+fn attachments(text: String, items: &[Value]) -> (String, Value, Value) {
+    let mut files = Vec::new();
+    let mut mentions = Vec::new();
+    let mut skills = Vec::new();
+    for item in items {
+        let path = item.get("path").and_then(Value::as_str).unwrap_or("");
+        match item.get("type").and_then(Value::as_str) {
+            Some("localImage") | Some("image") if !path.is_empty() => files.push(json!({ "path": path })),
+            Some("mention") if !path.is_empty() => mentions.push(json!(path)),
+            Some("skill") => {
+                if let Some(name) = item.get("name").and_then(Value::as_str) {
+                    skills.push(format!("/{name}"));
+                }
+            }
+            _ => {}
+        }
+    }
+    let text = if skills.is_empty() || text.starts_with('/') { text } else { format!("{} {text}", skills.join(" ")) };
+    (text, Value::Array(files), Value::Array(mentions))
 }
 
 impl<'a, F: Fn(Event)> Session<'a, F> {
@@ -519,6 +414,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     }
                     self.emit(Event::Status("接続済み".into(), Level::Ok));
                     self.emit(Event::Threads(Vec::new()));
+                    self.status_sub = Some(self.request("thread/status/subscribe", json!({}), Pending::Ignore)?);
                     self.request("settings/get", json!({}), Pending::Defaults)?;
                     match *self.active {
                         Some(t) => self.open(t)?,
@@ -533,7 +429,26 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
         }
     }
 
+    /// Follow what happens in `thread`, whoever starts its turns.
+    fn subscribe(&mut self, thread: i64) -> Result<(), String> {
+        if let Some((old, watched)) = self.sub {
+            if watched == thread {
+                return Ok(());
+            }
+            self.pending.remove(&old);
+            self.request("cancel", json!({ "request_id": old }), Pending::Ignore)?;
+        }
+        if self.live {
+            self.live = false;
+            self.emit(Event::TurnDone { interrupted: false });
+        }
+        let id = self.request("thread/subscribe", json!({ "thread_id": thread }), Pending::Ignore)?;
+        self.sub = Some((id, thread));
+        Ok(())
+    }
+
     fn open(&mut self, thread: i64) -> Result<(), String> {
+        self.subscribe(thread)?;
         self.request("thread/read", json!({ "thread_id": thread }), Pending::ThreadRead(thread))?;
         self.request("thread/settings", json!({ "thread_id": thread }), Pending::ThreadSettings)?;
         self.panels(thread)
@@ -570,14 +485,14 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
         }
     }
 
-    fn prompt(&mut self, text: String, attach: Option<String>) -> Result<(), String> {
+    fn prompt(&mut self, text: String, items: Vec<Value>) -> Result<(), String> {
         let Some(thread) = *self.active else {
             let project = self.project();
-            self.request("thread/start", json!({ "project": project }), Pending::ThreadStart(Some((text, attach))))?;
+            self.request("thread/start", json!({ "project": project }), Pending::ThreadStart(Some((text, items))))?;
             return Ok(());
         };
         let wanted = (
-            self.settings.model_provider.clone(),
+            self.settings.model_provider.as_deref().map(server_provider),
             self.settings.model.clone(),
             self.settings.effort.clone(),
             self.settings.plan_mode,
@@ -594,21 +509,54 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 p["effort"] = json!(v);
             }
             self.told = Some(wanted);
-            self.request("thread/settings", p, Pending::SettingsThenTurn(text, attach))?;
+            self.request("thread/settings", p, Pending::SettingsThenTurn(text, items))?;
             return Ok(());
         }
-        self.turn_start(thread, text, attach)
+        self.turn_start(thread, text, items, None)
     }
 
-    fn turn_start(&mut self, thread: i64, text: String, _attach: Option<String>) -> Result<(), String> {
+    fn turn_start(&mut self, thread: i64, text: String, items: Vec<Value>, reply_to: Option<i64>) -> Result<(), String> {
+        let (text, files, mentions) = attachments(text, &items);
         let mut p = json!({ "thread_id": thread, "prompt": text });
+        if files.as_array().is_some_and(|a| !a.is_empty()) {
+            p["attachments"] = files;
+        }
+        if mentions.as_array().is_some_and(|a| !a.is_empty()) {
+            p["mentions"] = mentions;
+        }
         if let Some(mode) = self.mode() {
             p["mode"] = json!(mode);
         }
-        let id = self.request("turn/start", p, Pending::TurnStart)?;
-        self.turn = Some((id, thread));
-        self.assistant_open = false;
-        self.thinking = None;
+        if let Some(seq) = reply_to {
+            p["reply_to"] = json!(seq);
+        }
+        let id = self.request("turn/start", p, Pending::Ignore)?;
+        self.own = Some(id);
+        Ok(())
+    }
+
+    fn rpc(&mut self, tag: String, method: &str, params: &Value) -> Result<(), String> {
+        if mock_rpc(self.on_event, &tag, method, params) {
+            return Ok(());
+        }
+        match translate(method, params, &self.ctx) {
+            Translation::Send(name, p, Conv::StopJobs) => {
+                let thread = p.get("thread_id").and_then(Value::as_i64).unwrap_or(0);
+                self.request(name, p, Pending::StopJobs(tag, thread))?;
+            }
+            Translation::Send(name, p, conv) => {
+                self.request(name, p, Pending::Rpc(tag, conv))?;
+            }
+            Translation::Gather(list, conv) => {
+                self.next_id += 1;
+                let gid = self.next_id;
+                self.gathers.insert(gid, Gather { tag, conv, answers: vec![None; list.len()] });
+                for (i, (name, p)) in list.into_iter().enumerate() {
+                    self.request(name, p, Pending::Part(gid, i))?;
+                }
+            }
+            Translation::Local(result) => self.emit(Event::Rpc { tag, result }),
+        }
         Ok(())
     }
 
@@ -616,8 +564,8 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
         match cmd {
             Command::Quit => return Ok(Some(End::Quit)),
             Command::Reconnect | Command::SwitchTransport => return Ok(Some(End::Lost("再接続します".into()))),
-            Command::Prompt(text) => self.prompt(text, None)?,
-            Command::PromptWith(text, _) => self.prompt(text, None)?,
+            Command::Prompt(text) => self.prompt(text, Vec::new())?,
+            Command::PromptWith(text, items) => self.prompt(text, items)?,
             Command::NewThread | Command::NewThreadIn(_) => {
                 if let Command::NewThreadIn(dir) = &cmd {
                     *self.cwd = Some(dir.clone());
@@ -635,57 +583,68 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 Err(_) => self.emit(Event::Error(format!("スレッドの番号が読めません: {id}"))),
             },
             Command::SetSettings(s) => *self.settings = s,
-            Command::SetDaybreak(_) | Command::ApproveDenied => {}
-            Command::Login => self.emit(Event::Status(
-                "ログインは端末で `inocode-server login <種類>` を実行してください".into(),
-                Level::Warn,
-            )),
+            Command::SetDaybreak(_) => {}
+            Command::ApproveDenied => match *self.active {
+                Some(t) => self.rpc("slash.approve".into(), "thread/approveGuardianDeniedActionById", &json!({ "threadId": t.to_string() }))?,
+                None => self.emit(Event::Rpc { tag: "slash.approve".into(), result: Err("スレッドが開かれていません".into()) }),
+            },
+            Command::Login => self.emit(Event::Status("アカウント画面からログインしてください".into(), Level::Warn)),
             Command::Interrupt => {
-                if let Some((_, thread)) = self.turn {
+                if let Some(thread) = *self.active {
                     self.request("turn/interrupt", json!({ "thread_id": thread }), Pending::Ignore)?;
                 }
             }
-            Command::Steer { key, text } => match self.turn {
-                Some((_, thread)) => {
-                    self.request("turn/steer", json!({ "thread_id": thread, "prompt": text }), Pending::Steer(key))?;
+            Command::Steer { key, text } => match (*self.active, self.live) {
+                (Some(thread), true) => {
+                    self.request("turn/steer", json!({ "thread_id": thread, "prompt": text }), Pending::Rpc(format!("prompt.steer:{key}"), Conv::Steer))?;
                 }
-                None => self.emit(Event::Rpc { tag: format!("prompt.steer:{key}"), result: Err("実行中のターンがありません".into()) }),
+                _ => self.emit(Event::Rpc { tag: format!("prompt.steer:{key}"), result: Err("実行中のターンがありません".into()) }),
             },
             Command::Approve { key, decision } => {
-                let action = match decision {
-                    Decision::Accept | Decision::AcceptForSession | Decision::AcceptAlways => "accept",
-                    Decision::Decline => "decline",
-                    Decision::Cancel => "cancel",
+                let answer = match decision {
+                    Decision::Accept => json!({ "action": "accept" }),
+                    Decision::AcceptForSession => json!({ "action": "accept", "content": { "scope": "thread" } }),
+                    Decision::AcceptAlways => json!({ "action": "accept", "content": { "scope": "project" } }),
+                    Decision::Decline => json!({ "action": "decline" }),
+                    Decision::Cancel => json!({ "action": "cancel" }),
                 };
-                self.answer(&key, json!({ "action": action }))?;
+                self.answer(&key, answer)?;
             }
             Command::Answer { key, answers } => {
-                let content: serde_json::Map<String, Value> = answers
-                    .into_iter()
-                    .map(|(id, mut values)| {
-                        let v = if values.len() == 1 { json!(values.remove(0)) } else { json!(values) };
-                        (id, v)
-                    })
-                    .collect();
-                self.answer(&key, json!({ "action": "accept", "content": content }))?;
-            }
-            Command::Rpc { tag, method, params } => {
-                if mock_rpc(self.on_event, &tag, &method, &params) {
-                    return Ok(None);
-                }
-                match translate(&method, &params) {
-                    Translation::Send(name, p, conv) => {
-                        self.request(name, p, Pending::Rpc(tag, conv))?;
+                if let Some(asked) = self.asked.remove(&key) {
+                    let mut text = String::new();
+                    for (id, values) in &answers {
+                        let question = id.parse::<usize>().ok().and_then(|i| asked.questions.get(i)).cloned().unwrap_or_default();
+                        text.push_str(&format!("{question}\n→ {}\n\n", values.join(", ")));
                     }
-                    Translation::Local(result) => self.emit(Event::Rpc { tag, result }),
+                    self.emit(Event::ApprovalResolved(key));
+                    self.turn_start(asked.thread, text.trim_end().to_string(), Vec::new(), Some(asked.seq))?;
+                } else if let Some(form) = self.forms.remove(&key) {
+                    let content = super::approval::elicitation_result(&form, &answers);
+                    self.answer(&key, json!({ "action": "accept", "content": content }))?;
+                } else {
+                    let content: serde_json::Map<String, Value> = answers
+                        .into_iter()
+                        .map(|(id, mut values)| {
+                            let v = if values.len() == 1 { json!(values.remove(0)) } else { json!(values) };
+                            (id, v)
+                        })
+                        .collect();
+                    self.answer(&key, json!({ "action": "accept", "content": content }))?;
                 }
             }
+            Command::Rpc { tag, method, params } => self.rpc(tag, &method, &params)?,
         }
         Ok(None)
     }
 
-    /// `key` is "<thread>:<elicitation>".
+    /// `key` is "<thread>:<elicitation>", or "ask:<thread>:<seq>" for the agent's questions.
     fn answer(&mut self, key: &str, answer: Value) -> Result<(), String> {
+        self.forms.remove(key);
+        if self.asked.remove(key).is_some() {
+            self.emit(Event::ApprovalResolved(key.to_string()));
+            return Ok(());
+        }
         let mut parts = key.splitn(2, ':');
         let thread = parts.next().and_then(|t| t.parse::<i64>().ok());
         let elicitation = parts.next().and_then(|e| e.parse::<u64>().ok());
@@ -703,8 +662,16 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
     fn handle(&mut self, v: Value) -> Result<(), String> {
         let Some(id) = v.get("id").and_then(Value::as_u64) else { return Ok(()) };
         if let Some(event) = v.get("event").and_then(Value::as_str) {
-            if self.turn.map(|(t, _)| t) == Some(id) {
-                self.turn_event(event, &v)?;
+            if let Some((_, thread)) = self.sub.filter(|(s, _)| *s == id) {
+                self.thread_event(thread, event, &v)?;
+            } else if self.status_sub == Some(id) {
+                self.list_event(event, &v);
+            } else if self.own == Some(id) && event == "failed" {
+                // The turn could not start: its thread's stream has nothing of it.
+                self.own = None;
+                let message = v.pointer("/error/message").and_then(Value::as_str).unwrap_or("送信できませんでした");
+                self.emit(Event::Error(message.to_string()));
+                self.emit(Event::TurnDone { interrupted: false });
             }
             return Ok(());
         }
@@ -720,36 +687,86 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
     fn response(&mut self, kind: Pending, result: Result<Value, String>) -> Result<(), String> {
         match kind {
             Pending::Rpc(tag, conv) => {
-                let result = result.map(|r| convert(conv, r, self.default_model.as_ref()));
-                if let (Conv::Threads, Ok(list)) = (conv, &result) {
-                    for t in list.get("data").and_then(Value::as_array).into_iter().flatten() {
-                        if let (Some(id), Some(title)) = (
-                            t.get("id").and_then(Value::as_str).and_then(|s| s.parse().ok()),
-                            t.get("name").and_then(Value::as_str),
-                        ) {
-                            self.titles.insert(id, title.to_string());
-                        }
+                if let (Conv::Login | Conv::McpLogin, Ok(r)) = (conv, &result) {
+                    if let Some(login) = r.get("login_id").and_then(Value::as_str) {
+                        let watched = match conv {
+                            Conv::McpLogin => Watched::Mcp(r.get("server").and_then(Value::as_str).unwrap_or("").to_string()),
+                            _ => Watched::Account,
+                        };
+                        self.logins.push((login.to_string(), watched, Instant::now() + LOGIN_POLL));
                     }
                 }
+                let result = result.and_then(|r| convert(conv, vec![r], &mut self.ctx));
                 self.emit(Event::Rpc { tag, result });
+            }
+            Pending::Part(gid, at) => {
+                let done = match self.gathers.get_mut(&gid) {
+                    Some(g) => {
+                        g.answers[at] = Some(result);
+                        g.answers.iter().all(Option::is_some)
+                    }
+                    None => false,
+                };
+                if done {
+                    if let Some(g) = self.gathers.remove(&gid) {
+                        let answers: Result<Vec<Value>, String> = g.answers.into_iter().map(|a| a.unwrap_or(Ok(Value::Null))).collect();
+                        let result = answers.and_then(|list| convert(g.conv, list, &mut self.ctx));
+                        self.emit(Event::Rpc { tag: g.tag, result });
+                    }
+                }
+            }
+            Pending::StopJobs(tag, thread) => match result {
+                Ok(r) => {
+                    for job in r.get("jobs").and_then(Value::as_array).into_iter().flatten() {
+                        if job.get("running").and_then(Value::as_bool).unwrap_or(false) {
+                            if let Some(j) = job.get("id").and_then(Value::as_u64) {
+                                self.request("thread/jobs/stop", json!({ "thread_id": thread, "job_id": j }), Pending::Ignore)?;
+                            }
+                        }
+                    }
+                    self.emit(Event::Rpc { tag, result: Ok(json!({})) });
+                }
+                Err(e) => self.emit(Event::Rpc { tag, result: Err(e) }),
+            },
+            Pending::LoginStatus(watched) => {
+                let r = result.unwrap_or_else(|e| json!({ "status": "failed", "error": e }));
+                let status = r.get("status").and_then(Value::as_str).unwrap_or("");
+                if status == "waiting" {
+                    if let Some(login) = r.get("login_id").and_then(Value::as_str) {
+                        self.logins.push((login.to_string(), watched, Instant::now() + LOGIN_POLL));
+                    }
+                    return Ok(());
+                }
+                let success = status == "done";
+                let error = r.get("error").cloned().unwrap_or(Value::Null);
+                match watched {
+                    Watched::Account => self.emit(Event::Notify {
+                        method: "inocode/accounts/loginCompleted".into(),
+                        params: json!({ "success": success, "error": error }),
+                    }),
+                    Watched::Mcp(name) => self.emit(Event::Notify {
+                        method: "mcpServer/oauthLogin/completed".into(),
+                        params: json!({ "name": name, "success": success, "error": error }),
+                    }),
+                }
             }
             Pending::Defaults => {
                 if let Ok(r) = result {
                     let provider = r.pointer("/default/provider").and_then(Value::as_str).unwrap_or("").to_string();
                     let model = r.pointer("/default/model").and_then(Value::as_str).unwrap_or("").to_string();
                     if !provider.is_empty() {
-                        self.emit(Event::Account { logged_in: true, label: provider.clone() });
-                        self.default_model = Some((provider.clone(), model));
+                        self.emit(Event::Account { logged_in: true, label: gui_provider(&provider) });
+                        self.ctx.default_model = Some((provider.clone(), model));
                         self.request("models/list", json!({ "provider": provider }), Pending::DefaultModels)?;
                     }
                 }
             }
             Pending::DefaultModels => {
                 if let Ok(r) = result {
-                    let mut list = parse_models(&models_in_codex_shape(&r, self.default_model.as_ref()));
-                    if let Some((p, _)) = &self.default_model {
+                    let mut list = parse_models(&models_in_codex_shape(&r, self.ctx.default_model.as_ref()));
+                    if let Some((p, _)) = &self.ctx.default_model {
                         for m in &mut list {
-                            m.provider = p.clone();
+                            m.provider = gui_provider(p);
                         }
                     }
                     self.settings.programs = list.clone();
@@ -763,6 +780,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     };
                     *self.active = Some(thread);
                     self.told = None;
+                    self.subscribe(thread)?;
                     self.emit(Event::ThreadActive { id: thread.to_string(), title: String::new() });
                     self.emit(Event::Threads(Vec::new()));
                     self.request("thread/settings", json!({ "thread_id": thread }), Pending::ThreadSettings)?;
@@ -770,15 +788,15 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                         self.emit(Event::History(Vec::new()));
                     }
                     self.panels(thread)?;
-                    if let Some((text, attach)) = prompt {
-                        self.prompt(text, attach)?;
+                    if let Some((text, items)) = prompt {
+                        self.prompt(text, items)?;
                     }
                 }
                 Err(e) => self.emit(Event::Error(format!("スレッドを始められません: {e}"))),
             },
             Pending::FindEmpty(project) => {
                 let empty = result.as_ref().ok().and_then(|r| {
-                    threads_of(r).into_iter().find(|t| {
+                    r.get("threads").and_then(Value::as_array).into_iter().flatten().find(|t| {
                         t.get("messages").and_then(Value::as_i64) == Some(0)
                             && t.get("project").and_then(Value::as_str) == Some(project.as_str())
                     }).and_then(|t| t.get("thread_id").and_then(Value::as_i64))
@@ -786,7 +804,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 match empty {
                     Some(t) => {
                         *self.active = Some(t);
-                        self.titles.insert(t, String::new());
+                        self.ctx.titles.insert(t, String::new());
                         self.open(t)?;
                     }
                     None => {
@@ -796,7 +814,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             }
             Pending::ThreadRead(thread) => match result {
                 Ok(r) => {
-                    let title = self.titles.get(&thread).cloned().unwrap_or_else(|| "(無題)".into());
+                    let title = self.ctx.titles.get(&thread).cloned().filter(|t| !t.is_empty()).unwrap_or_else(|| "(無題)".into());
                     self.emit(Event::ThreadActive { id: thread.to_string(), title });
                     self.emit(Event::History(history(&r)));
                 }
@@ -829,24 +847,17 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     });
                 }
             }
-            Pending::SettingsThenTurn(text, attach) => {
+            Pending::SettingsThenTurn(text, items) => {
                 if let Err(e) = &result {
                     self.emit(Event::Error(format!("モデルの設定を変えられません: {e}")));
                     self.told = None;
+                    self.emit(Event::TurnDone { interrupted: false });
                     return Ok(());
                 }
                 if let Some(thread) = *self.active {
-                    self.turn_start(thread, text, attach)?;
+                    self.turn_start(thread, text, items, None)?;
                 }
             }
-            Pending::TurnStart => {
-                if let Err(e) = result {
-                    self.turn = None;
-                    self.emit(Event::Error(e));
-                    self.emit(Event::TurnDone { interrupted: false });
-                }
-            }
-            Pending::Steer(key) => self.emit(Event::Rpc { tag: format!("prompt.steer:{key}"), result }),
             Pending::Answer(key) => {
                 if let Err(e) = result {
                     self.emit(Event::Error(format!("答えを送れません: {e}")));
@@ -863,16 +874,70 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
         Ok(())
     }
 
+    /// Asks how each sign-in in progress stands, when its time has come.
+    fn poll_logins(&mut self) -> Result<(), String> {
+        let now = Instant::now();
+        let (due, wait): (Vec<_>, Vec<_>) = std::mem::take(&mut self.logins).into_iter().partition(|(_, _, at)| *at <= now);
+        self.logins = wait;
+        for (login, watched, _) in due {
+            let method = match watched {
+                Watched::Account => "accounts/login/status",
+                Watched::Mcp(_) => "mcp/login/status",
+            };
+            self.request(method, json!({ "login_id": login }), Pending::LoginStatus(watched))?;
+        }
+        Ok(())
+    }
+
     fn end_thinking(&mut self) {
         if let Some(id) = self.thinking.take() {
             self.emit(Event::Tool { id, text: "思考しました".into(), detail: String::new() });
         }
     }
 
-    fn turn_event(&mut self, event: &str, v: &Value) -> Result<(), String> {
-        let thread = self.turn.map(|(_, t)| t).unwrap_or(0);
+    fn begin_turn(&mut self) {
+        self.own = None;
+        self.assistant_open = false;
+        self.thinking = None;
+        if !self.live {
+            self.live = true;
+            self.emit(Event::TurnStarted);
+        }
+    }
+
+    /// A change to the list of threads, or a thread's status (`thread/status/subscribe`).
+    fn list_event(&mut self, event: &str, v: &Value) {
+        let thread = v.get("thread_id").and_then(Value::as_i64).map(|t| t.to_string()).unwrap_or_default();
+        let method = match event {
+            "status" | "thread_created" => "thread/status/changed",
+            "thread_renamed" => {
+                if let (Ok(t), Some(title)) = (thread.parse::<i64>(), v.get("title").and_then(Value::as_str)) {
+                    self.ctx.titles.insert(t, title.to_string());
+                }
+                "thread/name/updated"
+            }
+            "thread_archived" => "thread/archived",
+            "thread_unarchived" => "thread/unarchived",
+            "thread_deleted" => "thread/deleted",
+            _ => return,
+        };
+        let mut params = json!({ "threadId": thread });
+        if let Some(title) = v.get("title") {
+            params["name"] = title.clone();
+        }
+        self.emit(Event::Notify { method: method.into(), params });
+    }
+
+    /// An event of the active thread (`thread/subscribe`).
+    fn thread_event(&mut self, thread: i64, event: &str, v: &Value) -> Result<(), String> {
         match event {
-            "started" => self.emit(Event::TurnStarted),
+            "status" => {
+                let status = v.get("status").and_then(Value::as_str).unwrap_or("idle");
+                if status != "idle" && !self.live {
+                    self.begin_turn();
+                }
+            }
+            "turn_started" => self.begin_turn(),
             "delta" => {
                 self.end_thinking();
                 if !self.assistant_open {
@@ -909,6 +974,11 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                                 let name = part.get("name").and_then(Value::as_str).unwrap_or("").to_string();
                                 let args = part.get("arguments").and_then(Value::as_str).unwrap_or("").to_string();
                                 self.emit(Event::Tool { id: call.clone(), text: tool_line(&name, &args, None), detail: pretty(&args) });
+                                if name == "plan" {
+                                    if let Some(items) = serde_json::from_str::<Value>(&args).ok().and_then(|a| a.get("items").cloned()) {
+                                        self.emit(Event::Notify { method: "gui/plan".into(), params: json!({ "threadId": thread.to_string(), "plan": items }) });
+                                    }
+                                }
                                 self.calls.insert(call, (name, args));
                             }
                         }
@@ -927,37 +997,12 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     _ => {}
                 }
             }
-            "elicitation" => {
-                let q = v.get("elicitation").unwrap_or(&Value::Null);
-                let id = q.get("id").and_then(Value::as_u64).unwrap_or(0);
-                let key = format!("{thread}:{id}");
-                let (title, detail) = match q.get("mode").and_then(Value::as_str) {
-                    Some("approval") => {
-                        let tool = q.get("tool").and_then(Value::as_str).unwrap_or("");
-                        let args = q.get("arguments").and_then(Value::as_str).unwrap_or("");
-                        let reason = q.get("reason").and_then(Value::as_str).unwrap_or("");
-                        (tool_line(tool, args, None).replace(" — 実行中…", "").to_string() + " を許可しますか", format!("{}\n\n{reason}", pretty(args)))
-                    }
-                    Some("plan") => ("この計画で進めますか".to_string(), q.get("plan").map(|p| p.as_str().map(str::to_string).unwrap_or_else(|| p.to_string())).unwrap_or_default()),
-                    _ => ("答えが必要です".to_string(), serde_json::to_string_pretty(q).unwrap_or_default()),
-                };
-                let lines = detail.lines().map(|l| (l.to_string(), 0)).collect::<Vec<_>>();
-                let long = lines.len() > 12;
-                self.emit(Event::Approval(ApprovalInfo {
-                    key,
-                    thread: thread.to_string(),
-                    title,
-                    detail,
-                    summary: String::new(),
-                    lines,
-                    long,
-                    simple: false,
-                    persist_always: false,
-                }));
-            }
+            "elicitation" => self.elicitation(thread, v.get("elicitation").unwrap_or(&Value::Null)),
             "answered" => {
                 if let Some(id) = v.get("elicitation").and_then(Value::as_u64) {
-                    self.emit(Event::ApprovalResolved(format!("{thread}:{id}")));
+                    let key = format!("{thread}:{id}");
+                    self.forms.remove(&key);
+                    self.emit(Event::ApprovalResolved(key));
                 }
             }
             "usage" => {
@@ -969,20 +1014,82 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 self.emit(Event::Usage { percent, text });
                 let (input, cached, output) = (n("/total/input"), n("/total/cached"), n("/total/output"));
                 self.emit(Event::TokenSplit { input, cached, output, total: input + output });
+                self.emit(Event::TokenTotals { total: input + output, last_total: n("/input") + n("/output"), last_output: n("/output") });
             }
             "title_updated" => {
                 let title = v.get("title").and_then(Value::as_str).unwrap_or("").to_string();
-                self.titles.insert(thread, title.clone());
+                self.ctx.titles.insert(thread, title.clone());
                 self.emit(Event::Notify { method: "thread/name/updated".into(), params: json!({ "threadId": thread.to_string(), "name": title }) });
-                self.emit(Event::Threads(Vec::new()));
             }
             "compaction_started" => self.emit(Event::Note { id: format!("compact-{thread}"), text: "会話を要約しています…".into(), detail: String::new() }),
-            "compaction_completed" | "compaction_done" => self.emit(Event::Note { id: format!("compact-{thread}"), text: "会話を要約しました".into(), detail: String::new() }),
-            "completed" | "length" | "failed" | "interrupted" | "cancelled" => {
+            "compaction_ended" => self.emit(Event::Note { id: format!("compact-{thread}"), text: "会話を要約しました".into(), detail: String::new() }),
+            "diff" => {
+                let d = v.get("diff").unwrap_or(&Value::Null);
+                let files: Vec<String> = d
+                    .get("files")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .map(|f| {
+                        let n = |k: &str| f.get(k).and_then(Value::as_i64).unwrap_or(0);
+                        format!("{} (+{} -{})", f.get("path").and_then(Value::as_str).unwrap_or(""), n("added"), n("removed"))
+                    })
+                    .collect();
+                if !files.is_empty() {
+                    let mut detail = files.join("\n");
+                    if let Some(text) = d.get("text").and_then(Value::as_str) {
+                        detail = format!("{detail}\n\n{text}");
+                    }
+                    if d.get("truncated").and_then(Value::as_bool).unwrap_or(false) {
+                        detail.push_str("\n（長いため途中まで）");
+                    }
+                    self.emit(Event::Note { id: format!("turn-diff-{thread}"), text: format!("{} 件のファイルを編集しました", files.len()), detail });
+                }
+            }
+            "refused" => {
+                let r = v.get("result").unwrap_or(&Value::Null);
+                let detail = serde_json::to_string_pretty(r).unwrap_or_default();
+                self.emit(Event::Note { id: format!("refused-{thread}-{}", self.next_id), text: "確認役が操作を止めました（/approve で許可できます）".into(), detail });
+            }
+            "delegated" => {
+                let r = v.get("result").unwrap_or(&Value::Null);
+                let member = r.get("member").and_then(Value::as_str).unwrap_or("");
+                let to = r.get("thread_id").map(|t| t.to_string()).unwrap_or_default();
+                self.emit(Event::Note { id: format!("delegated-{thread}-{to}"), text: format!("{member} に任せました（スレッド {to}）"), detail: String::new() });
+                self.emit(Event::Threads(Vec::new()));
+            }
+            "hook" => {
+                let text = v.get("text").and_then(Value::as_str).unwrap_or("");
+                if !text.trim().is_empty() {
+                    self.emit(Event::Note { id: format!("hook-{thread}-{}", self.next_id), text: "フックの知らせ".into(), detail: text.to_string() });
+                }
+            }
+            "background" => {
+                let r = v.get("result").unwrap_or(&Value::Null);
+                self.emit(Event::Note { id: format!("background-{thread}-{}", self.next_id), text: "裏で動く作業の知らせ".into(), detail: serde_json::to_string_pretty(r).unwrap_or_default() });
+            }
+            "queue" => self.emit(Event::Notify { method: "thread/queue/changed".into(), params: json!({ "threadId": thread.to_string() }) }),
+            "jobs" => self.emit(Event::Notify { method: "thread/backgroundTerminals/changed".into(), params: json!({ "threadId": thread.to_string() }) }),
+            "rewound" | "lagged" => {
+                self.request("thread/read", json!({ "thread_id": thread }), Pending::ThreadRead(thread))?;
+            }
+            "thread_renamed" => {
+                let title = v.get("title").and_then(Value::as_str).unwrap_or("").to_string();
+                self.ctx.titles.insert(thread, title.clone());
+                self.emit(Event::ThreadActive { id: thread.to_string(), title });
+            }
+            "thread_deleted" => {
+                self.sub = None;
+                if *self.active == Some(thread) {
+                    *self.active = None;
+                    self.fresh()?;
+                }
+            }
+            "turn_ended" => {
+                let reason = v.get("reason").and_then(Value::as_str).unwrap_or("completed");
                 self.end_thinking();
-                self.turn = None;
                 self.assistant_open = false;
-                match event {
+                match reason {
                     "failed" => {
                         let message = v.pointer("/error/message").and_then(Value::as_str).unwrap_or("失敗しました");
                         self.emit(Event::Error(message.to_string()));
@@ -990,13 +1097,94 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     "length" => self.emit(Event::Error("答えが出力の上限で止まりました".into())),
                     _ => {}
                 }
-                self.emit(Event::TurnDone { interrupted: matches!(event, "interrupted" | "cancelled") });
+                for w in v.get("warnings").and_then(Value::as_array).into_iter().flatten() {
+                    let text = w.as_str().map(str::to_string).unwrap_or_else(|| w.to_string());
+                    self.emit(Event::Note { id: format!("warn-{thread}-{}", self.next_id), text, detail: String::new() });
+                }
+                self.ask(thread, v.get("questions").unwrap_or(&Value::Null));
+                if self.live {
+                    self.live = false;
+                    self.emit(Event::TurnDone { interrupted: reason == "cancelled" });
+                }
                 self.emit(Event::Threads(Vec::new()));
                 self.panels(thread)?;
             }
             _ => {}
         }
         Ok(())
+    }
+
+    fn elicitation(&mut self, thread: i64, q: &Value) {
+        let id = q.get("id").and_then(Value::as_u64).unwrap_or(0);
+        let key = format!("{thread}:{id}");
+        let mode = q.get("mode").and_then(Value::as_str).unwrap_or("");
+        if let Some(items) = super::approval::elicitation_questions(q) {
+            self.forms.insert(key.clone(), q.clone());
+            self.emit(Event::Questions { key, items });
+            return;
+        }
+        let (title, detail) = match mode {
+            "approval" => {
+                let tool = q.get("tool").and_then(Value::as_str).unwrap_or("");
+                let args = q.get("arguments").and_then(Value::as_str).unwrap_or("");
+                let reason = q.get("reason").and_then(Value::as_str).unwrap_or("");
+                (tool_line(tool, args, None).replace(" — 実行中…", "") + " を許可しますか", format!("{}\n\n{reason}", pretty(args)))
+            }
+            "plan" => ("この計画で進めますか".to_string(), q.get("plan").map(|p| p.as_str().map(str::to_string).unwrap_or_else(|| p.to_string())).unwrap_or_default()),
+            "url" => (
+                q.get("message").and_then(Value::as_str).unwrap_or("ページを開いて続けてください").to_string(),
+                q.get("url").and_then(Value::as_str).unwrap_or("").to_string(),
+            ),
+            _ => (
+                q.get("message").and_then(Value::as_str).unwrap_or("答えが必要です").to_string(),
+                serde_json::to_string_pretty(q).unwrap_or_default(),
+            ),
+        };
+        let lines = detail.lines().map(|l| (l.to_string(), 0)).collect::<Vec<_>>();
+        let long = lines.len() > 12;
+        self.emit(Event::Approval(ApprovalInfo {
+            key,
+            thread: thread.to_string(),
+            title,
+            detail,
+            summary: String::new(),
+            lines,
+            long,
+            simple: mode != "approval",
+            persist_always: mode == "approval",
+        }));
+    }
+
+    /// The questions of the agent's `ask` tool, at the end of its turn.
+    fn ask(&mut self, thread: i64, questions: &Value) {
+        for entry in questions.as_array().into_iter().flatten() {
+            let Some(seq) = entry.get("seq").and_then(Value::as_i64) else { continue };
+            let list: Vec<&Value> = entry.get("questions").and_then(Value::as_array).map(|a| a.iter().collect()).unwrap_or_default();
+            if list.is_empty() {
+                continue;
+            }
+            let key = format!("ask:{thread}:{seq}");
+            let items: Vec<QuestionInfo> = list
+                .iter()
+                .enumerate()
+                .map(|(i, q)| QuestionInfo {
+                    id: i.to_string(),
+                    header: String::new(),
+                    question: q.get("question").and_then(Value::as_str).unwrap_or("").to_string(),
+                    options: q
+                        .get("options")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|o| o.get("label").and_then(Value::as_str).or_else(|| o.as_str()).map(str::to_string))
+                        .collect(),
+                    secret: false,
+                })
+                .collect();
+            let questions = items.iter().map(|q| q.question.clone()).collect();
+            self.asked.insert(key.clone(), Asked { thread, seq, questions });
+            self.emit(Event::Questions { key, items });
+        }
     }
 
     fn run(&mut self, rx: &Receiver<Command>) -> End {
@@ -1014,6 +1202,9 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     Err(mpsc::TryRecvError::Empty) => break,
                     Err(mpsc::TryRecvError::Disconnected) => return End::Quit,
                 }
+            }
+            if let Err(e) = self.poll_logins() {
+                return End::Lost(e);
             }
             match self.frames.poll() {
                 Ok(values) => {
@@ -1056,17 +1247,23 @@ pub(super) fn supervise(rx: Receiver<Command>, on_event: impl Fn(Event)) {
                     active: &mut active,
                     cwd: &mut cwd,
                     settings: &mut settings,
+                    ctx: Ctx::default(),
                     told: None,
-                    default_model: None,
-                    turn: None,
+                    sub: None,
+                    status_sub: None,
+                    live: false,
+                    own: None,
                     assistant_open: false,
                     thinking: None,
                     think_count: 0,
                     calls: HashMap::new(),
-                    titles: HashMap::new(),
+                    gathers: HashMap::new(),
+                    forms: HashMap::new(),
+                    asked: HashMap::new(),
+                    logins: Vec::new(),
                 };
                 let end = session.run(&rx);
-                if session.turn.is_some() {
+                if session.live {
                     on_event(Event::TurnDone { interrupted: true });
                 }
                 attempt = 0;
@@ -1141,15 +1338,17 @@ mod tests {
     #[test]
     fn threads_and_models_are_given_in_the_shape_the_screens_read() {
         let list = json!({"threads": [{"thread_id": 3, "project": "D:\\w", "title": "改名", "created": 5000, "last_activity": 9000, "status": "running"}]});
-        let shaped = convert(Conv::Threads, list.clone(), None);
+        let mut ctx = Ctx::default();
+        let shaped = convert(Conv::Threads, vec![list.clone()], &mut ctx).unwrap();
         let threads = parse_threads(&shaped);
         assert_eq!(threads[0].id, "3");
         assert_eq!(threads[0].title, "改名");
         assert_eq!(threads[0].cwd, "D:\\w");
         assert_eq!(threads[0].status, 1);
-        assert_eq!(convert(Conv::Projects, list, None)["data"][0]["roots"][0]["path"], "D:\\w");
+        assert_eq!(convert(Conv::Projects, vec![list], &mut ctx).unwrap()["data"][0]["roots"][0]["path"], "D:\\w");
         let models = json!({"models": [{"id": "glm", "display_name": null, "reasoning_levels": ["low", "high"], "default_reasoning": null}]});
-        let parsed = parse_models(&convert(Conv::Models, models, Some(&("deepai".into(), "glm".into()))));
+        ctx.default_model = Some(("deepai".into(), "glm".into()));
+        let parsed = parse_models(&convert(Conv::Models, vec![models], &mut ctx).unwrap());
         assert_eq!(parsed[0].id, "glm");
         assert_eq!(parsed[0].efforts, ["low", "high"]);
         assert!(parsed[0].is_default);
