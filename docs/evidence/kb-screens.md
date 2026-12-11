@@ -57,7 +57,7 @@
   - `core/src/rules.rs`：`Store::check_in`（緩和を見るルールの照合。`check` はスレッドなしで呼ぶ）、`fires`、`record_event`。
   - `core/src/turn.rs`：`answer_checked` が `check_in` にスレッドを渡す。
   - `core/src/store.rs`：`SCHEMA_V21`。
-  - `core/src/lib.rs`：`Activity::KbChanged`、`EventPayload::params`・`EventPayload::notice`。
+  - `core/src/lib.rs`：`Activity::Notice`（`kb_changed`）、`EventPayload::params`・`EventPayload::notice`。
   - `core/src/commands.rs`：`/kb`（`kb_command`）。
   - `server/src/lib.rs`：`kb/` で始まる要求の受け口、`relay_threads` の `kb_changed`。
   - テスト：`server/tests/kb_tcp.rs`（`overview_pages_tags_index_and_checklists_are_kept_by_project`、`prohibitions_relaxations_failures_and_candidates_come_from_rules_and_notes`、`the_kb_command_reads_and_changes_the_threads_project`）、`core/src/kb.rs` の `tags_links_and_quotes_are_read_from_a_page`、`a_match_is_commands_or_a_tool_and_its_patterns`、`relaxations_let_their_commands_past_a_rule_while_in_force`。

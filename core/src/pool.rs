@@ -1311,6 +1311,8 @@ struct Inner {
     /// The thread each forked thread was made from.
     parents: HashMap<i64, i64>,
     hosts: HashMap<String, Host>,
+    /// The windows last kept for the stats of each provider's account.
+    seen: HashMap<Key, (Option<f64>, Option<f64>)>,
 }
 
 /// Pick the highest priority tier that still has an account with headroom;
@@ -2905,6 +2907,38 @@ impl Pool {
         self.persist(writes).await;
     }
 
+    /// Keeps the short and weekly windows `quota` shows of `provider`'s
+    /// `account` for the stats, when they changed (docs/evidence/stats.md).
+    pub(crate) fn keep_for_stats(&self, provider: &str, account: &str, quota: &Quota) {
+        let Some(store) = self.store.clone() else {
+            return;
+        };
+        if quota.short.is_none() && quota.weekly.is_none() {
+            return;
+        }
+        let windows = (quota.short, quota.weekly);
+        if self.lock().seen.insert(key(provider, account), windows) == Some(windows) {
+            return;
+        }
+        let snapshot = crate::stats::Snapshot {
+            at: now_ms() as i64,
+            provider: provider.to_string(),
+            account: account.to_string(),
+            short: quota.short,
+            short_reset: quota.short_reset_ms.map(|reset| reset as i64),
+            weekly: quota.weekly,
+            weekly_reset: quota.weekly_reset_ms.map(|reset| reset as i64),
+        };
+        tokio::spawn(async move {
+            if let Err(error) = store.record_snapshot(snapshot).await {
+                eprintln!(
+                    "inocode: the usage windows were not kept: {}",
+                    error.message
+                );
+            }
+        });
+    }
+
     /// Takes in usage windows read from a response or the usage endpoint.
     pub(crate) fn observe(&self, kind: &str, account: &str, quota: Quota) {
         let mut inner = self.lock();
@@ -3188,6 +3222,7 @@ impl Route {
             .into_iter()
             .flatten()
         {
+            self.pool.keep_for_stats(&self.provider, account, &quota);
             self.pool.observe(&self.kind, account, quota);
         }
     }

@@ -848,7 +848,23 @@ async fn dispatch(
         | "import/plugins/list"
         | "import/plugins"
         | "thread/plan"
-        | "thread/promises" => {
+        | "thread/promises"
+        | "stats/summary"
+        | "stats/hourly"
+        | "stats/daily"
+        | "stats/turns"
+        | "stats/estimate"
+        | "stats/seedFromCodexHistory"
+        | "metrics/summary"
+        | "metrics/history"
+        | "metrics/markFalsePositive"
+        | "advisor/events"
+        | "toolOutput/list"
+        | "toolOutput/read"
+        | "messages/list"
+        | "messages/resolve"
+        | "compaction/state"
+        | "team/status" => {
             // Store reads and file work, off the read loop like the thread
             // requests (docs/evidence/gui-protocol.md).
             let (id, core, queue) = (request.id, Arc::clone(core), queue.clone());
@@ -1995,6 +2011,23 @@ async fn screen_request(method: &str, params: &Value, core: &Core) -> Result<Val
         "import/plugins/list" => core.import_plugins_list().await,
         "import/plugins" => core.import_plugins(params).await,
         "thread/plan" => core.thread_plan(thread()?).await,
+        // The screens of stats and the team (docs/evidence/stats.md).
+        "stats/summary" => core.stats_summary(params).await,
+        "stats/hourly" => core.stats_hourly(params).await,
+        "stats/daily" => core.stats_daily(params).await,
+        "stats/turns" => core.stats_turns(params).await,
+        "stats/estimate" => core.stats_estimate(params).await,
+        "stats/seedFromCodexHistory" => core.seed_codex_history(params).await,
+        "metrics/summary" => core.metrics_summary(params).await,
+        "metrics/history" => core.metrics_history(params).await,
+        "metrics/markFalsePositive" => core.mark_false_positive(params).await,
+        "advisor/events" => core.advisor_events(params).await,
+        "toolOutput/list" => core.tool_output_list(params).await,
+        "toolOutput/read" => core.tool_output_read(params).await,
+        "messages/list" => core.messages_list(params).await,
+        "messages/resolve" => core.messages_resolve(params).await,
+        "compaction/state" => core.compaction_state(params).await,
+        "team/status" => core.team_status(params).await,
         _ => core.thread_promises(thread()?).await,
     }
 }
@@ -2806,11 +2839,12 @@ async fn relay_threads(
                             (None, Activity::Changed(change)) => {
                                 EventPayload::thread_change(id, Some(of), &change)
                             }
-                            (None, Activity::KbChanged(change)) => {
-                                EventPayload::notice(id, "kb_changed", change)
+                            (None, Activity::Notice(event, params))
+                                if of == inocode_core::NO_THREAD =>
+                            {
+                                EventPayload::notice(id, event, None, params)
                             }
                             (None, _) => continue,
-                            (Some(_), Activity::KbChanged(_)) => continue,
                             (Some(watched), _) if watched != of => continue,
                             (Some(_), Activity::Changed(ThreadChange::Deleted)) => {
                                 let deleted = EventPayload::thread_change(
@@ -2844,6 +2878,9 @@ async fn relay_threads(
                             (Some(_), Activity::Jobs(jobs)) => EventPayload::jobs(id, &jobs),
                             (Some(_), Activity::Background(work)) => {
                                 EventPayload::carrying(id, "background", work)
+                            }
+                            (Some(_), Activity::Notice(event, params)) => {
+                                EventPayload::notice(id, event, None, params)
                             }
                         },
                         Err(RecvError::Lagged(_)) => EventPayload::named(id, "lagged"),

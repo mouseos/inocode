@@ -18,7 +18,7 @@ pub use crate::store_pool::{PoolBinding, PoolCooldown};
 pub use crate::store_threads::{Queued, SessionUsage, ThreadSummary};
 use crate::ErrorInfo;
 
-const SCHEMA_VERSION: i64 = 21;
+const SCHEMA_VERSION: i64 = 22;
 /// Tool results above this size are stored once in `blobs` and referenced.
 const BLOB_THRESHOLD: usize = 16 * 1024;
 /// Text indexed per message; the rest stays readable but unsearchable.
@@ -480,11 +480,39 @@ CREATE TABLE kb_relaxations(
 CREATE INDEX kb_relaxations_rule ON kb_relaxations(rule_id);
 "#;
 
+/// The usage windows of accounts as they were seen, to tell how much of a
+/// window tokens take, and what happened in threads that the team screen
+/// counts: rule stops, the colleague, compactions, questions and marks
+/// (docs/evidence/stats.md).
+const SCHEMA_V22: &str = r#"
+CREATE TABLE usage_snapshots(
+    id INTEGER PRIMARY KEY,
+    at INTEGER NOT NULL,
+    provider TEXT NOT NULL,
+    account TEXT NOT NULL,
+    short REAL,
+    short_reset INTEGER,
+    weekly REAL,
+    weekly_reset INTEGER,
+    source TEXT NOT NULL
+);
+CREATE INDEX usage_snapshots_at ON usage_snapshots(at);
+CREATE TABLE team_events(
+    id INTEGER PRIMARY KEY,
+    at INTEGER NOT NULL,
+    session_id INTEGER,
+    kind TEXT NOT NULL,
+    data TEXT NOT NULL
+);
+CREATE INDEX team_events_at ON team_events(at);
+CREATE INDEX team_events_session ON team_events(session_id, kind);
+"#;
+
 /// Schema steps; step `i` brings the database to version `i + 1`.
-const MIGRATIONS: [&str; 21] = [
+const MIGRATIONS: [&str; 22] = [
     SCHEMA, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9,
     SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17,
-    SCHEMA_V18, SCHEMA_V19, SCHEMA_V20, SCHEMA_V21,
+    SCHEMA_V18, SCHEMA_V19, SCHEMA_V20, SCHEMA_V21, SCHEMA_V22,
 ];
 
 /// A thread id never given before (`SCHEMA_V10`).

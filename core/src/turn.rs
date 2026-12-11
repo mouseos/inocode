@@ -323,6 +323,33 @@ enum Heard {
     Answer(serde_json::Value),
 }
 
+/// Characters of a stopped call's target the guard notice shows.
+const GUARDED_TARGET_CHARS: usize = 200;
+
+/// What a call a rule stopped was aimed at, for the person: its command,
+/// path or URL when it names one, else its arguments.
+fn guarded_target(arguments: &str) -> String {
+    let parsed: serde_json::Value = serde_json::from_str(arguments).unwrap_or_default();
+    let named = ["command", "cmd", "path", "file_path", "url"]
+        .iter()
+        .find_map(|field| match &parsed[*field] {
+            serde_json::Value::String(text) => Some(text.clone()),
+            serde_json::Value::Array(words) => Some(
+                words
+                    .iter()
+                    .filter_map(serde_json::Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            ),
+            _ => None,
+        });
+    named
+        .unwrap_or_else(|| arguments.to_string())
+        .chars()
+        .take(GUARDED_TARGET_CHARS)
+        .collect()
+}
+
 /// Whether plan mode refuses the call: it changes files, installs, hands
 /// work on, or captures pictures or sound.
 fn plan_refuses(name: &str, arguments: &str) -> bool {
@@ -1306,6 +1333,14 @@ impl Thread<'_> {
         let compacted = self.compact_due(llm, tools, input, window, usage).await;
         let seq = compacted.as_ref().ok().copied().flatten();
         let _ = self.events.send(TurnEvent::CompactionEnded { seq }).await;
+        crate::team::compaction_event(
+            self.store,
+            self.session,
+            compacted.is_ok(),
+            true,
+            "context window",
+        )
+        .await;
         self.hook(
             "PostCompact",
             Some("auto"),
@@ -1571,7 +1606,18 @@ impl Thread<'_> {
         let mut asked_rules = Vec::new();
         match decision {
             Decision::Allow => {}
-            Decision::Block(rules) => return (self.blocked_answer(&rules).await, true),
+            Decision::Block(rules) => {
+                crate::team::guard_fired(
+                    self.store,
+                    self.session,
+                    call_id,
+                    name,
+                    &guarded_target(arguments),
+                    &rules,
+                )
+                .await;
+                return (self.blocked_answer(&rules).await, true);
+            }
             Decision::Ask(rules) => asked_rules = rules,
         }
         if self.plan && plan_refuses(name, arguments) {
@@ -2167,6 +2213,10 @@ impl Thread<'_> {
         cancel: &mut watch::Receiver<bool>,
         usage: &mut TurnUsage,
     ) -> Result<(), ErrorInfo> {
+        let sign = match &call {
+            crate::colleague::Call::Colleague(sign) | crate::colleague::Call::Person(sign) => sign,
+        };
+        crate::team::advisor_event(self.store, self.session, sign.event()).await;
         match call {
             crate::colleague::Call::Colleague(sign) => {
                 let from = self.advised_from.min(self.conversation.messages.len());
@@ -2208,11 +2258,17 @@ impl Thread<'_> {
         };
         match crate::colleague::advise(&colleague, asked, cancel, usage).await {
             Ok((message, advice)) => {
+                let event = serde_json::json!({
+                    "kind": "advice", "model": colleague.model(), "text": advice,
+                });
+                crate::team::advisor_event(self.store, self.session, event).await;
                 self.record(vec![message]).await?;
                 self.advised_from = self.conversation.messages.len();
                 Ok(Some(advice))
             }
             Err(error) => {
+                let event = serde_json::json!({ "kind": "error", "text": error });
+                crate::team::advisor_event(self.store, self.session, event).await;
                 self.warnings
                     .push(format!("the colleague could not be asked: {error}"));
                 Ok(None)
@@ -3170,6 +3226,7 @@ pub async fn run(
         })
         .collect();
     questions.append(&mut thread.escalations);
+    crate::team::clarifications(store, session, questions.len()).await;
     Outcome {
         ending,
         usage,

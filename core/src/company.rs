@@ -1101,6 +1101,7 @@ async fn run_delegated(lead: &Lead<'_>, call_id: &str, arguments: &str) -> Deleg
         })
         .await;
     // The member's turn is shown to its thread's subscribers as any turn.
+    crate::team::delegation_changed(lead.store, child, true).await;
     let activity = lead.store.activity();
     let _ = activity.send((child, crate::Activity::TurnStarted));
     let _ = activity.send((child, crate::Activity::Status(crate::ThreadStatus::Running)));
@@ -1140,6 +1141,7 @@ async fn run_delegated(lead: &Lead<'_>, call_id: &str, arguments: &str) -> Deleg
         crate::Activity::TurnEnded(crate::TurnEnd::of(&outcome)),
     ));
     let _ = activity.send((child, crate::Activity::Status(crate::ThreadStatus::Idle)));
+    crate::team::delegation_changed(lead.store, child, false).await;
     let report = last_words(lead.store, child).await;
     let (ended, failed) = match &outcome.ending {
         _ if outcome.over_budget => (format!("stopped at its token budget of {budget}"), false),

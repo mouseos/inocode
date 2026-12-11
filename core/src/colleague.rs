@@ -93,6 +93,24 @@ impl Sign {
         }
     }
 
+    /// The sign as the team screen lists it (docs/evidence/stats.md).
+    pub(crate) fn event(&self) -> serde_json::Value {
+        let trigger = match self {
+            Self::Repeated { .. } => "repeated_action",
+            Self::Prolonged { .. } => "no_progress",
+        };
+        let actions: Vec<String> = match self {
+            Self::Repeated { tool, times } => vec![tool.clone(); *times as usize],
+            Self::Prolonged { .. } => Vec::new(),
+        };
+        serde_json::json!({
+            "kind": "stall",
+            "trigger": trigger,
+            "signature": self.reason(),
+            "recentActions": actions,
+        })
+    }
+
     /// Why the colleague was asked, for the agent.
     fn reason(&self) -> String {
         match self {

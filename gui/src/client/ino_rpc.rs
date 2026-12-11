@@ -404,6 +404,33 @@ pub(super) const SAME_SHAPE: &[&str] = &[
     "kb/checklist/list",
     "kb/checklist/setDone",
     "kb/checklist/write",
+    "stats/summary",
+    "stats/hourly",
+    "stats/daily",
+    "stats/turns",
+    "stats/estimate",
+    "stats/seedFromCodexHistory",
+    "metrics/summary",
+    "metrics/history",
+    "metrics/markFalsePositive",
+    "advisor/events",
+    "toolOutput/list",
+    "toolOutput/read",
+    "messages/list",
+    "messages/resolve",
+    "compaction/state",
+    "team/status",
+];
+
+/// The server's notices and the screens' names for them; their content is the event's `params`.
+pub(super) const NOTICES: &[(&str, &str)] = &[
+    ("kb_changed", "inocode/kb/changed"),
+    ("stats_seedProgress", "inocode/stats/seedProgress"),
+    ("guard_fired", "inocode/guard/fired"),
+    ("advisor_event", "inocode/advisor/event"),
+    ("compaction_event", "inocode/compaction/event"),
+    ("messages_appended", "inocode/messages/appended"),
+    ("team_updated", "inocode/team/updated"),
 ];
 
 fn static_name(name: &str) -> &'static str {

@@ -1387,8 +1387,8 @@ impl Core {
         };
         if let Some(area) = area {
             let _ = self.activity.send((
-                SessionId(0),
-                Activity::KbChanged(json!({ "cwd": cwd, "area": area })),
+                crate::NO_THREAD,
+                Activity::Notice("kb_changed", json!({ "cwd": cwd, "area": area })),
             ));
         }
         Ok(result)

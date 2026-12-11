@@ -1,0 +1,62 @@
+# 統計の画面とチームの画面（日別・ターン別、枠の見積もりと取り込み、チームの測定）
+
+- **対象と範囲：**
+  - GUI（`gui/`）の統計タブ・チームタブが呼ぶ要求を、inocode-server に作る。名前は GUI の名前から `inocode/` を外したもの。スレッドは `threadId`（数か、その文字）か `thread_id`（数）で受ける。
+  - 統計（`core/src/stats.rs`）：
+    - `stats/summary {days?, model?, provider?}` → `{days, models: [{model, provider, requests, tokens: {uncachedInput, cachedInput, output}, quotaUsed, quotaPerMillion, avgTokensPerSecond, insufficient}], quotaIsUpperBound, usedElsewhere}`。
+    - `stats/hourly {days?, model?}` → `{series: [{model, provider, hours: [24 個の {hour, avgTokensPerSecond, samples}]}]}`。
+    - `stats/daily {days?}`（既定 14）→ `{days: [{date, requests, tokens, quotaPrimaryPercent, quotaSecondaryPercent, models: [...]}]}`。古い日から、空の日も含めて並べる。
+    - `stats/turns {threadId, limit?}` → `{turns: [{turnId, startedAt, completedAt, durationMs, timeToFirstTokenMs, requests, outputTokens, avgTokensPerSecond, speedSamples, model, provider}]}`。古い順で最後の `limit` 件。
+    - `stats/estimate {model, days?, tokens: {uncachedInput, cachedInput, output}}` → `{model, days, primaryPercent, secondaryPercent, seconds, insufficient, upperBound}`。データが足りなければ数はどれも null。
+    - `stats/seedFromCodexHistory {path?}` → `{jobId}`。進み具合は `thread/status/subscribe` に、スレッドの無いイベント `stats_seedProgress`（`params` に `{jobId, filesDone, filesTotal, samplesAdded, done}`、失敗のときは `error` も）で届く。
+    - 時刻帯：`utc_offset_minutes` が無ければサーバーの時間帯で時・日を数える（GUI は送らない。`/stats` と同じ）。
+    - 1 つのモデルを複数のプロバイダで使ったときは、いちばん多く使ったプロバイダの行 1 つにまとめる（GUI の表はモデルの名前で行を引くため）。
+  - 枠（5 時間枠 = primary、週枠 = secondary）の見積もり：
+    - アカウントの枠の使用率を見たとき（応答の見出し `x-codex-*`・`anthropic-ratelimit-*`、使用量の読み出し）、前に保存した値と違えば `usage_snapshots` 表に残す（`Pool::keep_for_stats`）。
+    - 同じアカウントの 2 回の観測の間に枠が上がった量を、その間に終わった、同じプロバイダの要求のトークンに割り当てる。リセットの時刻が 10 分より動いたとき、または使用率が下がったときは、枠が始まり直したので数えない。プロバイダは観測の時の見出しを応答の始めに返すので、要求は「終わった後の最初の観測」に数える。
+    - `quotaUsed`：区間の上がった量を、区間のトークン（入力・キャッシュ・出力の合計）の割合でモデルに分けた和。`usedElsewhere`：この端末の要求が無い区間で上がった量の和。
+    - `quotaPerMillion`：1 つのモデルだけが使われた区間（8 つ以上、上がった量の和が正）から、上がった量 ≒ 入力・キャッシュ入力・出力（百万トークン単位）× 率、を負にならない最小二乗で解いた率。3 つの率の部分集合ごとに解き、負の無いものの中で残差がいちばん小さいもの。率は少なくとも過去 30 日から学ぶ。5 時間枠の率が無いモデルは `insufficient: true`。
+    - `stats/estimate`：その率 × 与えたトークン。秒数は `出力 ÷ 中央値の速さ ＋ 最初の文字までの中央値`（`usage_log` の `model_speed`）。
+    - `quotaIsUpperBound`・`upperBound`：ほかの端末の使用も同じ区間に入りうるので、いつも上限として示す（枠の観測が 1 つでもあれば `true`）。
+  - Codex の履歴の取り込み：
+    - `~/.codex`（または `path`）の `sessions`・`archived_sessions` の `rollout-*`（`.zst` も）を読むだけで、書き換えない（`import_history::rollouts`・`lines` を使う）。
+    - `turn_context` のモデル、`event_msg` の `token_count` の `last_token_usage`（`total_token_usage.total_tokens` が増えたときだけ）を要求 1 件、`rate_limits` の `primary`・`secondary`（`window_minutes` が 1 週間より短いものを 5 時間枠）を観測 1 つとして残す。プロバイダとアカウントは `codex`、要求の目的は `codex`、結果は `imported`（速さの計算には入らない）。
+    - もう一度取り込むと、前に取り込んだ分を消して入れ直す。
+  - チーム（`core/src/team.rs`）：
+    - `team/status {threadId}` → `{agents: [{id, name, nickname, model, reasoningEffort, ownedPaths, tokens, startedAt, state, parentId}], messages: [{fromId, toId, count, lastTsMs, lastDelivery}]}`。委任（`delegations` 表）をたどった木。`state` は `running` か `done`。`ownedPaths` は保存していないので空。`estimate` は返さない。
+    - `messages/list {threadId, limit?}` → `{messages: [{tsMs, threadId, from, to, fromId, toId, delivery, text, summary, id, replyTo}]}`。委任の作業を `spawn`、メンバーの最後の答えを `final` とする。名前は `/root/〈メンバー〉/…`。`parsed` は付けない（電報の形の文ではないため）。
+    - `messages/resolve {threadId, turnId, itemIndex?}` または `{threadId, id: "#T.I", maxChars?}` → `{threadId, turnNumber, itemNumber, turnId, itemId, role, text, truncated}`。ターン n は人の n 番目の発言から始まり、その中の発言を 1 から数える。`turnId` はメッセージの `seq`（GUI の `thread/read` の変換と同じ）、`itemIndex` はそこから先へ数える。
+    - `metrics/summary {since}` → `{counters, perThread: [{threadId, counters}]}`、`metrics/history {since, bucket: hour|day}` → `{buckets: [{startMs, counters}]}`（UTC の区切り、値のある区切りだけ）。`counters` は `wallClockMs`（ターンの始まりから最後の要求の終わりまでの和）、`tokensIn`・`tokensOut`（要求の記録）、`waitAgentCalls`（委任の数。委任はメンバーの終わりを待つため）、`clarifications`（ターンが人に出した質問の数）、`falsePositives`、`stallsDetected`（同僚の兆候）。
+    - `metrics/markFalsePositive {threadId, source}` → `{}`。
+    - `advisor/events {limit?}` → `{events: [{tsMs, threadId, kind: stall|advice|error, …}]}`。兆候（`trigger`：同じ呼び出しの繰り返し = `repeated_action`、同じ種類の手順が続く = `no_progress`、`signature`、`recentActions`）、同僚の助言（`model`・`text`）、聞けなかったとき（`text`）。
+    - `toolOutput/list {limit?}` → `{items: [{id, tsMs, bytes, approxTokens, tool, threadId, callId}]}`（`blobs` に移した大きな道具の結果。`id` は `〈スレッド〉:〈seq〉`）、`toolOutput/read {id, limit?}` → `{id, bytes, text, truncated}`。
+    - `compaction/state {threadId}` → `{consecutiveFailures, maxFailures: null, breakerTripped: false, lastEvent}`。inocode には失敗で自動圧縮を止める仕組みが無いので、上限は null、止まることもない。`reattachedFiles`・`pinnedRuleIds` は空。
+  - 通知（`Activity::Notice`、イベント名は通知名から `inocode/` を外し `/` を `_` にしたもの、中身は `params`）：
+    - `guard_fired`（`thread/subscribe`）：must の規則が道具の呼び出しを止めたとき、規則 1 つごと。`{tsMs, threadId, toolUseId, tool, target, severity: block, result: blocked, state: stopped, ruleId, ruleTitle, reason, scope: project}`。
+    - `advisor_event`・`compaction_event`（`thread/subscribe`）、`messages_appended`・`team_updated`（委任の始まりと終わり、委任の元のスレッドの `thread/subscribe`）、`stats_seedProgress`（`thread/status/subscribe`）。
+  - CUI：`/stats summary・daily・hourly [日数]`、`/stats turns [件数]`、`/stats estimate 〈モデル〉 〈入力〉 〈キャッシュ〉 〈出力〉`、`/stats seed [フォルダ]`（終わるまで待つ）、`/team [status・messages・metrics [日数]・history 〈hour・day〉 [日数]・advisor・outputs・output 〈id〉・compaction・false-positive [出どころ]・resolve #T.I]`。
+  - 範囲外：GUI 側の変換（`gui/src/client/ino.rs`）。`inocode/messages/resolveMany`。チームの並列化の見積もり（`estimate`）。
+  - 限界：
+    - 要求の記録にはアカウントが無い。1 つのプロバイダで複数のアカウントを同時に使うと、どのアカウントの区間にも、そのプロバイダの全部のトークンが入る（上限としての値が大きくなる）。
+    - `usedElsewhere` は全アカウントの和。アカウントが 1 つのときだけ意味がそのまま通る。
+    - 使用率は整数で返されることが多く、1 区間の上がり方は粗い。率は多くの区間をまとめて解くことでならす。
+    - Codex の履歴の要求には時間の長さが無いので、終わりの時刻を記録の時刻とする。
+- **関連ソースコード：**
+  - `core/src/stats.rs`、`core/src/team.rs`（新規）。
+  - `core/src/store.rs`：`SCHEMA_V22`（`usage_snapshots`・`team_events` 表）。
+  - `core/src/usage_log.rs`：`request_rows`、`Row`・`summarize`・`median_speed`・`speed` を crate 内で使えるようにした。
+  - `core/src/pool.rs`：`Pool::keep_for_stats`、`Route::observe`。`core/src/llm.rs`：`read_usage_of`。
+  - `core/src/turn.rs`：規則で止めたときの `guard_fired`、同僚の兆候・助言・失敗、自動圧縮、ターンの終わりの質問の数。`core/src/colleague.rs`：`Sign::event`。
+  - `core/src/commands.rs`：`/compact` の記録、`/stats` の下位コマンド、`/team`。`core/src/company.rs`：委任の始まりと終わりの知らせ。
+  - `core/src/lib.rs`：`Activity::Notice`、`NO_THREAD`、`EventPayload::notice`（`params`）。
+  - `server/src/lib.rs`：`screen_request` の振り分け、`relay_threads` の `Notice`。
+  - `core/src/import_history.rs`：`rollouts`・`lines` を crate 内で使えるようにした。
+- **テスト：**
+  - `server/tests/stats_tcp.rs`：`the_stats_and_team_screens_read_the_turns_of_a_thread`、`a_rule_stop_is_told_to_those_watching_the_thread`、`large_tool_outputs_are_listed_and_read`、`codex_history_seeds_the_share_of_the_windows_and_reports_its_progress`。
+  - `core/src/stats.rs`・`core/src/team.rs` の単体テスト（区間への割り当て、枠の始まり直し、負にならない率の推定、ターンの区切り、Codex の行の読み取りと元のファイルが変わらないこと、番号の付け方、メッセージの数え方）。
+- **根拠の状態：** UNSUPPORTED_APPROVED。研究根拠：未確認。
+- **ユーザーの承認：** 2026-12-11。作業を頼んだ側（リード）からの質問で、ユーザーが次の選択肢を選んだ：
+  - 「統計の日別・ターン別」
+  - 「枠の見積もりと取り込み」（枠の残りの見積もり、Codex の履歴からの統計の取り込み）
+  - 「チームの測定」（誤検知の記録、道具の出力の一覧、メッセージの一覧、圧縮の状態、規則が操作を止めたときの知らせ）
+  - 次のことは、作業者（Claude）が決めた：枠の割り当て方（区間・トークンの割合・負にならない最小二乗・8 区間）、Codex の履歴の保存のしかた（`codex` の名前、取り込み直しで置き換える）、カウンターの定義、メッセージの番号の付け方、`maxFailures` を null にしたこと、イベントの名前の付け方（共通の指示による）。

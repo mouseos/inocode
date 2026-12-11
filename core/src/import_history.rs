@@ -89,7 +89,7 @@ fn children(folder: &Path) -> Vec<PathBuf> {
     items
 }
 
-fn rollouts(folder: &Path, files: &mut Vec<PathBuf>) {
+pub(crate) fn rollouts(folder: &Path, files: &mut Vec<PathBuf>) {
     for item in children(folder) {
         if item.is_dir() {
             rollouts(&item, files);
@@ -103,7 +103,7 @@ fn rollouts(folder: &Path, files: &mut Vec<PathBuf>) {
 }
 
 /// The lines of a JSON Lines file, unpacked when it ends in `.zst`.
-fn lines(file: &Path) -> Result<Box<dyn Iterator<Item = Value>>, String> {
+pub(crate) fn lines(file: &Path) -> Result<Box<dyn Iterator<Item = Value>>, String> {
     let opened = std::fs::File::open(file)
         .map_err(|error| format!("cannot open {}: {error}", file.display()))?;
     let reader: Box<dyn Read> = match file.extension().is_some_and(|extension| extension == "zst") {

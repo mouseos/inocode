@@ -5,7 +5,7 @@
 //! The screens were written against another server's methods; the ones the inocode server has
 //! are translated here (`translate`), and the others are answered with an error that names them.
 
-use super::ino_rpc::{convert, gui_provider, models_in_codex_shape, server_provider, translate, Conv, Ctx, Translation};
+use super::ino_rpc::{convert, gui_provider, models_in_codex_shape, server_provider, translate, Conv, Ctx, Translation, NOTICES};
 use super::mock::mock_rpc;
 use super::*;
 use serde_json::{json, Value};
@@ -919,18 +919,24 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             "thread_archived" => "thread/archived",
             "thread_unarchived" => "thread/unarchived",
             "thread_deleted" => "thread/deleted",
-            "kb_changed" => {
-                let params = v.get("params").cloned().unwrap_or(Value::Null);
-                self.emit(Event::Notify { method: "inocode/kb/changed".into(), params });
+            _ => {
+                self.notice(event, v);
                 return;
             }
-            _ => return,
         };
         let mut params = json!({ "threadId": thread });
         if let Some(title) = v.get("title") {
             params["name"] = title.clone();
         }
         self.emit(Event::Notify { method: method.into(), params });
+    }
+
+    /// Passes a server notice on under the screens' name for it.
+    fn notice(&self, event: &str, v: &Value) {
+        if let Some((_, method)) = NOTICES.iter().find(|(name, _)| *name == event) {
+            let params = v.get("params").cloned().unwrap_or(Value::Null);
+            self.emit(Event::Notify { method: (*method).into(), params });
+        }
     }
 
     /// An event of the active thread (`thread/subscribe`).
@@ -1114,7 +1120,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 self.emit(Event::Threads(Vec::new()));
                 self.panels(thread)?;
             }
-            _ => {}
+            _ => self.notice(event, v),
         }
         Ok(())
     }

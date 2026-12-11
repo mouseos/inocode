@@ -60,6 +60,8 @@ pub mod sandbox;
 pub mod secrets;
 pub mod settings;
 mod shell;
+pub mod stats;
+pub mod team;
 mod worktree;
 pub use shell::{complete_utf8, JobInfo, JobLog, JobWatch};
 mod snapshot;
@@ -375,7 +377,7 @@ pub struct EventPayload {
     /// One request's usage, the turn's totals and the context (`usage`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tokens: Option<Value>,
-    /// What a notice for the screen says (`kb_changed`).
+    /// What a notice for the GUI carries (docs/evidence/stats.md).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub params: Option<Value>,
 }
@@ -574,14 +576,6 @@ impl EventPayload {
         }
     }
 
-    /// A notice for the screen whose content is `params` (`kb_changed`).
-    pub fn notice(id: u64, event: &'static str, params: Value) -> Self {
-        Self {
-            params: Some(params),
-            ..Self::new(id, event)
-        }
-    }
-
     pub fn diff(id: u64, diff: Value) -> Self {
         Self {
             diff: Some(diff),
@@ -700,6 +694,16 @@ impl EventPayload {
             params: None,
         }
     }
+
+    /// A notice named `event` carrying `params`, about `thread` when the
+    /// subscription is not of that thread alone (docs/evidence/stats.md).
+    pub fn notice(id: u64, event: &'static str, thread: Option<SessionId>, params: Value) -> Self {
+        Self {
+            thread_id: thread.map(|thread| thread.0),
+            params: Some(params),
+            ..Self::new(id, event)
+        }
+    }
 }
 
 /// Where a [`Core`]'s clients come from.
@@ -767,10 +771,13 @@ pub enum Activity {
     /// the lessons of an imported thread, finished or failed
     /// (docs/evidence/gui-protocol.md).
     Background(Value),
-    /// A project's knowledge base changed, `{cwd, area}`; it belongs to no
-    /// thread (docs/evidence/kb-screens.md).
-    KbChanged(Value),
+    /// A notice for the GUI: of the thread it is sent with, or of no thread
+    /// when sent with [`NO_THREAD`] (docs/evidence/stats.md).
+    Notice(&'static str, Value),
 }
+
+/// The thread a notice of no thread is sent with; thread ids start at 1.
+pub const NO_THREAD: SessionId = SessionId(0);
 
 /// A change to the list of threads, for the subscriptions
 /// (docs/evidence/thread-operations.md).
