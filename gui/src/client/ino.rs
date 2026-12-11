@@ -292,7 +292,9 @@ enum Pending {
     ThreadRead(i64),
     /// thread/list to find an empty thread of the project to open instead of starting one.
     FindEmpty(String),
-    ThreadSettings,
+    /// thread/settings of the opened thread; true when it has no messages yet, so the model chosen
+    /// on the screen is given to it rather than taken from it.
+    ThreadSettings(bool),
     /// thread/settings change before a turn: the prompt to start after it.
     SettingsThenTurn(String, Vec<Value>),
     Answer(String),
@@ -401,7 +403,8 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
     }
 
     fn start(&mut self) -> Result<(), String> {
-        let token = std::fs::read_to_string(home().join("server-token")).unwrap_or_default();
+        let path = home().join("server-token");
+        let token = std::fs::read_to_string(&path).map_err(|e| format!("{} を読めません: {e}", path.display()))?;
         self.next_id += 1;
         let id = self.next_id;
         self.frames.send(id, &json!({ "id": id, "method": "auth", "params": { "token": token.trim() } }))?;
@@ -448,9 +451,13 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
     }
 
     fn open(&mut self, thread: i64) -> Result<(), String> {
+        self.open_as(thread, false)
+    }
+
+    fn open_as(&mut self, thread: i64, empty: bool) -> Result<(), String> {
         self.subscribe(thread)?;
         self.request("thread/read", json!({ "thread_id": thread }), Pending::ThreadRead(thread))?;
-        self.request("thread/settings", json!({ "thread_id": thread }), Pending::ThreadSettings)?;
+        self.request("thread/settings", json!({ "thread_id": thread }), Pending::ThreadSettings(empty))?;
         self.panels(thread)
     }
 
@@ -460,10 +467,13 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
         Ok(())
     }
 
+    /// The folder a new thread works in: the one chosen, else the one used last, while it exists.
     fn project(&self) -> String {
+        let exists = |d: &String| std::path::Path::new(d).is_dir();
         self.cwd
             .clone()
-            .or_else(|| self.settings.cwd.clone())
+            .filter(exists)
+            .or_else(|| self.settings.cwd.clone().filter(exists))
             .or_else(|| std::env::current_dir().ok().map(|d| d.to_string_lossy().to_string()))
             .unwrap_or_default()
     }
@@ -491,28 +501,37 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             self.request("thread/start", json!({ "project": project }), Pending::ThreadStart(Some((text, items))))?;
             return Ok(());
         };
+        if let Some(p) = self.change(thread) {
+            self.request("thread/settings", p, Pending::SettingsThenTurn(text, items))?;
+            return Ok(());
+        }
+        self.turn_start(thread, text, items, None)
+    }
+
+    /// The thread/settings change that gives `thread` the model chosen on the screen, when it was told
+    /// another; the change counts as told from here on.
+    fn change(&mut self, thread: i64) -> Option<Value> {
         let wanted = (
             self.settings.model_provider.as_deref().map(server_provider),
             self.settings.model.clone(),
             self.settings.effort.clone(),
             self.settings.plan_mode,
         );
-        if self.settings.model.is_some() && self.told.as_ref() != Some(&wanted) {
-            let mut p = json!({ "thread_id": thread, "plan": wanted.3 });
-            if let Some(v) = &wanted.0 {
-                p["provider"] = json!(v);
-            }
-            if let Some(v) = &wanted.1 {
-                p["model"] = json!(v);
-            }
-            if let Some(v) = &wanted.2 {
-                p["effort"] = json!(v);
-            }
-            self.told = Some(wanted);
-            self.request("thread/settings", p, Pending::SettingsThenTurn(text, items))?;
-            return Ok(());
+        if self.settings.model.is_none() || self.told.as_ref() == Some(&wanted) {
+            return None;
         }
-        self.turn_start(thread, text, items, None)
+        let mut p = json!({ "thread_id": thread, "plan": wanted.3 });
+        if let Some(v) = &wanted.0 {
+            p["provider"] = json!(v);
+        }
+        if let Some(v) = &wanted.1 {
+            p["model"] = json!(v);
+        }
+        if let Some(v) = &wanted.2 {
+            p["effort"] = json!(v);
+        }
+        self.told = Some(wanted);
+        Some(p)
     }
 
     fn turn_start(&mut self, thread: i64, text: String, items: Vec<Value>, reply_to: Option<i64>) -> Result<(), String> {
@@ -783,7 +802,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     self.subscribe(thread)?;
                     self.emit(Event::ThreadActive { id: thread.to_string(), title: String::new() });
                     self.emit(Event::Threads(Vec::new()));
-                    self.request("thread/settings", json!({ "thread_id": thread }), Pending::ThreadSettings)?;
+                    self.request("thread/settings", json!({ "thread_id": thread }), Pending::ThreadSettings(true))?;
                     if prompt.is_none() {
                         self.emit(Event::History(Vec::new()));
                     }
@@ -805,7 +824,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     Some(t) => {
                         *self.active = Some(t);
                         self.ctx.titles.insert(t, String::new());
-                        self.open(t)?;
+                        self.open_as(t, true)?;
                     }
                     None => {
                         self.request("thread/start", json!({ "project": project }), Pending::ThreadStart(None))?;
@@ -820,7 +839,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 }
                 Err(e) => self.emit(Event::Error(format!("スレッドを開けません: {e}"))),
             },
-            Pending::ThreadSettings => {
+            Pending::ThreadSettings(empty) => {
                 if let Ok(r) = result {
                     let text = |k: &str| r.get(k).and_then(Value::as_str).unwrap_or("").to_string();
                     self.told = Some((
@@ -829,6 +848,16 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                         r.get("effort").and_then(Value::as_str).map(str::to_string),
                         r.get("plan").and_then(Value::as_bool).unwrap_or(false),
                     ));
+                    // A thread with nothing in it yet takes the model on the screen; its own answer
+                    // is shown once it has it.
+                    if empty {
+                        if let (Some(thread), true) = (*self.active, self.settings.model.is_some()) {
+                            if let Some(p) = self.change(thread) {
+                                self.request("thread/settings", p, Pending::ThreadSettings(false))?;
+                                return Ok(());
+                            }
+                        }
+                    }
                     // The screens read the mode as the other server's policy, sandbox and reviewer.
                     let (approval, sandbox, reviewer) = match text("mode").as_str() {
                         "on-request" => ("on-request", "workspaceWrite", ""),

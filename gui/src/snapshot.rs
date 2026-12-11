@@ -104,6 +104,14 @@ pub(crate) fn install(app: &AppWindow) {
         });
         extra.push(t);
     }
+    // INOCODE_GUI_THREAD=<id>: that thread is opened (to look at a stored conversation).
+    if let Ok(id) = std::env::var("INOCODE_GUI_THREAD") {
+        let t = slint::Timer::default();
+        t.start(slint::TimerMode::SingleShot, Duration::from_secs(delay.saturating_sub(4).max(2)), move || {
+            crate::settings_page::send(client::Command::OpenThread(id.clone()));
+        });
+        extra.push(t);
+    }
     // INOCODE_GUI_TYPE=<text>: the text in the composer as if typed (the slash menu shows for "/..");
     // INOCODE_GUI_SUBMIT=<text>: the text sent from the composer (a slash command runs).
     if let Ok(text) = std::env::var("INOCODE_GUI_TYPE") {
@@ -207,6 +215,30 @@ pub(crate) fn install(app: &AppWindow) {
             if mode == "busy" {
                 app.global::<AppState>().set_busy(true);
             }
+        });
+        extra.push(t);
+    }
+    // INOCODE_GUI_STREAM=<text>: an answer written piece by piece (four characters every 40 ms),
+    // through the events a turn's deltas become.
+    if let Ok(text) = std::env::var("INOCODE_GUI_STREAM") {
+        let weak = app.as_weak();
+        let pieces: Vec<String> = text.replace("\\n", "\n").chars().collect::<Vec<_>>().chunks(4).map(|c| c.iter().collect()).collect();
+        let next = std::rc::Rc::new(std::cell::Cell::new(0usize));
+        let t = slint::Timer::default();
+        t.start(slint::TimerMode::Repeated, Duration::from_millis(40), move || {
+            let Some(app) = weak.upgrade() else { return };
+            let i = next.get();
+            if i > pieces.len() {
+                return;
+            }
+            next.set(i + 1);
+            STATE.with(|s| {
+                let event = match i {
+                    0 => client::Event::AssistantStart,
+                    _ => client::Event::Delta(pieces[i - 1].clone()),
+                };
+                crate::events::apply(&app, s, event);
+            });
         });
         extra.push(t);
     }
@@ -397,6 +429,14 @@ pub(crate) fn install(app: &AppWindow) {
     // <file>-1.png, <file>-2.png ... on the way. The last picture is written INOCODE_GUI_SNAPSHOT_DELAY
     // seconds after the start.
     let live = std::env::var("INOCODE_GUI_PROMPT").ok().filter(|p| !p.is_empty());
+    // The model the composer will send with is `wanted` (any, when none is asked for).
+    fn model_is(wanted: &Option<String>) -> bool {
+        STATE.with(|s| {
+            let st = s.borrow();
+            let v = visible_models(&st);
+            selected_model(&st, &v).map_or(false, |m| wanted.as_deref().map_or(true, |w| m.id == w || m.name == w)) && !st.active.is_empty()
+        })
+    }
     // INOCODE_GUI_TOOLS_OPEN=1: the rows of tools and thinking open (to read what they hold).
     if std::env::var("INOCODE_GUI_TOOLS_OPEN").is_ok() {
         app.global::<AppState>().set_tools_open(true);
@@ -423,6 +463,16 @@ pub(crate) fn install(app: &AppWindow) {
                 let decide = steps.front().map(|s| s.starts_with("@decide:")).unwrap_or(false);
                 let ready_for_next = if decide { app.global::<AppState>().get_approvals().row_count() > 0 } else { !app.global::<AppState>().get_busy() };
                 if since_send >= 6 && !steps.is_empty() && ready_for_next && !app.global::<PromptState>().get_question_open() {
+                    // The model is checked again right before each message: opening a thread shows
+                    // that thread's model, which may be another provider's.
+                    if !decide && !model_is(&model) {
+                        if let Some(m) = &model {
+                            app.invoke_submit(format!("/model {m}").into());
+                        }
+                        stage = 1;
+                        waited = 0;
+                        return;
+                    }
                     if let Some(next) = steps.pop_front() {
                         run_step(&app, next);
                         since_send = 0;
@@ -454,19 +504,20 @@ pub(crate) fn install(app: &AppWindow) {
             }
             // Stage 1: wait for the model (and a new thread when the provider changed).
             waited += 1;
-            let chosen = STATE.with(|s| {
-                let st = s.borrow();
-                let v = visible_models(&st);
-                selected_model(&st, &v).map_or(false, |m| model.as_deref().map_or(true, |w| m.id == w || m.name == w)) && !st.active.is_empty()
-            });
-            if (chosen && waited >= 4) || waited > 40 {
-                if chosen {
+            let chosen = model_is(&model);
+            if chosen && waited >= 4 {
+                // Sent only if the model is still the one asked for at this moment.
+                if model_is(&model) {
                     if let Some(first) = steps.pop_front() {
                         run_step(&app, first);
                     }
                 }
                 stage = 2;
                 since_send = 0;
+            } else if waited > 40 {
+                // The model asked for never came: nothing is sent under another one.
+                stage = 2;
+                steps.clear();
             }
         });
         extra.push(t);

@@ -176,8 +176,13 @@ pub(crate) fn sync_last(app: &AppWindow, force: bool) {
                 }
                 let before = if idx < vec.row_count() { vec.row_data(idx) } else { None };
                 let new = to_md_row_with(r, before.as_ref());
-                if idx < vec.row_count() {
+                if idx < vec.row_count() && r.kind == Kind::Code {
                     vec.set_row_data(idx, new);
+                } else if idx < vec.row_count() {
+                    // A block of text whose text changed is drawn anew: written in place, it kept
+                    // the size its first text had and cut off what came after.
+                    vec.remove(idx);
+                    vec.insert(idx, new);
                 } else {
                     vec.push(new);
                 }
