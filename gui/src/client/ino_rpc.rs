@@ -37,7 +37,6 @@ pub(super) enum Conv {
     Goal,
     Directory,
     File,
-    Plugins,
     Mcp,
     Hooks,
     Skills,
@@ -185,8 +184,7 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
         "thread/goal/set" => match text(params, "objective").filter(|o| !o.trim().is_empty()) {
             Some(o) => with_thread("goal/set", json!({ "objective": o }), Conv::Goal),
             None => match text(params, "status").as_deref() {
-                Some("paused") => with_thread("goal/pause", json!({}), Conv::Goal),
-                Some("active") => with_thread("goal/resume", json!({}), Conv::Goal),
+                Some("paused" | "active") => Send("thread/goal/set", with_thread_number(params), Conv::Raw),
                 _ => missing("目標"),
             },
         },
@@ -198,7 +196,7 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
             Some(p) => Send("fs/readFile", json!({ "path": p, "encoding": "base64" }), Conv::File),
             None => missing("ファイル"),
         },
-        "plugin/list" => Send("plugins/list", json!({}), Conv::Plugins),
+        "plugin/list" => Send("plugin/list", json!({}), Conv::Raw),
         "plugin/install" => {
             let name = text(params, "pluginName").unwrap_or_default();
             let catalog = text(params, "remoteMarketplaceName").or_else(|| text(params, "marketplaceName")).or_else(|| {
@@ -420,6 +418,23 @@ pub(super) const SAME_SHAPE: &[&str] = &[
     "messages/resolve",
     "compaction/state",
     "team/status",
+    "process/spawn",
+    "process/writeStdin",
+    "process/resizePty",
+    "process/kill",
+    "thread/readState/update",
+    "threadSection/list",
+    "threadSection/create",
+    "thread/section/move",
+    "memory/reset",
+    "marketplace/add",
+    "marketplace/remove",
+    "marketplace/upgrade",
+    "thread/approveGuardianDeniedActionById",
+    "skills/config/write",
+    "account/logout",
+    "accounts/resetCredit/consume",
+    "accounts/resetCredit/history",
 ];
 
 /// The server's notices and the screens' names for them; their content is the event's `params`.
@@ -431,6 +446,11 @@ pub(super) const NOTICES: &[(&str, &str)] = &[
     ("compaction_event", "inocode/compaction/event"),
     ("messages_appended", "inocode/messages/appended"),
     ("team_updated", "inocode/team/updated"),
+    ("process_outputDelta", "process/outputDelta"),
+    ("process_exited", "process/exited"),
+    ("thread_readState_changed", "thread/readState/changed"),
+    ("thread_section_changed", "thread/section/changed"),
+    ("item_autoApprovalReview_completed", "item/autoApprovalReview/completed"),
 ];
 
 fn static_name(name: &str) -> &'static str {
@@ -504,7 +524,7 @@ fn config_write(params: &Value) -> Translation {
 }
 
 /// `config/value/write` keys inocode-server keeps under that method itself.
-pub(super) const SETTING_KEYS: &[&str] = &[];
+pub(super) const SETTING_KEYS: &[&str] = &["mcp_servers"];
 
 fn threads_of(result: &Value) -> Vec<&Value> {
     result.get("threads").and_then(Value::as_array).map(|a| a.iter().collect()).unwrap_or_default()
@@ -535,7 +555,11 @@ pub(super) fn convert(conv: Conv, mut results: Vec<Value>, ctx: &mut Ctx) -> Res
                         ctx.projects.insert(id, p.to_string());
                     }
                     let status = s(t, "status");
+                    let section = t.get("section").filter(|v| v.is_object()).map(|v| {
+                        json!({ "id": v.get("section_id").map(|i| i.to_string().trim_matches('"').to_string()), "name": v.get("name") })
+                    });
                     json!({
+                        "section": section,
                         "id": id.to_string(),
                         "name": title,
                         "preview": title,
@@ -550,7 +574,15 @@ pub(super) fn convert(conv: Conv, mut results: Vec<Value>, ctx: &mut Ctx) -> Res
                     })
                 })
                 .collect();
-            json!({ "data": data, "nextCursor": null })
+            let read: serde_json::Map<String, Value> = threads_of(&result)
+                .into_iter()
+                .map(|t| {
+                    let id = t.get("thread_id").and_then(Value::as_i64).unwrap_or(0).to_string();
+                    let unread = t.get("unread").and_then(Value::as_bool).unwrap_or(false);
+                    (id, json!({ "firstUnread": if unread { json!(true) } else { Value::Null }, "revision": t.get("read_revision") }))
+                })
+                .collect();
+            json!({ "data": data, "nextCursor": null, "readStates": read })
         }
         Conv::Projects => {
             let mut seen: Vec<String> = Vec::new();
@@ -718,7 +750,6 @@ pub(super) fn convert(conv: Conv, mut results: Vec<Value>, ctx: &mut Ctx) -> Res
             json!({ "entries": entries })
         }
         Conv::File => json!({ "dataBase64": result.get("data").cloned().unwrap_or_else(|| json!("")) }),
-        Conv::Plugins => plugins(&result),
         Conv::Mcp => mcp(&result),
         Conv::Hooks => hooks(&result),
         Conv::Skills => {
@@ -950,60 +981,6 @@ fn accounts(list: &Value, pool: &Value, ctx: &mut Ctx) -> Value {
         })
         .collect();
     json!({ "accounts": out })
-}
-
-fn plugins(result: &Value) -> Value {
-    let mut catalogs: Vec<(String, Vec<Value>)> = Vec::new();
-    for p in result.get("plugins").and_then(Value::as_array).into_iter().flatten() {
-        let catalog = s(p, "catalog").to_string();
-        let item = json!({
-            "id": s(p, "id"),
-            "name": s(p, "name"),
-            "interface": { "displayName": s(p, "name"), "shortDescription": p.get("description").cloned().unwrap_or(Value::Null) },
-            "installed": p.get("installed").and_then(Value::as_bool).unwrap_or(true),
-            "enabled": p.get("enabled").and_then(Value::as_bool).unwrap_or(false),
-        });
-        match catalogs.iter_mut().find(|c| c.0 == catalog) {
-            Some(c) => c.1.push(item),
-            None => catalogs.push((catalog, vec![item])),
-        }
-    }
-    for c in result.get("catalogs").and_then(Value::as_array).into_iter().flatten() {
-        let name = s(c, "name").to_string();
-        let entries: Vec<Value> = c
-            .get("plugins")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .map(|p| {
-                json!({
-                    "id": format!("{}@{name}", s(p, "name")),
-                    "name": s(p, "name"),
-                    "interface": { "displayName": s(p, "name"), "shortDescription": p.get("description").cloned().unwrap_or(Value::Null) },
-                    "installed": p.get("installed").and_then(Value::as_bool).unwrap_or(false),
-                    "enabled": p.get("enabled").and_then(Value::as_bool).unwrap_or(false),
-                })
-            })
-            .collect();
-        match catalogs.iter_mut().find(|x| x.0 == name) {
-            Some(x) => {
-                for e in entries {
-                    if !x.1.iter().any(|i| i["id"] == e["id"]) {
-                        x.1.push(e);
-                    }
-                }
-            }
-            None => catalogs.push((name, entries)),
-        }
-    }
-    json!({
-        "marketplaces": catalogs.into_iter().map(|(name, plugins)| json!({
-            "name": name, "interface": { "displayName": name }, "plugins": plugins,
-        })).collect::<Vec<_>>(),
-        "marketplaceLoadErrors": result.get("unavailable_catalogs").and_then(Value::as_array).map(|a| a.iter().map(|c| json!({
-            "marketplaceName": c.as_str().unwrap_or(""), "message": "読み込めませんでした",
-        })).collect::<Vec<_>>()).unwrap_or_default(),
-    })
 }
 
 fn mcp(result: &Value) -> Value {

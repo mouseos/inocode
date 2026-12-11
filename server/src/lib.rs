@@ -42,6 +42,8 @@ use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::WebSocketStream;
 
+mod gui_thread;
+
 /// The answer to request `id`: its result, or the error it ended with.
 macro_rules! reply {
     ($id:expr, $outcome:expr) => {
@@ -889,6 +891,16 @@ async fn dispatch(
             let params = request.params.clone().unwrap_or_else(|| json!({}));
             tokio::spawn(async move {
                 let payload = reply!(id, core.kb_request(&method, &params).await);
+                let _ = send(&queue, stream_id, payload).await;
+            });
+            true
+        }
+        method if gui_thread::METHODS.contains(&method) => {
+            // Terminals, the store, plugin files and git: off the read loop
+            // like the thread requests.
+            let (id, core, queue) = (request.id, Arc::clone(core), queue.clone());
+            tokio::spawn(async move {
+                let payload = reply!(id, gui_thread::gui_request(request, &core).await);
                 let _ = send(&queue, stream_id, payload).await;
             });
             true
@@ -2854,6 +2866,9 @@ async fn relay_threads(
                             {
                                 EventPayload::notice(id, event, None, params)
                             }
+                            (None, Activity::Notify { event, params }) => {
+                                EventPayload::notify(id, event, params)
+                            }
                             (None, _) => continue,
                             (Some(watched), _) if watched != of => continue,
                             (Some(_), Activity::Changed(ThreadChange::Deleted)) => {
@@ -2889,6 +2904,7 @@ async fn relay_threads(
                             (Some(_), Activity::Background(work)) => {
                                 EventPayload::carrying(id, "background", work)
                             }
+                            (Some(_), Activity::Notify { .. }) => continue,
                             (Some(_), Activity::Notice(event, params)) => {
                                 EventPayload::notice(id, event, None, params)
                             }
@@ -2940,6 +2956,9 @@ fn turn_event(id: u64, event: TurnEvent) -> EventPayload {
         TurnEvent::Diff(diff) => EventPayload::diff(id, diff),
         TurnEvent::PlanMode(on) => EventPayload::plan_mode(id, on),
         TurnEvent::Refused(refused) => EventPayload::carrying(id, "refused", refused),
+        TurnEvent::ReviewDenied(denied) => {
+            EventPayload::notify(id, "item_autoApprovalReview_completed", denied)
+        }
     }
 }
 

@@ -10,6 +10,7 @@ mod commands_tcp;
 mod compaction_tcp;
 mod company_tcp;
 mod deepai_flows;
+mod gui_thread_tcp;
 mod import_command;
 mod kb_tcp;
 mod live_api;

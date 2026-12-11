@@ -25,6 +25,13 @@ pub struct ThreadSummary {
     pub archived: bool,
     /// The group it is in: its project's, or its own when it has no project.
     pub group_id: Option<i64>,
+    /// Whether it has replies the person has not read, or was marked unread.
+    pub unread: bool,
+    /// Changes whenever `unread` may change; a mark is refused when it is
+    /// given one that is no longer current.
+    pub read_revision: String,
+    /// The section the person put it in: its id and name.
+    pub section: Option<(i64, String)>,
 }
 
 /// The requests to models a thread made, added up.
@@ -67,7 +74,11 @@ const SUMMARY_SELECT: &str = "SELECT s.id, p.key, s.title, s.created,
         COALESCE((SELECT MAX(m.created) FROM messages m WHERE m.session_id = s.id), s.created)
             AS last_activity,
         (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id), s.archived,
-        CASE WHEN s.project_id IS NULL THEN s.group_id ELSE p.group_id END
+        CASE WHEN s.project_id IS NULL THEN s.group_id ELSE p.group_id END,
+        COALESCE(s.read_seq, 0), s.marked_unread,
+        COALESCE((SELECT MAX(m.seq) FROM messages m
+                  WHERE m.session_id = s.id AND m.role = 'assistant'), 0),
+        s.section_id, (SELECT name FROM sections WHERE id = s.section_id)
      FROM sessions s LEFT JOIN projects p ON p.id = s.project_id";
 
 fn summary_row(row: &rusqlite::Row) -> rusqlite::Result<ThreadSummary> {
@@ -80,6 +91,15 @@ fn summary_row(row: &rusqlite::Row) -> rusqlite::Result<ThreadSummary> {
         messages: row.get(5)?,
         archived: row.get(6)?,
         group_id: row.get(7)?,
+        unread: crate::store_marks::unread(row.get(8)?, row.get(9)?, row.get(10)?),
+        read_revision: crate::store_marks::revision(row.get(8)?, row.get(9)?, row.get(10)?),
+        section: match (
+            row.get::<_, Option<i64>>(11)?,
+            row.get::<_, Option<String>>(12)?,
+        ) {
+            (Some(id), Some(name)) => Some((id, name)),
+            _ => None,
+        },
     })
 }
 
@@ -510,6 +530,7 @@ impl Store {
                 "delegations",
                 "snapshots",
                 "allowances",
+                "review_denials",
                 "queue",
                 "pool_affinity",
                 "imports",

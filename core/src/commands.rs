@@ -175,6 +175,8 @@ const STRATEGIES: &[&str] = &["quota", "round-robin", "fill-first", "reset-first
 const SERVICES: &[&str] = &["google", "edge", "firefox", "chromium"];
 const SPEECH: &[&str] = &["claude", "chatgpt", "google"];
 const BUCKETS: &[&str] = &["hour", "day"];
+/// The section `/pin` puts a thread in; the GUI pins by the same name.
+const PINNED: &str = "Pinned";
 
 /// The built-in commands. Their names and aliases cannot be taken by any
 /// other command.
@@ -298,8 +300,52 @@ pub const BUILTINS: &[Builtin] = &[
                 Now,
             ),
             sub("stop", "Stop the goal.", &[], Now),
+            sub(
+                "pause",
+                "Set the goal aside: no work goes on until it is resumed.",
+                &[],
+                Now,
+            ),
+            sub(
+                "resume",
+                "Take the paused goal up again; the next turn works on it.",
+                &[],
+                Now,
+            ),
         ],
         Some("status"),
+    ),
+    builtin(
+        "approve",
+        "Allow a call the reviewer refused in this thread; the model is told it may run it.",
+        &[form(
+            "Allow the latest refused call, or the one numbered.",
+            &[optional("number", Number)],
+            Now,
+        )],
+        None,
+    ),
+    builtin(
+        "pin",
+        "Pin this thread: put it in the section Pinned.",
+        &[form("Pin the thread.", &[], Now)],
+        None,
+    ),
+    builtin(
+        "unpin",
+        "Take this thread out of its section.",
+        &[form("Unpin the thread.", &[], Now)],
+        None,
+    ),
+    builtin(
+        "mark",
+        "Mark this thread read or unread.",
+        &[form(
+            "Mark the thread.",
+            &[arg("state", Of(&["read", "unread"]))],
+            Now,
+        )],
+        None,
     ),
     builtin(
         "plan",
@@ -381,6 +427,12 @@ pub const BUILTINS: &[Builtin] = &[
                 "retire",
                 "Mark a note as no longer used; it is kept.",
                 NUMBER,
+                Now,
+            ),
+            sub(
+                "reset",
+                "Delete every lesson and method, in every project; it cannot be undone.",
+                &[arg("confirm", Of(&["confirm"]))],
                 Now,
             ),
         ],
@@ -992,6 +1044,27 @@ pub const BUILTINS: &[Builtin] = &[
                 &[arg("plugin", Text)],
                 Now,
             ),
+        ],
+        Some("list"),
+    ),
+    builtin(
+        "catalogs",
+        "The plugin catalogs: list them with their plugins, add or remove one, fetch them again.",
+        &[
+            sub("list", "The catalogs and their plugins.", &[], Now),
+            sub(
+                "add",
+                "Add a catalog: a git repository URL or the absolute path of a folder.",
+                &[arg("source", Text)],
+                Now,
+            ),
+            sub(
+                "remove",
+                "Remove a catalog that was added; its plugins stay installed.",
+                &[arg("name", Text)],
+                Now,
+            ),
+            sub("update", "Fetch every catalog again.", &[], Now),
         ],
         Some("list"),
     ),
@@ -1950,6 +2023,9 @@ fn summary_view(summary: &ThreadSummary) -> Value {
         "messages": summary.messages,
         "archived": summary.archived,
         "group_id": summary.group_id,
+        "unread": summary.unread,
+        "read_revision": summary.read_revision,
+        "section": summary.section.as_ref().map(|(id, name)| json!({ "section_id": id, "name": name })),
     })
 }
 
@@ -2580,6 +2656,39 @@ impl Core {
                 }));
             }
             ("goal", Some("status")) => self.goal_status(thread).await?,
+            ("goal", Some("pause")) => json!({ "goal": self.pause_goal(thread).await? }),
+            ("goal", Some("resume")) => json!({ "goal": self.resume_goal(thread).await? }),
+            ("approve", _) => {
+                let number = match value(0) {
+                    Some(number) => Some(
+                        number
+                            .parse()
+                            .map_err(|_| invalid("give the refused call's number"))?,
+                    ),
+                    None => None,
+                };
+                self.approve_denied(thread, number).await?
+            }
+            ("pin", _) => {
+                let sections = store.sections().await?;
+                let pinned = match sections.into_iter().find(|section| section.name == PINNED) {
+                    Some(section) => section,
+                    None => store.create_section(PINNED).await?,
+                };
+                self.move_to_section(thread, Some(pinned.section_id))
+                    .await?
+            }
+            ("unpin", _) => self.move_to_section(thread, None).await?,
+            ("mark", _) => {
+                self.mark_read(thread, value(0) == Some("read"), None)
+                    .await?
+            }
+            ("catalogs", Some("add")) => self.add_catalog(value(0).unwrap_or_default()).await?,
+            ("catalogs", Some("remove")) => {
+                self.remove_catalog(value(0).unwrap_or_default()).await?
+            }
+            ("catalogs", Some("update")) => self.upgrade_catalogs().await?,
+            ("catalogs", _) => self.marketplaces().await?,
             ("goal", Some(_)) => json!({ "goal": self.stop_goal(thread).await? }),
             ("plan", Some(sub)) => {
                 let settings = self
@@ -3285,6 +3394,7 @@ impl Core {
                 store.set_status(note.id, "retired").await?;
                 Ok(json!({ "id": note.id.0, "status": "retired" }))
             }
+            Some("reset") => Ok(json!({ "deleted": store.reset_memory().await? })),
             _ => {
                 let notes: Vec<Value> = store
                     .notes_of(project, kinds, 100)
