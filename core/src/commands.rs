@@ -674,6 +674,31 @@ pub const BUILTINS: &[Builtin] = &[
         None,
     ),
     builtin(
+        "flags",
+        "The settings screen's switches: the colleague, the rule guard, lessons and notes in \
+         recall, notes of evidence, and the team screen's events.",
+        &[form(
+            "The switches, or turn one on or off.",
+            &[
+                optional("flag", Of(&crate::flags::FLAGS)),
+                optional("on", Of(ON_OFF)),
+            ],
+            Now,
+        )],
+        None,
+    ),
+    builtin(
+        "params",
+        "The settings screen's values: the colleague's model and thresholds, and the failed \
+         compactions after which a turn stops compacting by itself (0: no limit).",
+        &[form(
+            "The values with their defaults, or set one to a value or default.",
+            &[optional("param", Text), optional("value", Text)],
+            Now,
+        )],
+        None,
+    ),
+    builtin(
         "providers",
         "The providers, and adding, changing and removing them.",
         &[
@@ -2812,6 +2837,35 @@ impl Core {
                     json!({ "roles": settings["roles"], "applies": "next_turn" })
                 }
             },
+            ("flags", _) => match (value(0), value(1)) {
+                (None, _) => self.flags_read().await?,
+                (Some(_), None) => return Err(invalid("give on or off").into()),
+                (Some(flag), Some(on)) => {
+                    let mut flags = self
+                        .flags_write(&json!({ "key": flag, "value": on == "on" }))
+                        .await?;
+                    flags["applies"] = json!("next_turn");
+                    flags
+                }
+            },
+            ("params", _) => match (value(0), value(1)) {
+                (None, _) => self.params_read().await?,
+                (Some(_), None) => return Err(invalid("give the value, or default").into()),
+                (Some(param), Some(text)) => {
+                    let value = match text {
+                        "default" => Value::Null,
+                        text if param == crate::flags::MODEL => json!(text),
+                        text => text.parse::<u64>().map(Value::from).map_err(|_| {
+                            invalid(format!("{param} takes a whole number, or default"))
+                        })?,
+                    };
+                    let mut params = self
+                        .params_write(&json!({ "key": param, "value": value }))
+                        .await?;
+                    params["applies"] = json!("next_turn");
+                    params
+                }
+            },
             ("providers", Some("list")) => self.providers().await?,
             ("providers", Some("add")) => {
                 self.add_provider(&json!({ "id": value(0), "kind": value(1) }))
@@ -3172,8 +3226,16 @@ impl Core {
             crate::Activity::Event(turn::TurnEvent::CompactionEnded { seq: ended }),
         ));
         if let Ok(store) = self.store() {
-            crate::team::compaction_event(store, thread, compacted.is_ok(), false, "/compact")
-                .await;
+            let record = self.tuning().await.map_or(true, |tuning| tuning.metrics);
+            crate::team::compaction_event(
+                store,
+                thread,
+                compacted.is_ok(),
+                false,
+                "/compact",
+                record,
+            )
+            .await;
         }
         said.extend(
             self.run_hooks(

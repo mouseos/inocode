@@ -981,6 +981,7 @@ pub(crate) struct Lead<'a> {
     pub explorer: Option<Arc<Llm>>,
     pub checker: Option<Arc<Llm>>,
     pub colleague: Option<Arc<Llm>>,
+    pub tuning: crate::flags::Tuning,
     pub company: Arc<Company>,
     /// The person's request of the delegating turn.
     pub request: String,
@@ -1090,6 +1091,7 @@ async fn run_delegated(lead: &Lead<'_>, call_id: &str, arguments: &str) -> Deleg
         title: None,
         refused: Vec::new(),
         stay_after: crate::settings::DEFAULT_STAY_AFTER,
+        tuning: lead.tuning,
     };
     let (_steer, steer) = mpsc::unbounded_channel();
     let _ = lead

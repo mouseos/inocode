@@ -19,7 +19,7 @@ const PARAM_LABELS: [(&str, &str); 14] = [
     ("advisor.model", "相談役のモデル"),
     ("advisor.same_failure_k", "同じ失敗の回数"),
     ("advisor.repeat_n", "同じ操作の回数"),
-    ("advisor.no_progress_turns", "進捗なしのターン数"),
+    ("advisor.no_progress_turns", "進捗なしの手数"),
     ("advisor.alternation_len", "往復の長さ"),
     ("compaction.reattach_files", "再添付のファイル数"),
     ("compaction.reattach_tokens", "再添付のトークン上限"),
@@ -209,7 +209,7 @@ thread_local! {
     static PARAMS: RefCell<Vec<Param>> = RefCell::new(Vec::new());
 }
 
-/// 契約書 2 章のキー(表示順)と日本語ラベル。
+/// 契約書 2 章のキー(表示順)と日本語ラベル。出すのはサーバーが flags/read で返したキーだけ。
 const FLAGS: [(&str, &str); 11] = [
     ("metrics.enabled", "測定の記録"),
     ("wait.event_driven", "完了のイベント通知"),
@@ -225,8 +225,8 @@ const FLAGS: [(&str, &str); 11] = [
 ];
 
 thread_local! {
-    /// Current value per flag (config.toml keys that are absent count as on).
-    static VALUES: RefCell<Vec<bool>> = RefCell::new(vec![true; FLAGS.len()]);
+    /// The flags the server's flags/read answered with, in display order, and whether each is on.
+    static VALUES: RefCell<Vec<(String, bool)>> = RefCell::new(Vec::new());
 }
 
 pub fn install(app: &AppWindow, host: &Host) {
@@ -237,10 +237,12 @@ pub fn install(app: &AppWindow, host: &Host) {
     let weak = app.as_weak();
     app.global::<SettingsTabState>().on_set_flag(move |key, on| {
         let Some(app) = weak.upgrade() else { return };
-        if let Some(i) = FLAGS.iter().position(|(k, _)| *k == key.as_str()) {
-            VALUES.with(|v| v.borrow_mut()[i] = on);
-            render(&app);
-        }
+        VALUES.with(|v| {
+            if let Some(x) = v.borrow_mut().iter_mut().find(|(k, _)| *k == key.as_str()) {
+                x.1 = on;
+            }
+        });
+        render(&app);
         write_host.rpc(TAG_WRITE, "inocode/flags/write", json!({ "key": key.as_str(), "value": on }));
     });
     let host = host.clone();
@@ -276,13 +278,7 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
             host.rpc(TAG_PARAMS_READ, "inocode/params/read", json!({}));
         }
         (TAG_READ, Ok(v)) => {
-            let flags = v.get("flags").unwrap_or(&Value::Null);
-            VALUES.with(|vals| {
-                let mut vals = vals.borrow_mut();
-                for (i, (key, _)) in FLAGS.iter().enumerate() {
-                    vals[i] = flags.get(*key).and_then(Value::as_bool).unwrap_or(true);
-                }
-            });
+            VALUES.with(|vals| *vals.borrow_mut() = parse_flags(v));
             state.set_error("".into());
             render(app);
         }
@@ -297,13 +293,25 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
     }
 }
 
+/// The flags of a flags/read answer, in FLAGS order; keys not in FLAGS come last.
+fn parse_flags(result: &Value) -> Vec<(String, bool)> {
+    let mut flags: Vec<(String, bool)> = result
+        .get("flags")
+        .and_then(Value::as_object)
+        .map(|o| o.iter().filter_map(|(k, v)| Some((k.clone(), v.as_bool()?))).collect())
+        .unwrap_or_default();
+    flags.sort_by_key(|(k, _)| (FLAGS.iter().position(|(f, _)| f == k).unwrap_or(usize::MAX), k.clone()));
+    flags
+}
+
 fn render(app: &AppWindow) {
     let rows: Vec<FlagRow> = VALUES.with(|vals| {
-        let vals = vals.borrow();
-        FLAGS
+        vals.borrow()
             .iter()
-            .enumerate()
-            .map(|(i, (key, label))| FlagRow { key: (*key).into(), label: (*label).into(), on: vals[i] })
+            .map(|(key, on)| {
+                let label = FLAGS.iter().find(|(k, _)| k == key).map_or(key.as_str(), |(_, l)| l);
+                FlagRow { key: key.as_str().into(), label: label.into(), on: *on }
+            })
             .collect()
     });
     app.global::<SettingsTabState>().set_flags(ModelRc::from(Rc::new(VecModel::from(rows))));
@@ -331,6 +339,16 @@ mod tests {
         let f = list.iter().find(|p| p.key == "team.fork_turns_default").unwrap();
         assert_eq!(f.options, vec!["none", "all"]);
         assert_eq!(param_row(f).kind, 3);
+    }
+
+    #[test]
+    fn only_the_flags_the_server_answers_with_are_shown_in_order() {
+        let flags = parse_flags(&json!({"flags": {"metrics.enabled": true, "advisor.enabled": false, "zzz": true}}));
+        assert_eq!(
+            flags,
+            vec![("metrics.enabled".to_string(), true), ("advisor.enabled".to_string(), false), ("zzz".to_string(), true)]
+        );
+        assert!(parse_flags(&json!({})).is_empty());
     }
 
     #[test]

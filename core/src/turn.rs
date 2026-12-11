@@ -24,7 +24,7 @@ const RULES_FILE: &str = "AGENTS.md";
 /// Bytes of it given to the model (Codex `DEFAULT_PROJECT_DOC_MAX_BYTES`).
 const RULES_MAX_BYTES: usize = 32 * 1024;
 /// Identical failures of one call after which its result carries a warning.
-const REPEAT_WARNING: u32 = 3;
+pub(crate) const REPEAT_WARNING: u32 = 3;
 /// Characters of a must rule's own words given with a call it blocked.
 const BLOCKED_WORDS_CHARS: usize = 400;
 /// Answers cut at the output limit in a row that are each followed by a
@@ -432,6 +432,8 @@ pub struct Models {
     /// The turns refused one after another after which the thread stays
     /// on the model that answered.
     pub stay_after: u32,
+    /// The settings screen's switches and values, read once for the turn.
+    pub tuning: crate::flags::Tuning,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1008,6 +1010,8 @@ struct Thread<'a> {
     hook_stop: Option<String>,
     /// A `Stop` hook already had the turn go on.
     stop_hook_active: bool,
+    /// See [`Models::tuning`].
+    tuning: crate::flags::Tuning,
     /// See [`UsageReport::context_used`].
     context_used: Option<u64>,
 }
@@ -1324,7 +1328,7 @@ impl Thread<'_> {
             .ok()
             .and_then(|settings| crate::settings::Settings::from_value(&settings).ok())
             .is_none_or(|settings| settings.compaction.auto != Some(false));
-        if !auto {
+        if !auto || self.compaction_breaker_tripped().await {
             return Ok(Some(state));
         }
         self.hook(
@@ -1343,6 +1347,7 @@ impl Thread<'_> {
             compacted.is_ok(),
             true,
             "context window",
+            self.tuning.metrics,
         )
         .await;
         self.hook(
@@ -1588,6 +1593,17 @@ impl Thread<'_> {
         (text, is_error)
     }
 
+    /// Whether automatic compaction stops: the thread's failed compactions
+    /// in a row reached the settings' limit. The count is read from the
+    /// team screen's events, so without them (`metrics.enabled` off) it
+    /// never trips.
+    async fn compaction_breaker_tripped(&self) -> bool {
+        let limit = self.tuning.compaction_failures;
+        limit > 0
+            && self.tuning.metrics
+            && crate::team::compaction_failures(self.store, self.session).await >= limit
+    }
+
     /// [`Self::answer`] once the hooks before the call let it run.
     #[allow(clippy::too_many_arguments)]
     async fn answer_checked(
@@ -1599,11 +1615,15 @@ impl Thread<'_> {
         arguments: &str,
         usage: &mut TurnUsage,
     ) -> Answer {
-        let decision = match self
-            .store
-            .check_in(self.project, Some(self.session), name, arguments, None)
-            .await
-        {
+        let checked = match self.tuning.guard {
+            true => {
+                self.store
+                    .check_in(self.project, Some(self.session), name, arguments, None)
+                    .await
+            }
+            false => Ok(Decision::Allow),
+        };
+        let decision = match checked {
             Ok(decision) => decision,
             Err(error) => {
                 return (
@@ -1670,6 +1690,7 @@ impl Thread<'_> {
             events: Some(&self.events),
             call_id: Some(call_id),
             shown: &self.shown,
+            tuning: self.tuning,
             sampling: Some(crate::mcp::Sampling {
                 model: llm,
                 usage: &sampled,
@@ -2254,7 +2275,8 @@ impl Thread<'_> {
         let sign = match &call {
             crate::colleague::Call::Colleague(sign) | crate::colleague::Call::Person(sign) => sign,
         };
-        crate::team::advisor_event(self.store, self.session, sign.event()).await;
+        crate::team::advisor_event(self.store, self.session, sign.event(), self.tuning.metrics)
+            .await;
         match call {
             crate::colleague::Call::Colleague(sign) => {
                 let from = self.advised_from.min(self.conversation.messages.len());
@@ -2299,14 +2321,16 @@ impl Thread<'_> {
                 let event = serde_json::json!({
                     "kind": "advice", "model": colleague.model(), "text": advice,
                 });
-                crate::team::advisor_event(self.store, self.session, event).await;
+                crate::team::advisor_event(self.store, self.session, event, self.tuning.metrics)
+                    .await;
                 self.record(vec![message]).await?;
                 self.advised_from = self.conversation.messages.len();
                 Ok(Some(advice))
             }
             Err(error) => {
                 let event = serde_json::json!({ "kind": "error", "text": error });
-                crate::team::advisor_event(self.store, self.session, event).await;
+                crate::team::advisor_event(self.store, self.session, event, self.tuning.metrics)
+                    .await;
                 self.warnings
                     .push(format!("the colleague could not be asked: {error}"));
                 Ok(None)
@@ -2664,6 +2688,7 @@ impl Thread<'_> {
             events: None,
             call_id: None,
             shown: &self.shown,
+            tuning: self.tuning,
             sampling: None,
         };
         let checked = crate::goal::check(
@@ -2803,7 +2828,7 @@ impl Thread<'_> {
             .entry((name.to_string(), arguments.to_string(), content.clone()))
             .or_insert(0);
         *count += 1;
-        if *count < REPEAT_WARNING {
+        if *count < self.tuning.same_failure_k {
             return (content, true);
         }
         let warning = format!(
@@ -2869,11 +2894,15 @@ impl Thread<'_> {
         };
         let mut runnable = Vec::new();
         for (call, arguments) in calls {
-            match self
-                .store
-                .check(self.project, crate::company::DELEGATE, arguments, None)
-                .await
-            {
+            let checked = match self.tuning.guard {
+                true => {
+                    self.store
+                        .check(self.project, crate::company::DELEGATE, arguments, None)
+                        .await
+                }
+                false => Ok(Decision::Allow),
+            };
+            match checked {
                 Ok(Decision::Allow) => runnable.push((call, arguments)),
                 Ok(Decision::Block(rules)) => {
                     let text = self.blocked_answer(&rules).await;
@@ -2913,6 +2942,7 @@ impl Thread<'_> {
             explorer: self.explorer.clone(),
             checker: self.checker.clone(),
             colleague: self.colleague.clone(),
+            tuning: self.tuning,
             company,
             request: self.request.clone(),
             events: self.events.clone(),
@@ -3166,6 +3196,14 @@ pub async fn run(
             thread.colleague = models.colleague;
             thread.refused = models.refused;
             thread.stay_after = models.stay_after;
+            thread.tuning = models.tuning;
+            if !models.tuning.knowledge {
+                thread.lessons = None;
+            }
+            thread.monitor = crate::colleague::Monitor::new(
+                models.tuning.repeat_n,
+                models.tuning.no_progress_steps,
+            );
             if let Some(company) = &models.company {
                 thread.warnings.extend(company.warnings.iter().cloned());
             }
@@ -3264,7 +3302,7 @@ pub async fn run(
         })
         .collect();
     questions.append(&mut thread.escalations);
-    crate::team::clarifications(store, session, questions.len()).await;
+    crate::team::clarifications(store, session, questions.len(), thread.tuning.metrics).await;
     Outcome {
         ending,
         usage,
@@ -3666,6 +3704,7 @@ async fn open<'a>(
         hook_permission: None,
         hook_stop: None,
         stop_hook_active: false,
+        tuning: Default::default(),
     })
 }
 

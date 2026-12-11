@@ -311,11 +311,16 @@ async fn read_rounds(
 /// it run without asking, since a helper cannot ask the person, and only
 /// inside the project and the thread's own files.
 async fn permitted(context: &Context<'_>, name: &str, arguments: &str) -> Result<(), String> {
-    match context
-        .store
-        .check(context.project, name, arguments, None)
-        .await
-    {
+    let checked = match context.tuning.guard {
+        true => {
+            context
+                .store
+                .check(context.project, name, arguments, None)
+                .await
+        }
+        false => Ok(Decision::Allow),
+    };
+    match checked {
         Ok(Decision::Allow) => {}
         Ok(Decision::Block(_)) => return Err("Blocked by a project rule.".into()),
         Ok(Decision::Ask(_)) => {

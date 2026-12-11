@@ -528,3 +528,253 @@ async fn a_spend_without_an_answer_can_be_retried_with_its_operation() {
     })
     .await;
 }
+
+fn settings_file(folder: &std::path::Path) -> Value {
+    serde_json::from_str(&std::fs::read_to_string(folder.join("settings.json")).expect("settings"))
+        .expect("json")
+}
+
+fn param<'a>(listed: &'a Value, key: &str) -> &'a Value {
+    listed["result"]["params"]
+        .as_array()
+        .expect("params")
+        .iter()
+        .find(|param| param["key"] == key)
+        .expect("listed")
+}
+
+#[tokio::test]
+async fn flags_and_params_are_read_and_written_with_their_defaults_left_out() {
+    with_timeout(async {
+        let folder = folder();
+        let core = core_for(&folder, "http://127.0.0.1:9/v1", false).await;
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+
+        let flags = request(&mut client, 2, "flags/read", json!({})).await;
+        let flags = flags["result"]["flags"].as_object().expect("flags").clone();
+        let mut keys: Vec<&str> = flags.keys().map(String::as_str).collect();
+        keys.sort_unstable();
+        assert_eq!(
+            keys,
+            [
+                "advisor.enabled",
+                "evidence.enabled",
+                "knowledge.enabled",
+                "knowledge.guard",
+                "metrics.enabled"
+            ]
+        );
+        assert!(flags.values().all(|on| on == true));
+
+        let off = request(
+            &mut client,
+            3,
+            "flags/write",
+            json!({"key": "metrics.enabled", "value": false}),
+        )
+        .await;
+        assert_eq!(off["result"]["flags"]["metrics.enabled"], false, "{off}");
+        assert_eq!(
+            settings_file(&folder)["flags"],
+            json!({"metrics.enabled": false})
+        );
+        request(
+            &mut client,
+            4,
+            "flags/write",
+            json!({"key": "metrics.enabled", "value": true}),
+        )
+        .await;
+        assert_eq!(
+            settings_file(&folder).get("flags"),
+            None,
+            "the default is not kept"
+        );
+
+        let listed = request(&mut client, 5, "params/read", json!({})).await;
+        assert_eq!(
+            listed["result"]["params"].as_array().expect("params").len(),
+            5
+        );
+        assert_eq!(
+            param(&listed, "advisor.model"),
+            &json!({"key": "advisor.model", "kind": "string", "value": "", "default": ""})
+        );
+        assert_eq!(param(&listed, "advisor.no_progress_turns")["default"], 7);
+        assert_eq!(
+            param(&listed, "compaction.max_consecutive_failures")["value"],
+            0
+        );
+
+        let set = request(
+            &mut client,
+            6,
+            "params/write",
+            json!({"key": "advisor.repeat_n", "value": 4}),
+        )
+        .await;
+        assert_eq!(param(&set, "advisor.repeat_n")["value"], 4, "{set}");
+        assert_eq!(
+            settings_file(&folder)["params"],
+            json!({"advisor.repeat_n": 4})
+        );
+        request(
+            &mut client,
+            7,
+            "params/write",
+            json!({"key": "advisor.repeat_n", "value": null}),
+        )
+        .await;
+        assert_eq!(settings_file(&folder).get("params"), None);
+
+        let model = request(
+            &mut client,
+            8,
+            "params/write",
+            json!({"key": "advisor.model", "value": "gpt-colleague"}),
+        )
+        .await;
+        assert_eq!(
+            param(&model, "advisor.model")["value"],
+            "gpt-colleague",
+            "{model}"
+        );
+        assert_eq!(
+            settings_file(&folder)["roles"]["colleague"],
+            json!({"provider": "gpt", "model": "gpt-colleague"})
+        );
+        request(
+            &mut client,
+            9,
+            "params/write",
+            json!({"key": "advisor.model", "value": ""}),
+        )
+        .await;
+        assert_eq!(settings_file(&folder)["roles"].get("colleague"), None);
+
+        let limit = request(
+            &mut client,
+            10,
+            "params/write",
+            json!({"key": "compaction.max_consecutive_failures", "value": 2}),
+        )
+        .await;
+        assert!(limit.get("error").is_none(), "{limit}");
+        let thread = thread(&mut client).await;
+        let state = request(
+            &mut client,
+            11,
+            "compaction/state",
+            json!({"threadId": thread.to_string()}),
+        )
+        .await;
+        assert_eq!(state["result"]["maxFailures"], 2, "{state}");
+        assert_eq!(state["result"]["breakerTripped"], false);
+
+        let before = settings_file(&folder);
+        for (id, method, params) in [
+            (
+                12,
+                "flags/write",
+                json!({"key": "wait.event_driven", "value": false}),
+            ),
+            (
+                13,
+                "flags/write",
+                json!({"key": "advisor.enabled", "value": "off"}),
+            ),
+            (
+                14,
+                "params/write",
+                json!({"key": "advisor.repeat_n", "value": 0}),
+            ),
+            (
+                15,
+                "params/write",
+                json!({"key": "advisor.repeat_n", "value": 101}),
+            ),
+            (
+                16,
+                "params/write",
+                json!({"key": "advisor.repeat_n", "value": "4"}),
+            ),
+            (
+                17,
+                "params/write",
+                json!({"key": "team.task_secs", "value": 60}),
+            ),
+            (
+                18,
+                "params/write",
+                json!({"key": "advisor.model", "value": 3}),
+            ),
+        ] {
+            let refused = request(&mut client, id, method, params).await;
+            assert_eq!(refused["error"]["code"], "invalid_params", "{refused}");
+        }
+        assert_eq!(settings_file(&folder), before, "nothing is written");
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn the_flags_and_params_commands_show_and_change_the_same_settings() {
+    with_timeout(async {
+        let folder = folder();
+        let core = core_for(&folder, "http://127.0.0.1:9/v1", false).await;
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let thread = thread(&mut client).await;
+
+        let listed = command(&mut client, 2, thread, "/flags").await;
+        assert_eq!(
+            listed["result"]["flags"]["knowledge.guard"], true,
+            "{listed}"
+        );
+        let off = command(&mut client, 3, thread, "/flags knowledge.guard off").await;
+        assert_eq!(off["result"]["flags"]["knowledge.guard"], false, "{off}");
+        assert_eq!(off["result"]["applies"], "next_turn");
+        assert_eq!(
+            settings_file(&folder)["flags"],
+            json!({"knowledge.guard": false})
+        );
+        let missing = command(&mut client, 4, thread, "/flags knowledge.guard").await;
+        assert_eq!(missing["error"]["code"], "invalid_arguments", "{missing}");
+        let unknown = command(&mut client, 5, thread, "/flags protocol.enabled off").await;
+        assert!(unknown.get("error").is_some(), "{unknown}");
+
+        let set = command(&mut client, 6, thread, "/params advisor.same_failure_k 5").await;
+        assert_eq!(param(&set, "advisor.same_failure_k")["value"], 5, "{set}");
+        assert_eq!(
+            settings_file(&folder)["params"],
+            json!({"advisor.same_failure_k": 5})
+        );
+        let back = command(
+            &mut client,
+            7,
+            thread,
+            "/params advisor.same_failure_k default",
+        )
+        .await;
+        assert_eq!(param(&back, "advisor.same_failure_k")["value"], 3, "{back}");
+        assert_eq!(settings_file(&folder).get("params"), None);
+        let model = command(
+            &mut client,
+            8,
+            thread,
+            "/params advisor.model gpt-colleague",
+        )
+        .await;
+        assert_eq!(
+            param(&model, "advisor.model")["value"],
+            "gpt-colleague",
+            "{model}"
+        );
+        let shown = command(&mut client, 9, thread, "/params").await;
+        assert_eq!(param(&shown, "advisor.model")["value"], "gpt-colleague");
+        let bad = command(&mut client, 10, thread, "/params advisor.repeat_n many").await;
+        assert_eq!(bad["error"]["code"], "invalid_arguments", "{bad}");
+    })
+    .await;
+}

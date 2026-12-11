@@ -261,6 +261,7 @@ mod tests {
             shown: &shown,
             events: None,
             call_id: None,
+            tuning: Default::default(),
             sampling: None,
         };
         let call = |quote: &str, message: i64| {

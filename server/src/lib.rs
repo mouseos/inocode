@@ -850,6 +850,10 @@ async fn dispatch(
         | "mcp/project/allow"
         | "config/value/write"
         | "skills/config/write"
+        | "flags/read"
+        | "flags/write"
+        | "params/read"
+        | "params/write"
         | "import/mcp/list"
         | "import/mcp"
         | "import/plugins/list"
@@ -2028,6 +2032,11 @@ async fn screen_request(method: &str, params: &Value, core: &Core) -> Result<Val
         "mcp/project/allow" => core.mcp_project_allow(params).await,
         "config/value/write" => core.config_value_write(params).await,
         "skills/config/write" => core.skills_config_write(params).await,
+        // The settings screen's switches and values (docs/evidence/settings-screen.md).
+        "flags/read" => core.flags_read().await,
+        "flags/write" => core.flags_write(params).await,
+        "params/read" => core.params_read().await,
+        "params/write" => core.params_write(params).await,
         "import/mcp/list" => core.import_mcp_list(params).await,
         "import/mcp" => core.import_mcp(params).await,
         "import/plugins/list" => core.import_plugins_list().await,

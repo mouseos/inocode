@@ -451,6 +451,55 @@ async fn a_blocked_call_is_told_the_rule_in_its_words_and_a_second_one_to_stop_t
     .await;
 }
 
+#[tokio::test]
+async fn with_the_rule_guard_turned_off_a_rule_no_longer_blocks_the_call() {
+    with_timeout(async {
+        let project = database().with_extension("project");
+        std::fs::create_dir_all(&project).expect("project");
+        std::fs::write(project.join("guarded.txt"), "the guarded words").expect("file");
+        let mock = scripted(vec![tool_turn(
+            "r1",
+            "read",
+            json!({"path": "guarded.txt"}),
+        )])
+        .await;
+        let (core, store) = core_and_store(&mock).await;
+        let rule = store
+            .add_rule(None, "Never read guarded.txt; it is kept for the person.")
+            .await
+            .expect("rule");
+        store
+            .propose_enforcement(
+                rule,
+                inocode_core::rules::Enforcement {
+                    tool: "read".into(),
+                    patterns: vec!["guarded.txt".into()],
+                    action: inocode_core::rules::Action::Block,
+                },
+            )
+            .await
+            .expect("propose");
+        store.approve_enforcement(rule).await.expect("approve");
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let off = call(
+            &mut client,
+            9,
+            json!({"id": 9, "method": "flags/write",
+                   "params": {"key": "knowledge.guard", "value": false}}),
+        )
+        .await;
+        assert_eq!(off["result"]["flags"]["knowledge.guard"], false, "{off}");
+        let thread = project_thread(&mut client, &project).await;
+
+        let events = turn(&mut client, 2, thread, "read the file").await;
+        let results = tool_results(&events);
+        assert_eq!(results.len(), 1, "{results:?}");
+        assert!(results[0].contains("the guarded words"), "{}", results[0]);
+    })
+    .await;
+}
+
 /// Reads frames of `turn/start` on `stream_id` until its first approval
 /// prompt; that prompt.
 async fn until_prompt(client: &mut Client, stream_id: u64) -> Value {
@@ -738,6 +787,62 @@ async fn a_colleague_advises_when_the_same_call_is_made_a_third_time() {
         let next = chats[4].body["messages"].to_string();
         assert!(next.contains("A colleague (colleague-model) was asked because you made the same call to read 3 times. Their advice:\\nUse an absolute path."), "{next}");
         assert_eq!(chats[4].body["model"], "test-model");
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn the_settings_screen_asks_the_colleague_sooner_and_turns_it_off() {
+    with_timeout(async {
+        let read = json!({"path": "a.txt"});
+        let mock = scripted(vec![
+            tool_turn("r1", "read", read.clone()),
+            tool_turn("r2", "read", read.clone()),
+            vec![
+                sse_delta("Use an absolute path."),
+                finish("stop"),
+                sse_done(),
+            ],
+            vec![sse_delta("done"), finish("stop"), sse_done()],
+            tool_turn("r4", "read", read.clone()),
+            tool_turn("r5", "read", read.clone()),
+            tool_turn("r6", "read", read),
+        ])
+        .await;
+        let core = core_with_colleague(&mock, json!({"model": "colleague-model"})).await;
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let set = call(
+            &mut client,
+            9,
+            json!({"id": 9, "method": "params/write",
+                   "params": {"key": "advisor.repeat_n", "value": 2}}),
+        )
+        .await;
+        assert!(set["result"]["params"].is_array(), "{set}");
+        let thread = thread(&mut client).await;
+
+        turn(&mut client, 2, thread, "check a.txt").await;
+        let asked = chats(&mock);
+        assert_eq!(asked.len(), 4);
+        assert_eq!(asked[2].body["model"], "colleague-model");
+        let question = asked[2].body["messages"][1]["content"].to_string();
+        assert!(question.contains("same arguments 2 times"), "{question}");
+
+        let off = call(
+            &mut client,
+            10,
+            json!({"id": 10, "method": "flags/write",
+                   "params": {"key": "advisor.enabled", "value": false}}),
+        )
+        .await;
+        assert_eq!(off["result"]["flags"]["advisor.enabled"], false, "{off}");
+        turn(&mut client, 3, thread, "check a.txt again").await;
+        let all = chats(&mock);
+        assert_eq!(all.len(), 8, "three calls and the answer, no colleague");
+        assert!(all[4..]
+            .iter()
+            .all(|chat| chat.body["model"] == "test-model"));
     })
     .await;
 }

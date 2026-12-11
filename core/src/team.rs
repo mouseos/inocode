@@ -506,12 +506,22 @@ pub(crate) async fn guard_fired(
 }
 
 /// Keeps an event of the colleague (`kind` `stall`, `advice` or `error`)
-/// and tells those watching `thread`.
-pub(crate) async fn advisor_event(store: &Store, thread: SessionId, mut event: Value) {
-    if let Err(error) = store
-        .record_team_event(Some(thread), ADVISOR, event.clone())
-        .await
-    {
+/// when `record`, and tells those watching `thread`.
+pub(crate) async fn advisor_event(
+    store: &Store,
+    thread: SessionId,
+    mut event: Value,
+    record: bool,
+) {
+    let kept = match record {
+        true => {
+            store
+                .record_team_event(Some(thread), ADVISOR, event.clone())
+                .await
+        }
+        false => Ok(()),
+    };
+    if let Err(error) = kept {
         eprintln!(
             "inocode: the colleague's event was not kept: {}",
             error.message
@@ -524,22 +534,29 @@ pub(crate) async fn advisor_event(store: &Store, thread: SessionId, mut event: V
         .send((thread, crate::Activity::Notice("advisor_event", event)));
 }
 
-/// Keeps a compaction of `thread` that `completed` or failed, and tells
-/// those watching it.
+/// The failed compactions in a row of `thread`, as its latest kept
+/// compaction says.
+pub(crate) async fn compaction_failures(store: &Store, thread: SessionId) -> u64 {
+    store
+        .team_events(COMPACTION, 0, Some(thread), 1)
+        .await
+        .ok()
+        .and_then(|mut events| events.pop())
+        .and_then(|event| event.data["consecutiveFailures"].as_u64())
+        .unwrap_or(0)
+}
+
+/// Keeps a compaction of `thread` that `completed` or failed when
+/// `record`, and tells those watching it.
 pub(crate) async fn compaction_event(
     store: &Store,
     thread: SessionId,
     completed: bool,
     auto: bool,
     reason: &str,
+    record: bool,
 ) {
-    let earlier = store
-        .team_events(COMPACTION, 0, Some(thread), 1)
-        .await
-        .ok()
-        .and_then(|mut events| events.pop())
-        .and_then(|event| event.data["consecutiveFailures"].as_u64())
-        .unwrap_or(0);
+    let earlier = compaction_failures(store, thread).await;
     let event = json!({
         "kind": if completed { "completed" } else { "failed" },
         "auto": auto,
@@ -548,10 +565,15 @@ pub(crate) async fn compaction_event(
         "pinnedRuleIds": [],
         "consecutiveFailures": if completed { 0 } else { earlier + 1 },
     });
-    if let Err(error) = store
-        .record_team_event(Some(thread), COMPACTION, event.clone())
-        .await
-    {
+    let kept = match record {
+        true => {
+            store
+                .record_team_event(Some(thread), COMPACTION, event.clone())
+                .await
+        }
+        false => Ok(()),
+    };
+    if let Err(error) = kept {
         eprintln!("inocode: the compaction was not kept: {}", error.message);
     }
     let mut told = event;
@@ -561,9 +583,10 @@ pub(crate) async fn compaction_event(
         .send((thread, crate::Activity::Notice("compaction_event", told)));
 }
 
-/// Keeps that a turn of `thread` put `count` questions to the person.
-pub(crate) async fn clarifications(store: &Store, thread: SessionId, count: usize) {
-    if count == 0 {
+/// Keeps that a turn of `thread` put `count` questions to the person,
+/// when `record`.
+pub(crate) async fn clarifications(store: &Store, thread: SessionId, count: usize, record: bool) {
+    if count == 0 || !record {
         return;
     }
     if let Err(error) = store
@@ -918,8 +941,8 @@ impl crate::Core {
     }
 
     /// `compaction/state {threadId}`: the thread's failed compactions in a
-    /// row and its latest compaction. Automatic compaction is never turned
-    /// off by failures, so there is no limit to report.
+    /// row, the limit after which automatic compaction stops (`null` for
+    /// none), whether it stopped, and its latest compaction.
     pub async fn compaction_state(&self, params: &Value) -> Result<Value, ErrorInfo> {
         let thread = thread_param(params)?;
         let latest = self
@@ -936,10 +959,12 @@ impl crate::Core {
             data["threadId"] = json!(thread.0.to_string());
             data
         });
+        let tuning = self.tuning().await?;
+        let limit = tuning.compaction_failures;
         Ok(json!({
             "consecutiveFailures": failures,
-            "maxFailures": null,
-            "breakerTripped": false,
+            "maxFailures": (limit > 0).then_some(limit),
+            "breakerTripped": limit > 0 && tuning.metrics && failures >= limit,
             "lastEvent": last,
         }))
     }

@@ -203,6 +203,8 @@ pub(crate) struct Context<'a> {
     pub events: Option<&'a tokio::sync::mpsc::Sender<crate::turn::TurnEvent>>,
     /// The id of the model's call being answered, when there is one.
     pub call_id: Option<&'a str>,
+    /// The settings screen's switches for the turn.
+    pub tuning: crate::flags::Tuning,
     /// The model that answers MCP servers' requests to run it, and the
     /// turn's usage they count in.
     pub sampling: Option<mcp::Sampling<'a>>,
@@ -488,21 +490,37 @@ async fn recall(context: &Context<'_>, arguments: &str) -> Result<String, String
         })
         .await
         .map_err(|error| error.message)?;
-    let notes = context
-        .store
-        .search_notes(NoteQuery {
-            text: query,
-            project: context.project,
-            include_shared: true,
-            kinds: vec![NoteKind::Knowledge, NoteKind::Claim, NoteKind::Procedure],
-            usable_only: true,
-            since: None,
-            until: None,
-            limit: 5,
-            budget: SEARCH_BUDGET,
-        })
-        .await
-        .map_err(|error| error.message)?;
+    let tuning = context.tuning;
+    let kinds: Vec<NoteKind> = [
+        (NoteKind::Knowledge, tuning.knowledge),
+        (NoteKind::Claim, tuning.knowledge && tuning.evidence),
+        (NoteKind::Procedure, tuning.knowledge),
+    ]
+    .into_iter()
+    .filter_map(|(kind, searched)| searched.then_some(kind))
+    .collect();
+    // No kinds would search every kind.
+    let notes = match kinds.is_empty() {
+        true => crate::store::Found {
+            items: Vec::new(),
+            truncated: false,
+        },
+        false => context
+            .store
+            .search_notes(NoteQuery {
+                text: query,
+                project: context.project,
+                include_shared: true,
+                kinds,
+                usable_only: true,
+                since: None,
+                until: None,
+                limit: 5,
+                budget: SEARCH_BUDGET,
+            })
+            .await
+            .map_err(|error| error.message)?,
+    };
     if history.items.is_empty() && notes.items.is_empty() {
         return Ok("Nothing found. Search terms need three or more characters.".into());
     }
@@ -975,6 +993,76 @@ pub(crate) async fn render_lessons(
 mod tests {
     use super::*;
     use crate::conversation::Speaker;
+
+    async fn recalled(store: &Store, session: SessionId, tuning: crate::flags::Tuning) -> String {
+        let (_cancel, cancel) = tokio::sync::watch::channel(false);
+        let shown = std::sync::Mutex::new(Vec::new());
+        let context = Context {
+            store,
+            session,
+            project: None,
+            rules: None,
+            folder: None,
+            cancel,
+            sandboxed: false,
+            seq: 1,
+            shown: &shown,
+            events: None,
+            call_id: None,
+            tuning,
+            sampling: None,
+        };
+        recall(&context, r#"{"query": "zebra"}"#)
+            .await
+            .expect("recall")
+    }
+
+    #[tokio::test]
+    async fn recall_leaves_out_the_notes_the_settings_turn_off() {
+        let dir = tempfile::tempdir().expect("dir");
+        let store = Store::open(&dir.path().join("s.db")).await.expect("store");
+        let session = store.start_session(None, "t").await.expect("session");
+        for (kind, title) in [
+            (NoteKind::Knowledge, "zebra knowledge"),
+            (NoteKind::Claim, "zebra claim"),
+        ] {
+            store
+                .add_note(NewNote {
+                    project: None,
+                    kind,
+                    title: title.into(),
+                    summary: title.into(),
+                    keywords: "zebra".into(),
+                    condition: String::new(),
+                    body: title.into(),
+                    source: Source::Person,
+                    tags: Vec::new(),
+                })
+                .await
+                .expect("note");
+        }
+        let all = crate::flags::Tuning::default();
+        let found = recalled(&store, session, all).await;
+        assert!(
+            found.contains("zebra knowledge") && found.contains("zebra claim"),
+            "{found}"
+        );
+        let no_evidence = crate::flags::Tuning {
+            evidence: false,
+            ..all
+        };
+        let found = recalled(&store, session, no_evidence).await;
+        assert!(
+            found.contains("zebra knowledge") && !found.contains("zebra claim"),
+            "{found}"
+        );
+        let no_knowledge = crate::flags::Tuning {
+            knowledge: false,
+            ..all
+        };
+        let found = recalled(&store, session, no_knowledge).await;
+        assert!(found.starts_with("Nothing found"), "{found}");
+    }
 
     #[test]
     fn work_left_on_another_thread_is_told_to_stop_when_its_call_ends() {

@@ -875,6 +875,7 @@ mod tests {
                 shown: &shown,
                 events: None,
                 call_id: None,
+                tuning: Default::default(),
                 sampling: None,
             };
             let mut goal = Goal::new(objective, None, None, None, 1).expect("goal");

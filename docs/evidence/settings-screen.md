@@ -1,4 +1,4 @@
-# 設定画面とアカウント画面の要求：MCP サーバーとスキルの編集、ログアウト、リセット券
+# 設定画面とアカウント画面の要求：MCP サーバーとスキルの編集、ログアウト、リセット券、実験フラグと調整値
 
 - **対象と範囲：**
   - GUI（`gui/`）の設定画面とアカウント画面が送るのに、サーバーに無かった要求を足す。名前は GUI のもの（`inocode/` を外す）。
@@ -24,7 +24,32 @@
     - `accounts/resetCredit/history {id, provider?, limit?}`：新しい順に、このアプリが使った記録（`source: "journal"`、`kind: "used"`、結果が分からないものは `result: "unknown"`、送れなかったものは `kind: "error"`）と、バックエンドの `GET /backend-api/wham/rate-limit-reset-credits` の `credits[]`（`kind: "granted"`、`ts` は `granted_at`、`detail` に `expires_at`。読めなければ `kind: "error"` を 1 件）。`gpt-oauth` 以外は空。`detail` は画面にそのまま出す日本語。
     - 使用量：`wham/usage` の `rate_limit_reset_credits.available_count` を `usage` の `reset_credits` と、`pool/status` のアカウントの `usage.reset_credits` に出す（画面の `usage.resetCredit.resetsLeft` の元）。
     - スラッシュコマンド：`/accounts reset-credit <provider> <account>`、`/accounts reset-history <provider> <account>`。
-  - 範囲外（作らなかったもの。理由は下の「作らなかった要求」）：`inocode/flags/*`、`inocode/params/*`、`experimentalFeature/list`、`config/value/write` の MCP 以外のキー、券の `grants[]`（券ごとの id・名前・期限・`clears`）、券を使う前後の自動の観察（`usedElsewhere`・`expired`・`quotaReset`）。
+  - 実験フラグと調整値：今ある動作を変えるものだけを出す。どれも既定は今までの動作。
+    - `flags/read` → `{flags: {key: bool}}`（下の 5 個だけ）。`flags/write {key, value: bool}` → 書いた後の `{flags}`。
+    - `params/read` → `{params: [{key, kind, value, default}]}`（下の 5 個だけ。`kind` は `"string"` か `"int"`）。`params/write {key, value}`（`value` が `null` で既定に戻す）→ 書いた後の `{params}`。
+    - 知らないキー、真偽値でないフラグ、範囲外や整数でない値は `invalid_params` で、何も書かない。
+    - 保存：`settings.json` の最上位の `flags`・`params` に、既定と違う値だけを置く（既定を書くとキーを消し、空になった `flags`・`params` も消す）。手で書いた不正な値・知らないキーは、そのファイルを読む要求とターンを `settings_invalid` にする（`translation` と同じ扱い）。`advisor.model` だけは `params` に置かず、`roles.colleague` を `settings/set` と同じ処理（`Core::set_settings`）で書く。
+    - ターンは、補助役のモデルを作るとき（`Core::helpers`）に 1 回読み、`turn::Models::tuning` で渡す。委任先のメンバーの実行も同じ値を使う（`company::Lead::tuning`）。変更は次のターンから効く。
+    - フラグ（どれも既定は `true`）：
+      | キー | `false` にしたときの動き | コード |
+      |---|---|---|
+      | `advisor.enabled` | `roles.colleague` があっても同僚を作らない（行き詰まりの検出も同僚への質問もしない）。ゴール判定の同僚への代替も無くなる | `core/src/lib.rs` の `Core::helpers` |
+      | `knowledge.guard` | プロジェクトの must ルールで呼び出しを止める・聞く判定をしない（すべて通す）。対象：モデルの呼び出し（`Thread::answer_checked`）、`delegate`（`Thread::delegate_all`）、探索役の呼び出し（`core/src/explore.rs` の `permitted`） | `core/src/turn.rs`、`core/src/explore.rs` |
+      | `knowledge.enabled` | 要求ごとに見せる教訓（`agent_tools::render_lessons` の結果、`Thread::state`）を出さない。`recall` が Knowledge・Claim・Procedure のメモを探さない（会話の履歴は探す） | `core/src/turn.rs` の `turn::run`、`core/src/agent_tools.rs` の `recall` |
+      | `evidence.enabled` | `recall` が Claim（根拠の記録）のメモを探さない | `core/src/agent_tools.rs` の `recall` |
+      | `metrics.enabled` | チーム画面の出来事（同僚の出来事 `team::advisor_event`、圧縮 `team::compaction_event`、質問の数 `team::clarifications`）を記録しない。画面への通知は送る。要求の記録（`log_requests`）と作業の記録（`record_task`）は止めない | `core/src/team.rs`、`core/src/turn.rs`、`core/src/commands.rs`（`/compact`） |
+    - 調整値：
+      | キー | 種類 | 既定 | 範囲 | 変えるもの | コード |
+      |---|---|---|---|---|---|
+      | `advisor.model` | string | `""` | — | 同僚のモデル。読むと `roles.colleague.model`（無ければ `""`）。空でない文字列を書くと `roles.colleague` を `{provider: 今の同僚の provider、無ければ default.provider, model}`（今の `effort` は残す）にする。`""` か `null` で `roles.colleague` を消す | `core/src/flags.rs` の `Core::params_write` |
+      | `advisor.same_failure_k` | int | 3 | 1〜100 | 同じ呼び出しが同じように失敗した回数がこれに達すると、結果に警告を付ける（`REPEAT_WARNING`） | `core/src/turn.rs` の `Thread::note_repeats` |
+      | `advisor.repeat_n` | int | 3 | 1〜100 | 同じツール・同じ引数の呼び出しがこの回数で行き詰まりの印（`SAME_CALL`） | `core/src/colleague.rs` の `Monitor` |
+      | `advisor.no_progress_turns` | int | 7 | 1〜100 | 同じ種類の作業がこの手数続くと行き詰まりの印（`SAME_KIND_STEPS`）。数えるのはターンでなく手（モデルの応答 1 回）。キーの名前は GUI の契約のまま、画面の表示名は「進捗なしの手数」 | `core/src/colleague.rs` の `Monitor` |
+      | `compaction.max_consecutive_failures` | int | 0（上限なし） | 0〜100 | 自動圧縮の遮断：スレッドの最新の圧縮の出来事の連続失敗数（`consecutiveFailures`）がこれ以上なら、ターンは自分では圧縮しない（`/compact` はできる。成功すると数が 0 に戻る）。`compaction/state` の `maxFailures`（0 なら `null`）と `breakerTripped` もこれから出す | `core/src/turn.rs` の `Thread::compaction_breaker_tripped`、`core/src/team.rs` の `compaction_failures`・`compaction_state` |
+    - 連続失敗数はチーム画面の出来事にしか無い。`metrics.enabled` が `false` だと出来事が記録されず数が古いままになるので、そのあいだ遮断は働かない（`breakerTripped` も `false`）。
+    - スラッシュコマンド（同じ `Core::flags_read`・`flags_write`・`params_read`・`params_write` を使う）：`/flags`（5 個とオンオフ）、`/flags <key> on|off`、`/params`（キー・値・既定）、`/params <key> <値>`、`/params <key> default`。結果は他のコマンドと同じく JSON で、変えたときは `applies: "next_turn"` を付ける。`/params advisor.model default` は同僚を消す。
+    - GUI：設定タブ（`gui/src/tabs/settings.rs`）は、`flags/read` が返したフラグだけを出す（コードにある 11 個の一覧は、表示名と並び順にだけ使う）。`gui/src/client/ino_rpc.rs` の `SAME_SHAPE` に 4 つの要求があるので、これらは「このサーバーにはまだない機能です」の誤りにならず、サーバーへ送られる。
+  - 範囲外（作らなかったもの。理由は下の「作らなかった要求」）：GUI の契約にあるが動作が無いフラグと調整値、`experimentalFeature/list`、`config/value/write` の MCP 以外のキー、券の `grants[]`（券ごとの id・名前・期限・`clears`）、券を使う前後の自動の観察（`usedElsewhere`・`expired`・`quotaReset`）。
 - **関連ソースコード：**
   - `core/src/gui_requests.rs`：`config_value_write`、`skills_config_write`。
   - `core/src/mcp/mod.rs`：`ServerConfig::enabled`、`sources`（切ったサーバーを起動しない）、`listed`（`enabled`）、`unwritable`、`plugin_of_server`。
@@ -36,14 +61,17 @@
   - `core/src/llm.rs`：`Llm::reset_credits`、`WhamError`、`RESET_CREDIT_TIMEOUT`。
   - `core/src/usage.rs`：`Usage::reset_credits`。`core/src/pool.rs`：`Quota::reset_credits`。
   - `core/src/store.rs`：`SCHEMA_V23`（`reset_credit_spends` 表）。
+  - `core/src/flags.rs`：フラグと調整値のキー・既定・範囲、`Tuning`、読み書き、`Core::flags_*`・`params_*`・`tuning`。
+  - `core/src/turn.rs`（`Models::tuning`、`turn::run`、`answer_checked`、`delegate_all`、`note_repeats`、`compact_if_due`）、`core/src/lib.rs`（`Core::helpers`）、`core/src/company.rs`（`Lead::tuning`）、`core/src/agent_tools.rs`（`Context::tuning`、`recall`）、`core/src/explore.rs`（`permitted`）、`core/src/colleague.rs`（`Monitor::new`）、`core/src/team.rs`（`compaction_failures`、出来事の記録、`compaction_state`）、`core/src/commands.rs`（`/flags`・`/params`、`/compact`）。
+  - `gui/src/tabs/settings.rs`（`parse_flags`、`PARAM_LABELS`）、`gui/src/client/ino_rpc.rs`（`SAME_SHAPE`）。
   - `server/src/lib.rs`：上の要求の振り分け。
-  - テスト：`server/tests/settings_screen_tcp.rs`（6 件）、`core/src/commands.rs` の `a_skill_turned_off_is_listed_but_neither_offered_nor_run`、`core/src/reset_credit.rs` の 2 件、`core/src/usage.rs` の `wham_windows_keep_their_order_and_units`（券の数）。
-- **根拠の状態：** UNSUPPORTED_APPROVED。研究根拠：未確認（画面の編集操作と外部サービスの仕様への追従で、効き目を測る学術研究は当てはまらない。調べていない）。
+  - テスト：`server/tests/settings_screen_tcp.rs`（8 件。うち `flags_and_params_are_read_and_written_with_their_defaults_left_out`・`the_flags_and_params_commands_show_and_change_the_same_settings` がフラグと調整値）、`server/tests/turn_tcp.rs` の `with_the_rule_guard_turned_off_a_rule_no_longer_blocks_the_call`・`the_settings_screen_asks_the_colleague_sooner_and_turns_it_off`、`core/src/flags.rs` の 2 件、`core/src/agent_tools.rs` の `recall_leaves_out_the_notes_the_settings_turn_off`、`core/src/colleague.rs` の `the_thresholds_given_replace_the_defaults`、`gui/src/tabs/settings.rs` の `only_the_flags_the_server_answers_with_are_shown_in_order`、`gui/src/client/ino_rpc.rs` の `the_settings_screens_flags_and_params_are_sent_as_they_are`、`core/src/commands.rs` の `a_skill_turned_off_is_listed_but_neither_offered_nor_run`、`core/src/reset_credit.rs` の 2 件、`core/src/usage.rs` の `wham_windows_keep_their_order_and_units`（券の数）。
+- **根拠の状態：** UNSUPPORTED_APPROVED（実験フラグと調整値も同じ）。研究根拠：未確認（画面の編集操作と外部サービスの仕様への追従で、効き目を測る学術研究は当てはまらない。調べていない）。
 - **ユーザーの承認：** 2026-12-11。依頼側（リード）の質問で、ユーザーが次の選択肢を選んだ。
-  - 「実験フラグと調整値」（設定画面のフラグと調整値）
+  - 「実験フラグと調整値」（設定画面のフラグと調整値）。同じ日に、作り方として「ある動作だけ」を選んだ：今ある動作を変えるスイッチと値だけを作り、動作の無いものは出さない。
   - 「MCP とスキルの編集」（MCP サーバーの追加・削除・有効化、スキルの有効・無効）
   - 「リセット券とログアウト」（使用量の枠のリセット券を使うこととその履歴、アカウントのログアウト）
-  - 次のことは作業者（Claude）が決めた：要求の結果の形（GUI が読まないところ）、`mcp.json` の `enabled` という名前（Codex の名前）、`skills-disabled.json` に置くこと、`account/logout` が既定のプロバイダーの今のアカウントを消すこと、リセット券を ChatGPT だけにすること、失敗の `reason` の割り当て、`reset` のあとに冷却を解くこと、履歴の日本語の文。
+  - 次のことは作業者（Claude）が決めた：要求の結果の形（GUI が読まないところ）、`mcp.json` の `enabled` という名前（Codex の名前）、`skills-disabled.json` に置くこと、`account/logout` が既定のプロバイダーの今のアカウントを消すこと、リセット券を ChatGPT だけにすること、失敗の `reason` の割り当て、`reset` のあとに冷却を解くこと、履歴の日本語の文。実験フラグと調整値では、`settings.json` の `flags`・`params` に置くこと、整数の範囲（1〜100、`compaction.max_consecutive_failures` は 0〜100 で 0 が上限なし）、`knowledge.guard` を `delegate` の判定にも効かせること、`knowledge.enabled` が `false` なら Claim も探さないこと、`metrics.enabled` が `false` でも画面への通知は送ること、遮断を `metrics.enabled` が `false` のあいだ働かせないこと、`advisor.model` を書くとき今の `effort` を残すこと、`/flags`・`/params` の結果の形。
 
 ## 外部の仕様（研究ではない）
 
@@ -57,8 +85,9 @@
 
 ## 作らなかった要求（理由）
 
-- `inocode/flags/read`・`write`：GUI の 11 個のフラグ（`metrics.enabled`、`wait.event_driven`、`knowledge.enabled`、`knowledge.pinned_rules`、`knowledge.guard`、`protocol.enabled`、`peer_messaging.enabled`、`advisor.enabled`、`compaction.persist_large_output`、`team.auto_select`、`evidence.enabled`）は、どれも core に入り切りできる動作が無い（core を検索して該当なし）。作ると、何も変えないスイッチになる。
-- `inocode/params/read`・`write`：GUI の 14 個の値（`advisor.*`、`compaction.reattach_files`・`reattach_tokens`・`max_consecutive_failures`・`preview_bytes`、`team.*`）も、core に対応する動作が無い。近いのは `core/src/turn.rs` の `REPEAT_WARNING`（同じ失敗が 3 回続いた呼び出しの結果に警告を付ける）だが、`advisor.same_failure_k` は相談役のための値で、同じものではない。
+- GUI の契約（`gui/tests/fixtures/contract/flags-read.json`・`params-read.json`）にあるが、対応する動作が core に無いので出さないもの（作ると何も変えないスイッチ・値になる）：
+  - フラグ：`wait.event_driven`、`knowledge.pinned_rules`、`protocol.enabled`、`peer_messaging.enabled`、`compaction.persist_large_output`、`team.auto_select`。
+  - 調整値：`advisor.alternation_len`、`compaction.reattach_files`、`compaction.reattach_tokens`、`compaction.preview_bytes`、`team.speedup_threshold`、`team.split_overhead_secs`、`team.integrate_overhead_secs`、`team.task_secs`、`team.fork_turns_default`。
 - `experimentalFeature/list`：core に実験機能の一覧が無い。
 - `config/value/write` の MCP 以外のキー：
   - 別の要求で書けるもの：`model_provider`・`model_reasoning_summary`（`settings/set` の `default`）、`sandbox_mode`（`settings/set` の `server.sandbox`、真偽値だけ）、`model_providers.<id>`（`providers/add`・`update`・`remove`）、`plugins."<id>".enabled`（`plugins/enable`・`disable`）、`projects."<path>".trust_level`（`folders/trust`）。

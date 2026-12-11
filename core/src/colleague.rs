@@ -14,9 +14,9 @@ use crate::{agent_tools, edit, explore, fetch, find, read, shell, web_search, Ll
 /// Steps in a row of one kind of work after which the work counts as stuck:
 /// LivePlan's threshold, measured on vanilla runs (5.64 at most on average
 /// for resolved issues, 7.61 for unresolved ones).
-const SAME_KIND_STEPS: usize = 7;
+pub(crate) const SAME_KIND_STEPS: usize = 7;
 /// An identical call made this many times counts as repeating.
-const SAME_CALL: u32 = 3;
+pub(crate) const SAME_CALL: u32 = 3;
 /// Steps after advice before the next can be asked for (LivePlan: 5).
 const COOLDOWN_STEPS: usize = 5;
 /// Advice in one turn after which the next sign goes to the person instead,
@@ -137,7 +137,7 @@ pub(crate) enum Call {
 }
 
 /// The rules over one turn's steps.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct Monitor {
     calls: HashMap<(String, String), u32>,
     kind: Option<Kind>,
@@ -145,9 +145,31 @@ pub(crate) struct Monitor {
     since_advice: Option<usize>,
     advice: u32,
     escalated: bool,
+    /// [`SAME_CALL`] and [`SAME_KIND_STEPS`] unless the settings change them.
+    same_call: u32,
+    same_kind_steps: usize,
+}
+
+impl Default for Monitor {
+    fn default() -> Self {
+        Self::new(SAME_CALL, SAME_KIND_STEPS)
+    }
 }
 
 impl Monitor {
+    pub(crate) fn new(same_call: u32, same_kind_steps: usize) -> Self {
+        Self {
+            calls: HashMap::new(),
+            kind: None,
+            run: 0,
+            since_advice: None,
+            advice: 0,
+            escalated: false,
+            same_call,
+            same_kind_steps,
+        }
+    }
+
     /// Takes one step, the calls of an assistant message; whom to ask when
     /// the work looks stuck and someone may be asked now.
     pub(crate) fn step(&mut self, assistant: &Body) -> Option<Call> {
@@ -173,7 +195,7 @@ impl Monitor {
                 .entry((name.to_string(), arguments.to_string()))
                 .or_insert(0);
             *times += 1;
-            if *times >= SAME_CALL && sign.is_none() {
+            if *times >= self.same_call && sign.is_none() {
                 sign = Some(Sign::Repeated {
                     tool: name.to_string(),
                     times: *times,
@@ -188,7 +210,7 @@ impl Monitor {
             }
             None => {}
         }
-        if sign.is_none() && self.run >= SAME_KIND_STEPS {
+        if sign.is_none() && self.run >= self.same_kind_steps {
             sign = self.kind.map(|kind| Sign::Prolonged {
                 kind,
                 steps: self.run,
@@ -496,6 +518,23 @@ mod tests {
         }
         assert_eq!(monitor.step(&calls(&[("edit", "{}")])), None);
         assert_eq!(monitor.step(&calls(&[("read", "{}")])), None);
+    }
+
+    #[test]
+    fn the_thresholds_given_replace_the_defaults() {
+        let mut monitor = Monitor::new(2, 100);
+        let call = calls(&[("shell", r#"{"command":"make"}"#)]);
+        assert_eq!(monitor.step(&call), None);
+        assert!(matches!(
+            monitor.step(&call),
+            Some(Call::Colleague(Sign::Repeated { times: 2, .. }))
+        ));
+        let mut monitor = Monitor::new(100, 2);
+        assert_eq!(monitor.step(&calls(&[("read", "{\"path\":\"a\"}")])), None);
+        assert!(matches!(
+            monitor.step(&calls(&[("read", "{\"path\":\"b\"}")])),
+            Some(Call::Colleague(Sign::Prolonged { steps: 2, .. }))
+        ));
     }
 
     #[test]

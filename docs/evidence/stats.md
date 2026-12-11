@@ -30,7 +30,7 @@
     - `metrics/markFalsePositive {threadId, source}` → `{}`。
     - `advisor/events {limit?}` → `{events: [{tsMs, threadId, kind: stall|advice|error, …}]}`。兆候（`trigger`：同じ呼び出しの繰り返し = `repeated_action`、同じ種類の手順が続く = `no_progress`、`signature`、`recentActions`）、同僚の助言（`model`・`text`）、聞けなかったとき（`text`）。
     - `toolOutput/list {limit?}` → `{items: [{id, tsMs, bytes, approxTokens, tool, threadId, callId}]}`（`blobs` に移した大きな道具の結果。`id` は `〈スレッド〉:〈seq〉`）、`toolOutput/read {id, limit?}` → `{id, bytes, text, truncated}`。
-    - `compaction/state {threadId}` → `{consecutiveFailures, maxFailures: null, breakerTripped: false, lastEvent}`。inocode には失敗で自動圧縮を止める仕組みが無いので、上限は null、止まることもない。`reattachedFiles`・`pinnedRuleIds` は空。
+    - `compaction/state {threadId}` → `{consecutiveFailures, maxFailures, breakerTripped, lastEvent}`。`maxFailures` は調整値 `compaction.max_consecutive_failures`（既定の 0 は上限なしで `null`）、`breakerTripped` は連続失敗数がそれに達して自動圧縮が止まっているか（settings-screen.md）。`reattachedFiles`・`pinnedRuleIds` は空。
   - 通知（`Activity::Notice`、イベント名は通知名から `inocode/` を外し `/` を `_` にしたもの、中身は `params`）：
     - `guard_fired`（`thread/subscribe`）：must の規則が道具の呼び出しを止めたとき、規則 1 つごと。`{tsMs, threadId, toolUseId, tool, target, severity: block, result: blocked, state: stopped, ruleId, ruleTitle, reason, scope: project}`。
     - `advisor_event`・`compaction_event`（`thread/subscribe`）、`messages_appended`・`team_updated`（委任の始まりと終わり、委任の元のスレッドの `thread/subscribe`）、`stats_seedProgress`（`thread/status/subscribe`）。

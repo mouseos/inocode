@@ -435,6 +435,10 @@ pub(super) const SAME_SHAPE: &[&str] = &[
     "account/logout",
     "accounts/resetCredit/consume",
     "accounts/resetCredit/history",
+    "flags/read",
+    "flags/write",
+    "params/read",
+    "params/write",
 ];
 
 /// The server's notices and the screens' names for them; their content is the event's `params`.
@@ -1175,6 +1179,16 @@ mod tests {
         assert_eq!(iso_seconds("1970-01-02T00:00:01Z"), Some(86_401));
         assert_eq!(iso_seconds("2026-12-11T05:30:00.123Z"), Some(1_796_967_000));
         assert_eq!(iso_seconds("昨日"), None);
+    }
+
+    #[test]
+    fn the_settings_screens_flags_and_params_are_sent_as_they_are() {
+        let ctx = Ctx::default();
+        for method in ["flags/read", "flags/write", "params/read", "params/write"] {
+            let p = json!({"key": "advisor.repeat_n", "value": 4});
+            let (name, sent_p, _) = sent(translate(&format!("inocode/{method}"), &p, &ctx));
+            assert_eq!((name, sent_p), (method, p));
+        }
     }
 
     #[test]

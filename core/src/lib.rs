@@ -28,6 +28,7 @@ mod explore;
 mod fetch;
 pub mod files;
 mod find;
+mod flags;
 mod git;
 pub mod goal;
 mod gui_requests;
@@ -1295,7 +1296,8 @@ impl Core {
         // while the turn runs.
         let reviewer =
             self.role_client(&settings, conversation, roles.review.as_ref(), &current)?;
-        let colleague = match &roles.colleague {
+        let tuning = self.tuning().await?;
+        let colleague = match roles.colleague.as_ref().filter(|_| tuning.advisor) {
             Some(role) => Some(self.client(&settings, &conversation.role(role))?),
             None => None,
         };
@@ -1334,6 +1336,7 @@ impl Core {
                 .as_ref()
                 .and_then(|refused| refused.stay_after)
                 .unwrap_or(settings::DEFAULT_STAY_AFTER),
+            tuning,
         })
     }
 
