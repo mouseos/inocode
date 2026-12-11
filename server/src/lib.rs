@@ -860,6 +860,18 @@ async fn dispatch(
             });
             true
         }
+        method if method.starts_with("kb/") => {
+            // The project knowledge base is in the store: off the read loop
+            // like the other screen requests (docs/evidence/kb-screens.md).
+            let (id, core, queue) = (request.id, Arc::clone(core), queue.clone());
+            let method = request.method.clone();
+            let params = request.params.clone().unwrap_or_else(|| json!({}));
+            tokio::spawn(async move {
+                let payload = reply!(id, core.kb_request(&method, &params).await);
+                let _ = send(&queue, stream_id, payload).await;
+            });
+            true
+        }
         "thread/titles/subscribe" => watch_titles(request, stream_id, core, queue, in_flight).await,
         "thread/subscribe" | "thread/status/subscribe" => {
             watch_threads(request, stream_id, core, queue, in_flight).await
@@ -2794,7 +2806,11 @@ async fn relay_threads(
                             (None, Activity::Changed(change)) => {
                                 EventPayload::thread_change(id, Some(of), &change)
                             }
+                            (None, Activity::KbChanged(change)) => {
+                                EventPayload::notice(id, "kb_changed", change)
+                            }
                             (None, _) => continue,
+                            (Some(_), Activity::KbChanged(_)) => continue,
                             (Some(watched), _) if watched != of => continue,
                             (Some(_), Activity::Changed(ThreadChange::Deleted)) => {
                                 let deleted = EventPayload::thread_change(

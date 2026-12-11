@@ -1555,7 +1555,11 @@ impl Thread<'_> {
         arguments: &str,
         usage: &mut TurnUsage,
     ) -> Answer {
-        let decision = match self.store.check(self.project, name, arguments, None).await {
+        let decision = match self
+            .store
+            .check_in(self.project, Some(self.session), name, arguments, None)
+            .await
+        {
             Ok(decision) => decision,
             Err(error) => {
                 return (

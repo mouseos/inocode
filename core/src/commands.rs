@@ -412,6 +412,80 @@ pub const BUILTINS: &[Builtin] = &[
         Some("list"),
     ),
     builtin(
+        "kb",
+        "The project's knowledge base: overview, pages, checklists and relaxations.",
+        &[
+            sub(
+                "overview",
+                "The overview and what the knowledge base holds; with text, replace the overview.",
+                &[optional("text", Text)],
+                Now,
+            ),
+            sub(
+                "pages",
+                "The pages, or those containing the query.",
+                &[optional("query", Text)],
+                Now,
+            ),
+            sub(
+                "page",
+                "One page: its text, tags, links and versions.",
+                &[arg("title", Text)],
+                Now,
+            ),
+            sub(
+                "write",
+                "Write a page: the first line is its title, the rest its text.",
+                &[arg("text", Text)],
+                Now,
+            ),
+            sub("delete", "Move a page to the trash.", &[arg("title", Text)], Now),
+            sub("tags", "The pages' tags, most used first.", &[], Now),
+            sub(
+                "checklist",
+                "A role's checklist.",
+                &[optional("role", Text)],
+                Now,
+            ),
+            sub(
+                "add",
+                "Add an item to a role's checklist.",
+                &[arg("role", Text), arg("text", Text)],
+                Now,
+            ),
+            sub("remove", "Remove a checklist item.", NUMBER, Now),
+            sub("done", "Mark a checklist item done.", NUMBER, Now),
+            sub("undo", "Mark a checklist item not done.", NUMBER, Now),
+            sub(
+                "prohibit",
+                "Add a prohibition: the first line is its title, the rest the reason.",
+                &[arg("strength", Of(&["block", "warn"])), arg("text", Text)],
+                Now,
+            ),
+            sub(
+                "relax",
+                "Let calls containing the command past a rule, for this request, this thread or \
+                 until revoked.",
+                &[
+                    arg("rule", Number),
+                    arg("scope", Of(&["request", "session", "always"])),
+                    arg("command", Text),
+                ],
+                Now,
+            ),
+            sub("revoke", "Revoke a relaxation.", NUMBER, Now),
+            sub(
+                "candidates",
+                "What a model proposed, waiting for approval.",
+                &[],
+                Now,
+            ),
+            sub("approve", "Approve a candidate.", NUMBER, Now),
+            sub("reject", "Reject a candidate.", NUMBER, Now),
+        ],
+        Some("overview"),
+    ),
+    builtin(
         "colleague",
         "The colleague's settings and its advice in this thread.",
         &[form("The colleague.", &[], Now)],
@@ -2321,6 +2395,7 @@ impl Core {
             }
             ("notes", sub) => self.notes(project, sub, values).await?,
             ("rules", sub) => self.rules(thread, project, sub, value(0)).await?,
+            ("kb", sub) => self.kb_command(thread, sub, values).await?,
             ("colleague", _) => self.colleague(thread).await?,
             ("members", sub) => self.members_command(thread, sub, values).await?,
             ("allow", sub) => self.allow_command(thread, sub, values).await?,
@@ -2992,6 +3067,113 @@ impl Core {
                     rules.push(shown);
                 }
                 Ok(json!({ "rules": rules }))
+            }
+        }
+    }
+
+    /// `/kb`: the screen's knowledge base requests for the thread's
+    /// project (docs/evidence/kb-screens.md).
+    async fn kb_command(
+        &self,
+        thread: SessionId,
+        sub: Option<&str>,
+        values: &[String],
+    ) -> Result<Value, ErrorInfo> {
+        let cwd = self
+            .needs_folder(thread)
+            .await?
+            .to_string_lossy()
+            .into_owned();
+        let value = |index: usize| values.get(index).map(String::as_str).unwrap_or_default();
+        let given = |index: usize| values.get(index).map_or(Value::Null, |text| json!(text));
+        let kb = |method: &'static str, mut params: Value| {
+            params["cwd"] = json!(cwd);
+            async move { self.kb_request(method, &params).await }
+        };
+        // A title, or a prohibition's title, is the first line of the text.
+        let split = |text: &str| {
+            let (first, rest) = text.split_once('\n').unwrap_or((text, ""));
+            (first.trim().to_string(), rest.trim().to_string())
+        };
+        match sub {
+            Some("pages") => kb("kb/page/list", json!({ "query": given(0), "limit": 500 })).await,
+            Some("page") => kb("kb/page/read", json!({ "title": value(0) })).await,
+            Some("write") => {
+                let (title, body) = split(value(0));
+                let base = match kb("kb/page/read", json!({ "title": title })).await {
+                    Ok(page) => page["rev"].clone(),
+                    Err(_) => Value::Null,
+                };
+                let page = json!({ "title": title, "body": body, "baseRev": base,
+                                   "by": "user", "confirm": true });
+                kb("kb/page/write", page).await
+            }
+            Some("delete") => kb("kb/page/delete", json!({ "title": value(0) })).await,
+            Some("tags") => kb("kb/tag/list", json!({ "prefix": "" })).await,
+            Some("checklist") => kb("kb/checklist/list", json!({ "role": given(0) })).await,
+            Some("add") | Some("remove") => {
+                let items = self.kb_items(&cwd).await?;
+                let (role, removed) = match sub {
+                    Some("add") => (value(0).to_string(), ""),
+                    _ => {
+                        let item = items
+                            .iter()
+                            .find(|item| item["id"] == value(0))
+                            .ok_or_else(|| {
+                                invalid(format!("there is no checklist item {}", value(0)))
+                            })?;
+                        (
+                            item["role"].as_str().unwrap_or_default().to_string(),
+                            value(0),
+                        )
+                    }
+                };
+                let mut kept: Vec<Value> = items
+                    .into_iter()
+                    .filter(|item| item["role"] == role.as_str() && item["id"] != removed)
+                    .collect();
+                if sub == Some("add") {
+                    kept.push(
+                        json!({ "id": null, "text": value(1), "when": "beforeReport",
+                                      "check": "user" }),
+                    );
+                }
+                kb("kb/checklist/write", json!({ "role": role, "items": kept })).await
+            }
+            Some("done") | Some("undo") => {
+                let done = sub == Some("done");
+                kb(
+                    "kb/checklist/setDone",
+                    json!({ "itemId": value(0), "done": done }),
+                )
+                .await
+            }
+            Some("prohibit") => {
+                let (title, reason) = split(value(1));
+                let prohibition = json!({ "title": title, "reason": reason,
+                                          "strength": value(0) });
+                kb("kb/prohibition/write", prohibition).await
+            }
+            Some("relax") => {
+                let relaxation = json!({
+                    "prohibitionId": value(0), "scope": value(1), "effect": "allowOnly",
+                    "allow": { "commands": [value(2)] }, "by": "user-ui", "thread_id": thread.0,
+                });
+                kb("kb/relaxation/add", relaxation).await
+            }
+            Some("revoke") => kb("kb/relaxation/revoke", json!({ "relaxationId": value(0) })).await,
+            Some("candidates") => kb("kb/candidate/list", json!({})).await,
+            Some("approve") => kb("kb/candidate/approve", json!({ "id": value(0) })).await,
+            Some("reject") => kb("kb/candidate/reject", json!({ "id": value(0) })).await,
+            _ if !values.is_empty() => {
+                let current = kb("kb/overview/read", json!({})).await?;
+                let overview = json!({ "text": value(0), "baseRev": current["rev"] });
+                kb("kb/overview/write", overview).await
+            }
+            _ => {
+                let overview = kb("kb/overview/read", json!({})).await?;
+                let index = kb("kb/index/get", json!({})).await?;
+                Ok(json!({ "overview": overview, "index": index }))
             }
         }
     }

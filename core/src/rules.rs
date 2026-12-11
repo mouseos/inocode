@@ -103,7 +103,7 @@ fn normalized(text: &str) -> String {
 }
 
 /// Whether `pattern` is in one of `texts` (made by [`rule_texts`]).
-fn fires(pattern: &str, texts: &[String]) -> bool {
+pub(crate) fn fires(pattern: &str, texts: &[String]) -> bool {
     let pattern = normalized(pattern);
     !pattern.is_empty() && texts.iter().any(|text| text.contains(&pattern))
 }
@@ -383,6 +383,20 @@ impl Store {
         arguments: &str,
         at: Option<At>,
     ) -> Result<Decision, ErrorInfo> {
+        self.check_in(project, None, tool, arguments, at).await
+    }
+
+    /// [`Self::check`] for a call of the thread `session`: the person's
+    /// relaxations for that thread apply too, besides those that last until
+    /// they are revoked (docs/evidence/kb-screens.md).
+    pub async fn check_in(
+        &self,
+        project: Option<ProjectId>,
+        session: Option<SessionId>,
+        tool: &str,
+        arguments: &str,
+        at: Option<At>,
+    ) -> Result<Decision, ErrorInfo> {
         let tool = tool.to_string();
         // What job types goes to a command shell started; the rules on
         // shell commands apply to it too.
@@ -423,10 +437,26 @@ impl Store {
                 }
                 fired
             };
-            if fired.is_empty() {
+            let mut relaxed = Vec::new();
+            let mut held = Vec::new();
+            for (id, action) in fired {
+                match crate::kb::relaxed(db, id, session, &texts)? {
+                    true => relaxed.push(id),
+                    false => held.push((id, action)),
+                }
+            }
+            let fired = held;
+            if fired.is_empty() && relaxed.is_empty() {
                 return Ok(Decision::Allow);
             }
             let tx = db.transaction().map_err(store_error)?;
+            for id in relaxed {
+                record(&tx, id, "relaxed", Actor::Harness, at, &tool)?;
+            }
+            if fired.is_empty() {
+                tx.commit().map_err(store_error)?;
+                return Ok(Decision::Allow);
+            }
             let mut blocked = Vec::new();
             let mut asked = Vec::new();
             for (id, action) in fired {
@@ -769,6 +799,17 @@ pub(crate) fn insert_rule_row(
     )
     .map_err(store_error)?;
     Ok(id)
+}
+
+/// An event the person caused on a note, at no place in a conversation.
+pub(crate) fn record_event(
+    db: &Connection,
+    note: NoteId,
+    event: &str,
+    actor: Actor,
+    detail: &str,
+) -> Result<(), ErrorInfo> {
+    record(db, note, event, actor, None, detail)
 }
 
 fn record(
