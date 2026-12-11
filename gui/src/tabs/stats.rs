@@ -91,7 +91,7 @@ fn speed_label(v: Option<f64>) -> String {
 fn per_million_label(m: &Value) -> String {
     let q = m.get("quotaPerMillion").filter(|q| q.is_object());
     if m.get("insufficient").and_then(Value::as_bool).unwrap_or(false) || q.is_none() {
-        return "100万トークンあたり: データが足りない".into();
+        return "100万トークンあたり: データ不足".into();
     }
     let q = q.unwrap();
     let one = |k: &str| {
@@ -200,7 +200,7 @@ fn parse_count(text: &str) -> Result<i64, String> {
     if t.is_empty() {
         return Ok(0);
     }
-    t.parse::<i64>().ok().filter(|n| *n >= 0).ok_or_else(|| format!("「{text}」は数として読めません"))
+    t.parse::<i64>().ok().filter(|n| *n >= 0).ok_or_else(|| format!("「{text}」は数値として認識できません"))
 }
 
 /// 見積もりの入力 -> estimate のパラメータ
@@ -234,12 +234,12 @@ fn elsewhere_label(summary: &Value) -> String {
     if p <= 0.0 && w <= 0.0 {
         return String::new();
     }
-    format!("他の端末の使用 5時間枠 +{} · 週枠 +{}", pct_label(p), pct_label(w))
+    format!("他のデバイスでの使用 5時間枠 +{} · 週枠 +{}", pct_label(p), pct_label(w))
 }
 
 pub(crate) fn estimate_label(v: &Value) -> String {
     if v.get("insufficient").and_then(Value::as_bool).unwrap_or(false) {
-        return "データが足りない".into();
+        return "データ不足".into();
     }
     let p = num(v, "primaryPercent").map(pct_label).unwrap_or_else(|| "—".into());
     let w = num(v, "secondaryPercent").map(pct_label).unwrap_or_else(|| "—".into());
@@ -258,7 +258,7 @@ fn seed_progress(p: &Value) -> (f32, String, bool) {
     let finished = p.get("filesDone").and_then(Value::as_i64).unwrap_or(0);
     let added = p.get("samplesAdded").and_then(Value::as_i64).unwrap_or(0);
     if done {
-        return (1.0, format!("取り込み完了 · {added} 件"), true);
+        return (1.0, format!("インポート完了 · {added} 件"), true);
     }
     let ratio = if total > 0 { (finished as f32 / total as f32).clamp(0.0, 1.0) } else { 0.0 };
     (ratio, format!("{finished} / {total} ファイル · {added} 件"), false)
@@ -528,7 +528,7 @@ mod tests {
         assert!(rows[0].per_million.contains("22.0% / 5.5%"));
         assert!(!rows[0].selected);
         assert!(rows[1].selected);
-        assert!(rows[1].per_million.contains("データが足りない"));
+        assert!(rows[1].per_million.contains("データ不足"));
         assert!(model_rows(&json!({}), "").is_empty());
         assert_eq!(model_names(&fixture("stats-summary.json")).len(), 2);
         // 窓ごとに値が無いときは「—」
@@ -613,7 +613,7 @@ mod tests {
             estimate_label(&json!({ "primaryPercent": 1.4, "secondaryPercent": 0.3, "seconds": 45.0, "upperBound": false })),
             "5時間枠 約 1.4%、週枠 約 0.30%、約 45 秒"
         );
-        assert_eq!(estimate_label(&json!({ "insufficient": true, "primaryPercent": null })), "データが足りない");
+        assert_eq!(estimate_label(&json!({ "insufficient": true, "primaryPercent": null })), "データ不足");
         assert_eq!(seconds_label(45.0), "約 45 秒");
     }
 
@@ -624,6 +624,6 @@ mod tests {
         assert_eq!(t, "120 / 340 ファイル · 2210 件");
         assert!(!done);
         let (r, t, done) = seed_progress(&json!({ "done": true, "samplesAdded": 5000, "filesDone": 340, "filesTotal": 340 }));
-        assert_eq!((r, t.as_str(), done), (1.0, "取り込み完了 · 5000 件", true));
+        assert_eq!((r, t.as_str(), done), (1.0, "インポート完了 · 5000 件", true));
     }
 }

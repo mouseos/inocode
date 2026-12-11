@@ -79,7 +79,7 @@ pub(crate) fn effort_label(e: &str) -> String {
     match e {
         "none" => "なし",
         "minimal" => "最小",
-        "low" => "軽",
+        "low" => "低",
         "medium" => "中",
         "high" => "高",
         "xhigh" => "極高",

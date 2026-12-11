@@ -59,7 +59,7 @@ component VerdictTag inherits Rectangle {
     border-radius: 9px;
     background: root.verdict == 2 ? Theme.accent.transparentize(0.82) : root.verdict == 5 ? Theme.warning.transparentize(0.82) : Theme.selected;
     vt := Text {
-        text: root.verdict == 0 ? "最初の案" : root.verdict == 1 ? "直した" : root.verdict == 2 ? "受け入れた" : root.verdict == 4 ? "頼まれたことの報告" : root.verdict == 5 ? "行き詰まり" : root.verdict == 6 ? "途中の確認" : "考え中…";
+        text: root.verdict == 0 ? "最初の案" : root.verdict == 1 ? "修正案" : root.verdict == 2 ? "承諾" : root.verdict == 4 ? "依頼への回答" : root.verdict == 5 ? "行き詰まり" : root.verdict == 6 ? "進捗の確認" : "考え中…";
         color: root.verdict == 2 ? Theme.accent : root.verdict == 5 ? Theme.warning : Theme.fg-secondary;
         font-size: 11px;
         horizontal-alignment: center;
@@ -99,7 +99,7 @@ export component DebateView inherits Rectangle {
             }
             Text {
                 horizontal-stretch: 1;
-                text: t.said != "" ? t.said : t.asked != "" ? "頼み: " + t.asked : t.design != "" ? "設計: " + t.design : "考え中…";
+                text: t.said != "" ? t.said : t.asked != "" ? "依頼: " + t.asked : t.design != "" ? "設計: " + t.design : "考え中…";
                 color: t.verdict == 3 ? Theme.fg-tertiary : Theme.fg;
                 font-size: 12px;
                 wrap: word-wrap;
@@ -170,7 +170,7 @@ component Bubble inherits HorizontalLayout {
                 padding-right: 12px;
                 spacing: 6px;
                 if root.turn.said != "": Text { text: root.turn.said; color: Theme.fg; font-size: 13px; wrap: word-wrap; }
-                if root.turn.asked != "": Text { text: "メイン担当への頼み: " + root.turn.asked; color: Theme.warning; font-size: 13px; wrap: word-wrap; }
+                if root.turn.asked != "": Text { text: "メイン担当への依頼: " + root.turn.asked; color: Theme.warning; font-size: 13px; wrap: word-wrap; }
                 if root.turn.design != "": Text { text: "設計: " + root.turn.design; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
                 if root.turn.verdict == 3 && root.turn.said == "": Text { text: "考え中…"; color: Theme.fg-tertiary; font-size: 13px; }
             }

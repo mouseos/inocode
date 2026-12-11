@@ -64,9 +64,9 @@ pub(crate) enum Cause {
 /// ("Trust workspace").
 pub(crate) fn sandbox_banner(cause: Cause) -> (&'static str, &'static str) {
     match cause {
-        Cause::Setup => ("このフォルダは書き込めません。続けるには、Windows のセットアップを完了してください。", "続ける"),
+        Cause::Setup => ("このフォルダーは書き込めません。続けるには、Windows のセットアップを完了してください。", "続ける"),
         Cause::Retry => ("Windows のセットアップを確認できませんでした。", "もう一度試す"),
-        Cause::Trust => ("このフォルダは書き込めません。ここで作業するには、このフォルダを信頼してください。", "ワークスペースを信頼"),
+        Cause::Trust => ("このフォルダーは書き込めません。ここで作業するには、このフォルダーを信頼してください。", "ワークスペースを信頼"),
         Cause::Fresh => ("このスレッドは読み取り専用で始まっています。", "新しいチャットで始める"),
     }
 }

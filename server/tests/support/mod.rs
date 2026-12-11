@@ -549,8 +549,7 @@ pub fn live_provider(kind: Option<inocode_core::settings::Kind>) -> LiveProvider
 /// The model the live provider runs.
 pub fn live_model(kind: Option<inocode_core::settings::Kind>) -> String {
     let live = live_provider(kind);
-    live.model
-        .unwrap_or_else(|| live.provider.default_model().to_string())
+    live.model.expect("the live tests name their model (INOCODE_TEST_MODEL)")
 }
 
 /// A core whose settings, beside `database`, name the live provider as the
@@ -613,7 +612,7 @@ pub fn live_config() -> inocode_core::LlmConfig {
     let model = live
         .model
         .clone()
-        .unwrap_or_else(|| live.provider.default_model().to_string());
+        .expect("the live tests name their model (INOCODE_TEST_MODEL)");
     let reasoning = inocode_core::reasoning::Reasoning {
         effort: live.effort.as_deref().map(|effort| {
             inocode_core::reasoning::Effort::parse(effort).expect("INOCODE_TEST_REASONING")

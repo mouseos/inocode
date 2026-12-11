@@ -48,7 +48,7 @@ fn runtime_label(v: &str) -> &str {
         "notstarted" => "未起動",
         "authenticationrequired" => "認証が必要",
         "failed" => "失敗",
-        "cancelled" => "取り消し",
+        "cancelled" => "キャンセル済み",
         "disabled" => "無効",
         _ => "",
     }
@@ -114,7 +114,7 @@ pub fn rows(v: &Value) -> Vec<SRow> {
         (d.form.kind, d.form.name.clone(), d.form.command.clone(), d.form.args.clone(), d.form.env.clone(), d.form.url.clone(), d.form.bearer.clone())
     });
     let (kind, name, command, args, env, url, bearer) = f;
-    let mut t = row("mcpf:type", "タイプ", "", if kind == 0 { "STDIO" } else { "ストリーミング可能な HTTP" }, 7, false);
+    let mut t = row("mcpf:type", "種類", "", if kind == 0 { "STDIO" } else { "ストリーミング可能な HTTP" }, 7, false);
     t.opts = strings(vec!["STDIO", "ストリーミング可能な HTTP"]);
     t.cur = kind as i32;
     out.push(t);

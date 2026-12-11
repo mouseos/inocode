@@ -102,9 +102,9 @@ export component ImportPage inherits VerticalLayout {
     HorizontalLayout {
         spacing: 8px;
         height: 28px;
-        SmallButton { label: "見つける"; enabled: !ImportState.running; clicked => { ImportState.detect(); } }
+        SmallButton { label: "検出"; enabled: !ImportState.running; clicked => { ImportState.detect(); } }
         SmallButton {
-            label: ImportState.checked-count > 0 ? "選んだ " + ImportState.checked-count + " 件を取り込む" : "取り込む";
+            label: ImportState.checked-count > 0 ? "選択した " + ImportState.checked-count + " 件をインポート" : "インポート";
             primary: true;
             enabled: ImportState.checked-count > 0 && !ImportState.running;
             clicked => { ImportState.run(); }
@@ -124,7 +124,7 @@ export component ImportPage inherits VerticalLayout {
                 GroupHead { text: "セッション"; horizontal-stretch: 1; }
                 VerticalLayout {
                     alignment: end;
-                    SmallButton { label: "すべて選ぶ"; clicked => { ImportState.toggle-all(); } }
+                    SmallButton { label: "すべて選択"; clicked => { ImportState.toggle-all(); } }
                 }
             }
             for row[i] in ImportState.sessions: Rectangle {
@@ -192,6 +192,6 @@ export component ImportBar inherits Rectangle {
         Text { text: ImportState.ask-text; color: Theme.fg; font-size: 12px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
         VerticalLayout { alignment: center; SmallButton { label: "抽出する"; primary: true; clicked => { ImportState.extract(); } } }
         VerticalLayout { alignment: center; SmallButton { label: "あとで"; clicked => { ImportState.later(); } } }
-        VerticalLayout { alignment: center; SmallButton { label: "このプロジェクトでは聞かない"; clicked => { ImportState.quiet(); } } }
+        VerticalLayout { alignment: center; SmallButton { label: "このプロジェクトでは今後表示しない"; clicked => { ImportState.quiet(); } } }
     }
 }

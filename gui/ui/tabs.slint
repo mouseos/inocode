@@ -6,7 +6,7 @@ import { BrowserTab } from "tabs/browser.slint";
 // タブの登録は、このファイルの 2 か所だけ: titles(帯の名前)と TabHost(画面の差し込み)。
 // 0 がチャット(app.slint の既存画面)、1 以降が各タブの画面。
 export global Tabs {
-    out property <[string]> titles: ["チャット", "チーム", "ブラウザ"];
+    out property <[string]> titles: ["チャット", "チーム", "ブラウザー"];
     in-out property <int> current: 0;
     callback opened(int);
     public function select(i: int) {

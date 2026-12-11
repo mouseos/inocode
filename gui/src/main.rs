@@ -29,7 +29,7 @@ mod projects;
 mod prompts;
 mod reply;
 mod settings_page;
-mod settings_mock;
+mod settings_roles;
 mod mock_data;
 mod sidebar;
 mod snapshot;

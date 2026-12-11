@@ -68,7 +68,7 @@ fn start_server() -> Result<Child, String> {
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("{} を起動できません: {e}", binary.display()))?;
-    let stdout = child.stdout.take().ok_or("サーバーの出力を読めません")?;
+    let stdout = child.stdout.take().ok_or("サーバーの出力を読み取れません")?;
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let mut lines = BufReader::new(stdout).lines();
@@ -140,7 +140,7 @@ impl Frames {
             }
             let len = u32::from_be_bytes([self.buf[0], self.buf[1], self.buf[2], self.buf[3]]) as usize;
             if !(12..=MAX_FRAME + 12).contains(&len) {
-                return Err("サーバーから壊れたフレームが届きました".into());
+                return Err("サーバーから不正なフレームを受信しました".into());
             }
             let total = len + 4;
             if self.buf.len() < total {
@@ -404,7 +404,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
 
     fn start(&mut self) -> Result<(), String> {
         let path = home().join("server-token");
-        let token = std::fs::read_to_string(&path).map_err(|e| format!("{} を読めません: {e}", path.display()))?;
+        let token = std::fs::read_to_string(&path).map_err(|e| format!("{} を読み取れません: {e}", path.display()))?;
         self.next_id += 1;
         let id = self.next_id;
         self.frames.send(id, &json!({ "id": id, "method": "auth", "params": { "token": token.trim() } }))?;
@@ -413,7 +413,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             for v in self.frames.poll()? {
                 if v.get("id").and_then(Value::as_u64) == Some(id) {
                     if let Some(e) = v.get("error") {
-                        return Err(format!("サーバーに入れません: {}", e.get("message").and_then(Value::as_str).unwrap_or("")));
+                        return Err(format!("サーバーの認証に失敗しました: {}", e.get("message").and_then(Value::as_str).unwrap_or("")));
                     }
                     self.emit(Event::Status("接続済み".into(), Level::Ok));
                     self.emit(Event::Threads(Vec::new()));
@@ -427,7 +427,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 }
             }
             if Instant::now() > deadline {
-                return Err("サーバーが認証に答えません".into());
+                return Err("サーバーから認証の応答がありません".into());
             }
         }
     }
@@ -599,7 +599,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     self.told = None;
                     self.open(t)?;
                 }
-                Err(_) => self.emit(Event::Error(format!("スレッドの番号が読めません: {id}"))),
+                Err(_) => self.emit(Event::Error(format!("スレッド ID を読み取れません: {id}"))),
             },
             Command::SetSettings(s) => *self.settings = s,
             Command::SetDaybreak(_) => {}
@@ -795,7 +795,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             Pending::ThreadStart(prompt) => match result {
                 Ok(r) => {
                     let Some(thread) = r.get("thread_id").and_then(Value::as_i64) else {
-                        return Err("thread/start の答えにスレッドがありません".into());
+                        return Err("thread/start の応答にスレッドがありません".into());
                     };
                     *self.active = Some(thread);
                     self.told = None;
@@ -878,7 +878,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             }
             Pending::SettingsThenTurn(text, items) => {
                 if let Err(e) = &result {
-                    self.emit(Event::Error(format!("モデルの設定を変えられません: {e}")));
+                    self.emit(Event::Error(format!("モデルの設定を変更できません: {e}")));
                     self.told = None;
                     self.emit(Event::TurnDone { interrupted: false });
                     return Ok(());
@@ -889,7 +889,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             }
             Pending::Answer(key) => {
                 if let Err(e) = result {
-                    self.emit(Event::Error(format!("答えを送れません: {e}")));
+                    self.emit(Event::Error(format!("回答を送信できません: {e}")));
                 }
                 self.emit(Event::ApprovalResolved(key));
             }
@@ -1081,7 +1081,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                         detail = format!("{detail}\n\n{text}");
                     }
                     if d.get("truncated").and_then(Value::as_bool).unwrap_or(false) {
-                        detail.push_str("\n（長いため途中まで）");
+                        detail.push_str("\n（長いため省略）");
                     }
                     self.emit(Event::Note { id: format!("turn-diff-{thread}"), text: format!("{} 件のファイルを編集しました", files.len()), detail });
                 }
@@ -1089,7 +1089,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             "refused" => {
                 let r = v.get("result").unwrap_or(&Value::Null);
                 let detail = serde_json::to_string_pretty(r).unwrap_or_default();
-                self.emit(Event::Note { id: format!("refused-{thread}-{}", self.next_id), text: "確認役が操作を止めました（/approve で許可できます）".into(), detail });
+                self.emit(Event::Note { id: format!("refused-{thread}-{}", self.next_id), text: "自動承認レビューが操作をブロックしました（/approve で許可できます）".into(), detail });
             }
             "delegated" => {
                 let r = v.get("result").unwrap_or(&Value::Null);
@@ -1101,12 +1101,12 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             "hook" => {
                 let text = v.get("text").and_then(Value::as_str).unwrap_or("");
                 if !text.trim().is_empty() {
-                    self.emit(Event::Note { id: format!("hook-{thread}-{}", self.next_id), text: "フックの知らせ".into(), detail: text.to_string() });
+                    self.emit(Event::Note { id: format!("hook-{thread}-{}", self.next_id), text: "フックの通知".into(), detail: text.to_string() });
                 }
             }
             "background" => {
                 let r = v.get("result").unwrap_or(&Value::Null);
-                self.emit(Event::Note { id: format!("background-{thread}-{}", self.next_id), text: "裏で動く作業の知らせ".into(), detail: serde_json::to_string_pretty(r).unwrap_or_default() });
+                self.emit(Event::Note { id: format!("background-{thread}-{}", self.next_id), text: "バックグラウンドタスクの通知".into(), detail: serde_json::to_string_pretty(r).unwrap_or_default() });
             }
             "queue" => self.emit(Event::Notify { method: "thread/queue/changed".into(), params: json!({ "threadId": thread.to_string() }) }),
             "jobs" => self.emit(Event::Notify { method: "thread/backgroundTerminals/changed".into(), params: json!({ "threadId": thread.to_string() }) }),
@@ -1134,7 +1134,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                         let message = v.pointer("/error/message").and_then(Value::as_str).unwrap_or("失敗しました");
                         self.emit(Event::Error(message.to_string()));
                     }
-                    "length" => self.emit(Event::Error("答えが出力の上限で止まりました".into())),
+                    "length" => self.emit(Event::Error("回答が出力の上限に達したため停止しました".into())),
                     _ => {}
                 }
                 for w in v.get("warnings").and_then(Value::as_array).into_iter().flatten() {
@@ -1176,7 +1176,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 q.get("url").and_then(Value::as_str).unwrap_or("").to_string(),
             ),
             _ => (
-                q.get("message").and_then(Value::as_str).unwrap_or("答えが必要です").to_string(),
+                q.get("message").and_then(Value::as_str).unwrap_or("回答が必要です").to_string(),
                 serde_json::to_string_pretty(q).unwrap_or_default(),
             ),
         };

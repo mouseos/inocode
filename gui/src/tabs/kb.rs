@@ -68,7 +68,7 @@ fn payload(v: &Value) -> &Value {
 pub(crate) fn strength_label(w: &str) -> &'static str {
     match w {
         "warn" | "warning" => "警告",
-        _ => "止める",
+        _ => "ブロック",
     }
 }
 
@@ -441,7 +441,7 @@ fn detail_candidate(st: &KbState<'_>, c: &Value) {
     match s(c, "kind") {
         "failureCase" | "failure" => {
             if let Some(old) = current.map(|o| s(o, "title")).filter(|t| !t.is_empty() && *t != s(c, "title")) {
-                kv.push(KbKv { k: "題".into(), v: format!("{old}\n→ {}", s(c, "title")).into() });
+                kv.push(KbKv { k: "タイトル".into(), v: format!("{old}\n→ {}", s(c, "title")).into() });
             }
             kv.extend(failure_fields(&payload, current).into_iter().map(|(a, b)| KbKv { k: a.into(), v: b.into() }));
         }
@@ -456,7 +456,7 @@ fn detail_candidate(st: &KbState<'_>, c: &Value) {
             // a page or a fact: the new text, and what it replaces when it is an update
             let old_title = current.map(|o| s(o, "title")).filter(|t| !t.is_empty() && *t != s(c, "title"));
             if let Some(old) = old_title {
-                kv.push(KbKv { k: "題".into(), v: format!("{old}
+                kv.push(KbKv { k: "タイトル".into(), v: format!("{old}
 → {}", s(c, "title")).into() });
             }
             if let Some(old) = current.map(|o| s(o, "body")).filter(|t| !t.is_empty() && *t != s(&payload, "body")) {
@@ -696,7 +696,7 @@ fn show_error(app: &AppWindow, e: &str) {
     let st = app.global::<KbState>();
     // 競合は読み直す。理由があれば、その理由(人が読める文)を出す
     let text = if e.contains("-32010") || e.to_lowercase().contains("conflict") {
-        "ほかで更新されています。読み込み直してください".to_string()
+        "別の場所で更新されています。再読み込みしてください".to_string()
     } else {
         crate::errmsg::short(e)
     };
@@ -1007,7 +1007,7 @@ pub fn install(app: &AppWindow, host: &Host) {
             2 => {
                 let title = st.get_edit_title().trim().to_string();
                 if title.is_empty() {
-                    st.set_note("題名を入れてください".into());
+                    st.set_note("タイトルを入力してください".into());
                     return;
                 }
                 let mut p = json!({ "cwd": cwd, "title": title, "body": st.get_edit_body().to_string(), "by": "user", "confirm": true });
@@ -1021,7 +1021,7 @@ pub fn install(app: &AppWindow, host: &Host) {
             3 => {
                 let title = st.get_edit_title().trim().to_string();
                 if title.is_empty() {
-                    st.set_note("題名を入れてください".into());
+                    st.set_note("タイトルを入力してください".into());
                     return;
                 }
                 let existing = if st.get_edit_new() { None } else { K.with(|k| usize::try_from(k.borrow().sel).ok().and_then(|i| k.borrow().prohib.get(i).cloned())) };

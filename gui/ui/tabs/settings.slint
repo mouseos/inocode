@@ -63,7 +63,7 @@ export global SettingsTabState {
     in-out property <int> pol-order: 0;
     in-out property <bool> pol-auto: true;
     out property <[string]> pol-windows: ["5 時間枠", "週枠", "両方"];
-    out property <[string]> pol-selections: ["使用率", "順番", "先頭から"];
+    out property <[string]> pol-selections: ["使用率", "順序", "先頭から"];
     out property <[string]> pol-orders: ["ChatGPT の後", "ChatGPT の前", "混在"];
     callback page-changed(int);
     callback acc-add-chatgpt();
@@ -175,7 +175,7 @@ component ParamLines inherits VerticalLayout {
         }
         if !p.at-default: Rectangle {
             width: reset.width;
-            reset := Button { y: 3px; label: "既定に戻す"; clicked => { SettingsTabState.param-reset(p.key); } }
+            reset := Button { y: 3px; label: "既定値に戻す"; clicked => { SettingsTabState.param-reset(p.key); } }
         }
         Rectangle { horizontal-stretch: 1; }
     }
@@ -319,7 +319,7 @@ export component AccountsPage inherits Rectangle {
                     alignment: end;
                     padding-top: 8px;
                     if SettingsTabState.login-pending: Button { label: "ログインをキャンセル"; clicked => { SettingsTabState.acc-cancel-login(); } }
-                    Button { label: SettingsTabState.login-pending ? "ブラウザで待機中…" : "ChatGPT を追加"; clicked => { SettingsTabState.acc-add-chatgpt(); } }
+                    Button { label: SettingsTabState.login-pending ? "ブラウザーで待機中…" : "ChatGPT を追加"; clicked => { SettingsTabState.acc-add-chatgpt(); } }
                     Button { label: "API キーを追加"; primary: true; clicked => { SettingsTabState.acc-add-key(); } }
                 }
             }
@@ -348,7 +348,7 @@ export component AccountsPage inherits Rectangle {
                     alignment: start;
                     for w[i] in SettingsTabState.pol-orders: Tag { label: w; selected: SettingsTabState.pol-order == i; clicked => { SettingsTabState.pol-order = i; } }
                 }
-                Text { text: "冷却の既定(秒)"; color: Theme.fg-tertiary; font-size: 11px; height: 22px; vertical-alignment: bottom; }
+                Text { text: "クールダウンの既定値(秒)"; color: Theme.fg-tertiary; font-size: 11px; height: 22px; vertical-alignment: bottom; }
                 LineEdit { text <=> SettingsTabState.pol-cooldown; }
                 HorizontalLayout {
                     alignment: end;
@@ -387,7 +387,7 @@ export component InocodePage inherits Rectangle {
             }
 
             if SettingsTabState.params-advisor.length > 0: Rectangle { height: 8px; }
-            if SettingsTabState.params-advisor.length > 0: Heading { text: "停滞の検出と相談役"; }
+            if SettingsTabState.params-advisor.length > 0: Heading { text: "停滞の検出とアドバイザー"; }
             if SettingsTabState.params-advisor.length > 0: Card {
                 ParamLines { rows: SettingsTabState.params-advisor; }
             }

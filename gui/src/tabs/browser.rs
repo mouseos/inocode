@@ -219,7 +219,7 @@ fn launch(exe: PathBuf, url: String, parent: isize, weak: slint::Weak<AppWindow>
                 st.set_error("".into());
                 st.set_phase(IDLE);
             } else {
-                let why = if reason.is_empty() { "ブラウザが終了しました".to_string() } else { reason };
+                let why = if reason.is_empty() { "ブラウザーが終了しました".to_string() } else { reason };
                 st.set_error(why.into());
                 st.set_phase(FAILED);
             }

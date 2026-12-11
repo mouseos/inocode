@@ -329,7 +329,7 @@ component Detail inherits Flickable {
                 dt := Text { text: "却下する"; color: Theme.danger; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
                 da := TouchArea { mouse-cursor: pointer; clicked => { KbState.reject(KbState.reject-reason); } }
             }
-            Button { label: "やめる"; clicked => { KbState.rejecting = false; KbState.reject-reason = ""; } }
+            Button { label: "キャンセル"; clicked => { KbState.rejecting = false; KbState.reject-reason = ""; } }
         }
     }
 }
@@ -351,7 +351,7 @@ component Editor inherits Flickable {
         if KbState.edit-kind == 3: HorizontalLayout {
             spacing: 6px;
             alignment: start;
-            Tag { label: "止める"; selected: KbState.edit-strength == 0; clicked => { KbState.edit-strength = 0; } }
+            Tag { label: "ブロック"; selected: KbState.edit-strength == 0; clicked => { KbState.edit-strength = 0; } }
             Tag { label: "警告"; selected: KbState.edit-strength == 1; clicked => { KbState.edit-strength = 1; } }
         }
         if KbState.edit-kind != 3: AreaEdit { text <=> KbState.edit-body; lines-height: 320px; }
@@ -360,7 +360,7 @@ component Editor inherits Flickable {
             spacing: 8px;
             alignment: start;
             Button { label: "保存"; primary: true; clicked => { KbState.save(); } }
-            Button { label: "やめる"; clicked => { KbState.cancel(); } }
+            Button { label: "キャンセル"; clicked => { KbState.cancel(); } }
         }
     }
 }
@@ -437,7 +437,7 @@ component Overview inherits Flickable {
             spacing: 8px;
             alignment: start;
             Button { label: "保存"; primary: true; clicked => { KbState.save(); } }
-            Button { label: "やめる"; clicked => { KbState.cancel(); } }
+            Button { label: "キャンセル"; clicked => { KbState.cancel(); } }
         }
         if KbState.edit-kind != 1: Text {
             text: KbState.o-title;

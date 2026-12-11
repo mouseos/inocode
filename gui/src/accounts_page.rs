@@ -318,7 +318,7 @@ fn set_rows(app: &AppWindow) {
         for k in kinds {
             let (rid, title, kind) = match k.as_str() {
                 "chatgpt" => ("chatgpt".to_string(), "ChatGPT".to_string(), "ログイン"),
-                "claudeOauth" => ("claude".to_string(), "Claude(サブスク)".to_string(), "ログイン"),
+                "claudeOauth" => ("claude".to_string(), "Claude(サブスクリプション)".to_string(), "ログイン"),
                 "apiKey" => (format!("key:{id}"), format!("{name} API キー"), "API キー"),
                 _ => continue,
             };
@@ -505,7 +505,7 @@ pub(crate) fn credit_view(a: &Value) -> (bool, i32, String, Vec<GrantRow>) {
         // Not a thing of this account or plan: nothing to show.
         "none" | "unavailable" => return (false, 0, String::new(), Vec::new()),
         // Not read, and no earlier values to keep showing.
-        "error" if left.is_none() => return (true, 0, "リセット券の情報を取得できていません".to_string(), Vec::new()),
+        "error" if left.is_none() => return (true, 0, "利用量リセットの情報を取得できていません".to_string(), Vec::new()),
         _ => {}
     }
     let left = left.unwrap_or(0);
@@ -691,7 +691,7 @@ fn card(a: &Value, now: i64) -> AcctCard {
         provider: crate::settings_page::provider_name(provider).into(),
         kind_label: match kind {
             "apiKey" => "API キー",
-            "claudeOauth" => "サブスク",
+            "claudeOauth" => "サブスクリプション",
             _ => "ChatGPT",
         }
         .into(),
@@ -818,7 +818,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
                 json!({ "alias": alias, "provider": provider, "method": method.as_str() }),
             );
         }
-        login_note(&app, "サインインを開始しています…");
+        login_note(&app, "ログインを開始しています…");
     });
     let weak = app.as_weak();
     st.on_cancel_login(move || {
@@ -866,7 +866,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         // A key that replaces the one of an account: the account is updated, not added.
         if let Some(id) = DATA.with(|d| d.borrow().replace_id.clone()) {
             rpc("acct.update", "inocode/accounts/update", json!({ "id": id, "apiKey": key }));
-            login_note(&app, "差し替えています…");
+            login_note(&app, "変更しています…");
             return;
         }
         let mut params = json!({ "alias": alias, "apiKey": key });
@@ -923,7 +923,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         let kind = DATA.with(|d| d.borrow().accounts.iter().find(|a| s(a, "id") == id.as_str()).map(|a| s(a, "kind").to_string())).unwrap_or_default();
         begin(&app, if kind == "claudeOauth" { "claude" } else { "chatgpt" });
         let st = app.global::<AccountsState>();
-        st.set_add_title("ログインし直す".into());
+        st.set_add_title("再ログイン".into());
         DATA.with(|d| d.borrow_mut().reauth_id = Some(id.to_string()));
     });
     let weak = app.as_weak();
@@ -1039,7 +1039,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         let pid = app.global::<AccountsState>().get_provider_id().to_string();
         let params = if pid.is_empty() { json!({}) } else { json!({ "modelProvider": pid }) };
         rpc("acct.mrefresh", "inocode/models/refresh", params);
-        note(&app, "モデルを読み込み直しています…");
+        note(&app, "モデルを再読み込みしています…");
     });
     let weak = app.as_weak();
     st.on_replace_key(move |id| {
@@ -1048,7 +1048,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         begin(&app, &format!("key:{provider}"));
         let st = app.global::<AccountsState>();
         DATA.with(|d| d.borrow_mut().replace_id = Some(id.to_string()));
-        st.set_add_title("API キーを差し替える".into());
+        st.set_add_title("API キーを変更".into());
     });
     let weak = app.as_weak();
     st.on_edit_provider(move || {
@@ -1087,7 +1087,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         let editing = st.get_edit_id().to_string();
         // Editing: an empty key field keeps the key the provider has.
         if name.is_empty() || url.is_empty() || (editing.is_empty() && env.is_empty() && key.is_empty()) {
-            login_note(&app, "名前、base URL、API キー(環境変数名か値)を入力してください");
+            login_note(&app, "名前、ベース URL、API キー(環境変数名か値)を入力してください");
             return;
         }
         let mut cfg = json!({ "name": name, "base_url": url, "wire_api": "responses", "requires_openai_auth": false });
@@ -1110,7 +1110,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         st.set_np_url("".into());
         st.set_np_env("".into());
         st.set_add_step(0);
-        note(&app, if editing.is_empty() { "プロバイダを追加しました" } else { "プロバイダを保存しました" });
+        note(&app, if editing.is_empty() { "プロバイダーを追加しました" } else { "プロバイダーを保存しました" });
         if !editing.is_empty() {
             reload_endpoints();
             crate::model_init::refresh_providers();
@@ -1148,8 +1148,8 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 "acct.login.start" | "acct.login.complete" => login_error(app, e),
                 "acct.login.key" => login_note(app, &format!("できませんでした: {}", crate::errmsg::short(e))),
                 // The key was refused (or the account is gone): nothing changed.
-                "acct.update" => login_note(app, &format!("差し替えできませんでした: {}", crate::errmsg::short(e))),
-                "acct.mrefresh" => note(app, &format!("モデルを読み込み直せませんでした: {}", crate::errmsg::short(e))),
+                "acct.update" => login_note(app, &format!("変更できませんでした: {}", crate::errmsg::short(e))),
+                "acct.mrefresh" => note(app, &format!("モデルを再読み込みできませんでした: {}", crate::errmsg::short(e))),
                 "acct.poll" => {}
                 "acct.history" => {
                     st.set_history_loading(false);
@@ -1262,9 +1262,9 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                     "expired" => "期限が切れています".to_string(),
                     "cooldown" => "しばらく使えません".to_string(),
                     "alreadyUsed" => "このリセットはすでに使用済みです".to_string(),
-                    "networkError" => "通信できませんでした。もう一度試せます".to_string(),
-                    "authFailed" => "ログインが必要です。ログインし直してください".to_string(),
-                    "rateLimited" => "しばらくしてから、もう一度試してください".to_string(),
+                    "networkError" => "通信できませんでした。もう一度お試しください".to_string(),
+                    "authFailed" => "ログインが必要です。再ログインしてください".to_string(),
+                    "rateLimited" => "しばらくしてから、もう一度お試しください".to_string(),
                     "inProgress" => "処理中です".to_string(),
                     "unsupported" => "このアカウントでは使えません".to_string(),
                     "journalError" => "記録できなかったので、使われていない可能性があります。使用量を確認してください".to_string(),
@@ -1318,7 +1318,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
             st.set_waiting(true);
             let entry = v.get("codeEntry").and_then(Value::as_bool).unwrap_or(false);
             st.set_code_open(entry);
-            login_note(app, if entry { "ブラウザでログインし、表示されたコードを貼り付けてください" } else { "" });
+            login_note(app, if entry { "ブラウザーでログインし、表示されたコードを貼り付けてください" } else { "" });
         }
         "acct.login.complete" => login_note(app, "確認しました。完了を待っています…"),
         "acct.update" => {
@@ -1327,13 +1327,13 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
             // The id follows the key: the account has a new one, so back to the provider's screen.
             st.set_account_id("".into());
             let unverified = v.get("verification").and_then(|x| x.get("status")).and_then(Value::as_str) == Some("unverified");
-            note(app, if unverified { "API キーを差し替えました(検証できませんでした)" } else { "API キーを差し替えました" });
+            note(app, if unverified { "API キーを変更しました(検証できませんでした)" } else { "API キーを変更しました" });
             refresh(false);
             crate::model_init::refresh_providers();
         }
         "acct.mrefresh" => {
             let n = v.get("models").and_then(Value::as_array).map(Vec::len).unwrap_or(0);
-            note(app, &format!("モデルを読み込み直しました({n} 件)"));
+            note(app, &format!("モデルを再読み込みしました({n} 件)"));
             crate::model_init::refresh_providers();
         }
         "acct.login.key" | "acct.addkey" => {

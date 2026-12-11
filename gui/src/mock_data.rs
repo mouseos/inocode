@@ -193,7 +193,7 @@ pub(crate) fn install(app: &AppWindow) {
     let weak = app.as_weak();
     d.on_add_member(move || {
         if let Some(app) = weak.upgrade() {
-            app.global::<AppState>().set_status("社員の追加は見本です".into());
+            app.global::<AppState>().set_status("メンバーの追加は見本です".into());
         }
     });
 

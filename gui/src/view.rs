@@ -241,7 +241,7 @@ pub(crate) fn rebuild_projects(app: &AppWindow, state: &State) {
                 .file_name()
                 .map(|n| n.to_string_lossy().to_string())
                 .filter(|n| !n.is_empty())
-                .unwrap_or_else(|| "(フォルダなし)".to_string());
+                .unwrap_or_else(|| "(フォルダーなし)".to_string());
             // Same name, different folder: show the parent folder too.
             let dup = projects.iter().any(|p| p.name.as_str() == base) || threads.iter().any(|o| {
                 o.cwd != cwd && std::path::Path::new(&o.cwd).file_name() == std::path::Path::new(&cwd).file_name()

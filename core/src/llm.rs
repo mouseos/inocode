@@ -23,9 +23,6 @@ use crate::ErrorInfo;
 /// Endpoint base of the static-key kinds when a provider names none.
 pub const DEFAULT_BASE_URL: &str = "https://logfare.ai/v1";
 
-/// Model of the static-key kinds when a provider names none.
-pub const DEFAULT_MODEL: &str = "logfare/auto";
-
 /// `max_tokens` for Anthropic-style requests, which require it. Reasoning
 /// tokens share this budget, so it must leave room for the visible answer:
 /// with the sample-derived 1024 the routed reasoning models of `logfare/auto`
@@ -3002,8 +2999,7 @@ pub(crate) fn live_test_llm() -> Llm {
         .unwrap_or(Kind::OpenAi);
     let mut provider = Provider::new(kind);
     provider.base_url = variable("INOCODE_TEST_BASE_URL");
-    let model =
-        variable("INOCODE_TEST_MODEL").unwrap_or_else(|| provider.default_model().to_string());
+    let model = variable("INOCODE_TEST_MODEL").expect("INOCODE_TEST_MODEL names the model");
     let reasoning = crate::reasoning::Reasoning {
         effort: variable("INOCODE_TEST_REASONING").map(|effort| {
             crate::reasoning::Effort::parse(&effort).expect("INOCODE_TEST_REASONING")

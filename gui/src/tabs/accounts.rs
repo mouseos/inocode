@@ -72,8 +72,8 @@ fn cooldown_label(until: Option<i64>, now: i64) -> String {
 
 fn state_label(st: &str) -> &str {
     match st {
-        "active" => "利用可",
-        "cooldown" => "冷却中",
+        "active" => "利用可能",
+        "cooldown" => "クールダウン中",
         "disabled" => "無効",
         other => other,
     }
@@ -89,7 +89,7 @@ fn account_row(a: &Value, now: i64) -> AccountRow {
         alias: s(a, "alias").into(),
         kind_label: match (s(a, "provider"), s(a, "kind")) {
             ("claude", "apiKey") => "Claude · API キー",
-            ("claude", _) => "Claude · サブスク",
+            ("claude", _) => "Claude · サブスクリプション",
             (_, "apiKey") => "API キー",
             _ => "ChatGPT",
         }
@@ -131,9 +131,9 @@ fn build_policy(base: &Value, threshold: &str, cooldown: &str, window: i32, sele
     if !(0.0..=100.0).contains(&t) {
         return Err("しきい値は 0〜100 の範囲で入力してください".into());
     }
-    let c: i64 = cooldown.trim().parse().map_err(|_| "冷却の既定には整数(秒)を入力してください")?;
+    let c: i64 = cooldown.trim().parse().map_err(|_| "クールダウンの既定値には整数(秒)を入力してください")?;
     if c < 0 {
-        return Err("冷却の既定は 0 以上で入力してください".into());
+        return Err("クールダウンの既定値は 0 以上で入力してください".into());
     }
     let mut p = if base.is_object() { base.clone() } else { json!({}) };
     p["thresholdPercent"] = json!(t);
@@ -347,7 +347,7 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
                 A.with(|a| a.borrow_mut().login_id = Some(s(p, "loginId").to_string()));
                 if !s(p, "authUrl").is_empty() {
                     open_url(s(p, "authUrl"));
-                    st.set_login_note("ブラウザでログインしてください".into());
+                    st.set_login_note("ブラウザーでログインしてください".into());
                 } else if !s(p, "verificationUrl").is_empty() {
                     st.set_login_note(format!("{} を開いてコード {} を入力してください", s(p, "verificationUrl"), s(p, "userCode")).into());
                 }
@@ -418,7 +418,7 @@ mod tests {
         assert!(main.in_use && main.has_usage && main.enabled);
         assert!(main.five_label.starts_with("42%"));
         let sub = account_row(&list[1], 1794390000);
-        assert_eq!(sub.state_label, "冷却中");
+        assert_eq!(sub.state_label, "クールダウン中");
         assert_eq!(sub.cooldown_label, "あと 2 時間 20 分");
         let key = account_row(&list[2], 0);
         assert!(!key.has_usage);

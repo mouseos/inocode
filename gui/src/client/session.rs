@@ -670,7 +670,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             Pending::Login => {
                 if let Some(url) = result.get("authUrl").and_then(Value::as_str) {
                     open_url(url);
-                    (self.on_event)(Event::Status("ブラウザでログインしてください".into(), Level::Warn));
+                    (self.on_event)(Event::Status("ブラウザーでログインしてください".into(), Level::Warn));
                 }
             }
             Pending::TurnStart => {

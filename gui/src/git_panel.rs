@@ -403,7 +403,7 @@ fn refresh(app: &AppWindow) {
     let cwd = cwd();
     let g = app.global::<GitState>();
     if cwd.is_empty() {
-        set_note(app, "作業フォルダがありません");
+        set_note(app, "作業フォルダーがありません");
         return;
     }
     match git(&cwd, &["rev-parse", "--abbrev-ref", "HEAD"]) {
@@ -418,7 +418,7 @@ fn refresh(app: &AppWindow) {
             render_files(app, None, &HashMap::new());
             DATA.with(|d| d.borrow_mut().cur = None);
             render_diff(app);
-            set_note(app, &format!("git のフォルダではありません: {e}"));
+            set_note(app, &format!("Git リポジトリではありません: {e}"));
             return;
         }
     }
@@ -642,7 +642,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         if can_stage(&e) {
             change(&app, &["add", "--", &e.path], "ステージしました");
         } else {
-            change(&app, &["restore", "--staged", "--", &e.path], "ステージを解除しました");
+            change(&app, &["restore", "--staged", "--", &e.path], "ステージングを解除しました");
         }
     });
     let weak = app.as_weak();
@@ -687,7 +687,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             set_note(&app, "ブランチの名前に使えない文字があります");
             return;
         }
-        if change(&app, &["switch", "-c", &name], "ブランチを作りました") {
+        if change(&app, &["switch", "-c", &name], "ブランチを作成しました") {
             g.set_new_branch("".into());
             g.set_mode(0);
         }
@@ -872,7 +872,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             Ok(_) => {
                 g.set_new_worktree_name("".into());
                 refresh_worktrees(&app);
-                set_note(&app, &format!("ワークツリーを作りました: {dir}"));
+                set_note(&app, &format!("ワークツリーを作成しました: {dir}"));
             }
             Err(e) => set_note(&app, &e),
         }
@@ -891,7 +891,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         let Some(app) = weak.upgrade() else { return };
         let Some((path, _)) = DATA.with(|d| d.borrow().worktrees.get(i.max(0) as usize).cloned()) else { return };
         if i == 0 {
-            set_note(&app, "元のフォルダは削除できません");
+            set_note(&app, "元のフォルダーは削除できません");
             return;
         }
         ask(&app, &format!("ワークツリー「{path}」を削除します。コミットしていない変更がある場合、git は削除を拒否します。"), "削除", Pending::RemoveWorktree(path));

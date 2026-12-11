@@ -124,7 +124,7 @@ fn guard_card(data: &Value, state: GState, expanded: bool, scope: &str) -> Card 
     match state {
         GState::Stopped => {
             c.tone = 1;
-            c.status = "止めました".to_string();
+            c.status = "ブロックしました".to_string();
             if expanded {
                 for sc in ["request", "session", "always"] {
                     if scopes.contains(&sc) {
@@ -605,7 +605,7 @@ mod tests {
     #[test]
     fn a_stopped_card_has_the_rule_the_operation_the_words_and_the_buttons() {
         let c = guard_card(&fired(), GState::Stopped, false, "");
-        assert_eq!((c.title.as_str(), c.status.as_str(), c.tone), ("許可なく削除しない", "止めました", 1));
+        assert_eq!((c.title.as_str(), c.status.as_str(), c.tone), ("許可なく削除しない", "ブロックしました", 1));
         assert_eq!(c.sub, "Remove-Item -Recurse build\\out");
         assert_eq!(c.quote_head, "原文 · 自分 · #12");
         assert_eq!(c.quote_lines, vec!["ユーザーの許可なく削除しない"]);

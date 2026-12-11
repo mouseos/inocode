@@ -80,7 +80,7 @@ fn last_part(path: &str) -> String {
 
 fn status_of(v: &Value) -> (String, bool) {
     if v.get("threadId").and_then(Value::as_str).is_some() {
-        ("取り込み済み".into(), true)
+        ("インポート済み".into(), true)
     } else if v.get("changed").and_then(Value::as_bool) == Some(true) {
         ("変更あり".into(), false)
     } else {
@@ -151,22 +151,22 @@ fn next(app: &AppWindow) {
         let mut d = d.borrow_mut();
         let i = d.queue.pop_front()?;
         let v = d.sessions.get(i)?.clone();
-        d.status[i] = "取り込み中…".into();
+        d.status[i] = "インポート中…".into();
         Some((i, v, d.done + 1, d.total))
     });
     let Some((i, v, n, total)) = job else {
         let (done, failed) = D.with(|d| (d.borrow().done, d.borrow().failed));
         st.set_running(false);
         st.set_progress(if failed > 0 {
-            format!("{} 件を取り込みました。失敗 {failed} 件", done - failed).into()
+            format!("{} 件をインポートしました。失敗 {failed} 件", done - failed).into()
         } else {
-            format!("{done} 件を取り込みました").into()
+            format!("{done} 件をインポートしました").into()
         });
         crate::sidebar::refresh();
         render(app);
         return;
     };
-    st.set_progress(format!("取り込み中 {n} / {total}").into());
+    st.set_progress(format!("インポート中 {n} / {total}").into());
     render(app);
     rpc(
         &format!("spage.import.run:{i}"),
@@ -177,7 +177,7 @@ fn next(app: &AppWindow) {
 
 fn extraction_prompt(source: &str) -> String {
     format!(
-        "このセッションは {source} から取り込んだ履歴です。履歴を読み、後で役に立つものを InoCode の道具で記録してください。\n{}",
+        "このセッションは {source} からインポートした履歴です。履歴を読み、後で役に立つものを InoCode のツールで記録してください。\n{}",
         RECORD_WHAT
     )
 }
@@ -268,7 +268,7 @@ pub(crate) fn install(app: &AppWindow) {
             .map(str::to_string)
             .unwrap_or_else(|| crate::state::STATE.with(|s| s.borrow().active_cwd.clone()));
         let prompt = format!(
-            "次のファイルは {source} のメモリまたは指示のファイルです({path})。内容を読み、後で役に立つものを InoCode の道具で記録してください。\n{RECORD_WHAT}\n\n```markdown\n{text}\n```"
+            "次のファイルは {source} のメモリまたは指示のファイルです({path})。内容を読み、後で役に立つものを InoCode のツールで記録してください。\n{RECORD_WHAT}\n\n```markdown\n{text}\n```"
         );
         D.with(|d| d.borrow_mut().pending_prompt = Some(prompt));
         close_settings(&app);
@@ -317,7 +317,7 @@ pub(crate) fn on_thread_active(app: &AppWindow, id: &str, title: &str) {
 }
 
 fn ask_text(source: &str, estimate: &str, tokens: i64) -> String {
-    let mut t = format!("このセッションは {source} から取り込みました。失敗・事実・出典・禁止事項を抽出しますか?");
+    let mut t = format!("このセッションは {source} からインポートしました。失敗・事実・出典・禁止事項を抽出しますか?");
     if tokens > 0 {
         let size = if tokens >= 10_000 { format!("約 {} 万トークン", tokens / 10_000) } else { format!("約 {tokens} トークン") };
         t.push_str(&format!(" 入力 {size}"));
@@ -347,7 +347,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 });
                 st.set_progress("".into());
             }
-            Err(e) => st.set_progress(format!("見つけられません: {e}").into()),
+            Err(e) => st.set_progress(format!("検出できませんでした: {e}").into()),
         }
         render(app);
     } else if let Some(i) = rest.strip_prefix("run:").and_then(|i| i.parse::<usize>().ok()) {
@@ -419,7 +419,7 @@ mod tests {
         assert_eq!(last_part("D:\\work\\ino-code\\"), "ino-code");
         assert_eq!(
             ask_text("Codex", "5時間枠 約 1%、週枠 約 0.2%、約 30 秒", 123_456),
-            "このセッションは Codex から取り込みました。失敗・事実・出典・禁止事項を抽出しますか? 入力 約 12 万トークン: 5時間枠 約 1%、週枠 約 0.2%、約 30 秒"
+            "このセッションは Codex からインポートしました。失敗・事実・出典・禁止事項を抽出しますか? 入力 約 12 万トークン: 5時間枠 約 1%、週枠 約 0.2%、約 30 秒"
         );
     }
 }

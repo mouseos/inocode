@@ -79,7 +79,7 @@ component ApprovalCard inherits Rectangle {
                     spacing: 8px;
                     Text { text: root.item.summary; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
                     if root.item.long: Text {
-                        text: root.open ? "折りたたむ" : "全部表示";
+                        text: root.open ? "折りたたむ" : "すべて表示";
                         color: Theme.accent;
                         font-size: 12px;
                         vertical-alignment: center;
@@ -692,7 +692,7 @@ export component Home inherits Rectangle {
                     ApprovalButton { label: "ChatGPT でログイン"; primary: true; clicked => { AccountsState.begin("chatgpt"); } }
                     ApprovalButton { label: "Claude でログイン"; clicked => { AccountsState.begin("claude"); } }
                     ApprovalButton { label: "API キーを入力"; clicked => { AccountsState.begin("key"); } }
-                    ApprovalButton { label: "プロバイダを追加"; clicked => { SettingsPageState.open-providers(); } }
+                    ApprovalButton { label: "プロバイダーを追加"; clicked => { SettingsPageState.open-providers(); } }
                 }
 
                 HorizontalLayout {

@@ -100,7 +100,7 @@ pub fn rows(v: &Value) -> Vec<SRow> {
         out.push(row(&format!("plgmdel:{i}"), m, "", "削除", 2, false));
     }
     let src = D.with(|d| d.borrow().source.clone());
-    out.push(row("plgf:source", "ソース(Git のリポジトリかフォルダ)", "", &src, 5, false));
+    out.push(row("plgf:source", "ソース(Git のリポジトリかフォルダー)", "", &src, 5, false));
     out.push(row("plg-madd", "", "", "追加", 2, false));
     out.push(row("plg-mup", "", "", "すべて更新", 2, false));
     D.with(|d| {

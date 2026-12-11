@@ -41,7 +41,7 @@ thread_local! {
 const SLASH: [(&str, &str); 16] = [
     ("/review", "変更をレビューして問題を見つける(続けて指示も書ける)"),
     ("/diff", "git の差分と、ステージ・コミット・ブランチ"),
-    ("/init", "AGENTS.md を作る"),
+    ("/init", "AGENTS.md を作成"),
     ("/compact", "このセッションのコンテキストを圧縮"),
     ("/status", "このセッションの設定とトークンの使用量"),
     ("/new", "新規セッションを開始"),
@@ -50,11 +50,11 @@ const SLASH: [(&str, &str); 16] = [
     ("/rename", "このセッションの名前を変更"),
     ("/archive", "このセッションをアーカイブ"),
     ("/copy", "最後の回答をコピー"),
-    ("/export", "会話を Markdown のファイルに書き出す"),
+    ("/export", "会話を Markdown ファイルにエクスポート"),
     ("/mention", "ファイルを @ で指定する"),
-    ("/cd", "作業フォルダを変える"),
-    ("/pwd", "作業フォルダを表示"),
-    ("/stop", "バックグラウンドのターミナルをすべて止める"),
+    ("/cd", "作業フォルダーを変更"),
+    ("/pwd", "作業フォルダーを表示"),
+    ("/stop", "バックグラウンドのターミナルをすべて停止"),
 ];
 
 /// What /init sends (the same task as Codex's /init).
@@ -128,7 +128,7 @@ fn pick_files(app: &AppWindow) {
 /// An RGBA picture (what the clipboard gives) as PNG bytes.
 fn rgba_to_png(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, String> {
     if rgba.len() as u64 != width as u64 * height as u64 * 4 || width == 0 || height == 0 {
-        return Err("画像の大きさが合いません".into());
+        return Err("画像のサイズが正しくありません".into());
     }
     let mut out = Vec::new();
     {
@@ -220,8 +220,8 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         let mut items = vec![
             menus::simple_item("plus:file", "ファイルまたは写真を追加", "\u{e145}"),
             menus::simple_item("plus:paste", "クリップボードの画像を貼り付け", "\u{e14f}"),
-            menus::simple_item("plus:camera", "カメラで撮る", "\u{e3af}"),
-            menus::simple_item("plus:record", "録音して文字にする", "\u{e029}"),
+            menus::simple_item("plus:camera", "カメラで撮影", "\u{e3af}"),
+            menus::simple_item("plus:record", "録音して文字起こし", "\u{e029}"),
             menus::simple_item("plus:slash", "スラッシュコマンド", "\u{e86f}"),
         ];
         let skills = DATA.with(|d| d.borrow().skills.clone());
@@ -243,7 +243,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     let weak = app.as_weak();
     app.global::<AttachState>().on_choose_folder(move || {
         let Some(app) = weak.upgrade() else { return };
-        if let Some(dir) = rfd::FileDialog::new().set_title("作業フォルダを選択").pick_folder() {
+        if let Some(dir) = rfd::FileDialog::new().set_title("作業フォルダーを選択").pick_folder() {
             // The folder becomes a project of the server, and a new session starts in it.
             crate::projects::create(&dir.to_string_lossy());
             app.global::<AppState>().invoke_new_chat_in(dir.to_string_lossy().to_string().into());
@@ -476,7 +476,7 @@ fn status_text(st: &State) -> String {
     };
     let model = if st.settings.model.is_some() { st.settings.model.clone().unwrap_or_default() } else { st.applied_model.clone() };
     let effort = st.settings.effort.clone().unwrap_or_else(|| st.applied_effort.clone());
-    let mut lines = vec![format!("モデル: {model}"), format!("思考量: {effort}"), format!("権限: {perm}"), format!("作業フォルダ: {}", st.active_cwd)];
+    let mut lines = vec![format!("モデル: {model}"), format!("思考量: {effort}"), format!("権限: {perm}"), format!("作業フォルダー: {}", st.active_cwd)];
     if !st.branch.is_empty() {
         lines.push(format!("ブランチ: {}", st.branch));
     }
@@ -524,9 +524,9 @@ fn run_slash(app: &AppWindow, h: &client::Handle, cmd: &str, arg: &str) -> bool 
             if rows.is_empty() {
                 return false;
             }
-            if let Some(path) = rfd::FileDialog::new().set_title("会話を書き出す").set_file_name("conversation.md").add_filter("Markdown", &["md"]).save_file() {
+            if let Some(path) = rfd::FileDialog::new().set_title("会話をエクスポート").set_file_name("conversation.md").add_filter("Markdown", &["md"]).save_file() {
                 if let Err(e) = std::fs::write(&path, export_markdown(&rows)) {
-                    app.global::<AppState>().set_status(format!("書き出せません: {e}").into());
+                    app.global::<AppState>().set_status(format!("エクスポートできません: {e}").into());
                 }
             }
         }
@@ -538,7 +538,7 @@ fn run_slash(app: &AppWindow, h: &client::Handle, cmd: &str, arg: &str) -> bool 
         ("/cd", _) => app.global::<AttachState>().invoke_choose_folder(),
         ("/pwd", _) => {
             let cwd = active_cwd();
-            say(app, "slash:pwd", "作業フォルダ", &cwd);
+            say(app, "slash:pwd", "作業フォルダー", &cwd);
         }
         ("/stop", Some(t)) => rpc("slash.stop".into(), "thread/backgroundTerminals/clean", json!({ "threadId": t })),
         ("/compact", Some(t)) => rpc("prompt.compact".into(), "thread/compact/start", json!({ "threadId": t })),

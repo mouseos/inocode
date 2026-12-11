@@ -226,12 +226,12 @@ export component StatsPage inherits Rectangle {
             if StatsState.est-result != "": Text { text: StatsState.est-result; color: Theme.fg; font-size: 13px; wrap: word-wrap; }
 
             Rectangle { height: 8px; }
-            Heading { text: "過去の Codex の履歴から取り込む"; }
+            Heading { text: "過去の Codex の履歴をインポート"; }
             HorizontalLayout {
                 spacing: 12px;
                 alignment: start;
                 height: 28px;
-                Button { label: StatsState.seeding ? "取り込み中…" : "取り込む"; clicked => { if !StatsState.seeding { StatsState.seed(); } } }
+                Button { label: StatsState.seeding ? "インポート中…" : "インポート"; clicked => { if !StatsState.seeding { StatsState.seed(); } } }
                 if StatsState.seeding: VerticalLayout {
                     alignment: center;
                     Rectangle {

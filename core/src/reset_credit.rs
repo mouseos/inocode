@@ -289,7 +289,8 @@ impl Core {
             })?;
         let choice = crate::Choice {
             provider: Some(provider.clone()),
-            model: None,
+            // The credit is the account's, not a model's.
+            model: Some(String::new()),
             effort: None,
             summary: None,
         };

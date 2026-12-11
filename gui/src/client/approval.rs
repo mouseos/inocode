@@ -110,7 +110,7 @@ pub fn approval_info(method: &str, params: &Value, changes: Option<&Value>) -> O
                 info.long = info.lines.len() > 6 || c.chars().count() > 240;
             }
             if let Some(d) = text(params, "cwd") {
-                detail.push(format!("作業フォルダ: {d}"));
+                detail.push(format!("作業フォルダー: {d}"));
             }
             if let Some(r) = text(params, "reason") {
                 detail.push(format!("理由: {r}"));
@@ -130,7 +130,7 @@ pub fn approval_info(method: &str, params: &Value, changes: Option<&Value>) -> O
                 detail.push(r.to_string());
             }
             if let Some(g) = text(params, "grantRoot") {
-                detail.push(format!("対象フォルダ: {g}"));
+                detail.push(format!("対象フォルダー: {g}"));
             }
             if let Some(list) = changes.and_then(Value::as_array).filter(|l| !l.is_empty()) {
                 let (mut adds, mut removes) = (0, 0);
@@ -151,7 +151,7 @@ pub fn approval_info(method: &str, params: &Value, changes: Option<&Value>) -> O
         "item/permissions/requestApproval" => {
             info.title = "追加の権限を許可しますか？".into();
             if let Some(d) = text(params, "cwd") {
-                detail.push(format!("作業フォルダ: {d}"));
+                detail.push(format!("作業フォルダー: {d}"));
             }
             if let Some(r) = text(params, "reason") {
                 detail.push(format!("理由: {r}"));
@@ -327,7 +327,7 @@ mod tests {
         assert_eq!(i.lines.len(), 2);
         assert_eq!(i.lines[1].0, long);
         assert!(i.long);
-        assert!(i.detail.contains("作業フォルダ: D:/w") && i.detail.contains("理由: ネットワークが要る"));
+        assert!(i.detail.contains("作業フォルダー: D:/w") && i.detail.contains("理由: ネットワークが要る"));
         assert!(i.detail.contains("ネットワーク: https example.com"));
         assert!(i.detail.contains("追加の権限 ネットワーク: 許可") && i.detail.contains("追加の権限 書き込み: D:/out"));
         let short = approval_info("item/commandExecution/requestApproval", &json!({ "command": "dir" }), None).unwrap();
@@ -347,7 +347,7 @@ mod tests {
         let kinds: Vec<i32> = i.lines.iter().map(|l| l.1).collect();
         assert_eq!(kinds, vec![HEADER, NOTE, PLAIN, REMOVED, ADDED, HEADER, ADDED, ADDED, HEADER, REMOVED]);
         assert_eq!(i.lines[0].0, "変更 a.rs");
-        assert!(i.detail.contains("r") && i.detail.contains("対象フォルダ: D:/w"));
+        assert!(i.detail.contains("r") && i.detail.contains("対象フォルダー: D:/w"));
         // 差分がまだ届いていないとき: 理由と対象フォルダだけ
         let bare = approval_info("item/fileChange/requestApproval", &p, None).unwrap();
         assert!(bare.lines.is_empty() && bare.summary.is_empty());

@@ -145,7 +145,7 @@ export component CardView inherits Rectangle {
                     height: 28px;
                     border-radius: 6px;
                     background: ca.has-hover ? Theme.pressed : Theme.selected;
-                    ct := Text { text: "やめる"; color: Theme.fg; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+                    ct := Text { text: "キャンセル"; color: Theme.fg; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
                     ca := TouchArea { mouse-cursor: pointer; clicked => { CardActions.act(root.index, "cancel-reject"); } }
                 }
             }

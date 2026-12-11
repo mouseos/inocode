@@ -30,9 +30,6 @@ enum S {
     Mcp,
     Inocode,
     Roles,
-    Allow,
-    Language,
-    Devices,
     Stats,
     Import,
 }
@@ -46,7 +43,7 @@ fn nav() -> Vec<(S, &'static str)> {
         (S::Shortcuts, "キーボードショートカット"),
         (S::Archive, "アーカイブ済みチャット"),
         (S::Account, "プロバイダー"),
-        (S::Head, "このコンピュータ"),
+        (S::Head, "このコンピューター"),
         (S::Hooks, "フック"),
         (S::Head, "連携"),
         (S::Plugins, "プラグイン"),
@@ -54,12 +51,9 @@ fn nav() -> Vec<(S, &'static str)> {
         (S::Mcp, "MCP サーバー"),
         (S::Head, "InoCode"),
         (S::Inocode, "InoCode"),
-        (S::Roles, "役"),
-        (S::Allow, "許可の一覧"),
-        (S::Language, "言語と翻訳"),
-        (S::Devices, "カメラとマイク"),
+        (S::Roles, "役割"),
         (S::Stats, "統計"),
-        (S::Import, "履歴の取り込み"),
+        (S::Import, "履歴のインポート"),
     ]
 }
 
@@ -77,9 +71,6 @@ fn glyph_of(s: S) -> &'static str {
         S::Mcp => "\u{e9f4}",
         S::Inocode => "\u{e1b1}",
         S::Roles => "\u{e7ef}",
-        S::Allow => "\u{e8e8}",
-        S::Language => "\u{e894}",
-        S::Devices => "\u{e3af}",
         S::Stats => "\u{e4fc}",
         S::Import => "\u{e2c4}",
         _ => "",
@@ -206,7 +197,7 @@ pub(crate) fn refresh_plugins(app: &AppWindow) {
     }
 }
 
-fn set_rows(app: &AppWindow, rows: Vec<SRow>) {
+pub(crate) fn set_rows(app: &AppWindow, rows: Vec<SRow>) {
     let s = app.global::<SettingsPageState>();
     // A heading row (kind 6) starts the next group of the screen.
     let mut groups: Vec<SGroup> = Vec::new();
@@ -463,10 +454,7 @@ fn load(app: &AppWindow, section: i32) {
             s.set_loading(false);
             app.global::<Tabs>().invoke_opened(3);
         }
-        S::Roles => set_rows(app, crate::settings_mock::roles_rows()),
-        S::Allow => set_rows(app, crate::settings_mock::allow_rows()),
-        S::Language => set_rows(app, crate::settings_mock::language_rows()),
-        S::Devices => set_rows(app, crate::settings_mock::device_rows()),
+        S::Roles => crate::settings_roles::open(),
         S::Stats => {
             s.set_layout(7);
             s.set_loading(false);
@@ -582,7 +570,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         }
     });
     st.on_row_toggle(|id, on| {
-        if crate::settings_mock::toggle(id.as_str(), on) || crate::settings_mcp::toggle(id.as_str(), on) || crate::settings_plugins::toggle(id.as_str(), on) {
+        if crate::settings_mcp::toggle(id.as_str(), on) || crate::settings_plugins::toggle(id.as_str(), on) {
             return;
         }
         if let Some(path) = id.strip_prefix("skill:") {
@@ -602,8 +590,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         if crate::settings_mcp::choose(&app, id.as_str(), index) {
             return;
         }
-        if crate::settings_mock::choose(id.as_str(), index) {
-            load(&app, DATA.with(|d| d.borrow().section) as i32);
+        if crate::settings_roles::choose(id.as_str(), index) {
             return;
         }
         if id == "scheme" {
@@ -673,6 +660,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         return;
     }
     if crate::import_page::on_rpc(app, tag, result)
+        || crate::settings_roles::on_rpc(app, tag, result)
         || crate::settings_mcp::on_rpc(app, tag, result)
         || crate::settings_plugins::on_rpc(app, tag, result)
     {
@@ -763,7 +751,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
             }
             let entry = v.get("codeEntry").and_then(Value::as_bool).unwrap_or(false);
             app.global::<SettingsPageState>().set_code_open(entry);
-            note(app, if entry { "ブラウザでログインし、表示されたコードを貼り付けてください" } else { "ブラウザでログインしてください" });
+            note(app, if entry { "ブラウザーでログインし、表示されたコードを貼り付けてください" } else { "ブラウザーでログインしてください" });
         }
         "spage.claude.complete" => note(app, "確認しました。完了を待っています…"),
         "spage.addkey.other" => note(app, "API キーを追加しました"),

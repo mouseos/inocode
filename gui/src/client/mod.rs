@@ -31,6 +31,7 @@ pub use approval::{approval_info, elicitation_questions};
 pub use parse::{history_from_thread, parse_account, parse_models, parse_threads, rate_limit_text, tool_detail, tool_text, one_line, is_running, clean_title, guardian_event, approve_by_id_params, shell_inner, unescape_command};
 pub use transport::{base_client_version, find_inocode, probe_models};
 pub use types::*;
+pub(crate) use ino_rpc::{gui_provider, server_provider};
 
 const FLUSH_INTERVAL: Duration = Duration::from_millis(16);
 const POLL: Duration = Duration::from_millis(8);

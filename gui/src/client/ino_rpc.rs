@@ -70,7 +70,7 @@ pub(super) fn thread_id(params: &Value) -> Option<i64> {
 }
 
 /// The provider as the screens name it: the sign-in kinds by their old names.
-pub(super) fn gui_provider(server: &str) -> String {
+pub(crate) fn gui_provider(server: &str) -> String {
     match server {
         "gpt-oauth" => "openai",
         "claude-oauth" => "claude",
@@ -81,7 +81,7 @@ pub(super) fn gui_provider(server: &str) -> String {
 }
 
 /// The provider as the server names it.
-pub(super) fn server_provider(gui: &str) -> String {
+pub(crate) fn server_provider(gui: &str) -> String {
     match gui {
         "openai" | "chatgpt" => "gpt-oauth",
         "claude" => "claude-oauth",
@@ -164,13 +164,13 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
                 .collect::<Vec<_>>()
                 .join("\n");
             if prompt.trim().is_empty() {
-                return Local(Err("待ち行列に入れられるのは文字だけです".into()));
+                return Local(Err("キューに追加できるのはテキストのみです".into()));
             }
             with_thread("thread/queue/add", json!({ "prompt": prompt }), Conv::Done)
         }
         "thread/queue/delete" => match text(params, "queuedSubmissionId").and_then(|s| s.parse::<i64>().ok()) {
             Some(q) => with_thread("thread/queue/delete", json!({ "queue_id": q }), Conv::Done),
-            None => missing("待ち行列の項目"),
+            None => missing("キューの項目"),
         },
         "thread/queue/start" => with_thread("thread/queue/start", json!({}), Conv::Raw),
         "thread/backgroundTerminals/list" => with_thread("thread/jobs/list", json!({}), Conv::Terminals),
@@ -190,7 +190,7 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
         },
         "fs/readDirectory" => match text(params, "path") {
             Some(p) => Send("fs/readDirectory", json!({ "path": p }), Conv::Directory),
-            None => missing("フォルダ"),
+            None => missing("フォルダー"),
         },
         "fs/readFile" => match text(params, "path") {
             Some(p) => Send("fs/readFile", json!({ "path": p, "encoding": "base64" }), Conv::File),
@@ -356,7 +356,7 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
             let path = text(params, "path").unwrap_or_default();
             match path.split_once(':') {
                 Some((harness, id)) => Send("import/history", json!({ "conversations": [{ "harness": harness, "id": id }] }), Conv::ImportRun),
-                None => missing("取り込む会話"),
+                None => missing("インポートする会話"),
             }
         }
         "inocode/import/state" => with_thread("thread/read", json!({ "limit": 1 }), Conv::ImportState),
@@ -439,6 +439,8 @@ pub(super) const SAME_SHAPE: &[&str] = &[
     "flags/write",
     "params/read",
     "params/write",
+    "settings/get",
+    "settings/set",
 ];
 
 /// The server's notices and the screens' names for them; their content is the event's `params`.

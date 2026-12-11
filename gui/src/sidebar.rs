@@ -550,8 +550,8 @@ pub(crate) fn ask_trust(app: &AppWindow, path: &str) {
     confirm(
         app,
         Confirm::Trust(path.to_string()),
-        "このフォルダを信頼しますか？",
-        &format!("{path}\n信頼すると、このフォルダの中でファイルを書き込めます。config.toml に trust_level = \"trusted\" を書きます。"),
+        "このフォルダーを信頼しますか？",
+        &format!("{path}\n信頼すると、このフォルダーの中でファイルを書き込めます。config.toml に trust_level = \"trusted\" を書きます。"),
         "信頼する",
         false,
     );

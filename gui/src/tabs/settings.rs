@@ -16,19 +16,19 @@ const TAG_PARAMS_WRITE: &str = "settings.params.write";
 
 /// パラメータの表示名(inocode/params/read のキー)。無いキーはキーのまま「その他」に出す。
 const PARAM_LABELS: [(&str, &str); 14] = [
-    ("advisor.model", "相談役のモデル"),
+    ("advisor.model", "アドバイザーのモデル"),
     ("advisor.same_failure_k", "同じ失敗の回数"),
     ("advisor.repeat_n", "同じ操作の回数"),
-    ("advisor.no_progress_turns", "進捗なしの手数"),
+    ("advisor.no_progress_turns", "進捗のない操作の回数"),
     ("advisor.alternation_len", "往復の長さ"),
     ("compaction.reattach_files", "再添付のファイル数"),
     ("compaction.reattach_tokens", "再添付のトークン上限"),
     ("compaction.max_consecutive_failures", "自動圧縮を止める連続失敗の回数"),
     ("compaction.preview_bytes", "退避した出力のプレビュー(バイト)"),
     ("team.speedup_threshold", "複数にする速度向上の閾値"),
-    ("team.split_overhead_secs", "分割の所要(秒)"),
-    ("team.integrate_overhead_secs", "統合の所要(秒)"),
-    ("team.task_secs", "1 件の既定所要(秒)"),
+    ("team.split_overhead_secs", "分割の所要時間(秒)"),
+    ("team.integrate_overhead_secs", "統合の所要時間(秒)"),
+    ("team.task_secs", "1 件あたりの既定の所要時間(秒)"),
     ("team.fork_turns_default", "fork_turns の既定"),
 ];
 
@@ -78,6 +78,11 @@ fn parse_params(result: &Value) -> Vec<Param> {
             a.iter()
                 .filter_map(|x| {
                     let key = x.get("key").and_then(Value::as_str)?.to_string();
+                    // The advisor's model is chosen from the models' lists in the roles section,
+                    // never typed in.
+                    if key == "advisor.model" {
+                        return None;
+                    }
                     let value = x.get("value").map(num_text).unwrap_or_default();
                     Some(Param {
                         key,
@@ -218,7 +223,7 @@ const FLAGS: [(&str, &str); 11] = [
     ("knowledge.guard", "操作のガード"),
     ("protocol.enabled", "内部通信の電報文"),
     ("peer_messaging.enabled", "兄弟同士の直接メッセージ"),
-    ("advisor.enabled", "停滞の検出と相談役"),
+    ("advisor.enabled", "停滞の検出とアドバイザー"),
     ("compaction.persist_large_output", "大きな出力のディスク退避"),
     ("team.auto_select", "1 人か複数かの自動選択"),
     ("evidence.enabled", "根拠データベース"),
@@ -329,7 +334,9 @@ mod tests {
     #[test]
     fn params_fixture_parses_with_kinds_and_defaults() {
         let list = parse_params(&fixture("params-read.json"));
-        assert_eq!(list.len(), 14);
+        // advisor.model is chosen in the roles section from the models' lists.
+        assert_eq!(list.len(), 13);
+        assert!(list.iter().all(|p| p.key != "advisor.model"));
         let k = list.iter().find(|p| p.key == "advisor.same_failure_k").unwrap();
         assert_eq!((k.kind.as_str(), k.value.as_str(), k.default.as_str()), ("int", "3", "3"));
         let t = list.iter().find(|p| p.key == "team.speedup_threshold").unwrap();

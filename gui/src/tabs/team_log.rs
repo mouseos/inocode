@@ -89,9 +89,9 @@ fn advisor_row(e: &Value, thread: &str) -> (String, String, String, i32, String)
         }
         "advice" => {
             let model = if s(e, "model").is_empty() { String::new() } else { format!(" · {}", s(e, "model")) };
-            (format!("相談役の助言: {}", first_line(s(e, "text"), 60)), format!("{meta}{model}"), s(e, "text").to_string(), 0, String::new())
+            (format!("アドバイザーの助言: {}", first_line(s(e, "text"), 60)), format!("{meta}{model}"), s(e, "text").to_string(), 0, String::new())
         }
-        _ => (format!("相談役の失敗: {}", first_line(s(e, "text"), 60)), meta, s(e, "text").to_string(), 2, String::new()),
+        _ => (format!("アドバイザーの失敗: {}", first_line(s(e, "text"), 60)), meta, s(e, "text").to_string(), 2, String::new()),
     }
 }
 
@@ -602,7 +602,7 @@ mod tests {
     fn advisor_events_become_rows() {
         let list = items(&fixture("advisor-events.json"), "events");
         let advice = advisor_row(&list[0], "T");
-        assert!(advice.0.starts_with("相談役の助言"));
+        assert!(advice.0.starts_with("アドバイザーの助言"));
         let stall = advisor_row(&list[1], "T");
         assert_eq!(stall.0, "停滞を検出: 同じ失敗");
         assert!(stall.2.contains("署名: cargo test") && stall.2.contains("- cargo test"));

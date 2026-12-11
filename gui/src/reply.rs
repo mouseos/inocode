@@ -650,7 +650,7 @@ pub(crate) fn context_menu(app: &AppWindow, index: usize, x: f32, y: f32) {
     if m.role == "user" {
         items.push(it("rewind", "ここまで巻き戻す", "\u{e042}"));
     } else {
-        items.push(it("fork", "ここからフォーク", "\u{e0b6}"));
+        items.push(it("fork", "ここから分岐", "\u{e0b6}"));
     }
     crate::sidebar::open_menu(app, items, x, y);
 }

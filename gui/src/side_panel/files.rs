@@ -153,7 +153,7 @@ pub fn opened(app: &AppWindow, host: &Host) {
 fn opened_force(app: &AppWindow, host: &Host) {
     let cwd = crate::state::STATE.with(|s| s.borrow().active_cwd.clone());
     if cwd.is_empty() {
-        app.global::<FilesState>().set_error("作業フォルダがありません".into());
+        app.global::<FilesState>().set_error("作業フォルダーがありません".into());
         return;
     }
     DATA.with(|d| {

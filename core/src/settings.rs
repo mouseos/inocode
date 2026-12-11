@@ -241,15 +241,6 @@ impl Kind {
         }
     }
 
-    pub fn default_model(self) -> &'static str {
-        match self {
-            Self::OpenAi | Self::Anthropic | Self::Responses => crate::DEFAULT_MODEL,
-            Self::ClaudeOauth => "claude-sonnet-5",
-            Self::GptOauth => "gpt-5.2-codex",
-            Self::MuseCode => "muse-spark-1.3",
-            Self::DeepAi => "glm-5.3-flash",
-        }
-    }
 }
 
 /// The credential store entry holding the API key of the provider `id`.
@@ -468,10 +459,10 @@ impl Provider {
             .unwrap_or_else(|| self.kind.default_base_url())
     }
 
-    pub fn default_model(&self) -> &str {
-        self.default_model
-            .as_deref()
-            .unwrap_or_else(|| self.kind.default_model())
+    /// The model the settings name for this provider. No model is built in:
+    /// one comes from the provider's own model list.
+    pub fn default_model(&self) -> Option<&str> {
+        self.default_model.as_deref()
     }
 
     fn check(&self, id: &str) -> Result<(), String> {
@@ -1122,9 +1113,7 @@ pub async fn create_defaults(
     }
     let mut found: Vec<(String, Provider)> = Vec::new();
     if credentials.credential(&api_key_name(LOGFARE)).is_some() {
-        let mut logfare = Provider::new(Kind::OpenAi);
-        logfare.default_model = Some(crate::DEFAULT_MODEL.to_string());
-        found.push((LOGFARE.to_string(), logfare));
+        found.push((LOGFARE.to_string(), Provider::new(Kind::OpenAi)));
     }
     for kind in [
         Kind::ClaudeOauth,
@@ -1460,7 +1449,7 @@ mod tests {
             ["claude-oauth", "logfare"]
         );
         assert_eq!(providers["logfare"].kind, Kind::OpenAi);
-        assert_eq!(providers["logfare"].default_model(), crate::DEFAULT_MODEL);
+        assert_eq!(providers["logfare"].default_model(), None);
         assert_eq!(settings.default.provider.as_deref(), Some(LOGFARE));
         // Once the section exists it is the person's.
         remove_provider(&path, "claude-oauth").await.unwrap();

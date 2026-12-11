@@ -460,14 +460,14 @@ export component TeamTab inherits Rectangle {
 
             HorizontalLayout {
                 height: 32px;
-                Text { text: "社員"; color: Theme.fg; font-size: 14px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+                Text { text: "メンバー"; color: Theme.fg; font-size: 14px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
                 Rectangle {
                     width: al.preferred-width + 20px;
                     height: 28px;
                     y: 2px;
                     border-radius: Theme.radius-row;
                     background: aa.has-hover ? Theme.pressed : Theme.selected;
-                    al := Text { text: "社員を追加"; color: Theme.fg; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+                    al := Text { text: "メンバーを追加"; color: Theme.fg; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
                     aa := TouchArea { mouse-cursor: pointer; clicked => { MockData.add-member(); } }
                 }
             }

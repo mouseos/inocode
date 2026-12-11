@@ -88,7 +88,7 @@ pub use usage::{Usage, UsageWindow};
 
 pub use llm::{
     ChatStream, JsonOutput, Llm, LlmConfig, ModelInfo, Piece, ProviderKind, RequestRecord,
-    TokenUsage, DEFAULT_BASE_URL, DEFAULT_MAX_TOKENS, DEFAULT_MODEL,
+    TokenUsage, DEFAULT_BASE_URL, DEFAULT_MAX_TOKENS,
 };
 
 use std::collections::HashMap;
@@ -1122,7 +1122,15 @@ impl Core {
         let model = choice
             .model
             .clone()
-            .unwrap_or_else(|| provider.default_model().to_string());
+            .or_else(|| provider.default_model().map(str::to_string))
+            .ok_or_else(|| {
+                ErrorInfo::new(
+                    "model_missing",
+                    format!(
+                        "no model is chosen for the provider {id}: pick one from its model list (/model)"
+                    ),
+                )
+            })?;
         let effort = choice
             .effort
             .clone()
@@ -3435,12 +3443,19 @@ impl Core {
         if let Some(models) = listed {
             return Ok(models.iter().map(|id| listed_model(id)).collect());
         }
+        // Listing needs no model; the list is where one is chosen from.
+        let mut choice = choice;
+        choice.model.get_or_insert_with(String::new);
         self.client(&settings, &choice)?.models().await
     }
 
     /// The default account's usage.
     pub async fn usage(&self) -> Result<Usage, ErrorInfo> {
-        self.default_client().await?.usage().await
+        // Reading the usage needs no model.
+        let settings = self.settings().await?;
+        let mut choice = Choice::of(&ThreadChoice::default(), &settings.default);
+        choice.model.get_or_insert_with(String::new);
+        self.client(&settings, &choice)?.usage().await
     }
 }
 
