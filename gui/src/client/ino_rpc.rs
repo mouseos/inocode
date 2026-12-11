@@ -381,7 +381,30 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
 
 /// Methods inocode-server answers in the screens' shapes, under the screens' names (without
 /// `inocode/`).
-pub(super) const SAME_SHAPE: &[&str] = &[];
+pub(super) const SAME_SHAPE: &[&str] = &[
+    "kb/project/get",
+    "kb/overview/read",
+    "kb/overview/write",
+    "kb/index/get",
+    "kb/failure/list",
+    "kb/candidate/list",
+    "kb/candidate/approve",
+    "kb/candidate/reject",
+    "kb/reject",
+    "kb/prohibition/list",
+    "kb/prohibition/write",
+    "kb/prohibition/retract",
+    "kb/relaxation/add",
+    "kb/relaxation/revoke",
+    "kb/page/list",
+    "kb/page/read",
+    "kb/page/write",
+    "kb/page/delete",
+    "kb/tag/list",
+    "kb/checklist/list",
+    "kb/checklist/setDone",
+    "kb/checklist/write",
+];
 
 fn static_name(name: &str) -> &'static str {
     SAME_SHAPE.iter().find(|n| **n == name).copied().unwrap_or("")

@@ -919,6 +919,11 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             "thread_archived" => "thread/archived",
             "thread_unarchived" => "thread/unarchived",
             "thread_deleted" => "thread/deleted",
+            "kb_changed" => {
+                let params = v.get("params").cloned().unwrap_or(Value::Null);
+                self.emit(Event::Notify { method: "inocode/kb/changed".into(), params });
+                return;
+            }
             _ => return,
         };
         let mut params = json!({ "threadId": thread });
