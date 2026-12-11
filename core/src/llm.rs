@@ -801,6 +801,7 @@ impl Llm {
         for account in accounts {
             let pool = std::sync::Arc::clone(&route.pool);
             let kind = route.kind.clone();
+            let provider = route.provider.clone();
             if !readable {
                 tokio::spawn(async move { pool.read_done(&kind, &account, None).await });
                 continue;
@@ -824,6 +825,9 @@ impl Llm {
                 let quota = usage
                     .as_ref()
                     .and_then(|usage| crate::pool::usage_quota(usage, crate::pool::now_ms()));
+                if let Some(quota) = &quota {
+                    pool.keep_for_stats(&provider, &account, quota);
+                }
                 pool.read_done(&kind, &account, quota).await;
             });
         }

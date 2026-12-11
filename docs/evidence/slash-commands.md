@@ -212,6 +212,8 @@
 | `/logout [アカウント]` | この会話のプロバイダのアカウントを `accounts/remove` で消す（秘密も消える）。書かなければ、いまそのプロバイダが使っているアカウント |
 | `/accounts`・`list [プロバイダ]`・`use 〈プロバイダ〉 〈アカウント〉`・`pause`・`resume`・`remove 〈プロバイダ〉 〈アカウント〉`・`rename 〈プロバイダ〉 〈アカウント〉 〈別名〉`・`priority 〈プロバイダ〉 〈アカウント〉 〈-100〜100〉`・`clear-cooldown 〈プロバイダ〉 〈アカウント〉`・`strategy 〈プロバイダ〉 〈quota・round-robin・fill-first・reset-first〉`・`status [プロバイダ]` | `accounts/*`・`pool/set`（`strategy`）・`pool/status`（`status`）。アカウントは id か別名で書ける。何も付けなければ `list`。プールの中身は `account-pool.md` |
 | `/usage`・`/stats [日数]` | `usage`・`stats/models`。`/stats` の時刻はサーバーの時間帯で数える |
+| `/stats summary・daily・hourly [日数]`・`turns [件数]`・`estimate 〈モデル〉 〈入力〉 〈キャッシュ〉 〈出力〉`・`seed [フォルダ]` | `stats/*`（`stats.md`）。`seed` は終わるまで待つ |
+| `/team`・`status`・`messages`・`metrics [日数]`・`history 〈hour・day〉 [日数]`・`advisor`・`outputs`・`output 〈id〉`・`compaction`・`false-positive [出どころ]`・`resolve #〈ターン〉.〈項目〉` | `team/status`・`messages/*`・`metrics/*`・`advisor/events`・`toolOutput/*`・`compaction/state`（`stats.md`） |
 | `/status` | 会話の概要、モデルとモード、走っているか、この会話の要求のトークンの合計、目標 |
 | `/translate`・`thinking`・`answer`・`service`・`to`・`models [remove …]`・`languages [方式]` | `settings/translation`・`translation/*` |
 | `/devices` | `camera`・`audio` の道具の `list` |

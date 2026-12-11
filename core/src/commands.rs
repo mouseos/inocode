@@ -174,6 +174,7 @@ const ON_OFF: &[&str] = &["on", "off"];
 const STRATEGIES: &[&str] = &["quota", "round-robin", "fill-first", "reset-first"];
 const SERVICES: &[&str] = &["google", "edge", "firefox", "chromium"];
 const SPEECH: &[&str] = &["claude", "chatgpt", "google"];
+const BUCKETS: &[&str] = &["hour", "day"];
 
 /// The built-in commands. Their names and aliases cannot be taken by any
 /// other command.
@@ -691,12 +692,87 @@ pub const BUILTINS: &[Builtin] = &[
     builtin(
         "stats",
         "Measured speed and tokens per model.",
-        &[form(
-            "The last 30 days, or the days given.",
-            &[optional("days", Number)],
-            Now,
-        )],
+        &[
+            form(
+                "The last 30 days, or the days given.",
+                &[optional("days", Number)],
+                Now,
+            ),
+            sub(
+                "summary",
+                "Per model: tokens, speed and the share of the usage windows taken.",
+                &[optional("days", Number)],
+                Now,
+            ),
+            sub(
+                "daily",
+                "Each of the last 14 days, or the days given.",
+                &[optional("days", Number)],
+                Now,
+            ),
+            sub(
+                "hourly",
+                "Per model, the speed by hour of the day.",
+                &[optional("days", Number)],
+                Now,
+            ),
+            sub(
+                "turns",
+                "The speed of this thread's last 30 turns, or the number given.",
+                &[optional("limit", Number)],
+                Now,
+            ),
+            sub(
+                "estimate",
+                "What tokens would take of the usage windows on a model, and how long.",
+                &[
+                    arg("model", Text),
+                    arg("uncached", Number),
+                    arg("cached", Number),
+                    arg("output", Number),
+                ],
+                Now,
+            ),
+            sub(
+                "seed",
+                "Learn the figures from Codex's history (~/.codex, or the folder given), read only.",
+                &[optional("folder", File)],
+                Now,
+            ),
+        ],
         None,
+    ),
+    builtin(
+        "team",
+        "The members this thread delegated to, and the measures of the work.",
+        &[
+            sub("status", "The members and the messages between them.", &[], Now),
+            sub("messages", "The messages between this thread and its members.", &[], Now),
+            sub(
+                "metrics",
+                "The counters of the last day, or the days given.",
+                &[optional("days", Number)],
+                Now,
+            ),
+            sub(
+                "history",
+                "The counters per hour or day over the last day, or the days given.",
+                &[arg("bucket", Of(BUCKETS)), optional("days", Number)],
+                Now,
+            ),
+            sub("advisor", "The colleague's latest signs, advice and failures.", &[], Now),
+            sub("outputs", "The latest large tool outputs kept apart.", &[], Now),
+            sub("output", "One kept tool output.", &[arg("id", Text)], Now),
+            sub("compaction", "This thread's latest compaction and failures in a row.", &[], Now),
+            sub(
+                "false-positive",
+                "Mark a sign in this thread as wrong (advisor, or the source given).",
+                &[optional("source", Text)],
+                Now,
+            ),
+            sub("resolve", "The message #<turn>.<item> of this thread.", &[arg("ref", Text)], Now),
+        ],
+        Some("status"),
     ),
     builtin(
         "status",
@@ -2177,6 +2253,95 @@ impl Core {
         }
     }
 
+    /// `/stats <sub>`: the figures of the stats screen.
+    async fn stats_command(
+        &self,
+        thread: SessionId,
+        sub: &str,
+        values: &[String],
+    ) -> Result<Value, ErrorInfo> {
+        let number = |index: usize| -> Result<Option<i64>, ErrorInfo> {
+            values
+                .get(index)
+                .map(|text| text.parse::<i64>().map_err(|_| invalid("not a number")))
+                .transpose()
+        };
+        match sub {
+            "summary" => self.stats_summary(&json!({ "days": number(0)? })).await,
+            "daily" => self.stats_daily(&json!({ "days": number(0)? })).await,
+            "hourly" => self.stats_hourly(&json!({ "days": number(0)? })).await,
+            "turns" => {
+                self.stats_turns(&json!({ "thread_id": thread.0, "limit": number(0)? }))
+                    .await
+            }
+            "estimate" => {
+                self.stats_estimate(&json!({
+                    "model": values.first(),
+                    "tokens": {
+                        "uncachedInput": number(1)?, "cachedInput": number(2)?,
+                        "output": number(3)?,
+                    },
+                }))
+                .await
+            }
+            _ => {
+                self.seed_codex_history_now(&json!({ "path": values.first() }))
+                    .await
+            }
+        }
+    }
+
+    /// `/team [sub]`: what the team screen shows of this thread.
+    async fn team_command(
+        &self,
+        thread: SessionId,
+        sub: Option<&str>,
+        values: &[String],
+    ) -> Result<Value, ErrorInfo> {
+        let of_thread = json!({ "thread_id": thread.0 });
+        let since = |index: usize| -> Result<String, ErrorInfo> {
+            let days = match values.get(index) {
+                Some(text) => text.parse::<i64>().map_err(|_| invalid("not a number"))?,
+                None => 1,
+            };
+            if !(1..=3_650).contains(&days) {
+                return Err(invalid("the days must be from 1 to 3650"));
+            }
+            let at = crate::store::now() - days * 86_400_000;
+            Ok(chrono::DateTime::from_timestamp_millis(at)
+                .unwrap_or_default()
+                .to_rfc3339())
+        };
+        match sub.unwrap_or("status") {
+            "messages" => self.messages_list(&of_thread).await,
+            "metrics" => self.metrics_summary(&json!({ "since": since(0)? })).await,
+            "history" => {
+                self.metrics_history(&json!({ "since": since(1)?, "bucket": values.first() }))
+                    .await
+            }
+            "advisor" => self.advisor_events(&json!({})).await,
+            "outputs" => self.tool_output_list(&json!({})).await,
+            "output" => {
+                self.tool_output_read(&json!({ "id": values.first() }))
+                    .await
+            }
+            "compaction" => self.compaction_state(&of_thread).await,
+            "false-positive" => {
+                self.mark_false_positive(&json!({
+                    "thread_id": thread.0,
+                    "source": values.first().map(String::as_str).unwrap_or("advisor"),
+                }))
+                .await?;
+                Ok(json!({ "marked": true }))
+            }
+            "resolve" => {
+                self.messages_resolve(&json!({ "thread_id": thread.0, "id": values.first() }))
+                    .await
+            }
+            _ => self.team_status(&of_thread).await,
+        }
+    }
+
     async fn builtin(
         &self,
         thread: SessionId,
@@ -2491,6 +2656,8 @@ impl Core {
             ("models", _) => self.model_catalog(value(0), false).await?,
             ("usage", _) => serde_json::to_value(self.usage().await?)
                 .map_err(|error| ErrorInfo::new("internal", error.to_string()))?,
+            ("stats", Some(sub)) => self.stats_command(thread, sub, values).await?,
+            ("team", sub) => self.team_command(thread, sub, values).await?,
             ("stats", _) => {
                 let days = value(0)
                     .and_then(|days| days.parse::<u64>().ok())
@@ -2712,6 +2879,10 @@ impl Core {
             thread,
             crate::Activity::Event(turn::TurnEvent::CompactionEnded { seq: ended }),
         ));
+        if let Ok(store) = self.store() {
+            crate::team::compaction_event(store, thread, compacted.is_ok(), false, "/compact")
+                .await;
+        }
         said.extend(
             self.run_hooks(
                 thread,
