@@ -8,7 +8,7 @@ use std::process::Stdio;
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::conversation::ToolSpec;
@@ -27,34 +27,94 @@ const DESCRIPTION_CHARS: usize = 500;
 /// A catalog of plugins: a git repository, the ref to take, and where its
 /// list of plugins is in it.
 pub(crate) struct Catalog {
-    pub folder: &'static str,
+    /// Its checkout's folder under `catalogs`.
+    pub folder: String,
     pub repository: String,
     pub reference: String,
-    pub file: &'static str,
+    pub file: String,
+    /// A folder on this machine, read where it is instead of a checkout.
+    pub local: Option<PathBuf>,
 }
+
+/// Where a catalog keeps its list of plugins: Claude Code's place, then
+/// Codex's.
+const CATALOG_FILES: [&str; 2] = [
+    ".claude-plugin/marketplace.json",
+    ".agents/plugins/marketplace.json",
+];
+/// The catalogs the person added, beside the plugins
+/// (docs/evidence/gui-thread-features.md).
+const ADDED: &str = "catalogs.json";
 
 /// The official catalogs of Claude Code, Codex and inocode.
 fn official() -> Vec<Catalog> {
     vec![
         Catalog {
-            folder: "claude",
+            folder: "claude".into(),
             repository: "https://github.com/anthropics/claude-plugins-official.git".into(),
             reference: "HEAD".into(),
-            file: ".claude-plugin/marketplace.json",
+            file: CATALOG_FILES[0].into(),
+            local: None,
         },
         Catalog {
-            folder: "codex",
+            folder: "codex".into(),
             repository: "https://github.com/openai/plugins.git".into(),
             reference: "HEAD".into(),
-            file: ".agents/plugins/marketplace.json",
+            file: CATALOG_FILES[1].into(),
+            local: None,
         },
         Catalog {
-            folder: "inocode",
+            folder: "inocode".into(),
             repository: "https://github.com/mouseos/inocode-plugins.git".into(),
             reference: "HEAD".into(),
-            file: ".claude-plugin/marketplace.json",
+            file: CATALOG_FILES[0].into(),
+            local: None,
         },
     ]
+}
+
+/// A catalog the person added: its name in its list, and where it is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct Added {
+    name: String,
+    /// A git repository, or the absolute path of a folder.
+    source: String,
+    file: String,
+    local: bool,
+}
+
+impl Added {
+    fn catalog(&self) -> Catalog {
+        Catalog {
+            folder: format!("added-{}", self.name),
+            repository: self.source.clone(),
+            reference: "HEAD".into(),
+            file: self.file.clone(),
+            local: self.local.then(|| PathBuf::from(&self.source)),
+        }
+    }
+}
+
+fn added(root: &Path) -> Vec<Added> {
+    std::fs::read_to_string(root.join(ADDED))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+fn save_added(root: &Path, list: &[Added]) -> Result<(), String> {
+    std::fs::create_dir_all(root)
+        .map_err(|error| format!("cannot make {}: {error}", root.display()))?;
+    let text = serde_json::to_string_pretty(list).map_err(|error| error.to_string())?;
+    std::fs::write(root.join(ADDED), text)
+        .map_err(|error| format!("cannot write {}: {error}", root.join(ADDED).display()))
+}
+
+/// The official catalogs and those the person added.
+fn catalogs(root: &Path) -> Vec<Catalog> {
+    let mut all = official();
+    all.extend(added(root).iter().map(Added::catalog));
+    all
 }
 
 /// Where plugins live: beside the thread store.
@@ -106,11 +166,11 @@ pub(crate) fn specs() -> Vec<ToolSpec> {
 }
 
 pub(crate) async fn search(store: &Store, arguments: &str) -> Result<String, String> {
-    search_in(&folder(store), &official(), arguments).await
+    search_in(&folder(store), &catalogs(&folder(store)), arguments).await
 }
 
 pub(crate) async fn install(store: &Store, arguments: &str) -> Result<String, String> {
-    let answer = install_from(&folder(store), &official(), arguments, false).await?;
+    let answer = install_from(&folder(store), &catalogs(&folder(store)), arguments, false).await?;
     store.forget_mcp().await;
     Ok(answer)
 }
@@ -119,7 +179,7 @@ pub(crate) async fn install(store: &Store, arguments: &str) -> Result<String, St
 /// installed only as `plugins/preview` showed it (docs/plugin-spec.md, Q10).
 pub(crate) async fn install_by_person(store: &Store, plugin: &str) -> Result<String, String> {
     let arguments = json!({ "plugin": plugin }).to_string();
-    let answer = install_from(&folder(store), &official(), &arguments, true).await?;
+    let answer = install_from(&folder(store), &catalogs(&folder(store)), &arguments, true).await?;
     store.forget_mcp().await;
     Ok(answer)
 }
@@ -128,7 +188,7 @@ pub(crate) async fn install_by_person(store: &Store, plugin: &str) -> Result<Str
 /// plugin is kept so that what they approve is what is installed.
 pub(crate) async fn preview_for_person(store: &Store, plugin: &str) -> Result<String, String> {
     let arguments = json!({ "plugin": plugin }).to_string();
-    preview_in(&folder(store), &official(), &arguments)
+    preview_in(&folder(store), &catalogs(&folder(store)), &arguments)
         .await
         .map(|shown| format!("{plugin}{shown}"))
 }
@@ -379,7 +439,7 @@ fn preview_at(root: &Path, entry: &Entry) -> PathBuf {
 /// variables of the environment they ask for. The plugin is fetched for
 /// this and kept, so that the approved files are the ones installed.
 pub(crate) async fn preview(store: &Store, arguments: &str) -> String {
-    preview_in(&folder(store), &official(), arguments)
+    preview_in(&folder(store), &catalogs(&folder(store)), arguments)
         .await
         .unwrap_or_else(|error| format!(". Its contents could not be shown: {error}"))
 }
@@ -634,38 +694,255 @@ async fn fetch_source(entry: &Entry, download: &Path) -> Result<PathBuf, String>
     }
 }
 
+/// The checkouts fetched in this process; each catalog is fetched once,
+/// and again when the person asks for the catalogs to be updated.
+static FETCHED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+/// Held while catalogs are fetched, added or removed.
+static FETCHING: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
+
+async fn fetching() -> tokio::sync::MutexGuard<'static, ()> {
+    FETCHING
+        .get_or_init(|| tokio::sync::Mutex::new(()))
+        .lock()
+        .await
+}
+
+fn checkout_of(root: &Path, catalog: &Catalog) -> PathBuf {
+    catalog
+        .local
+        .clone()
+        .unwrap_or_else(|| root.join("catalogs").join(&catalog.folder))
+}
+
 /// The plugins of every catalog, each catalog fetched once per process, and
 /// the catalogs that could not be read.
 async fn entries(root: &Path, catalogs: &[Catalog]) -> (Vec<Entry>, Vec<String>) {
-    static FETCHED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
-    static FETCHING: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
-    let _fetching = FETCHING
-        .get_or_init(|| tokio::sync::Mutex::new(()))
-        .lock()
-        .await;
     let mut entries = Vec::new();
     let mut unavailable = Vec::new();
-    for catalog in catalogs {
-        let checkout = root.join("catalogs").join(catalog.folder);
-        let fetched = FETCHED.lock().expect("fetched lock").contains(&checkout);
-        let mut failed = false;
-        if !fetched {
-            match fetch(&catalog.repository, &catalog.reference, &checkout).await {
-                Ok(()) => FETCHED.lock().expect("fetched lock").push(checkout.clone()),
-                Err(error) => {
-                    failed = true;
-                    unavailable.push(format!("{}: {error}", catalog.repository));
-                }
-            }
-        }
-        match read_catalog(&checkout, catalog.file) {
-            Ok(listed) => entries.extend(listed),
-            // A catalog whose fetch failed is reported once, for the fetch.
-            Err(_) if failed => {}
-            Err(error) => unavailable.push(format!("{}: {error}", catalog.repository)),
+    let read = read_catalogs(root, catalogs).await;
+    for (catalog, (listed, problem)) in catalogs.iter().zip(read) {
+        entries.extend(listed);
+        if let Some(problem) = problem {
+            unavailable.push(format!("{}: {problem}", catalog.repository));
         }
     }
     (entries, unavailable)
+}
+
+/// Each catalog's plugins and what went wrong with it, in the order given.
+/// A catalog whose fetch failed keeps the plugins of its last checkout.
+async fn read_catalogs(root: &Path, catalogs: &[Catalog]) -> Vec<(Vec<Entry>, Option<String>)> {
+    let _fetching = fetching().await;
+    let mut read = Vec::with_capacity(catalogs.len());
+    for catalog in catalogs {
+        let checkout = checkout_of(root, catalog);
+        let fetched =
+            catalog.local.is_some() || FETCHED.lock().expect("fetched lock").contains(&checkout);
+        let mut failed = None;
+        if !fetched {
+            match fetch(&catalog.repository, &catalog.reference, &checkout).await {
+                Ok(()) => FETCHED.lock().expect("fetched lock").push(checkout.clone()),
+                Err(error) => failed = Some(error),
+            }
+        }
+        read.push(match read_catalog(&checkout, &catalog.file) {
+            Ok(listed) => (listed, failed),
+            // A catalog whose fetch failed is reported once, for the fetch.
+            Err(error) => (Vec::new(), Some(failed.unwrap_or(error))),
+        });
+    }
+    read
+}
+
+/// The name a catalog's list gives it.
+fn catalog_name(checkout: &Path, file: &str) -> Result<String, String> {
+    let text = std::fs::read_to_string(checkout.join(file))
+        .map_err(|error| format!("cannot read {file}: {error}"))?;
+    let listed: Value =
+        serde_json::from_str(&text).map_err(|error| format!("{file} is not valid: {error}"))?;
+    listed
+        .get("name")
+        .and_then(Value::as_str)
+        .filter(|name| plain(name))
+        .map(str::to_string)
+        .ok_or_else(|| format!("{file} has no usable name"))
+}
+
+/// The names of the official catalogs fetched before.
+fn official_names(root: &Path) -> Vec<String> {
+    official()
+        .iter()
+        .filter_map(|catalog| catalog_name(&checkout_of(root, catalog), &catalog.file).ok())
+        .collect()
+}
+
+/// Adds the catalog at `source`, a git repository given by its URL or the
+/// absolute path of a folder; gives its name.
+pub(crate) async fn add_catalog(root: &Path, source: &str) -> Result<String, String> {
+    let source = source.trim();
+    let _fetching = fetching().await;
+    let folder = Path::new(source);
+    let local = folder.is_absolute() && folder.is_dir();
+    let checkout = if local {
+        folder.to_path_buf()
+    } else if source.contains("://") || source.starts_with("git@") {
+        let staging = root.join("catalogs").join(".adding");
+        let _ = std::fs::remove_dir_all(&staging);
+        if let Err(error) = fetch(source, "HEAD", &staging).await {
+            let _ = std::fs::remove_dir_all(&staging);
+            return Err(error);
+        }
+        staging
+    } else {
+        return Err(format!(
+            "{source} is neither a folder (give its absolute path) nor a git repository URL"
+        ));
+    };
+    let mut list = added(root);
+    let checked = CATALOG_FILES
+        .iter()
+        .find(|file| checkout.join(file).is_file())
+        .ok_or_else(|| format!("{source} has no {}", CATALOG_FILES.join(" or ")))
+        .and_then(|file| catalog_name(&checkout, file).map(|name| (name, *file)))
+        .and_then(|(name, file)| {
+            match list.iter().any(|other| other.name == name)
+                || official_names(root).contains(&name)
+            {
+                true => Err(format!("a catalog named {name} is already there")),
+                false => Ok((name, file)),
+            }
+        });
+    let (name, file) = match checked {
+        Ok(checked) => checked,
+        Err(error) => {
+            if !local {
+                let _ = std::fs::remove_dir_all(&checkout);
+            }
+            return Err(error);
+        }
+    };
+    let entry = Added {
+        name: name.clone(),
+        source: source.to_string(),
+        file: file.to_string(),
+        local,
+    };
+    if !local {
+        let target = checkout_of(root, &entry.catalog());
+        let _ = std::fs::remove_dir_all(&target);
+        std::fs::rename(&checkout, &target)
+            .map_err(|error| format!("cannot keep the catalog's checkout: {error}"))?;
+        FETCHED.lock().expect("fetched lock").push(target);
+    }
+    list.push(entry);
+    save_added(root, &list)?;
+    Ok(name)
+}
+
+/// Removes the catalog the person added under `name`; its plugins stay
+/// installed.
+pub(crate) async fn remove_catalog(root: &Path, name: &str) -> Result<(), String> {
+    let _fetching = fetching().await;
+    let mut list = added(root);
+    let Some(index) = list.iter().position(|entry| entry.name == name) else {
+        return Err(
+            match official_names(root).iter().any(|official| official == name) {
+                true => format!("{name} is an official catalog and cannot be removed"),
+                false => format!("no catalog named {name} was added"),
+            },
+        );
+    };
+    let entry = list.remove(index);
+    save_added(root, &list)?;
+    if !entry.local {
+        let checkout = checkout_of(root, &entry.catalog());
+        FETCHED
+            .lock()
+            .expect("fetched lock")
+            .retain(|fetched| fetched != &checkout);
+        let _ = std::fs::remove_dir_all(&checkout);
+    }
+    Ok(())
+}
+
+/// Fetches every catalog again; gives those that could not be fetched or
+/// read.
+pub(crate) async fn upgrade_catalogs(root: &Path) -> Vec<String> {
+    upgrade_in(root, &catalogs(root)).await
+}
+
+async fn upgrade_in(root: &Path, catalogs: &[Catalog]) -> Vec<String> {
+    {
+        let _fetching = fetching().await;
+        FETCHED.lock().expect("fetched lock").clear();
+    }
+    entries(root, catalogs).await.1
+}
+
+/// The catalogs with their plugins as the settings screen lists them
+/// (`plugin/list`), and those that could not be read.
+pub(crate) async fn marketplaces(root: &Path) -> Value {
+    marketplaces_in(root, &catalogs(root)).await
+}
+
+async fn marketplaces_in(root: &Path, catalogs: &[Catalog]) -> Value {
+    let off = disabled(root);
+    let plugin = |name: &str, catalog: &str, description: &str| {
+        let id = format!("{name}@{catalog}");
+        json!({
+            "installed": installed_at(root, catalog, name).is_dir(),
+            "enabled": !off.contains(&id),
+            "id": id,
+            "name": name,
+            "interface": {"displayName": name, "shortDescription": description},
+        })
+    };
+    let mut listed = Vec::new();
+    let mut errors = Vec::new();
+    let mut named = std::collections::HashSet::new();
+    let read = read_catalogs(root, catalogs).await;
+    for (catalog, (entries, problem)) in catalogs.iter().zip(read) {
+        let name = catalog_name(&checkout_of(root, catalog), &catalog.file)
+            .unwrap_or_else(|_| catalog.folder.clone());
+        if let Some(problem) = problem {
+            errors.push(json!({"marketplaceName": name, "message": problem}));
+        }
+        named.insert(name.clone());
+        listed.push(json!({
+            "name": name,
+            "path": catalog.local,
+            "interface": {"displayName": name},
+            "plugins": entries
+                .iter()
+                .map(|entry| plugin(&entry.name, &entry.catalog, &entry.description))
+                .collect::<Vec<_>>(),
+        }));
+    }
+    // Plugins whose catalog is no longer listed stay installed: they are
+    // listed under their catalog's name, to be turned off or removed.
+    let mut orphans: Vec<(String, Vec<Value>)> = Vec::new();
+    for installed in Installed::every(root) {
+        if named.contains(&installed.catalog) {
+            continue;
+        }
+        let row = plugin(installed.name(), &installed.catalog, "");
+        match orphans
+            .iter_mut()
+            .find(|(catalog, _)| *catalog == installed.catalog)
+        {
+            Some((_, rows)) => rows.push(row),
+            None => orphans.push((installed.catalog.clone(), vec![row])),
+        }
+    }
+    for (catalog, rows) in orphans {
+        listed.push(json!({
+            "name": catalog,
+            "path": null,
+            "interface": {"displayName": catalog},
+            "plugins": rows,
+        }));
+    }
+    json!({"marketplaces": listed, "marketplaceLoadErrors": errors})
 }
 
 fn read_catalog(checkout: &Path, file: &str) -> Result<Vec<Entry>, String> {
@@ -1598,6 +1875,63 @@ mod tests {
         )
     }
 
+    #[tokio::test]
+    async fn catalogs_are_added_listed_and_removed() {
+        let temp = tempfile::tempdir().expect("temp");
+        let root = temp.path().join("plugins");
+        let list = |name: &str| {
+            json!({"name": name, "plugins": [
+                {"name": "notes", "description": "Take notes", "source": "./plugins/notes"}
+            ]})
+            .to_string()
+        };
+        let folder = temp.path().join("folder");
+        write(&folder.join(CATALOG_FILES[1]), &list("mine"));
+        let remote = repository(
+            &temp.path().join("remote"),
+            &[(CATALOG_FILES[0], &list("theirs"))],
+        );
+        let folder_source = folder.to_string_lossy().to_string();
+        assert_eq!(add_catalog(&root, &folder_source).await.unwrap(), "mine");
+        assert!(add_catalog(&root, &folder_source)
+            .await
+            .unwrap_err()
+            .contains("already there"));
+        assert!(add_catalog(&root, "relative/path")
+            .await
+            .unwrap_err()
+            .contains("neither a folder"));
+        assert_eq!(add_catalog(&root, &remote).await.unwrap(), "theirs");
+        assert!(root.join("catalogs").join("added-theirs").is_dir());
+        assert!(!root.join("catalogs").join(".adding").exists());
+
+        let kept: Vec<Catalog> = added(&root).iter().map(Added::catalog).collect();
+        let listed = marketplaces_in(&root, &kept).await;
+        assert_eq!(listed["marketplaceLoadErrors"], json!([]));
+        let names: Vec<&str> = listed["marketplaces"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|catalog| catalog["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, ["mine", "theirs"]);
+        let plugin = &listed["marketplaces"][0]["plugins"][0];
+        assert_eq!(plugin["id"], "notes@mine");
+        assert_eq!(plugin["installed"], false);
+        assert_eq!(plugin["interface"]["shortDescription"], "Take notes");
+        assert_eq!(upgrade_in(&root, &kept).await, Vec::<String>::new());
+
+        remove_catalog(&root, "theirs").await.unwrap();
+        assert!(!root.join("catalogs").join("added-theirs").exists());
+        assert!(remove_catalog(&root, "theirs")
+            .await
+            .unwrap_err()
+            .contains("no catalog named theirs"));
+        remove_catalog(&root, "mine").await.unwrap();
+        assert!(folder.join(CATALOG_FILES[1]).is_file());
+        assert!(added(&root).is_empty());
+    }
+
     /// Reads the real catalogs from GitHub; run by hand.
     #[tokio::test]
     #[ignore = "needs the network"]
@@ -1707,10 +2041,11 @@ mod tests {
             ],
         );
         let catalogs = [Catalog {
-            folder: "test",
+            folder: "test".into(),
             repository: catalog,
             reference: "HEAD".into(),
-            file: ".claude-plugin/marketplace.json",
+            file: ".claude-plugin/marketplace.json".into(),
+            local: None,
         }];
         let root = temp.path().join("plugins");
 
@@ -2003,10 +2338,11 @@ mod tests {
             ],
         );
         let catalogs = [Catalog {
-            folder: "test",
+            folder: "test".into(),
             repository: catalog,
             reference: "HEAD".into(),
-            file: ".claude-plugin/marketplace.json",
+            file: ".claude-plugin/marketplace.json".into(),
+            local: None,
         }];
         let root = temp.path().join("plugins");
         let board = r#"{"plugin": "board@test-catalog"}"#;

@@ -103,6 +103,10 @@ pub enum TurnEvent {
     /// The model refused the turn: who refused, who answers it and whether
     /// the thread stays on that model (docs/evidence/refusal-fallback.md).
     Refused(serde_json::Value),
+    /// The reviewer refused a call: `{threadId, reviewId, review: {status,
+    /// rationale}, action: {tool, arguments}}`; the person may allow it
+    /// after all by its `reviewId` (docs/evidence/gui-thread-features.md).
+    ReviewDenied(serde_json::Value),
 }
 
 /// Why a turn ended.
@@ -1814,6 +1818,7 @@ impl Thread<'_> {
                 crate::review::Verdict::Deny(why) => {
                     self.denials.0 += 1;
                     self.denials.1 += 1;
+                    self.keep_denial(name, arguments, &why).await;
                     Some((
                         format!(
                             "Denied by the reviewer: {why}. It was not run. Do not retry it or \
@@ -1830,6 +1835,34 @@ impl Thread<'_> {
             };
         }
         self.ask_person(name, arguments, asked_rules, reason).await
+    }
+
+    /// Keeps a call the reviewer refused, so the person can allow it after
+    /// all, and tells the screens (docs/evidence/gui-thread-features.md).
+    async fn keep_denial(&mut self, name: &str, arguments: &str, why: &str) {
+        match self
+            .store
+            .add_denial(self.session, name, arguments, why)
+            .await
+        {
+            Ok(id) => {
+                let arguments = serde_json::from_str(arguments)
+                    .unwrap_or_else(|_| serde_json::Value::String(arguments.to_string()));
+                let _ = self
+                    .events
+                    .send(TurnEvent::ReviewDenied(serde_json::json!({
+                        "threadId": self.session.0.to_string(),
+                        "reviewId": id.to_string(),
+                        "review": {"status": "denied", "rationale": why},
+                        "action": {"tool": name, "arguments": arguments},
+                    })))
+                    .await;
+            }
+            Err(error) => self.warnings.push(format!(
+                "the call the reviewer refused was not kept for the person to allow: {}",
+                error.message
+            )),
+        }
     }
 
     /// Whether the person allowed calls of `name` with these arguments
@@ -3281,7 +3314,7 @@ impl TaskStart {
         if let (Ok(()), Some(goal)) = (&recorded, &self.goal) {
             let outcome = match crate::goal::load(thread.store, thread.session).await {
                 Ok(Some(now)) if now.same_goal(goal) => match now.state {
-                    crate::goal::State::Active => "running",
+                    crate::goal::State::Active | crate::goal::State::Paused => "running",
                     crate::goal::State::Achieved => "achieved",
                     _ => "abandoned",
                 },

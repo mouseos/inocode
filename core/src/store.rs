@@ -18,7 +18,7 @@ pub use crate::store_pool::{PoolBinding, PoolCooldown};
 pub use crate::store_threads::{Queued, SessionUsage, ThreadSummary};
 use crate::ErrorInfo;
 
-const SCHEMA_VERSION: i64 = 20;
+const SCHEMA_VERSION: i64 = 21;
 /// Tool results above this size are stored once in `blobs` and referenced.
 const BLOB_THRESHOLD: usize = 16 * 1024;
 /// Text indexed per message; the rest stays readable but unsearchable.
@@ -426,11 +426,38 @@ CREATE TABLE imports(
 CREATE UNIQUE INDEX imports_origin ON imports(source, origin);
 "#;
 
+/// What the person marks on threads, and the calls the reviewer refused
+/// (docs/evidence/gui-thread-features.md): sections that threads are put
+/// in, such as "Pinned"; how far each thread was read, with the threads
+/// that exist now taken as read; and each refusal, to be allowed later.
+const SCHEMA_V21: &str = r#"
+CREATE TABLE sections(
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    created INTEGER NOT NULL
+);
+ALTER TABLE sessions ADD COLUMN section_id INTEGER REFERENCES sections(id);
+ALTER TABLE sessions ADD COLUMN read_seq INTEGER;
+ALTER TABLE sessions ADD COLUMN marked_unread INTEGER NOT NULL DEFAULT 0;
+UPDATE sessions SET read_seq =
+    (SELECT COALESCE(MAX(seq), 0) FROM messages WHERE session_id = sessions.id);
+CREATE TABLE review_denials(
+    id INTEGER PRIMARY KEY,
+    session_id INTEGER NOT NULL REFERENCES sessions(id),
+    tool TEXT NOT NULL,
+    arguments TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    created INTEGER NOT NULL,
+    approved INTEGER
+);
+CREATE INDEX review_denials_session ON review_denials(session_id, id);
+"#;
+
 /// Schema steps; step `i` brings the database to version `i + 1`.
-const MIGRATIONS: [&str; 20] = [
+const MIGRATIONS: [&str; 21] = [
     SCHEMA, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9,
     SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17,
-    SCHEMA_V18, SCHEMA_V19, SCHEMA_V20,
+    SCHEMA_V18, SCHEMA_V19, SCHEMA_V20, SCHEMA_V21,
 ];
 
 /// A thread id never given before (`SCHEMA_V10`).

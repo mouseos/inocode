@@ -1,0 +1,66 @@
+# 画面のための、スレッドまわりの要求（端末・既読・セクション・記憶のリセット・カタログ・目標の一時停止・拒否の取り消し）
+
+- **対象と範囲：**
+  - GUI（`gui/`）が送る要求のうち、サーバーに無かったものを足す。要求の名前は GUI の名前から先頭の `inocode/` を除いたもの。スレッドは `threadId`（文字列）でも `thread_id`（数）でも受け取る。結果は GUI が読む形のまま返す。
+  - 知らせ（通知）は `thread/status/subscribe` の購読にイベントとして送る。イベントの名前は通知の名前の `/` を `_` にしたもの。中身は `params` に入れる。コアでは `Activity::Notify` として流す。
+  - **端末（サイドパネル）**
+    - `process/spawn {command[], processHandle, cwd, tty, env, size{rows, cols}}`：`cwd` で `command` を疑似端末の中で起動する。スレッドに属さず、サンドボックスの外で動く（人が自分で開く端末のため）。`tty: false` は断る。同じ `processHandle` が動いている間は断る。結果は `{processHandle}`。
+    - `process/writeStdin {processHandle, deltaBase64}`：入力を送る。`{written}`（バイト数）。
+    - `process/resizePty {processHandle, size{rows, cols}}`：疑似端末と、サーバー側の画面の大きさを変える。行・列は 1〜65535。`{}`。
+    - `process/kill {processHandle}`：止める。`{}`。
+    - 知らせ：`process_outputDelta {processHandle, deltaBase64}`、`process_exited {processHandle, exitCode}`。終わった端末は、`process_exited` を送る前に一覧から外す（同じ名前で開き直せる）。
+    - 出力は、ジョブと同じく `logs/terminals/` のログにも書く。サーバーはカーソル位置の問い合わせに答えない（GUI の端末エミュレータが答える）。
+  - **既読とピン留め**
+    - `thread/readState/update {threadId, operation{type: "read"|"unread"}, expectedRevision?}`：既読にすると、そのスレッドの最後の発言までを読んだことにする。未読にすると印を付ける。`expectedRevision` が今の版と違えば `stale_revision`。結果は `{revision, unread}`。知らせ `thread_readState_changed {threadId, revision}`。
+    - 未読とは、印が付いているか、読んだ所より後にアシスタントの返事があること。版は `読んだ所.印.最後の返事` の文字列。
+    - `thread/list` などのスレッドの要約に `unread`・`read_revision`・`section {section_id, name}` を足した。この版より前からあるスレッドは、すべて既読にする。
+    - `threadSection/list` → `{data: [{id, name}]}`（id は文字列）。`threadSection/create {name}` → `{section: {id, name}}`。`thread/section/move {threadId, sectionId|null}` → `{section}`、知らせ `thread_section_changed {threadId, sectionId}`。
+    - セクションはグループ（`groups/*`、プロジェクトの階層。docs/evidence/project-groups.md）とは別のもので、プロジェクトのスレッドも入れられる。GUI はピン留めを「Pinned」という名前のセクションとして扱う。
+  - **記憶のリセットとカタログ**
+    - `memory/reset {}`：すべてのプロジェクトと共有の、教訓（lesson）と手順（procedure）のメモを消す（`/notes` が扱うもの）。タグ・リンク・出来事・検索の索引からも消す。ほかの種類のメモは残す。`{deleted}`。
+    - `plugin/list`：カタログごとのプラグイン `{marketplaces: [{name, path, interface{displayName}, plugins: [{id, name, installed, enabled, interface{displayName, shortDescription}}]}], marketplaceLoadErrors: [{marketplaceName, message}]}`。カタログから消えた、入れたままのプラグインも、そのカタログの名前でまとめて載せる。
+    - `marketplace/add {source}`：git のリポジトリの URL か、フォルダの絶対パス。フォルダはその場で読み、git は `catalogs/added-<名前>` に取ってくる。名前はカタログの一覧（`.claude-plugin/marketplace.json` か `.agents/plugins/marketplace.json`）の `name`。同じ名前があれば断る。`{name}`。
+    - `marketplace/remove {marketplaceName}`：足したカタログだけを外す。公式のカタログは外せない。入れたプラグインは残る。`{removed}`。
+    - `marketplace/upgrade {}`：すべてのカタログを取り直す。`{unavailable}`（取れなかったもの）。
+    - 足したカタログは `plugins/catalogs.json` に保存する（プラグインまわりはファイルで持っているため）。検索・入れる・下見も、足したカタログを使う。
+  - **目標の一時停止など**
+    - `thread/goal/set {threadId, origin?, objective?, status?: "active"|"paused"}`：`objective` があれば新しい目標を立てる（`status: "paused"` なら立ててすぐ止める）。無ければ `paused` で一時停止、`active` で再開。結果 `{goal: {objective, status, tokensUsed, timeUsedSeconds}}`。
+    - 一時停止した目標（`paused`）は、作業を続けさせない。走っているターンは、止めたときと同じく次の確認で終わる。再開すると `active` に戻り、次のターンで続ける（自分でターンを始めはしない）。終わった目標（達成・止めた・予算切れ）は再開できない。
+    - `thread/approveGuardianDeniedActionById {threadId, reviewId?}`：自動の方式で審査役が断った呼び出しを、人が後から認める。断るたびに番号を付けて保存し（`review_denials` 表）、ターンのイベント `item_autoApprovalReview_completed {threadId, reviewId, review{status: "denied", rationale}, action{tool, arguments}}` で知らせる。認めると、その呼び出しをそのスレッドの許可（`allowances`、docs/evidence/approval-modes.md の「前に認めた呼び出し」と同じ）に加え、モデルに知らせる：ターンが走っていれば差し込み（steer）、いなければスレッドにハーネスの発言（種類 `review-allowed`）を足し、次のターンで届く。同じものを 2 度認めると断る。`reviewId` が無ければ最後の未承認のもの。
+  - **CUI（スラッシュコマンド）**：`/goal pause`、`/goal resume`、`/approve [番号]`、`/pin`（「Pinned」セクションが無ければ作る）、`/unpin`、`/mark read|unread`、`/notes reset confirm`、`/catalogs [list|add <source>|remove <name>|update]`。
+    - 端末の 4 つの要求にはスラッシュコマンドを足さない（CUI はそれ自体が端末のため）。
+  - 範囲外：`groups/*` は変えない。GUI（`gui/`）は変えない。
+- **関連ソースコード：**
+  - `core/src/gui_thread.rs`：`Core::start_terminal`・`write_terminal`・`resize_terminal`・`kill_terminal`・`mark_read`・`sections`・`create_section`・`move_to_section`・`reset_memory`・`marketplaces`・`add_catalog`・`remove_catalog`・`upgrade_catalogs`・`pause_goal`・`resume_goal`・`goal_view`・`approve_denied`。
+  - `core/src/shell.rs`：`launch`（ジョブと端末で共通の起動）、`TerminalStart`、`start_terminal`・`write_terminal`・`resize_terminal`・`kill_terminal`、`Job::master`。
+  - `core/src/store_marks.rs`：`Store::mark_read`・`sections`・`create_section`・`move_to_section`・`add_denial`・`denial`・`approve_denial`・`reset_memory`。
+  - `core/src/store.rs`：`SCHEMA_V21`（`sections` 表、`sessions` の `section_id`・`read_seq`・`marked_unread`、`review_denials` 表）。
+  - `core/src/store_threads.rs`：`ThreadSummary` の `unread`・`read_revision`・`section`。
+  - `core/src/plugins.rs`：`Added`・`catalogs`・`add_catalog`・`remove_catalog`・`upgrade_catalogs`・`marketplaces`。
+  - `core/src/goal.rs`：`State::Paused`・`is_open`。`core/src/turn.rs`：`TurnEvent::ReviewDenied`・`keep_denial`。
+  - `core/src/lib.rs`：`Activity::Notify`、`EventPayload::notify`。`core/src/commands.rs`：上のスラッシュコマンド、`summary_view`。
+  - `server/src/gui_thread.rs`：引数の読み取りと振り分け。`server/src/lib.rs`：`dispatch`、`relay_threads`（`Activity::Notify`）、`turn_event`（`ReviewDenied`）。
+  - テスト：`server/tests/gui_thread_tcp.rs` の 4 つ、`server/tests/turn_tcp.rs` の `a_call_the_reviewer_refused_runs_once_the_person_allows_it`、`core/src/store_marks.rs` の 4 つ、`core/src/shell.rs` の `a_terminal_takes_input_and_a_new_size_and_reports_its_end`、`core/src/plugins.rs` の `catalogs_are_added_listed_and_removed`。
+- **根拠の状態：** UNSUPPORTED_APPROVED。研究根拠：未確認（画面の操作の機能で、効き目を調べた学術研究は探していない）。
+- **ユーザーの承認：** 2026-12-11。作業を頼んだ側（リードのエージェント）の質問で、ユーザーが次の選択肢を選んだ。
+  - 「端末の起動と大きさ」（サイドパネルの端末が自分のシェルを起動し、大きさを変えられる。今はターンのジョブだけで、疑似端末は 40×120 の固定の値）
+  - 「既読とピン留め」（スレッドの既読・未読と、ピン留めのセクション）
+  - 「記憶のリセットとカタログ」（記憶のリセット、プラグインのカタログの追加・削除・更新。今はコードに固定）
+  - 「目標の一時停止など」（目標の一時停止・再開、審査役が断った操作を後から認める）
+  - 次のことは、作業者（Claude）が決めた：記憶のリセットで消すのは教訓と手順のメモだけ／足したカタログの保存先と、公式のカタログを外せないこと／外したカタログのプラグインを残すこと／再開しても自分でターンを始めないこと／認めた呼び出しをスレッドの許可にすること／既読の版の形／この版より前のスレッドを既読にすること／スラッシュコマンドの名前。
+
+## 検証
+
+- 上のテストで確かめたこと：
+  - 端末：起動し、大きさを変え（サーバー側の画面の大きさも変わる）、入力を送ると出力が `process_outputDelta` で届き、`exit` で `process_exited`（終了コード 0）が届く。同じ名前の 2 つ目は断られ、終わった後の `process/kill` は誤り。行 0 の大きさは `invalid_params`。
+  - 既読：返事が来ると未読になり、古い版での既読は `stale_revision`、今の版でなら既読になる。未読の印。`thread/list` の `unread`・`section`。知らせ `thread_readState_changed`・`thread_section_changed`。
+  - セクション：作る・一覧・移す・外す、無いセクションは `unknown_section`、名前の無いセクションは断る。`/pin` は「Pinned」を作ってから入れ、2 度目は同じセクションを使う。
+  - 記憶のリセット：教訓と手順だけが消え、知識のメモは残る。`/notes reset` は `confirm` が無ければ断る。
+  - カタログ：フォルダと git（`file://`）のカタログを足し、同じ名前は断り、相対パスは断る。一覧の形、取り直し、外すと git の取り込みが消え、フォルダは残る。公式のカタログを使う一覧（`plugin/list`）と取り直し（`marketplace/upgrade`）は、ネットワークを使うため TCP では試していない。
+  - 目標：立てる・一時停止・再開（GUI の要求とスラッシュコマンドの両方）、目標が無い・不正な `status` は `invalid_params`。
+  - 拒否の取り消し：自動の方式で審査役が断ると `item_autoApprovalReview_completed` が届き、その `reviewId` で認めると、次のターンで同じ呼び出しは審査されずに走り、モデルへの要求に「The person allowed the call the reviewer refused」が入る。2 度目は断る。
+- 確かめていないこと：
+  - 公式のカタログを含む `plugin/list`・`marketplace/upgrade`（ネットワークが要る）。git の URL を `marketplace/add` で足すこと（`file://` でだけ試した）。
+  - ターンが走っている間に認めたとき、差し込みで届くこと。
+  - 一時停止で、走っているターンが終わること。
+  - 実際の GUI からの操作と、DeepAI の無料モデルを使った確認。

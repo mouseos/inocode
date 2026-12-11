@@ -31,6 +31,7 @@ mod find;
 mod git;
 pub mod goal;
 mod gui_requests;
+mod gui_thread;
 pub mod hidden_input;
 pub mod history_lessons;
 mod hooks;
@@ -66,6 +67,7 @@ mod sse;
 pub mod store;
 mod store_groups;
 pub mod store_imports;
+mod store_marks;
 mod store_pool;
 mod store_threads;
 mod title;
@@ -374,6 +376,9 @@ pub struct EventPayload {
     /// One request's usage, the turn's totals and the context (`usage`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tokens: Option<Value>,
+    /// What an [`Activity::Notify`] or a refused call tells the screens.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub params: Option<Value>,
 }
 
 fn translation_service(name: &str) -> Result<translate::Service, ErrorInfo> {
@@ -613,6 +618,14 @@ impl EventPayload {
         Self::new(id, kind)
     }
 
+    /// An event carrying the `params` the screens read.
+    pub fn notify(id: u64, event: &'static str, params: Value) -> Self {
+        Self {
+            params: Some(params),
+            ..Self::new(id, event)
+        }
+    }
+
     /// What is left of a running turn's task by the estimate.
     pub fn estimate(id: u64, estimate: &estimate::Estimate) -> Self {
         Self {
@@ -685,6 +698,7 @@ impl EventPayload {
             diff: None,
             plan: None,
             tokens: None,
+            params: None,
         }
     }
 }
@@ -754,6 +768,11 @@ pub enum Activity {
     /// the lessons of an imported thread, finished or failed
     /// (docs/evidence/gui-protocol.md).
     Background(Value),
+    /// What the screens are told beside the threads' own activity, sent as
+    /// the event `event` with `params` on `thread/status/subscribe`: a
+    /// thread marked read or moved to a section, a terminal's output
+    /// (docs/evidence/gui-thread-features.md).
+    Notify { event: &'static str, params: Value },
 }
 
 /// A change to the list of threads, for the subscriptions
@@ -1017,11 +1036,10 @@ impl Core {
     async fn settings(&self) -> Result<settings::Settings, ErrorInfo> {
         match &self.store {
             Some(store) => {
-                let mut settings = settings::Settings::load(
-                    &store.files_folder().with_file_name("settings.json"),
-                )
-                .await
-                .map_err(|error| ErrorInfo::new("settings_invalid", error))?;
+                let mut settings =
+                    settings::Settings::load(&store.files_folder().with_file_name("settings.json"))
+                        .await
+                        .map_err(|error| ErrorInfo::new("settings_invalid", error))?;
                 let mut providers = settings.providers.take().unwrap_or_default();
                 plugin_host::add_providers(&mut providers, &plugins::folder(store));
                 settings.providers = (!providers.is_empty()).then_some(providers);
@@ -1403,7 +1421,7 @@ impl Core {
         let goal = goal::Goal::new(objective, check, rounds, tokens, from_seq)?;
         let replaced = goal::load(store, thread).await?;
         goal::save(store, thread, &goal).await?;
-        if let Some(replaced) = replaced.filter(goal::Goal::is_active) {
+        if let Some(replaced) = replaced.filter(goal::Goal::is_open) {
             store
                 .end_goal_task(thread, replaced.from_seq, "abandoned")
                 .await?;
@@ -1427,7 +1445,7 @@ impl Core {
         let Some(mut goal) = self.goal(thread).await? else {
             return Ok(None);
         };
-        if goal.is_active() {
+        if goal.is_open() {
             goal.state = goal::State::Stopped;
             goal.reason = "stopped by the person".to_string();
             goal::save(store, thread, &goal).await?;

@@ -3653,6 +3653,74 @@ async fn in_the_auto_mode_the_reviewer_decides_and_sees_only_the_person_and_the_
 }
 
 #[tokio::test]
+async fn a_call_the_reviewer_refused_runs_once_the_person_allows_it() {
+    with_timeout(async {
+        let (project, _) = project_and_outside("allow-refused");
+        let mock = scripted(vec![
+            tool_turn("r1", "shell", shell_call("mkdir refused")),
+            reviewer_says("<block>yes</block><reason>not needed</reason>"),
+            vec![sse_delta("stopped"), finish("stop"), sse_done()],
+            tool_turn("r2", "shell", shell_call("mkdir refused")),
+        ])
+        .await;
+        let (core, _store) = core_and_store(&mock).await;
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let thread = project_thread(&mut client, &project).await;
+
+        let events = turn_with(
+            &mut client,
+            2,
+            json!({"thread_id": thread, "prompt": "make it", "mode": "auto"}),
+        )
+        .await;
+        let denied = events
+            .iter()
+            .find(|event| event["event"] == "item_autoApprovalReview_completed")
+            .expect("the refusal is told");
+        assert_eq!(denied["params"]["review"]["status"], "denied", "{denied}");
+        assert_eq!(denied["params"]["review"]["rationale"], "not needed");
+        assert_eq!(denied["params"]["action"]["tool"], "shell");
+        let review = denied["params"]["reviewId"].clone();
+
+        let allowed = call(
+            &mut client,
+            3,
+            json!({"id": 3, "method": "thread/approveGuardianDeniedActionById",
+                   "params": {"threadId": thread.to_string(), "reviewId": review}}),
+        )
+        .await;
+        assert_eq!(allowed["result"]["reviewId"], review, "{allowed}");
+        assert_eq!(allowed["result"]["told"], "thread", "{allowed}");
+        let again = call(
+            &mut client,
+            4,
+            json!({"id": 4, "method": "thread/approveGuardianDeniedActionById",
+                   "params": {"threadId": thread.to_string(), "reviewId": review}}),
+        )
+        .await;
+        assert_eq!(again["error"]["code"], "invalid_params", "{again}");
+
+        let events = turn_with(
+            &mut client,
+            5,
+            json!({"thread_id": thread, "prompt": "go on", "mode": "auto"}),
+        )
+        .await;
+        assert!(tool_results(&events)[0].contains("exit code 0"));
+        assert!(project.join("refused").is_dir());
+        assert_eq!(
+            review_requests(&mock).len(),
+            1,
+            "the allowed call is not reviewed"
+        );
+        let told = chats(&mock).last().unwrap().body.to_string();
+        assert!(told.contains("The person allowed the call the reviewer refused"));
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn repeated_refusals_and_unreadable_reviews_go_to_the_person() {
     with_timeout(async {
         let (project, _) = project_and_outside("refusals");

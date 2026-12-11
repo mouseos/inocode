@@ -4,6 +4,7 @@
 //! and approval: docs/evidence/harness-tools.md.
 
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -103,6 +104,9 @@ struct Job {
     screen: Mutex<vt100::Parser>,
     writer: Mutex<Box<dyn Write + Send>>,
     killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
+    /// The terminal's controlling end, kept to resize it; closed once the
+    /// command has ended.
+    master: Mutex<Option<Box<dyn MasterPty + Send>>>,
     /// The exit code and the run time, once the command has ended and all
     /// of its output is in the log.
     ended: watch::Sender<Option<(i64, Duration)>>,
@@ -1307,17 +1311,7 @@ fn start(
     let logs = key.0.join(format!("thread-{}", key.1 .0));
     std::fs::create_dir_all(&logs)
         .map_err(|error| format!("could not create {}: {error}", logs.display()))?;
-    let (log, file) = new_log(&logs, id)?;
-
-    let pty = native_pty_system();
-    let pair = pty
-        .openpty(PtySize {
-            rows: ROWS,
-            cols: COLUMNS,
-            pixel_width: 0,
-            pixel_height: 0,
-        })
-        .map_err(|error| format!("could not open a terminal: {error:#}"))?;
+    let log = new_log(&logs, id)?;
     let temp = logs.join("tmp");
     std::fs::create_dir_all(&temp)
         .map_err(|error| format!("could not create {}: {error}", temp.display()))?;
@@ -1330,15 +1324,78 @@ fn start(
     } else {
         shell_command(&command)
     };
-    let mut builder = CommandBuilder::from_argv(argv.into_iter().map(Into::into).collect());
-    builder.cwd(folder);
-    builder.env("TERM", "xterm-256color");
+    let mut env: Vec<(String, OsString)> = vec![("TERM".into(), "xterm-256color".into())];
     // A pager would wait for keys, and `less` runs commands typed into it.
     for (name, value) in [("GIT_PAGER", "cat"), ("PAGER", "cat"), ("LESSSECURE", "1")] {
-        builder.env(name, value);
+        env.push((name.into(), value.into()));
     }
     for name in ["TMP", "TEMP", "TMPDIR"] {
-        builder.env(name, &temp);
+        env.push((name.into(), temp.clone().into_os_string()));
+    }
+    let (registered, announced) = (key.clone(), activity.clone());
+    launch(
+        Launch {
+            id,
+            command,
+            argv,
+            folder,
+            env,
+            size: (ROWS, COLUMNS),
+            log,
+            answers_cursor: true,
+        },
+        move |job| {
+            registry()
+                .lock()
+                .map_err(|_| "the job list is unusable")?
+                .entry(registered.clone())
+                .or_default()
+                .jobs
+                .push(Arc::clone(job));
+            announce(&registered, &announced);
+            Ok(())
+        },
+        move || announce(&key, &activity),
+    )
+}
+
+/// What a command in a pseudo terminal is started with.
+struct Launch<'a> {
+    id: u64,
+    /// The command as it is shown.
+    command: String,
+    argv: Vec<String>,
+    folder: &'a Path,
+    env: Vec<(String, OsString)>,
+    /// Rows and columns.
+    size: (u16, u16),
+    log: (PathBuf, File),
+    /// Whether the terminal's questions for the cursor position are
+    /// answered here; a terminal shown on a screen has its emulator answer.
+    answers_cursor: bool,
+}
+
+/// Starts `launch` in a pseudo terminal. `register` is given the job before
+/// any of its output is read; `ended` runs once it has ended and all of its
+/// output is in the log.
+fn launch(
+    launch: Launch<'_>,
+    register: impl FnOnce(&Arc<Job>) -> Result<(), String>,
+    ended: impl FnOnce() + Send + 'static,
+) -> Result<Arc<Job>, String> {
+    let (rows, cols) = launch.size;
+    let pair = native_pty_system()
+        .openpty(PtySize {
+            rows,
+            cols,
+            pixel_width: 0,
+            pixel_height: 0,
+        })
+        .map_err(|error| format!("could not open a terminal: {error:#}"))?;
+    let mut builder = CommandBuilder::from_argv(launch.argv.into_iter().map(Into::into).collect());
+    builder.cwd(launch.folder);
+    for (name, value) in launch.env {
+        builder.env(name, value);
     }
     let mut child = pair
         .slave
@@ -1353,33 +1410,31 @@ fn start(
         .master
         .take_writer()
         .map_err(|error| format!("could not write to the terminal: {error:#}"))?;
-    let (ended, _) = watch::channel(None);
+    let (ended_tx, _) = watch::channel(None);
+    let (log, file) = launch.log;
     let job = Arc::new(Job {
-        id,
-        command,
+        id: launch.id,
+        command: launch.command,
         log,
         started: Instant::now(),
-        screen: Mutex::new(vt100::Parser::new(nonzero(ROWS), nonzero(COLUMNS), 0)),
+        screen: Mutex::new(vt100::Parser::new(nonzero(rows), nonzero(cols), 0)),
         writer: Mutex::new(writer),
         killer: Mutex::new(child.clone_killer()),
-        ended,
+        master: Mutex::new(Some(pair.master)),
+        ended: ended_tx,
         reported: Mutex::new(false),
         output: broadcast::channel(OUTPUT_KEPT).0,
     });
-    registry()
-        .lock()
-        .map_err(|_| "the job list is unusable")?
-        .entry(key.clone())
-        .or_default()
-        .jobs
-        .push(Arc::clone(&job));
-    announce(&key, &activity);
+    if let Err(error) = register(&job) {
+        let _ = child.kill();
+        return Err(error);
+    }
 
     let copier = {
         let job = Arc::clone(&job);
-        std::thread::spawn(move || copy(reader, file, &job))
+        let answers_cursor = launch.answers_cursor;
+        std::thread::spawn(move || copy(reader, file, &job, answers_cursor))
     };
-    let master: Box<dyn MasterPty + Send> = pair.master;
     let waiter = Arc::clone(&job);
     std::thread::spawn(move || {
         let code = child
@@ -1389,14 +1444,202 @@ fn start(
         // The terminal stays open until the command ends; closing it then
         // lets the copier see the end of the output on every platform.
         std::thread::sleep(Duration::from_millis(100));
+        let master = waiter
+            .master
+            .lock()
+            .ok()
+            .and_then(|mut master| master.take());
         drop(master);
         let _ = copier.join();
         waiter
             .ended
             .send_replace(Some((code, waiter.started.elapsed())));
-        announce(&key, &activity);
+        ended();
     });
     Ok(job)
+}
+
+/// The terminals the person opened on a screen, by their handle; kept per
+/// log folder like the jobs (docs/evidence/gui-thread-features.md).
+fn terminals() -> &'static Mutex<HashMap<(PathBuf, String), Arc<Job>>> {
+    static TERMINALS: OnceLock<Mutex<HashMap<(PathBuf, String), Arc<Job>>>> = OnceLock::new();
+    TERMINALS.get_or_init(Default::default)
+}
+
+fn terminal(logs: &Path, handle: &str) -> Result<Arc<Job>, String> {
+    terminals()
+        .lock()
+        .map_err(|_| "the terminal list is unusable")?
+        .get(&(logs.to_path_buf(), handle.to_string()))
+        .cloned()
+        .ok_or_else(|| format!("no running terminal {handle}"))
+}
+
+/// A terminal the person opens on a screen.
+pub(crate) struct TerminalStart {
+    /// The screen's name for it, unique among the running terminals.
+    pub handle: String,
+    pub argv: Vec<String>,
+    pub folder: PathBuf,
+    pub env: Vec<(String, String)>,
+    pub rows: u16,
+    pub columns: u16,
+}
+
+/// Starts a terminal outside the sandbox and outside any thread. Its output
+/// and its end are sent as `process_outputDelta` and `process_exited`
+/// activity; it is forgotten once it has ended.
+pub(crate) fn start_terminal(
+    logs: &Path,
+    start: TerminalStart,
+    activity: broadcast::Sender<(SessionId, crate::Activity)>,
+) -> Result<(), String> {
+    let key = (logs.to_path_buf(), start.handle.clone());
+    let folder = logs.join("terminals");
+    std::fs::create_dir_all(&folder)
+        .map_err(|error| format!("could not create {}: {error}", folder.display()))?;
+    let id = {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1
+    };
+    let log = new_log(&folder, id)?;
+    let mut output = None;
+    let registered = key.clone();
+    let job = launch(
+        Launch {
+            id,
+            command: start.argv.join(" "),
+            argv: start.argv,
+            folder: &start.folder,
+            env: start
+                .env
+                .into_iter()
+                .map(|(name, value)| (name, value.into()))
+                .collect(),
+            size: (start.rows, start.columns),
+            log,
+            answers_cursor: false,
+        },
+        |job| {
+            let mut terminals = terminals()
+                .lock()
+                .map_err(|_| "the terminal list is unusable")?;
+            if terminals.contains_key(&registered) {
+                return Err(format!("a terminal {} is already running", registered.1));
+            }
+            output = Some(job.output.subscribe());
+            terminals.insert(registered, Arc::clone(job));
+            Ok(())
+        },
+        || {},
+    )?;
+    let Some(mut output) = output else {
+        return Ok(());
+    };
+    let mut ended = job.ended.subscribe();
+    let handle = start.handle;
+    tokio::spawn(async move {
+        use tokio::sync::broadcast::error::{RecvError, TryRecvError};
+        let send = |bytes: Vec<u8>| {
+            use base64::Engine;
+            let params = serde_json::json!({
+                "processHandle": handle,
+                "deltaBase64": base64::engine::general_purpose::STANDARD.encode(bytes),
+            });
+            let _ = activity.send((
+                SessionId(0),
+                crate::Activity::Notify {
+                    event: "process_outputDelta",
+                    params,
+                },
+            ));
+        };
+        let code = loop {
+            tokio::select! {
+                chunk = output.recv() => match chunk {
+                    Ok(bytes) => send(bytes),
+                    Err(RecvError::Lagged(_)) => {}
+                    Err(RecvError::Closed) => break None,
+                },
+                state = ended.wait_for(Option::is_some) => {
+                    let code = state.ok().and_then(|state| (*state).map(|(code, _)| code));
+                    // All output was sent before the end was set.
+                    loop {
+                        match output.try_recv() {
+                            Ok(bytes) => send(bytes),
+                            Err(TryRecvError::Lagged(_)) => {}
+                            Err(_) => break,
+                        }
+                    }
+                    break code;
+                }
+            }
+        };
+        // Forgotten before its end is told, so the handle can be used again.
+        if let Ok(mut terminals) = terminals().lock() {
+            if terminals
+                .get(&key)
+                .is_some_and(|kept| Arc::ptr_eq(kept, &job))
+            {
+                terminals.remove(&key);
+            }
+        }
+        let _ = activity.send((
+            SessionId(0),
+            crate::Activity::Notify {
+                event: "process_exited",
+                params: serde_json::json!({ "processHandle": handle, "exitCode": code.unwrap_or(-1) }),
+            },
+        ));
+    });
+    Ok(())
+}
+
+/// Types `bytes` into a running terminal.
+pub(crate) async fn write_terminal(
+    logs: &Path,
+    handle: &str,
+    bytes: Vec<u8>,
+) -> Result<(), String> {
+    send(terminal(logs, handle)?, bytes).await
+}
+
+/// Gives a running terminal a new size.
+pub(crate) fn resize_terminal(
+    logs: &Path,
+    handle: &str,
+    rows: u16,
+    columns: u16,
+) -> Result<(), String> {
+    let job = terminal(logs, handle)?;
+    let master = job.master.lock().map_err(|_| "the terminal is unusable")?;
+    let Some(master) = master.as_ref() else {
+        return Err(format!("terminal {handle} has ended"));
+    };
+    master
+        .resize(PtySize {
+            rows,
+            cols: columns,
+            pixel_width: 0,
+            pixel_height: 0,
+        })
+        .map_err(|error| format!("could not resize terminal {handle}: {error:#}"))?;
+    if let Ok(mut screen) = job.screen.lock() {
+        screen.set_size(nonzero(rows), nonzero(columns));
+    }
+    Ok(())
+}
+
+/// Stops a running terminal.
+pub(crate) fn kill_terminal(logs: &Path, handle: &str) -> Result<(), String> {
+    let job = terminal(logs, handle)?;
+    let mut killer = job.killer.lock().map_err(|_| "the terminal is unusable")?;
+    let killed = killer.kill();
+    // As in stop_job: on Windows portable-pty's result says nothing.
+    if cfg!(not(windows)) {
+        killed.map_err(|error| format!("could not stop terminal {handle}: {error}"))?;
+    }
+    Ok(())
 }
 
 /// A new log file for job `id`. Job numbers start again with each process,
@@ -1448,7 +1691,7 @@ pub(crate) fn shell_command(command: &str) -> Vec<String> {
 
 /// Copies the terminal's output to the screen and, without terminal
 /// control sequences, to the log.
-fn copy(mut reader: Box<dyn Read + Send>, file: File, job: &Job) {
+fn copy(mut reader: Box<dyn Read + Send>, file: File, job: &Job, answers_cursor: bool) {
     let mut log = CappedLog {
         out: strip_ansi_escapes::Writer::new(file),
         written: 0,
@@ -1467,7 +1710,8 @@ fn copy(mut reader: Box<dyn Read + Send>, file: File, job: &Job) {
                 });
                 // Windows' pseudo console asks where the cursor is and
                 // waits for the answer before it runs the command.
-                if let Some((row, column)) = cursor.filter(|_| asks_cursor(chunk)) {
+                if let Some((row, column)) = cursor.filter(|_| answers_cursor && asks_cursor(chunk))
+                {
                     if let Ok(mut writer) = job.writer.lock() {
                         let answer = format!("[{};{}R", row + 1, column + 1);
                         let _ = writer.write_all(answer.as_bytes());
@@ -1875,5 +2119,71 @@ mod tests {
         assert_eq!(log.count, 50);
         assert_eq!(log.first.len(), EDGE_LINES * 2);
         assert_eq!(log.last.front().map(String::as_str), Some("line 31"));
+    }
+
+    #[tokio::test]
+    async fn a_terminal_takes_input_and_a_new_size_and_reports_its_end() {
+        use base64::Engine;
+        let dir = tempfile::tempdir().expect("dir");
+        let (activity, mut seen) = broadcast::channel(1024);
+        let argv: Vec<String> = match cfg!(windows) {
+            true => vec!["cmd.exe".into(), "/q".into()],
+            false => vec!["sh".into()],
+        };
+        let start = |handle: &str| TerminalStart {
+            handle: handle.to_string(),
+            argv: argv.clone(),
+            folder: dir.path().to_path_buf(),
+            env: Vec::new(),
+            rows: 10,
+            columns: 40,
+        };
+        start_terminal(dir.path(), start("t1"), activity.clone()).expect("start");
+        let twice = start_terminal(dir.path(), start("t1"), activity.clone());
+        assert!(twice.unwrap_err().contains("already running"));
+        resize_terminal(dir.path(), "t1", 30, 100).expect("resize");
+        assert_eq!(
+            terminal(dir.path(), "t1")
+                .unwrap()
+                .screen
+                .lock()
+                .unwrap()
+                .screen()
+                .size(),
+            (nonzero(30), nonzero(100))
+        );
+        write_terminal(dir.path(), "t1", b"echo marker-ok\rexit\r".to_vec())
+            .await
+            .expect("write");
+        let mut output = Vec::new();
+        let code = tokio::time::timeout(Duration::from_secs(30), async {
+            loop {
+                let (_, crate::Activity::Notify { event, params }) = seen.recv().await.unwrap()
+                else {
+                    continue;
+                };
+                assert_eq!(params["processHandle"], "t1");
+                if event != "process_outputDelta" {
+                    break params["exitCode"].clone();
+                }
+                let chunk = base64::engine::general_purpose::STANDARD
+                    .decode(params["deltaBase64"].as_str().unwrap())
+                    .unwrap();
+                // The screen's emulator answers where the cursor is; on
+                // Windows the terminal waits for that answer.
+                if asks_cursor(&chunk) {
+                    write_terminal(dir.path(), "t1", b"\x1b[1;1R".to_vec())
+                        .await
+                        .expect("answer");
+                }
+                output.extend(chunk);
+            }
+        })
+        .await
+        .expect("the terminal ends");
+        assert_eq!(code, 0);
+        assert!(String::from_utf8_lossy(&output).contains("marker-"));
+        assert!(terminal(dir.path(), "t1").is_err());
+        assert!(kill_terminal(dir.path(), "t1").is_err());
     }
 }
