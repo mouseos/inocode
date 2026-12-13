@@ -145,6 +145,32 @@ fn a_program_put_in_a_confined_project_starts_at_the_users_integrity_level() {
 }
 
 #[test]
+fn a_program_a_confined_command_builds_starts_at_the_users_integrity_level() {
+    let base = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("inocode-confined-built-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let workspace = base.join("work");
+    let temp = base.join("temp");
+    for folder in [&workspace, &temp] {
+        std::fs::create_dir_all(folder).expect("folder");
+    }
+    let built = workspace.join("target").join("debug").join("tool.exe");
+    // A new folder and a program in it, made the way a build makes them.
+    let script = format!(
+        "New-Item -ItemType Directory -Force -Path '{}' | Out-Null; \
+         Copy-Item -Path '{}' -Destination '{}' -ErrorAction Stop",
+        built.parent().expect("folder").display(),
+        system_whoami().display(),
+        built.display(),
+    );
+
+    assert_eq!(run_confined(&workspace, &temp, &script), Some(0));
+
+    assert_eq!(integrity_of(&built), integrity_of(&system_whoami()));
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
 fn the_labels_and_grants_of_the_earlier_confinement_are_removed() {
     let base = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join(format!("inocode-migrate-{}", std::process::id()));

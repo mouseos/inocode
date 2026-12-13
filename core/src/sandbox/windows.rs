@@ -4,8 +4,10 @@
 //! APPLICATION PACKAGES, so nothing outside those grants is readable or
 //! writable, and no mandatory label is put on the user's folders: what the
 //! user builds in the project still starts at the user's own integrity level.
-//! Files the command itself creates do get Windows' Low label, since an
-//! AppContainer process runs at Low integrity (docs/evidence/sandbox.md).
+//! Files the command itself creates get Windows' Low label, since an
+//! AppContainer process runs at Low integrity; the runner watches the
+//! project while the command runs and removes that label from what was
+//! created ([`unlabel_created`], docs/evidence/sandbox.md).
 //!
 //! - Writes: the project folder and the temporary folder each grant, by an
 //!   inheritable ACE, a capability SID derived from the folder's path, and
@@ -25,13 +27,14 @@
 
 use std::ffi::c_void;
 use std::io;
-use std::os::windows::ffi::OsStrExt;
+use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 
 use sha2::{Digest, Sha256};
 use windows_sys::Win32::Foundation::{
-    CloseHandle, LocalFree, SetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT, WAIT_OBJECT_0,
+    CloseHandle, LocalFree, SetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT,
+    INVALID_HANDLE_VALUE, WAIT_OBJECT_0,
 };
 use windows_sys::Win32::Security::Authorization::{
     GetNamedSecurityInfoW, SetEntriesInAclW, SetNamedSecurityInfoW, DENY_ACCESS, EXPLICIT_ACCESS_W,
@@ -54,9 +57,14 @@ use windows_sys::Win32::Security::{
     SUB_CONTAINERS_AND_OBJECTS_INHERIT, TOKEN_QUERY, TOKEN_USER, WELL_KNOWN_SID_TYPE,
 };
 use windows_sys::Win32::Storage::FileSystem::{
-    FILE_ALL_ACCESS, FILE_DELETE_CHILD, FILE_GENERIC_EXECUTE, FILE_GENERIC_READ,
-    FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES, SYNCHRONIZE, WRITE_DAC, WRITE_OWNER,
+    CreateFileW, ReadDirectoryChangesW, FILE_ACTION_ADDED, FILE_ACTION_RENAMED_NEW_NAME,
+    FILE_ALL_ACCESS, FILE_DELETE_CHILD, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OVERLAPPED,
+    FILE_GENERIC_EXECUTE, FILE_GENERIC_READ, FILE_LIST_DIRECTORY, FILE_NOTIFY_CHANGE_DIR_NAME,
+    FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_INFORMATION, FILE_READ_ATTRIBUTES,
+    FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING, SYNCHRONIZE, WRITE_DAC,
+    WRITE_OWNER,
 };
+use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 use windows_sys::Win32::System::Console::{
     GetStdHandle, SetConsoleCtrlHandler, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
 };
@@ -71,7 +79,8 @@ use windows_sys::Win32::System::SystemServices::{
     SYSTEM_MANDATORY_LABEL_NO_WRITE_UP,
 };
 use windows_sys::Win32::System::Threading::{
-    CreateProcessW, DeleteProcThreadAttributeList, GetCurrentProcess, GetExitCodeProcess,
+    CreateEventW, CreateProcessW, DeleteProcThreadAttributeList, ResetEvent, SetEvent,
+    WaitForMultipleObjects, GetCurrentProcess, GetExitCodeProcess,
     InitializeProcThreadAttributeList, OpenProcessToken, ResumeThread, TerminateProcess,
     UpdateProcThreadAttribute, WaitForSingleObject, CREATE_SUSPENDED, EXTENDED_STARTUPINFO_PRESENT,
     INFINITE, PROCESS_INFORMATION, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,
@@ -197,7 +206,12 @@ pub(super) fn run(args: &[String]) -> Result<i32, String> {
         "--".to_string(),
     ];
     shim.extend(command.iter().cloned());
-    spawn_and_wait(Some(&security), &shim)
+    // A file's times can lag the clock by the file system's resolution.
+    let since = std::time::SystemTime::now() - std::time::Duration::from_secs(2);
+    let watch = Watch::start(&workspace);
+    let code = spawn_and_wait(Some(&security), &shim);
+    unlabel_created(&workspace, watch, since, &known);
+    code
 }
 
 /// The runner started inside the AppContainer. Windows points TMP and TEMP
@@ -652,13 +666,13 @@ fn security(path: &Path) -> Result<Security, String> {
     })
 }
 
-/// Writes `path`'s DACL with the old grants removed and `entry` added, and,
+/// Writes `path`'s DACL with the old grants removed and `entries` added, and,
 /// when it carries an old label, its label without it. Windows passes both
 /// on to what inherits from `path`. Nothing is written when the DACL holds
-/// no old grant and `present` says the entry is already there.
+/// no old grant and `present` says the entries are already there.
 fn rewrite(
     path: &Path,
-    entry: Option<EXPLICIT_ACCESS_W>,
+    entries: &[EXPLICIT_ACCESS_W],
     present: impl Fn(&Security) -> bool,
     known: &Known,
 ) -> Result<(), String> {
@@ -668,7 +682,7 @@ fn rewrite(
     let old_label = aces(current.label)
         .iter()
         .any(|ace| known.is_old_label(ace));
-    if !old_grant && !old_label && (entry.is_none() || present(&current)) {
+    if !old_grant && !old_label && (entries.is_empty() || present(&current)) {
         return Ok(());
     }
     let stripped = if current.dacl.is_null() {
@@ -680,7 +694,6 @@ fn rewrite(
         .as_ref()
         .map_or(null(), |buffer| buffer.as_ptr() as *const ACL);
     let mut merged: *mut ACL = null_mut();
-    let entries: Vec<EXPLICIT_ACCESS_W> = entry.into_iter().collect();
     let code =
         unsafe { SetEntriesInAclW(entries.len() as u32, entries.as_ptr(), base, &mut merged) };
     if code != 0 {
@@ -725,22 +738,282 @@ fn inheritance(path: &Path) -> u32 {
 }
 
 /// Grants `sid` `mask` on `folder` and what it holds, and removes what the
-/// label-based confinement had put on it.
+/// label-based confinement had put on it. The user is granted `WRITE_OWNER`
+/// there too, which changing a file's label needs ([`unlabel`]); the
+/// command does not get it, since its capability grant leaves it out.
 fn grant(folder: &Path, sid: PSID, mask: u32, known: &Known) -> Result<(), String> {
     let flags = inheritance(folder);
+    let has = |current: &Security, sid: PSID, mask: u32| {
+        aces(current.dacl).iter().any(|ace| {
+            ace.kind == ACCESS_ALLOWED_ACE_TYPE
+                && ace.flags == flags
+                && ace.mask & mask == mask
+                && same_sid(ace.sid, sid)
+        })
+    };
     rewrite(
         folder,
-        Some(explicit_access(sid, GRANT_ACCESS, mask, flags)),
-        |current| {
-            aces(current.dacl).iter().any(|ace| {
-                ace.kind == ACCESS_ALLOWED_ACE_TYPE
-                    && ace.flags == flags
-                    && ace.mask == mask
-                    && same_sid(ace.sid, sid)
-            })
-        },
+        &[
+            explicit_access(sid, GRANT_ACCESS, mask, flags),
+            explicit_access(known.user.ptr(), GRANT_ACCESS, WRITE_OWNER, flags),
+        ],
+        |current| has(current, sid, mask) && has(current, known.user.ptr(), WRITE_OWNER),
         known,
     )
+}
+
+/// Removes the Low label Windows put on `path` when a confined command
+/// created it, so a program built by the command starts at the user's own
+/// integrity level. Only a label set on `path` itself is removed.
+fn unlabel(path: &Path, known: &Known) -> Result<(), String> {
+    let current = security(path)?;
+    let low = |ace: &Ace| {
+        ace.kind == SYSTEM_MANDATORY_LABEL_ACE_TYPE
+            && ace.flags & INHERITED_ACE == 0
+            && same_sid(ace.sid, known.low.ptr())
+    };
+    if !aces(current.label).iter().any(low) {
+        return Ok(());
+    }
+    let (label, _) = without(current.label, low)?;
+    let code = unsafe {
+        SetNamedSecurityInfoW(
+            wide(path).as_ptr(),
+            SE_FILE_OBJECT,
+            LABEL_SECURITY_INFORMATION,
+            null_mut(),
+            null_mut(),
+            null(),
+            label.as_ptr() as *const ACL,
+        )
+    };
+    if code != 0 {
+        return Err(win32_error(
+            "SetNamedSecurityInfoW",
+            code,
+            &path.display().to_string(),
+        ));
+    }
+    Ok(())
+}
+
+/// The names created in a folder while a command runs, read with
+/// `ReadDirectoryChangesW`, so the labels are removed without walking a
+/// project of hundreds of thousands of files after every command.
+struct Watch {
+    stop: Handle,
+    thread: std::thread::JoinHandle<Result<Created, String>>,
+}
+
+#[derive(Default)]
+struct Created {
+    paths: std::collections::BTreeSet<PathBuf>,
+    /// More changes came than the buffer held, so some names are missing.
+    overflowed: bool,
+}
+
+/// How long the watch waits for changes still queued once the command
+/// has ended.
+const QUIET_MS: u32 = 200;
+const WATCH_BUFFER: usize = 1 << 20;
+
+impl Watch {
+    /// Returns once the folder is watched.
+    fn start(folder: &Path) -> Result<Self, String> {
+        let stop = Handle(unsafe { CreateEventW(null(), 1, 0, null()) });
+        if stop.0.is_null() {
+            return Err(last_error("CreateEventW", "watch stop"));
+        }
+        let (ready, started) = std::sync::mpsc::channel();
+        let folder = folder.to_path_buf();
+        let stop_event = stop.0 as usize;
+        let thread = std::thread::spawn(move || watch(&folder, stop_event as HANDLE, ready));
+        match started.recv() {
+            Ok(Ok(())) => Ok(Self { stop, thread }),
+            Ok(Err(error)) => Err(error),
+            Err(_) => Err("the watch thread ended before it started".to_string()),
+        }
+    }
+
+    fn finish(self) -> Result<Created, String> {
+        unsafe { SetEvent(self.stop.0) };
+        self.thread
+            .join()
+            .map_err(|_| "the watch thread panicked".to_string())?
+    }
+}
+
+fn watch(
+    folder: &Path,
+    stop: HANDLE,
+    ready: std::sync::mpsc::Sender<Result<(), String>>,
+) -> Result<Created, String> {
+    let context = folder.display().to_string();
+    let fail = |error: String| {
+        let _ = ready.send(Err(error.clone()));
+        Err(error)
+    };
+    let directory = unsafe {
+        CreateFileW(
+            wide(folder).as_ptr(),
+            FILE_LIST_DIRECTORY,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            null(),
+            OPEN_EXISTING,
+            FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED,
+            null_mut(),
+        )
+    };
+    if directory == INVALID_HANDLE_VALUE {
+        return fail(last_error("CreateFileW", &context));
+    }
+    let directory = Handle(directory);
+    let done = Handle(unsafe { CreateEventW(null(), 1, 0, null()) });
+    if done.0.is_null() {
+        return fail(last_error("CreateEventW", "watch"));
+    }
+    let mut buffer = vec![0u64; WATCH_BUFFER / 8];
+    let mut created = Created::default();
+    let mut ready = Some(ready);
+    let mut stopping = false;
+    loop {
+        let mut overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };
+        overlapped.hEvent = done.0;
+        unsafe { ResetEvent(done.0) };
+        if unsafe {
+            ReadDirectoryChangesW(
+                directory.0,
+                buffer.as_mut_ptr().cast(),
+                WATCH_BUFFER as u32,
+                1,
+                FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME,
+                null_mut(),
+                &mut overlapped,
+                None,
+            )
+        } == 0
+        {
+            let error = last_error("ReadDirectoryChangesW", &context);
+            return match ready.take() {
+                Some(ready) => {
+                    let _ = ready.send(Err(error.clone()));
+                    Err(error)
+                }
+                None => Err(error),
+            };
+        }
+        if let Some(ready) = ready.take() {
+            let _ = ready.send(Ok(()));
+        }
+        let mut signalled = if stopping {
+            unsafe { WaitForSingleObject(done.0, QUIET_MS) == WAIT_OBJECT_0 }
+        } else {
+            let events = [done.0, stop];
+            let which = unsafe { WaitForMultipleObjects(2, events.as_ptr(), 0, INFINITE) };
+            which == WAIT_OBJECT_0
+        };
+        if !signalled && !stopping {
+            stopping = true;
+            signalled = unsafe { WaitForSingleObject(done.0, QUIET_MS) == WAIT_OBJECT_0 };
+        }
+        let mut bytes = 0u32;
+        if !signalled {
+            unsafe { CancelIoEx(directory.0, &overlapped) };
+            unsafe { GetOverlappedResult(directory.0, &overlapped, &mut bytes, 1) };
+            return Ok(created);
+        }
+        if unsafe { GetOverlappedResult(directory.0, &overlapped, &mut bytes, 0) } == 0 {
+            return Err(last_error("GetOverlappedResult", &context));
+        }
+        if bytes == 0 {
+            created.overflowed = true;
+            continue;
+        }
+        let base = buffer.as_ptr().cast::<u8>();
+        let mut offset = 0usize;
+        loop {
+            let entry = unsafe { &*(base.add(offset) as *const FILE_NOTIFY_INFORMATION) };
+            if entry.Action == FILE_ACTION_ADDED || entry.Action == FILE_ACTION_RENAMED_NEW_NAME {
+                let name = unsafe {
+                    std::slice::from_raw_parts(
+                        entry.FileName.as_ptr(),
+                        entry.FileNameLength as usize / 2,
+                    )
+                };
+                created
+                    .paths
+                    .insert(folder.join(std::ffi::OsString::from_wide(name)));
+            }
+            if entry.NextEntryOffset == 0 {
+                break;
+            }
+            offset += entry.NextEntryOffset as usize;
+        }
+    }
+}
+
+/// What in `folder` was created or changed since `since`, for when the
+/// watch missed names. Links and junctions are not followed.
+fn changed_since(folder: &Path, since: std::time::SystemTime, found: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        if kind.is_symlink() {
+            continue;
+        }
+        let path = entry.path();
+        if let Ok(metadata) = entry.metadata() {
+            let newest = [metadata.created(), metadata.modified()]
+                .into_iter()
+                .flatten()
+                .max();
+            if newest.is_some_and(|time| time >= since) {
+                found.push(path.clone());
+            }
+        }
+        if kind.is_dir() {
+            changed_since(&path, since, found);
+        }
+    }
+}
+
+/// Removes the Low label from what the command created in `workspace`.
+/// The command has run whatever happens here, so a failure is reported
+/// and does not change its exit code.
+fn unlabel_created(
+    workspace: &Path,
+    watch: Result<Watch, String>,
+    since: std::time::SystemTime,
+    known: &Known,
+) {
+    let created = watch.and_then(Watch::finish);
+    let paths: Vec<PathBuf> = match created {
+        Ok(created) if !created.overflowed => created.paths.into_iter().collect(),
+        _ => {
+            let mut found = Vec::new();
+            changed_since(workspace, since, &mut found);
+            found
+        }
+    };
+    let mut failed = Vec::new();
+    for path in paths {
+        if std::fs::symlink_metadata(&path).is_err() {
+            continue;
+        }
+        if let Err(error) = unlabel(&path, known) {
+            failed.push(error);
+        }
+    }
+    if let Some(first) = failed.first() {
+        eprintln!(
+            "inocode-sandbox: {} files the command created keep the Low label, so programs among them start at Low integrity: {first}",
+            failed.len()
+        );
+    }
 }
 
 /// Grants the package SID read and execute on `root` unless the package SID
@@ -765,7 +1038,7 @@ fn grant_read(
     let flags = inheritance(root);
     rewrite(
         root,
-        Some(explicit_access(container, GRANT_ACCESS, READ_MASK, flags)),
+        &[explicit_access(container, GRANT_ACCESS, READ_MASK, flags)],
         readable,
         known,
     )
@@ -834,12 +1107,12 @@ pub(super) fn hide(folder: &Path) -> Result<(), String> {
     clean_inside(folder, &known)?;
     rewrite(
         folder,
-        Some(explicit_access(
+        &[explicit_access(
             container.ptr(),
             DENY_ACCESS,
             FILE_ALL_ACCESS,
             SUB_CONTAINERS_AND_OBJECTS_INHERIT,
-        )),
+        )],
         denied,
         &known,
     )
@@ -856,7 +1129,7 @@ fn clean_inside(folder: &Path, known: &Known) -> Result<(), String> {
         if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
             clean_inside(&path, known)?;
         }
-        rewrite(&path, None, |_| true, known)?;
+        rewrite(&path, &[], |_| true, known)?;
     }
     Ok(())
 }
