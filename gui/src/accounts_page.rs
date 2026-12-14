@@ -736,7 +736,7 @@ fn local_offset_minutes() -> i64 {
             return 0;
         }
         let extra = if r == 2 { t.dst_bias } else { t.std_bias };
-        return -((t.bias + extra) as i64);
+        -((t.bias + extra) as i64)
     }
     #[cfg(not(windows))]
     {
@@ -1658,7 +1658,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         }
         "acct.history" => {
             st.set_history_loading(false);
-            st.set_history(ModelRc::from(Rc::new(VecModel::from(history_rows(&v)))));
+            st.set_history(ModelRc::from(Rc::new(VecModel::from(history_rows(v)))));
         }
         "acct.credit" => {
             if v.get("ok").and_then(Value::as_bool).unwrap_or(true) {

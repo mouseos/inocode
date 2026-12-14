@@ -105,9 +105,7 @@ pub(crate) fn on_resolved(app: &AppWindow, key: &str) {
 fn record(app: &AppWindow, answer: Option<String>) {
     let done = DATA.with(|d| {
         let mut d = d.borrow_mut();
-        let Some(q) = d.items.get(d.idx) else {
-            return None;
-        };
+        let q = d.items.get(d.idx)?;
         let id = q.id.clone();
         d.answers.push((id, answer.into_iter().collect()));
         d.idx += 1;

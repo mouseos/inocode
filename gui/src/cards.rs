@@ -372,7 +372,7 @@ fn find_card(v: &Value) -> Option<Value> {
             }
             if m.get("items")
                 .and_then(Value::as_array)
-                .map_or(false, |a| !a.is_empty())
+                .is_some_and(|a| !a.is_empty())
                 && m.get("count").is_some()
             {
                 return Some(v.clone());
@@ -458,7 +458,7 @@ fn show(app: &AppWindow, id: &str) {
     let mut fresh = false;
     messages_with(app, |model| {
         match (0..model.row_count())
-            .find(|i| model.row_data(*i).map_or(false, |m| m.id.as_str() == id))
+            .find(|i| model.row_data(*i).is_some_and(|m| m.id.as_str() == id))
         {
             Some(i) => model.set_row_data(i, row),
             None => {

@@ -298,7 +298,7 @@ async fn final_words(store: &Store, thread: SessionId) -> Result<Option<(i64, St
         .find_map(|stored| match &stored.message.body {
             Body::Assistant { .. } => {
                 let text = text_of(&stored.message.body);
-                (!text.trim().is_empty()).then(|| (stored.created, text))
+                (!text.trim().is_empty()).then_some((stored.created, text))
             }
             _ => None,
         }))
@@ -426,14 +426,13 @@ pub(crate) async fn delegation_changed(store: &Store, thread: SessionId, running
         let mail = mail(store, root, &tree, &|of| of == thread && running).await?;
         let agent = agent(store, delegation, running).await?;
         let activity = store.activity();
+        let id = thread.0.to_string();
         let latest = mail
             .iter()
             .rev()
             .find(|message| {
                 let sent = if running { "spawn" } else { "final" };
-                message["delivery"] == sent
-                    && (message["toId"] == thread.0.to_string()
-                        || message["fromId"] == thread.0.to_string())
+                message["delivery"] == sent && (message["toId"] == id || message["fromId"] == id)
             })
             .cloned();
         if let Some(message) = latest {

@@ -10,7 +10,7 @@
 use crate::client::Command;
 use crate::{AppState, AppWindow, ImportRow, ImportState, MemoryRow, SettingsPageState};
 use serde_json::{json, Value};
-use slint::{ComponentHandle, Model, ModelRc, VecModel};
+use slint::{ComponentHandle, ModelRc, VecModel};
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;

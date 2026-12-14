@@ -222,7 +222,7 @@ pub(crate) fn take_links(text: &str) -> Option<(String, Vec<Ref>)> {
             .count();
         let (thread, after) = tail.split_at(thread_len);
         let parsed = after.strip_prefix('#').and_then(|n| {
-            take_number(&format!("#{n}")).map(|(id, t)| (id, n.len() + 1 - t.len() - 0, t.len()))
+            take_number(&format!("#{n}")).map(|(id, t)| (id, (n.len() + 1 - t.len()), t.len()))
         });
         match parsed {
             Some((id, _, tail_len)) if !thread.is_empty() => {
@@ -772,10 +772,7 @@ fn retry_pending_act(app: &AppWindow) {
         return;
     };
     let model = app.global::<AppState>().get_messages();
-    if model
-        .row_data(index)
-        .map_or(false, |m| !m.ref_id.is_empty())
-    {
+    if model.row_data(index).is_some_and(|m| !m.ref_id.is_empty()) {
         PENDING_ACT.with(|p| *p.borrow_mut() = None);
         act(app, &kind, index);
     }

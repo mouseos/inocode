@@ -281,10 +281,8 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
             DATA.with(|d| apply_collab(&mut d.borrow_mut(), params));
             render(app);
         }
-        Event::Rpc { tag, result } if tag == TAG_HISTORY => {
-            if let Ok(v) = result {
-                set_history(app, v, app.global::<TeamState>().get_period());
-            }
+        Event::Rpc { tag, result: Ok(v) } if tag == TAG_HISTORY => {
+            set_history(app, v, app.global::<TeamState>().get_period());
         }
         Event::Rpc { tag, result } if tag == TAG_STATUS => match result {
             Ok(v) => {
@@ -660,7 +658,7 @@ fn group(n: i64) -> String {
     let s = n.abs().to_string();
     let mut out = String::new();
     for (i, ch) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(ch);

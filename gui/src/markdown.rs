@@ -233,7 +233,7 @@ pub fn parse_rows(src: &str) -> Vec<Row> {
                 }
                 TagEnd::TableCell => {
                     ctx.pop();
-                    cells.push(inline.take().map(|r| slice(r)).unwrap_or_default());
+                    cells.push(inline.take().map(&slice).unwrap_or_default());
                 }
                 TagEnd::TableHead => {
                     table.push((true, std::mem::take(&mut cells)));

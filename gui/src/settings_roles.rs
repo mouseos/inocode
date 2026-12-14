@@ -32,11 +32,14 @@ const ROLES: [(&str, &str, &str); 5] = [
 ];
 const DEFAULT: &str = "会話のモデルと同じ";
 
+/// A role and its choices: (server provider, model), `None` for the default.
+type RoleChoices = (String, Vec<Option<(String, String)>>);
+
 thread_local! {
     /// The `roles` object the server gave last.
-    static ROLES_NOW: RefCell<Value> = RefCell::new(Value::Null);
+    static ROLES_NOW: RefCell<Value> = const { RefCell::new(Value::Null) };
     /// The choices shown per role: (server provider, model), `None` for the default.
-    static CHOICES: RefCell<Vec<(String, Vec<Option<(String, String)>>)>> = RefCell::new(Vec::new());
+    static CHOICES: RefCell<Vec<RoleChoices>> = const { RefCell::new(Vec::new()) };
 }
 
 pub(crate) fn open() {

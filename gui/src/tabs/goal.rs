@@ -107,20 +107,16 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
                 show_evidence(app, params);
             }
         }
-        Event::Rpc { tag, result } if tag == TAG_PENDING => {
-            if let Ok(v) = result {
-                match payload(v).get("request") {
-                    Some(r) if r.is_object() => show_edit(app, r),
-                    _ => clear_edit(app),
-                }
+        Event::Rpc { tag, result: Ok(v) } if tag == TAG_PENDING => {
+            match payload(v).get("request") {
+                Some(r) if r.is_object() => show_edit(app, r),
+                _ => clear_edit(app),
             }
         }
-        Event::Rpc { tag, result } if tag == TAG_EVIDENCE => {
-            if let Ok(v) = result {
-                match payload(v).get("evidence") {
-                    Some(e) if e.is_object() => show_evidence(app, e),
-                    _ => app.global::<GoalState>().set_evidence_open(false),
-                }
+        Event::Rpc { tag, result: Ok(v) } if tag == TAG_EVIDENCE => {
+            match payload(v).get("evidence") {
+                Some(e) if e.is_object() => show_evidence(app, e),
+                _ => app.global::<GoalState>().set_evidence_open(false),
             }
         }
         Event::Rpc { tag, result } if tag == TAG_RESOLVE => {
@@ -263,7 +259,7 @@ fn group(n: i64) -> String {
     let s = n.abs().to_string();
     let mut out = String::new();
     for (i, ch) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(ch);

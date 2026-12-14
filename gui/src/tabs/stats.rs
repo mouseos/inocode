@@ -215,7 +215,7 @@ fn day_bars(daily: &Value, model: &str) -> Vec<StatsBar> {
     };
     let max = days
         .iter()
-        .filter_map(|d| entry(d))
+        .filter_map(&entry)
         .filter_map(|m| num(&m, "quotaPrimaryPercent"))
         .fold(0.0_f64, f64::max);
     days.iter()

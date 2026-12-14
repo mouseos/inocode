@@ -28,10 +28,13 @@ static CONTROL: Mutex<Option<ChildStdin>> = Mutex::new(None);
 /// The process that owns the child window (the `pid` of the ready line).
 static BROWSER_PID: AtomicU32 = AtomicU32::new(0);
 
+/// x, y, w, h, shown.
+type Place = (i32, i32, i32, i32, bool);
+
 thread_local! {
     static PLACER: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
     /// The child window and where it was put last (x, y, w, h, shown).
-    static PLACED: RefCell<(isize, (i32, i32, i32, i32, bool))> = const { RefCell::new((0, (0, 0, 0, 0, false))) };
+    static PLACED: RefCell<(isize, Place)> = const { RefCell::new((0, (0, 0, 0, 0, false))) };
     /// Until then the place is sent again on every tick: the page inside the child window is made
     /// a moment after the window, and takes the size the window has at that moment.
     static SETTLE_UNTIL: RefCell<Option<std::time::Instant>> = const { RefCell::new(None) };

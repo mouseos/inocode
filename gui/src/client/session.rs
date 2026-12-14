@@ -213,7 +213,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             && params
                 .get("model")
                 .and_then(Value::as_str)
-                .map_or(true, str::is_empty)
+                .is_none_or(str::is_empty)
         {
             (self.on_event)(Event::Error("モデルを選んでください".into()));
             return Ok(());

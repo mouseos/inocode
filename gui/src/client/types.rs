@@ -177,7 +177,7 @@ impl Perm {
 
 /// Thread settings chosen in the UI (the desktop client keeps these as the thread's
 /// "latest thread settings" and pushes changes with thread/settings/update).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Settings {
     pub model: Option<String>,
     /// The provider of `model` (sent as modelProvider).
@@ -248,28 +248,6 @@ impl Settings {
                 p.sandbox_mode().map(str::to_string),
                 p.reviewer(turn),
             ),
-        }
-    }
-}
-
-impl Default for Settings {
-    fn default() -> Self {
-        Settings {
-            model: None,
-            model_provider: None,
-            effort: None,
-            service_tier: None,
-            perm: None,
-            daybreak: false,
-            programs: Vec::new(),
-            cwd: None,
-            server_policy: None,
-            server_sandbox: None,
-            allowed_policies: None,
-            allowed_sandboxes: None,
-            summary: None,
-            title_models: Vec::new(),
-            plan_mode: false,
         }
     }
 }

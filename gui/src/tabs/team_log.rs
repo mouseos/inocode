@@ -207,8 +207,8 @@ fn reply_order(messages: &[Value]) -> Vec<(usize, usize)> {
         }
     }
     // replies that answer each other in a circle are shown as they are
-    for i in 0..n {
-        if !seen[i] {
+    for (i, seen) in seen.iter().enumerate().take(n) {
+        if !seen {
             out.push((i, 0));
         }
     }
@@ -688,7 +688,7 @@ fn payload(v: &Value) -> &Value {
     v.get("response").unwrap_or(v)
 }
 
-fn items<'a>(v: &'a Value, key: &str) -> Vec<Value> {
+fn items(v: &Value, key: &str) -> Vec<Value> {
     payload(v)
         .get(key)
         .and_then(Value::as_array)
@@ -708,60 +708,49 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
             });
             render_messages(app);
         }
-        Event::Rpc { tag, result } if tag == TAG_ADVISOR => {
-            if let Ok(v) = result {
-                let mut list = items(v, "events");
-                list.sort_by_key(|e| {
-                    std::cmp::Reverse(e.get("tsMs").and_then(Value::as_i64).unwrap_or(0))
-                });
-                L.with(|l| l.borrow_mut().advisor = list);
-                render_advisor(app);
-            }
+        Event::Rpc { tag, result: Ok(v) } if tag == TAG_ADVISOR => {
+            let mut list = items(v, "events");
+            list.sort_by_key(|e| {
+                std::cmp::Reverse(e.get("tsMs").and_then(Value::as_i64).unwrap_or(0))
+            });
+            L.with(|l| l.borrow_mut().advisor = list);
+            render_advisor(app);
         }
-        Event::Rpc { tag, result } if tag == TAG_MESSAGES => {
-            if let Ok(v) = result {
-                let mut list = items(v, "messages");
-                list.sort_by_key(|m| m.get("tsMs").and_then(Value::as_i64).unwrap_or(0));
-                L.with(|l| l.borrow_mut().messages = list);
-                render_messages(app);
-            }
+        Event::Rpc { tag, result: Ok(v) } if tag == TAG_MESSAGES => {
+            let mut list = items(v, "messages");
+            list.sort_by_key(|m| m.get("tsMs").and_then(Value::as_i64).unwrap_or(0));
+            L.with(|l| l.borrow_mut().messages = list);
+            render_messages(app);
         }
-        Event::Rpc { tag, result } if tag == TAG_COMPACTION => {
-            if let Ok(v) = result {
-                render_compaction(app, payload(v));
-            }
+        Event::Rpc { tag, result: Ok(v) } if tag == TAG_COMPACTION => {
+            render_compaction(app, payload(v));
         }
-        Event::Rpc { tag, result } if tag == TAG_OUTPUTS => {
-            if let Ok(v) = result {
-                let mut list = items(v, "items");
-                list.sort_by_key(|o| {
-                    std::cmp::Reverse(o.get("tsMs").and_then(Value::as_i64).unwrap_or(0))
-                });
-                L.with(|l| l.borrow_mut().outputs = list);
-                render_outputs(app);
-            }
+        Event::Rpc { tag, result: Ok(v) } if tag == TAG_OUTPUTS => {
+            let mut list = items(v, "items");
+            list.sort_by_key(|o| {
+                std::cmp::Reverse(o.get("tsMs").and_then(Value::as_i64).unwrap_or(0))
+            });
+            L.with(|l| l.borrow_mut().outputs = list);
+            render_outputs(app);
         }
-        Event::Rpc { tag, result } if tag == TAG_OUTPUT_READ => {
-            if let Ok(v) = result {
-                let p = payload(v);
-                let mut text = s(p, "text").to_string();
-                if p.get("truncated").and_then(Value::as_bool).unwrap_or(false) {
-                    text.push_str("\n…(続きがあります)");
-                }
-                L.with(|l| {
-                    l.borrow_mut()
-                        .output_text
-                        .push((s(p, "id").to_string(), text))
-                });
-                render_outputs(app);
-            } else if let Err(e) = result {
-                app.global::<TeamState>().set_error(e.as_str().into());
+        Event::Rpc { tag, result: Ok(v) } if tag == TAG_OUTPUT_READ => {
+            let p = payload(v);
+            let mut text = s(p, "text").to_string();
+            if p.get("truncated").and_then(Value::as_bool).unwrap_or(false) {
+                text.push_str("\n…(続きがあります)");
             }
+            L.with(|l| {
+                l.borrow_mut()
+                    .output_text
+                    .push((s(p, "id").to_string(), text))
+            });
+            render_outputs(app);
         }
-        Event::Rpc { tag, result } if tag == TAG_FALSE_POSITIVE => {
-            if let Err(e) = result {
-                app.global::<TeamState>().set_error(e.as_str().into());
-            }
+        Event::Rpc {
+            tag,
+            result: Err(e),
+        } if tag == TAG_OUTPUT_READ || tag == TAG_FALSE_POSITIVE => {
+            app.global::<TeamState>().set_error(e.as_str().into());
         }
         Event::Notify { method, params } if method == "inocode/advisor/event" => {
             L.with(|l| l.borrow_mut().advisor.insert(0, params.clone()));

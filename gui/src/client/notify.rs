@@ -206,10 +206,8 @@ impl<F: Fn(Event)> Session<'_, F> {
                     }
                 }
             }
-            "error" => {
-                if params.get("willRetry").and_then(Value::as_bool) != Some(true) {
-                    self.title = None;
-                }
+            "error" if params.get("willRetry").and_then(Value::as_bool) != Some(true) => {
+                self.title = None;
             }
             _ => {}
         }

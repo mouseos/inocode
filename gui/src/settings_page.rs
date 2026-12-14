@@ -115,10 +115,17 @@ fn index_of(s: S) -> i32 {
 
 const SCHEMES: [&str; 3] = ["システム", "ライト", "ダーク"];
 
+/// A setting's key, its label and its choices (value, label).
+type Setting = (
+    &'static str,
+    &'static str,
+    &'static [(&'static str, &'static str)],
+);
+
 /// The settings that only the Responses API (OpenAI) reads: Claude's adapter drops text.verbosity
 /// and reasoning.summary (codex-rs client.rs build_responses_request, codex-api wire.rs). They
 /// are on the OpenAI provider's screen, not in the general list.
-pub(crate) const OPENAI_SETTINGS: [(&str, &str, &[(&str, &str)]); 2] = [
+pub(crate) const OPENAI_SETTINGS: [Setting; 2] = [
     (
         "model_verbosity",
         "出力の詳細度",

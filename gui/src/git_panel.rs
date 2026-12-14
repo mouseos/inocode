@@ -95,7 +95,7 @@ pub(crate) fn parse_name_status(out: &str) -> Vec<Entry> {
         .filter_map(|l| {
             let mut f = l.split('\t');
             let code = f.next()?.chars().next()?;
-            let path = f.last()?.to_string();
+            let path = f.next_back()?.to_string();
             Some(Entry {
                 path,
                 x: ' ',

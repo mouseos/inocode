@@ -267,7 +267,7 @@ fn install_params(app: &AppWindow, host: &Host) {
 }
 
 thread_local! {
-    static PARAMS: RefCell<Vec<Param>> = RefCell::new(Vec::new());
+    static PARAMS: RefCell<Vec<Param>> = const { RefCell::new(Vec::new()) };
 }
 
 /// 契約書 2 章のキー(表示順)と日本語ラベル。出すのはサーバーが flags/read で返したキーだけ。
@@ -290,7 +290,7 @@ const FLAGS: [(&str, &str); 11] = [
 
 thread_local! {
     /// The flags the server's flags/read answered with, in display order, and whether each is on.
-    static VALUES: RefCell<Vec<(String, bool)>> = RefCell::new(Vec::new());
+    static VALUES: RefCell<Vec<(String, bool)>> = const { RefCell::new(Vec::new()) };
 }
 
 pub fn install(app: &AppWindow, host: &Host) {

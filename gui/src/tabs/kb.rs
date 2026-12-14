@@ -1538,12 +1538,6 @@ fn write_items(app: &AppWindow, host: &Host, change: impl FnOnce(&mut Vec<Value>
     );
 }
 
-/// 知識タブ・根拠タブが開かれたとき
-pub fn opened(app: &AppWindow, host: &Host) {
-    refresh(app, host);
-    render(app);
-}
-
 /// 右の side panel のチェックリストが開かれたとき
 pub fn checklist_opened(app: &AppWindow, host: &Host) {
     refresh_checklist(app, host);

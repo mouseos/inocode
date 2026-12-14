@@ -34,7 +34,7 @@ struct Terminals {
 }
 
 thread_local! {
-    static TERMS: RefCell<Terminals> = RefCell::new(Terminals { list: Vec::new(), current: 0, next: 1, cols: 80, rows: 24 });
+    static TERMS: RefCell<Terminals> = const { RefCell::new(Terminals { list: Vec::new(), current: 0, next: 1, cols: 80, rows: 24 }) };
 }
 
 pub fn install(app: &AppWindow, host: &Host) {

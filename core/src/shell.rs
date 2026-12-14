@@ -1461,8 +1461,10 @@ fn launch(
 
 /// The terminals the person opened on a screen, by their handle; kept per
 /// log folder like the jobs (docs/evidence/gui-thread-features.md).
-fn terminals() -> &'static Mutex<HashMap<(PathBuf, String), Arc<Job>>> {
-    static TERMINALS: OnceLock<Mutex<HashMap<(PathBuf, String), Arc<Job>>>> = OnceLock::new();
+type Terminals = Mutex<HashMap<(PathBuf, String), Arc<Job>>>;
+
+fn terminals() -> &'static Terminals {
+    static TERMINALS: OnceLock<Terminals> = OnceLock::new();
     TERMINALS.get_or_init(Default::default)
 }
 

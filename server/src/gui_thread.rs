@@ -71,7 +71,10 @@ fn size(params: &Value, default: Option<(u16, u16)>) -> Result<(u16, u16), Error
     Ok((part("rows")?, part("cols")?))
 }
 
-fn spawn_arguments(params: &Value) -> Result<(Vec<String>, Vec<(String, String)>), ErrorInfo> {
+/// The command's words and its environment.
+type SpawnArguments = (Vec<String>, Vec<(String, String)>);
+
+fn spawn_arguments(params: &Value) -> Result<SpawnArguments, ErrorInfo> {
     if field(params, "tty").and_then(Value::as_bool) == Some(false) {
         return Err(invalid("only terminals are started: \"tty\" must be true"));
     }

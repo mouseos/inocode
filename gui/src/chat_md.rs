@@ -115,7 +115,7 @@ fn to_md_row_with(r: &Row, prev: Option<&MdRow>) -> MdRow {
                     }
                 }
                 let mut row = to_md_row(r);
-                row.lines = ModelRc::from(p.lines.clone());
+                row.lines = p.lines.clone();
                 return row;
             }
         }
@@ -438,7 +438,7 @@ def add(a, b):
         },
     );
     DEMO_TIMERS.with(|t| t.borrow_mut().extend([timer, t2]));
-    let _ = DEMO_STARTED.with(|d| d.set(false));
+    DEMO_STARTED.with(|d| d.set(false));
     let weak2 = app.as_weak();
     let t3 = slint::Timer::default();
     t3.start(slint::TimerMode::SingleShot, start, move || {

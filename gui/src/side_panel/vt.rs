@@ -319,8 +319,8 @@ impl Screen {
             },
             ..BLANK
         };
-        for x in from..to.min(cols) {
-            self.grid[y][x] = blank;
+        for cell in self.grid[y].iter_mut().take(to.min(cols)).skip(from) {
+            *cell = blank;
         }
     }
 
@@ -409,7 +409,7 @@ impl Screen {
                 let n = arg(0, 1).min(self.cols - self.cx);
                 let row = &mut self.grid[self.cy];
                 row.drain(self.cx..self.cx + n);
-                row.extend(std::iter::repeat(BLANK).take(n));
+                row.extend(std::iter::repeat_n(BLANK, n));
             }
             '@' => {
                 let n = arg(0, 1).min(self.cols - self.cx);
@@ -460,10 +460,8 @@ impl Screen {
                     self.replies.extend(b"\x1b[?1;0c");
                 }
             }
-            'h' | 'l' if private => {
-                if args.contains(&25) {
-                    self.cursor_visible = fin == 'h';
-                }
+            'h' | 'l' if private && args.contains(&25) => {
+                self.cursor_visible = fin == 'h';
             }
             _ => {}
         }
@@ -516,6 +514,7 @@ impl Screen {
     }
 
     /// The screen as lines of same-style runs. The cursor cell is drawn as an inverse run.
+    #[cfg(test)]
     pub fn lines(&self) -> Vec<Vec<Run>> {
         self.lines_at(0)
     }

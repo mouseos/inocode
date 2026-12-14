@@ -209,64 +209,6 @@ pub fn approve_by_id_params(thread: &str, denied: &Value) -> Value {
     json!({ "threadId": thread, "reviewId": denied.get("reviewId") })
 }
 
-fn snake(s: &str) -> String {
-    let mut out = String::new();
-    for c in s.chars() {
-        if c.is_uppercase() {
-            out.push('_');
-            out.extend(c.to_lowercase());
-        } else {
-            out.push(c);
-        }
-    }
-    out
-}
-
-/// The notification of a refused review as the event the server wants back (the same fields in
-/// snake_case: the review's own, and its action).
-pub fn guardian_event(p: &Value) -> Value {
-    fn conv(v: &Value, key: &str) -> Value {
-        match v {
-            Value::Object(m) => {
-                Value::Object(m.iter().map(|(k, x)| (snake(k), conv(x, k))).collect())
-            }
-            Value::Array(a) => Value::Array(a.iter().map(|x| conv(x, key)).collect()),
-            Value::String(s)
-                if matches!(
-                    key,
-                    "type"
-                        | "source"
-                        | "status"
-                        | "decisionSource"
-                        | "riskLevel"
-                        | "userAuthorization"
-                ) =>
-            {
-                Value::String(snake(s))
-            }
-            other => other.clone(),
-        }
-    }
-    let review = p.get("review").unwrap_or(&Value::Null);
-    let mut e = json!({
-        "id": p.get("reviewId"),
-        "turn_id": p.get("turnId"),
-        "started_at_ms": p.get("startedAtMs"),
-        "completed_at_ms": p.get("completedAtMs"),
-        "target_item_id": p.get("targetItemId"),
-        "status": conv(review.get("status").unwrap_or(&Value::Null), "status"),
-        "risk_level": conv(review.get("riskLevel").unwrap_or(&Value::Null), "riskLevel"),
-        "user_authorization": conv(review.get("userAuthorization").unwrap_or(&Value::Null), "userAuthorization"),
-        "rationale": review.get("rationale"),
-        "decision_source": conv(p.get("decisionSource").unwrap_or(&Value::Null), "decisionSource"),
-        "action": conv(p.get("action").unwrap_or(&Value::Null), "action"),
-    });
-    if let Some(m) = e.as_object_mut() {
-        m.retain(|_, v| !v.is_null());
-    }
-    e
-}
-
 /// The title a model made: the `title` of its JSON answer, or its first line; no quotes, at most
 /// 60 characters. None when it made nothing.
 pub fn clean_title(raw: &str) -> Option<String> {
@@ -763,7 +705,7 @@ fn group_evidence(rows: Vec<Msg>) -> Vec<Msg> {
             first.text = format!("根拠を {} 件記録しました", run.len());
             out.push(first);
         } else {
-            out.extend(run.drain(..));
+            out.append(run);
         }
         run.clear();
     };

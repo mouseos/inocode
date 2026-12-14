@@ -379,10 +379,12 @@ impl Rates {
     }
 }
 
+type Points = [Vec<([f64; 3], f64)>; 2];
+
 /// The rates of each model, learned from the intervals in which it alone
 /// was used.
 fn rates(intervals: &[Interval]) -> BTreeMap<String, Rates> {
-    let mut points: BTreeMap<&str, [Vec<([f64; 3], f64)>; 2]> = BTreeMap::new();
+    let mut points: BTreeMap<&str, Points> = BTreeMap::new();
     for interval in intervals {
         let mut models = interval.models.iter();
         let (Some((model, tokens)), None) = (models.next(), models.next()) else {

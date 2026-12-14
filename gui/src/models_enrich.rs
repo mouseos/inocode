@@ -126,8 +126,10 @@ fn price_of(price: &Value) -> (String, Option<f64>) {
     (String::new(), None)
 }
 
+type Parsed = (HashMap<(String, String), Enrich>, Vec<String>, Vec<String>);
+
 /// The enrich reply as what the picker keeps: per model, and the attributions to show.
-pub(crate) fn parse(v: &Value) -> (HashMap<(String, String), Enrich>, Vec<String>, Vec<String>) {
+pub(crate) fn parse(v: &Value) -> Parsed {
     let mut out = HashMap::new();
     for m in v
         .get("models")
@@ -281,6 +283,7 @@ pub(crate) fn scores_of<'a>(st: &'a State, m: &ModelInfo) -> &'a [Score] {
 }
 
 /// The best rank of a model in a use (lower is better), None when it was not measured.
+#[cfg(test)]
 pub(crate) fn rank_in(e: &Enrich, use_: &str) -> Option<i64> {
     e.scores
         .iter()
@@ -306,14 +309,6 @@ pub(crate) fn order_key(st: &State, m: &ModelInfo) -> f64 {
             .map(|r| r as f64)
     };
     key.unwrap_or(f64::MAX)
-}
-
-fn value_text(s: &Score) -> String {
-    match s.unit.as_str() {
-        "ratio" => format!("{:.1}%", s.value * 100.0),
-        _ if s.metric.contains("per_second") => format!("{} トークン/秒", s.value.round() as i64),
-        _ => format!("{}", (s.value * 10.0).round() / 10.0),
-    }
 }
 
 /// What the picker shows at the right of a model: its price (the ranks are in the table).

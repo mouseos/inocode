@@ -602,9 +602,9 @@ pub(crate) fn install(app: &AppWindow) {
         STATE.with(|s| {
             let st = s.borrow();
             let v = visible_models(&st);
-            selected_model(&st, &v).map_or(false, |m| {
-                wanted.as_deref().map_or(true, |w| m.id == w || m.name == w)
-            }) && !st.active.is_empty()
+            selected_model(&st, &v)
+                .is_some_and(|m| wanted.as_deref().is_none_or(|w| m.id == w || m.name == w))
+                && !st.active.is_empty()
         })
     }
     // INOCODE_GUI_TOOLS_OPEN=1: the rows of tools and thinking open (to read what they hold).
@@ -682,15 +682,14 @@ pub(crate) fn install(app: &AppWindow) {
                         && !v.is_empty()
                         && model
                             .as_deref()
-                            .map_or(true, |m| v.iter().any(|x| x.id == m || x.name == m))
+                            .is_none_or(|m| v.iter().any(|x| x.id == m || x.name == m))
                 });
                 if !ready {
                     return;
                 }
                 if stage == 0 {
-                    match &model {
-                        Some(m) => app.invoke_submit(format!("/model {m}").into()),
-                        None => {}
+                    if let Some(m) = &model {
+                        app.invoke_submit(format!("/model {m}").into())
                     }
                     stage = 1;
                     waited = 0;

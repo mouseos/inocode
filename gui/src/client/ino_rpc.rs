@@ -1076,9 +1076,8 @@ pub(super) fn convert(conv: Conv, mut results: Vec<Value>, ctx: &mut Ctx) -> Res
             result
         }
     })
-    .map(|v| {
+    .inspect(|_v| {
         results.clear();
-        v
     })
 }
 
