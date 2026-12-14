@@ -19,7 +19,7 @@ export struct CmpRow {
     reasoning: string,
     ctx: string,
     speed: string,
-    // The speed was measured by this app (else it is a benchmark's value: paler)
+    // The speed was measured by this app (else it is a published value)
     speed-measured: bool,
     picked: bool,
 }
@@ -116,6 +116,43 @@ component Cell inherits Rectangle {
     }
 }
 
+// The speed with a tag saying where it is from: 実測 (this app's own runs) or 公開 (a published figure).
+component SpeedCell inherits Rectangle {
+    in property <string> text;
+    in property <bool> measured;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 6px;
+        alignment: end;
+        Text {
+            text: root.text;
+            color: root.text == "—" ? Theme.fg-tertiary : root.measured ? Theme.fg : Theme.fg-secondary;
+            font-size: 13px;
+            vertical-alignment: center;
+        }
+        if root.text != "—": VerticalLayout {
+            alignment: center;
+            Rectangle {
+                height: 18px;
+                width: tag.preferred-width + 10px;
+                border-radius: 4px;
+                background: root.measured ? Theme.accent.with-alpha(0.15) : transparent;
+                border-width: root.measured ? 0px : 1px;
+                border-color: Theme.border;
+                tag := Text {
+                    text: root.measured ? "実測" : "公開";
+                    color: root.measured ? Theme.accent : Theme.fg-tertiary;
+                    font-size: 10px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+    }
+}
+
 component FilterChip inherits Rectangle {
     in property <string> label;
     in property <bool> on;
@@ -189,7 +226,7 @@ export component CompareModal inherits Rectangle {
     property <length> w-agentic: 110px;
     property <length> w-reasoning: 90px;
     property <length> w-ctx: 90px;
-    property <length> w-speed: 90px;
+    property <length> w-speed: 130px;
     property <length> w-left: 104px + 190px;
     property <length> w-right: root.w-price + root.w-rank + root.w-general + root.w-coding + root.w-agentic + root.w-reasoning + root.w-ctx + root.w-speed;
     // How far the right part is scrolled sideways (0 or negative), shared by the headings, the rows and the bar.
@@ -343,7 +380,7 @@ export component CompareModal inherits Rectangle {
                                     Cell { width: root.w-agentic; text: r.agentic; align-right: true; }
                                     Cell { width: root.w-reasoning; text: r.reasoning; align-right: true; }
                                     Cell { width: root.w-ctx; text: r.ctx; align-right: true; }
-                                    Cell { width: root.w-speed; text: r.speed; align-right: true; muted: !r.speed-measured; }
+                                    SpeedCell { width: root.w-speed; text: r.speed; measured: r.speed-measured; }
                                 }
                             }
                         }
@@ -384,7 +421,13 @@ export component CompareModal inherits Rectangle {
                 padding-left: 20px;
                 padding-right: 20px;
                 spacing: 8px;
-                Text { text: CompareState.credit; color: Theme.fg-tertiary; font-size: 10px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 2px;
+                    Text { text: "速度の「実測」は、あなたが inocode でそのモデルを使ったときの中央値です。「公開」は OpenRouter で測られた値 (LLMBenchmark) で、実際の速度とずれることがあります。"; color: Theme.fg-secondary; font-size: 11px; overflow: elide; }
+                    Text { text: CompareState.credit; color: Theme.fg-tertiary; font-size: 10px; overflow: elide; }
+                }
                 Button { label: "閉じる"; clicked => { CompareState.open = false; } }
                 Button { label: "このモデルを使う"; primary: true; enabled: CompareState.can-use; clicked => { CompareState.use-picked(); } }
             }

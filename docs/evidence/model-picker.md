@@ -25,6 +25,7 @@
 - プロバイダの印：ロゴのあるプロバイダは T3 Code のロゴ（`claude` は Claude のロゴ、`anthropic` は Anthropic のロゴ、`openai` と `gpt` で始まるものは OpenAI のロゴ）。ほか（DeepAI など）は名前の頭文字で、色は左の列の並び順で 6 色を回す。一覧の行の印は T3 Code と同じくモデルの作り手ではなくプロバイダのもの（DeepAI 経由の Claude Haiku の行は DeepAI の印）。Claude のロゴはファイルの色（`#d97757`、T3 Code と同じ）、単色の OpenAI・Anthropic のロゴは Slint の `colorize` でテーマの文字色（T3 Code の `fill-current` に当たる）。
 - 推論の強さは、旧版の横のつまみではなく、T3 Code と同じ縦の段階の並びにした。
 - 順位を常に出すので、出典の表示（CC BY 4.0）はピッカーの下にも出す。
+- 比較の表の速度は、inocode で使ったときの実測（`measured.tokens_per_second`、実行の中央値）があればそれ、なければ LLMBenchmark の `or_output_tokens_per_second`（OpenRouter で測った値）。どちらかを数字の横の札「実測」「公開」で示し、表の下に意味を書く（ユーザーの判断 2026-12-14「区別しやすくしたほうがいい」。色の濃さだけでは区別しにくかったため）。CUI の `/models` は JSON の `measured` と `scores`（出典の URL つき）で元から分かれている。
 
 ## プロバイダのロゴの出所とライセンス
 
