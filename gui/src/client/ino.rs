@@ -78,10 +78,19 @@ fn server_binary() -> Result<PathBuf, String> {
 
 fn start_server() -> Result<Child, String> {
     let binary = server_binary()?;
-    let mut child = Proc::new(&binary)
+    let mut command = Proc::new(&binary);
+    command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stderr(Stdio::piped());
+    // The server is a console program: without this, Windows opens a console window for it,
+    // and the commands it runs show in that window.
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    let mut child = command
         .spawn()
         .map_err(|e| format!("{} を起動できません: {e}", binary.display()))?;
     let stdout = child
@@ -420,6 +429,9 @@ struct Asked {
     questions: Vec<String>,
 }
 
+/// Provider, model, effort and plan mode.
+type Told = (Option<String>, Option<String>, Option<String>, bool);
+
 struct Session<'a, F: Fn(Event)> {
     frames: Frames,
     on_event: &'a F,
@@ -431,7 +443,7 @@ struct Session<'a, F: Fn(Event)> {
     settings: &'a mut Settings,
     ctx: Ctx,
     /// What the active thread was last told (provider, model, effort, plan).
-    told: Option<(Option<String>, Option<String>, Option<String>, bool)>,
+    told: Option<Told>,
     /// `thread/subscribe` of the active thread: the request id and the thread.
     sub: Option<(u64, i64)>,
     /// `thread/status/subscribe`.

@@ -43,8 +43,14 @@ fn view_file(app: &AppWindow, host: &Host, path: &str) {
 fn open_external(path: &str) -> Result<(), String> {
     use std::process::Command as Proc;
     let mut cmd = if cfg!(windows) {
-        let has_code = Proc::new("where")
-            .arg("code")
+        let mut where_code = Proc::new("where");
+        where_code.arg("code");
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            where_code.creation_flags(0x0800_0000);
+        }
+        let has_code = where_code
             .output()
             .map(|o| o.status.success())
             .unwrap_or(false);
@@ -282,7 +288,7 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
                         let mut out = String::new();
                         for (i, line) in text.lines().enumerate() {
                             if i >= MAX_VIEW_LINES {
-                                out.push_str("…");
+                                out.push('…');
                                 break;
                             }
                             out.push_str(line);
