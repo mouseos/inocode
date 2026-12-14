@@ -295,8 +295,11 @@ fn write_capability(folder: &Path, temp: bool) -> String {
 }
 
 /// The folders, besides the system ones, that commands commonly read:
-/// every folder on `PATH`, the Cargo and rustup homes, and Git's global
-/// configuration. Drive roots and the folders that hold the user profile are
+/// every folder on `PATH`, the Cargo and rustup homes, Git's global
+/// configuration, and the folder of Windows PowerShell's module analysis
+/// cache: without that cache PowerShell examines every installed module to
+/// find a command, and with many modules installed it gives up before it
+/// reaches its own (`Get-ChildItem` "is not recognized"). Drive roots and the folders that hold the user profile are
 /// left out, since granting them would reach every file below. Ancestors
 /// come first, so a folder already covered by an inherited grant is skipped.
 fn read_roots() -> Vec<PathBuf> {
@@ -322,6 +325,15 @@ fn read_roots() -> Vec<PathBuf> {
         ),
     }
     candidates.extend(profile.as_ref().map(|home| home.join(".gitconfig")));
+    match var("PSModuleAnalysisCachePath") {
+        Some(file) => candidates.extend(PathBuf::from(file).parent().map(PathBuf::from)),
+        None => candidates.extend(var("LOCALAPPDATA").map(|local| {
+            PathBuf::from(local)
+                .join("Microsoft")
+                .join("Windows")
+                .join("PowerShell")
+        })),
+    }
 
     let profile = profile.and_then(|home| std::fs::canonicalize(home).ok());
     let mut roots: Vec<PathBuf> = candidates
