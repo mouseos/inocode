@@ -296,10 +296,12 @@ fn write_capability(folder: &Path, temp: bool) -> String {
 
 /// The folders, besides the system ones, that commands commonly read:
 /// every folder on `PATH`, the Cargo and rustup homes, Git's global
-/// configuration, and the folder of Windows PowerShell's module analysis
-/// cache: without that cache PowerShell examines every installed module to
-/// find a command, and with many modules installed it gives up before it
-/// reaches its own (`Get-ChildItem` "is not recognized"). Drive roots and the folders that hold the user profile are
+/// configuration, Windows PowerShell's module folders and the folder of its
+/// module analysis cache. To find a command PowerShell looks through the
+/// installed modules, and one module folder it cannot read, or a cache it
+/// cannot read, makes it give up before it reaches its own modules
+/// (`Get-ChildItem` "is not recognized"). Each module folder is listed, since
+/// one installed with its own DACL does not inherit a grant on its parent. Drive roots and the folders that hold the user profile are
 /// left out, since granting them would reach every file below. Ancestors
 /// come first, so a folder already covered by an inherited grant is skipped.
 fn read_roots() -> Vec<PathBuf> {
@@ -325,6 +327,19 @@ fn read_roots() -> Vec<PathBuf> {
         ),
     }
     candidates.extend(profile.as_ref().map(|home| home.join(".gitconfig")));
+    if let Some(path) = var("PSModulePath") {
+        for folder in std::env::split_paths(&path) {
+            if let Ok(entries) = std::fs::read_dir(&folder) {
+                candidates.extend(
+                    entries
+                        .flatten()
+                        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+                        .map(|entry| entry.path()),
+                );
+            }
+            candidates.push(folder);
+        }
+    }
     match var("PSModuleAnalysisCachePath") {
         Some(file) => candidates.extend(PathBuf::from(file).parent().map(PathBuf::from)),
         None => candidates.extend(var("LOCALAPPDATA").map(|local| {
