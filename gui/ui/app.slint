@@ -213,7 +213,7 @@ export component AppWindow inherits Window {
                     projects: AppState.projects;
                     user-name: AppState.account-label;
                     logged-in: AppState.logged-in;
-                    login => { AccountsState.begin("chatgpt"); }
+                    login => { AccountsState.begin(""); }
                     open-settings => { SettingsPageState.open-page(); }
                     new-chat-in(cwd) => { Tabs.select(0); AppState.new-chat-in(cwd); }
                     new-chat => { Tabs.select(0); AppState.new-chat(); }

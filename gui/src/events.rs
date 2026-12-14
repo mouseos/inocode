@@ -269,10 +269,15 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             crate::reply::on_rpc(app, &tag, &result);
             crate::chat_cmds::on_rpc(app, &tag, &result);
             crate::cards::on_rpc(app, &tag, &result);
+            crate::mock_data::on_rpc(app, &tag, &result);
+            crate::debate_live::on_rpc(app, &tag, &result);
         }
         Event::Notify { method, params } => {
             crate::panel_data::on_notify(app, &method, &params);
             crate::mock_data::on_notify(app, &method, &params);
+            if method == "debate/step" {
+                crate::debate_live::on_step(app, &params);
+            }
             crate::accounts_page::on_notify(app, &method, &params);
             // The name of the open thread changed (a title was made, or it was renamed).
             if method == "thread/name/updated" {

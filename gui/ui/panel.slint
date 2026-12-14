@@ -48,7 +48,7 @@ component PanelRow inherits HorizontalLayout {
 
 // Right-hand session panel: environment, context, connectors and background tasks.
 export component TaskPanel inherits Rectangle {
-    in property <string> folder: "ino-code";
+    in property <string> folder;
     in property <string> cwd;
     in property <int> context-percent: 0;
     in property <string> usage-text;
@@ -69,7 +69,7 @@ export component TaskPanel inherits Rectangle {
         alignment: start;
 
         env := SectionTitle { label: "環境"; }
-        if env.open: PanelRow { glyph: Glyph.folder; label: PanelState.folder-name != "" ? PanelState.folder-name : root.folder; detail: root.cwd; }
+        if env.open: PanelRow { glyph: Glyph.folder; label: PanelState.folder-name != "" ? PanelState.folder-name : root.folder != "" ? root.folder : "作業フォルダーはまだありません"; detail: root.cwd; }
 
         Rectangle { height: 10px; }
         Rectangle {

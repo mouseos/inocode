@@ -6,7 +6,6 @@
 
 use crate::state::STATE;
 use crate::*;
-use serde_json::json;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io::Write;
@@ -696,13 +695,12 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     g.on_review(move || {
         let Some(app) = weak.upgrade() else { return };
         let thread = STATE.with(|s| Some(s.borrow().active.clone()).filter(|a| !a.is_empty()));
-        let Some(thread) = thread else { return };
+        if thread.is_none() {
+            return;
+        }
+        // The engine's /review: a turn that reviews the current changes.
         if let Some(h) = HANDLE.with(|c| c.borrow().clone()) {
-            h.send(Command::Rpc {
-                tag: "slash.review".into(),
-                method: "review/start".into(),
-                params: json!({ "threadId": thread, "target": { "type": "uncommittedChanges" } }),
-            });
+            h.send(Command::Prompt("/review".into()));
         }
         app.global::<GitState>().set_open(false);
     });

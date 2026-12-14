@@ -217,18 +217,28 @@ enum Ended {
 
 /// Runs the turn, declining every question put to the person, and writes
 /// its answer, or with `--json` its events, to standard output.
-async fn turn(connection: &mut Connection, thread: i64, request: &Request) -> io::Result<Ended> {
-    const TURN: u64 = 2;
+/// The request that runs the instruction: a slash command (`/notes`) as
+/// `command/run`, which answers at once or starts a turn, else `turn/start`.
+fn first_request(id: u64, thread: i64, request: &Request) -> Value {
+    let text = request.prompt.trim();
+    if text.starts_with('/') {
+        return json!({"id": id, "method": "command/run",
+                      "params": {"thread_id": thread, "text": text}});
+    }
     let mut params = json!({"thread_id": thread, "prompt": request.prompt});
     if let Some(mode) = &request.mode {
         params["mode"] = json!(mode);
     }
+    json!({"id": id, "method": "turn/start", "params": params})
+}
+
+async fn turn(connection: &mut Connection, thread: i64, request: &Request) -> io::Result<Ended> {
+    const TURN: u64 = 2;
+    let first = first_request(TURN, thread, request);
+    let method = first["method"].as_str().unwrap_or_default().to_string();
     connection
         .1
-        .write_json(
-            TURN,
-            &json!({"id": TURN, "method": "turn/start", "params": params}),
-        )
+        .write_json(TURN, &first)
         .await
         .map_err(io::Error::other)?;
     let mut answers = TURN;
@@ -247,9 +257,18 @@ async fn turn(connection: &mut Connection, thread: i64, request: &Request) -> io
         if let Some(error) = event.get("error").filter(|error| !error.is_null()) {
             if event.get("event").is_none() {
                 return Ok(Ended::Stopped(format!(
-                    "turn/start: {}",
+                    "{method}: {}",
                     error["message"].as_str().unwrap_or("failed")
                 )));
+            }
+        }
+        // A command that answers at once (`/notes`): its answer is the output.
+        if event.get("event").is_none() {
+            if let Some(answer) = event.get("result") {
+                if !request.json {
+                    writeln!(stdout, "{}", serde_json::to_string_pretty(answer)?)?;
+                }
+                return Ok(Ended::Completed);
             }
         }
         match event["event"].as_str().unwrap_or_default() {
@@ -342,6 +361,24 @@ mod tests {
         );
         assert!(parse(words(&["--mode", "yolo"])).is_err());
         assert!(parse(words(&["--thread"])).is_err());
+    }
+
+    #[test]
+    fn a_slash_command_is_run_as_a_command_and_anything_else_as_a_turn() {
+        let request = |prompt: &str| Request {
+            prompt: prompt.into(),
+            mode: Some("auto".into()),
+            ..Request::default()
+        };
+        let command = first_request(2, 7, &request(" /issues list"));
+        assert_eq!(command["method"], "command/run");
+        assert_eq!(command["params"], json!({"thread_id": 7, "text": "/issues list"}));
+        let turn = first_request(2, 7, &request("fix the build"));
+        assert_eq!(turn["method"], "turn/start");
+        assert_eq!(
+            turn["params"],
+            json!({"thread_id": 7, "prompt": "fix the build", "mode": "auto"})
+        );
     }
 
     #[test]

@@ -174,12 +174,6 @@ pub(crate) fn menu_pick(app: &AppWindow, action: &str) -> bool {
                 app.global::<AppState>().set_status("クリップボードに画像がありません".into());
             }
         }
-        "plus:camera" => add(app, "カメラの写真.jpg".to_string(), "image", json!({ "type": "camera" })),
-        "plus:record" => {
-            let text = "（録音の文字起こしの見本）設定画面の並び順を見直したい";
-            app.set_prompt(text.into());
-            on_text(app, text);
-        }
         "plus:slash" => {
             app.set_prompt("/".into());
             on_text(app, "/");
@@ -220,8 +214,6 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         let mut items = vec![
             menus::simple_item("plus:file", "ファイルまたは写真を追加", "\u{e145}"),
             menus::simple_item("plus:paste", "クリップボードの画像を貼り付け", "\u{e14f}"),
-            menus::simple_item("plus:camera", "カメラで撮影", "\u{e3af}"),
-            menus::simple_item("plus:record", "録音して文字起こし", "\u{e029}"),
             menus::simple_item("plus:slash", "スラッシュコマンド", "\u{e86f}"),
         ];
         let skills = DATA.with(|d| d.borrow().skills.clone());
@@ -487,10 +479,8 @@ fn run_slash(app: &AppWindow, h: &client::Handle, cmd: &str, arg: &str) -> bool 
     let tid = STATE.with(|s| Some(s.borrow().active.clone()).filter(|a| !a.is_empty()));
     let rpc = |tag: String, method: &str, params: Value| h.send(Command::Rpc { tag, method: method.to_string(), params });
     match (cmd, tid) {
-        ("/review", Some(t)) => {
-            let target = if arg.is_empty() { json!({ "type": "uncommittedChanges" }) } else { json!({ "type": "custom", "instructions": arg }) };
-            rpc("slash.review".into(), "review/start", json!({ "threadId": t, "target": target }));
-        }
+        // The engine's /review: a turn that reviews the current changes, with an optional focus.
+        ("/review", Some(_)) => h.send(Command::Prompt(if arg.is_empty() { "/review".to_string() } else { format!("/review {arg}") })),
         ("/diff", _) => crate::git_panel::open(app),
         ("/init", Some(_)) => h.send(Command::Prompt(INIT_PROMPT.to_string())),
         ("/status", _) => {

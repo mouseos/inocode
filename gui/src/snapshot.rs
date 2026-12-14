@@ -16,6 +16,7 @@ fn env_num(name: &str, default: u64) -> u64 {
 
 /// One step of INOCODE_GUI_PROMPT: "@decide:<answer>" answers the first approval card, "@run-plan"
 /// is what the button under a plan does, "@attach:<file>" attaches a file for the next message,
+/// "@side:<question>" asks in the side chat,
 /// anything else is sent the way a typed message is.
 fn run_step(app: &AppWindow, step: String) {
     if let Some(d) = step.strip_prefix("@decide:") {
@@ -55,6 +56,9 @@ fn run_step(app: &AppWindow, step: String) {
         // as a click on its button.
         let (kind, row) = spec.split_once(':').unwrap_or((spec, "0"));
         app.global::<MessageActions>().invoke_act(kind.into(), row.parse().unwrap_or(0));
+    } else if let Some(q) = step.strip_prefix("@side:") {
+        // "@side:<question>": the question sent from the side chat.
+        app.global::<crate::MockData>().invoke_side_send(q.into());
     } else if step == "@run-plan" {
         crate::reply::act(app, "run-plan", 0);
     } else if let Some(f) = step.strip_prefix("@attach:") {

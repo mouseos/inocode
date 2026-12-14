@@ -37,6 +37,8 @@ pub(crate) struct Prefs {
     pub sidebar_open: bool,
     pub palette: Shortcut,
     pub model: Shortcut,
+    /// A message sent while a turn runs is added to that turn instead of waiting for its end.
+    pub follow_steer: bool,
 }
 
 impl Default for Prefs {
@@ -46,6 +48,7 @@ impl Default for Prefs {
             sidebar_open: true,
             palette: Shortcut { key: "k".into(), ctrl: true, shift: false, alt: false },
             model: Shortcut { key: "m".into(), ctrl: true, shift: true, alt: false },
+            follow_steer: false,
         }
     }
 }
@@ -80,6 +83,7 @@ pub(crate) fn load() -> Prefs {
         scheme: v.get("scheme").and_then(Value::as_i64).map(|n| (n as i32).clamp(0, 2)).unwrap_or(0),
         palette: v.get("palette").map(|s| shortcut_from(s, d.palette.clone())).unwrap_or(d.palette),
         model: v.get("model").map(|s| shortcut_from(s, d.model.clone())).unwrap_or(d.model),
+        follow_steer: v.get("followSteer").and_then(Value::as_bool).unwrap_or(false),
     }
 }
 
@@ -122,7 +126,7 @@ pub(crate) fn save_last_cwd(cwd: &str) {
 
 pub(crate) fn save(p: &Prefs) {
     let s = |x: &Shortcut| json!({ "key": x.key, "ctrl": x.ctrl, "shift": x.shift, "alt": x.alt });
-    let mut v = json!({ "scheme": p.scheme, "sidebarOpen": p.sidebar_open, "palette": s(&p.palette), "model": s(&p.model) });
+    let mut v = json!({ "scheme": p.scheme, "sidebarOpen": p.sidebar_open, "palette": s(&p.palette), "model": s(&p.model), "followSteer": p.follow_steer });
     if let Some(c) = load_last_cwd() {
         v["lastCwd"] = json!(c);
     }
@@ -150,6 +154,7 @@ pub(crate) fn apply(app: &AppWindow, p: &Prefs) {
     s.set_model_ctrl(p.model.ctrl);
     s.set_model_shift(p.model.shift);
     s.set_model_alt(p.model.alt);
+    crate::prompts::set_follow_steer(p.follow_steer);
 }
 
 #[cfg(test)]

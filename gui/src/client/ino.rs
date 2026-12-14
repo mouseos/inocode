@@ -298,6 +298,8 @@ enum Pending {
     /// thread/settings change before a turn: the prompt to start after it.
     SettingsThenTurn(String, Vec<Value>),
     Answer(String),
+    /// command/run of a slash command the screens do not run themselves: its name.
+    Command(String),
     Defaults,
     DefaultModels,
     /// A panel's data, passed on as a notification named after the method.
@@ -464,6 +466,9 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
     fn panels(&mut self, thread: i64) -> Result<(), String> {
         self.request("members/list", json!({}), Pending::Panel("members/list"))?;
         self.request("thread/promises", json!({ "thread_id": thread }), Pending::Panel("thread/promises"))?;
+        self.request("command/run", json!({ "thread_id": thread, "text": "/notes" }), Pending::Panel("notes"))?;
+        self.request("command/run", json!({ "thread_id": thread, "text": "/issues list" }), Pending::Panel("issues"))?;
+        self.request("team/status", json!({ "threadId": thread.to_string() }), Pending::Panel("team/status"))?;
         Ok(())
     }
 
@@ -505,7 +510,19 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             self.request("thread/settings", p, Pending::SettingsThenTurn(text, items))?;
             return Ok(());
         }
+        if text.starts_with('/') && items.is_empty() {
+            return self.slash(thread, text);
+        }
         self.turn_start(thread, text, items, None)
+    }
+
+    /// A slash command of the engine (`/notes`, `/debate …`): it answers at once, or starts a turn
+    /// that streams like any other.
+    fn slash(&mut self, thread: i64, text: String) -> Result<(), String> {
+        let name = text.split_whitespace().next().unwrap_or("").to_string();
+        let id = self.request("command/run", json!({ "thread_id": thread, "text": text }), Pending::Command(name))?;
+        self.own = Some(id);
+        Ok(())
     }
 
     /// The thread/settings change that gives `thread` the model chosen on the screen, when it was told
@@ -691,6 +708,26 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 let message = v.pointer("/error/message").and_then(Value::as_str).unwrap_or("送信できませんでした");
                 self.emit(Event::Error(message.to_string()));
                 self.emit(Event::TurnDone { interrupted: false });
+            } else if let Some(Pending::Rpc(tag, _)) = self.pending.get(&id) {
+                // A screen's request answered as a stream (thread/btw): its text as it comes, then
+                // its end.
+                let tag = tag.clone();
+                match event {
+                    "delta" => {
+                        let text = v.get("text").and_then(Value::as_str).unwrap_or("");
+                        self.emit(Event::Notify { method: "rpc/delta".into(), params: json!({ "tag": tag, "text": text }) });
+                    }
+                    "completed" => {
+                        let kind = self.pending.remove(&id).unwrap_or(Pending::Ignore);
+                        self.response(kind, Ok(v.get("result").cloned().unwrap_or(Value::Null)))?;
+                    }
+                    "failed" | "cancelled" => {
+                        let kind = self.pending.remove(&id).unwrap_or(Pending::Ignore);
+                        let message = v.pointer("/error/message").and_then(Value::as_str).unwrap_or("止まりました");
+                        self.response(kind, Err(message.to_string()))?;
+                    }
+                    _ => {}
+                }
             }
             return Ok(());
         }
@@ -884,7 +921,11 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     return Ok(());
                 }
                 if let Some(thread) = *self.active {
-                    self.turn_start(thread, text, items, None)?;
+                    if text.starts_with('/') && items.is_empty() {
+                        self.slash(thread, text)?;
+                    } else {
+                        self.turn_start(thread, text, items, None)?;
+                    }
                 }
             }
             Pending::Answer(key) => {
@@ -892,6 +933,21 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     self.emit(Event::Error(format!("回答を送信できません: {e}")));
                 }
                 self.emit(Event::ApprovalResolved(key));
+            }
+            Pending::Command(name) => {
+                self.own = None;
+                match result {
+                    Ok(r) => {
+                        let mut shown = r.clone();
+                        if let Some(fields) = shown.as_object_mut() {
+                            fields.remove("command");
+                        }
+                        let detail = serde_json::to_string_pretty(&shown).unwrap_or_default();
+                        self.emit(Event::Note { id: format!("command-{}", self.next_id), text: name, detail });
+                    }
+                    Err(e) => self.emit(Event::Error(format!("{name}: {e}"))),
+                }
+                self.emit(Event::TurnDone { interrupted: false });
             }
             Pending::Panel(method) => {
                 if let Ok(params) = result {
@@ -1090,6 +1146,15 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 let r = v.get("result").unwrap_or(&Value::Null);
                 let detail = serde_json::to_string_pretty(r).unwrap_or_default();
                 self.emit(Event::Note { id: format!("refused-{thread}-{}", self.next_id), text: "自動承認レビューが操作をブロックしました（/approve で許可できます）".into(), detail });
+            }
+            "helper" => {
+                // A debate's speeches, as the engine runs them; other helpers show in their tool row.
+                let r = v.get("result").unwrap_or(&Value::Null);
+                if r.get("helper").and_then(Value::as_str) == Some("debate") {
+                    let call = r.get("call_id").and_then(Value::as_str).unwrap_or("");
+                    let step = r.get("step").cloned().unwrap_or(Value::Null);
+                    self.emit(Event::Notify { method: "debate/step".into(), params: json!({ "threadId": thread.to_string(), "callId": call, "step": step }) });
+                }
             }
             "delegated" => {
                 let r = v.get("result").unwrap_or(&Value::Null);

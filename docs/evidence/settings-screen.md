@@ -92,6 +92,9 @@
 - `config/value/write` の MCP 以外のキー：
   - 別の要求で書けるもの：`model_provider`・`model_reasoning_summary`（`settings/set` の `default`）、`sandbox_mode`（`settings/set` の `server.sandbox`、真偽値だけ）、`model_providers.<id>`（`providers/add`・`update`・`remove`）、`plugins."<id>".enabled`（`plugins/enable`・`disable`）、`projects."<path>".trust_level`（`folders/trust`）。
   - core に動作が無いもの：`desktop.followUpQueueMode`、`approval_policy`、`web_search`、`sandbox_workspace_write.network_access`、`memories.*`、`features.*`、`model_verbosity`。
+  - このため、設定画面の「構成」には `server.sandbox` のスイッチ（コマンドをサンドボックスの中で実行する）だけを出す。承認ポリシー・ウェブ検索・ネットワークアクセス・メモリの 3 つのスイッチ・実験機能・`config.toml` を開くボタンは出さない（押してもエラーになるか、何も変わらないため）。承認の段階は、入力欄の権限のメニューで会話ごとに選ぶ。
+  - フォローアップの動作（キューに追加／今すぐ反映）は GUI だけが使う設定なので、GUI の設定ファイル（`gui.json` の `followSteer`）に保存する。
+  - 「パーソナライズ」の指示の編集欄は、開いている会話のプロジェクトの `AGENTS.md` を開く。エンジンが読むのはこのファイルだけ（`core/src/turn.rs` の `read_rules`）。
 - 券ごとの `grants[]` と自動の観察の履歴：上の API が券の数と付与・期限の時刻しか返さないため。
 
 ## 未検証

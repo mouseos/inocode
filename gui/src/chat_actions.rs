@@ -118,10 +118,12 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 return;
             };
             if p.kind == "fork" {
+                // The fork keeps this turn whole: everything before the next turn, if there is one.
+                let next = turn_id(value, p.ordinal + 1);
                 h.send(Command::Rpc {
                     tag: "chat.fork".into(),
                     method: "thread/fork".into(),
-                    params: json!({ "threadId": active, "lastTurnId": turn }),
+                    params: json!({ "threadId": active, "lastTurnId": turn, "nextTurnId": next }),
                 });
             } else {
                 // Rewind and edit both take this message and everything after it out.

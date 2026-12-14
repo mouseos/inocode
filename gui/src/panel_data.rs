@@ -77,12 +77,24 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
     match (tag, result) {
         ("panel.mcp", Ok(v)) => {
             let mut rows = Vec::new();
+            let mut connected = 0;
             for m in v.get("data").and_then(Value::as_array).into_iter().flatten() {
                 let name = m.get("name").and_then(Value::as_str).unwrap_or("");
-                let status = m.get("runtimeStatus").and_then(Value::as_str).unwrap_or("接続済み");
+                let status = match m.get("runtimeStatus").and_then(Value::as_str).unwrap_or("") {
+                    "connected" => {
+                        connected += 1;
+                        "接続済み"
+                    }
+                    "disabled" => "オフ",
+                    "authenticationRequired" => "ログインが必要",
+                    "failed" => "起動できませんでした",
+                    "starting" => "起動中",
+                    "notStarted" => "未起動",
+                    other => other,
+                };
                 rows.push(McpRow { name: name.into(), status: status.into() });
             }
-            s.set_mcp_summary(if rows.is_empty() { "".into() } else { format!("{} 件接続", rows.len()).into() });
+            s.set_mcp_summary(if rows.is_empty() { "".into() } else { format!("{connected} / {} 件接続", rows.len()).into() });
             s.set_mcp(ModelRc::from(Rc::new(VecModel::from(rows))));
         }
         ("panel.mcp.reload", _) => rpc("panel.mcp", "mcpServerStatus/list", json!({})),

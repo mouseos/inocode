@@ -138,7 +138,24 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
         "thread/archive" => with_thread("thread/archive", json!({}), Conv::Done),
         "thread/unarchive" => with_thread("thread/unarchive", json!({}), Conv::Done),
         "thread/delete" => with_thread("thread/delete", json!({}), Conv::Done),
-        "thread/fork" => with_thread("thread/fork", json!({}), Conv::Fork),
+        "thread/fork" => match text(params, "nextTurnId").and_then(|s| s.parse::<i64>().ok()) {
+            Some(seq) => with_thread("thread/fork", json!({ "before": seq }), Conv::Fork),
+            None => with_thread("thread/fork", json!({}), Conv::Fork),
+        },
+        "thread/btw" => with_thread("thread/btw", json!({ "question": params.get("question").cloned().unwrap_or(Value::Null) }), Conv::Raw),
+        "debate/say" => with_thread(
+            "debate/say",
+            json!({ "prompt": params.get("text").cloned().unwrap_or(Value::Null), "reply_to": params.get("replyTo").cloned().unwrap_or(Value::Null) }),
+            Conv::Done,
+        ),
+        "members/add" => {
+            let mut p = params.clone();
+            if let Some(provider) = text(params, "provider") {
+                p["provider"] = json!(server_provider(&provider));
+            }
+            Send("members/add", p, Conv::Raw)
+        }
+        "members/list" => Send("members/list", json!({}), Conv::Raw),
         "thread/compact/start" => with_thread("command/run", json!({ "text": "/compact" }), Conv::Done),
         "thread/search" => match text(params, "searchTerm").filter(|q| !q.trim().is_empty()) {
             Some(q) => {

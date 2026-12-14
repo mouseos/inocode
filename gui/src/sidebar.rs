@@ -311,7 +311,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             }
             "settings" => crate::settings_page::open(&app),
             "usage" => crate::settings_page::open_usage(&app),
-            "login" => app.global::<AppState>().invoke_login(),
+            "login" => crate::accounts_page::begin(&app, ""),
             "switch" => rpc(&h, "chat.account.pool".into(), "inocode/accounts/list", json!({ "refresh": false })),
             "logout" => confirm(
                 &app,
@@ -454,6 +454,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 let mut seen = std::collections::HashSet::new();
                 list.retain(|t| seen.insert(t.id.clone()));
                 st.threads = list;
+                crate::mock_data::fill_inbox(app, &st.threads);
                 sync_project_cwds(&mut st);
                 rebuild_projects(app, &st);
                 refresh_pickers(app, &st);

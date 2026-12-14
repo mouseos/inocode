@@ -1,6 +1,8 @@
-//! Sample data for the screens of the engine's features that the server protocol of this GUI does
-//! not reach yet (ui/mock_data.slint): notes, issues, promises, the inbox, the side chat and the
-//! members. INOCODE_GUI_DEMO=refused also shows a turn the conversation's model refused.
+//! The lists of ui/mock_data.slint, filled from inocode-server: notes (`/notes`), issues
+//! (`/issues list`), promises (`thread/promises`), members (`members/list`, `team/status`,
+//! `members/add`), the inbox (the thread list's states) and the side chat (`thread/btw`).
+//! Only the mock mode (INOCODE_GUI_MOCK=1) puts sample data in them; INOCODE_GUI_DEMO shows a
+//! sample debate or refused turn there.
 
 use crate::{AppState, AppWindow, Debate, DebateDesign, DebateState, DebateTurn, Message, MockData, MockItem, MockMember, MockMsg, MockStep};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
@@ -98,12 +100,10 @@ fn demo_halt_note(demo: &str) -> &'static str {
     }
 }
 
-/// With inocode-server (not INOCODE_GUI_MOCK, INOCODE_WS_URL or INOCODE_STDIO=1) the panels start
-/// empty; members and promises come from the server (`on_notify`).
+/// Only the mock mode (INOCODE_GUI_MOCK=1, answered from fixtures) shows sample data; with a server
+/// the panels hold what it answers (`on_notify`).
 fn samples() -> bool {
     std::env::var("INOCODE_GUI_MOCK").is_ok_and(|v| v == "1")
-        || std::env::var("INOCODE_WS_URL").is_ok()
-        || std::env::var("INOCODE_STDIO").is_ok_and(|v| v == "1")
 }
 
 /// `members/list` and `thread/promises` of inocode-server, as the client passes them on.
@@ -111,6 +111,10 @@ pub(crate) fn on_notify(app: &AppWindow, method: &str, params: &serde_json::Valu
     let d = app.global::<MockData>();
     let text = |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
     match method {
+        "rpc/delta" if params.get("tag").and_then(|t| t.as_str()) == Some(TAG_SIDE) => {
+            let piece = text(params, "text");
+            side_answer(app, |shown| if shown == "…" { piece } else { format!("{shown}{piece}") });
+        }
         "members/list" => {
             let list = params.get("members").and_then(|m| m.as_array()).cloned().unwrap_or_default();
             d.set_members(model(
@@ -118,6 +122,7 @@ pub(crate) fn on_notify(app: &AppWindow, method: &str, params: &serde_json::Valu
                     .map(|m| member(&text(m, "name"), &text(m, "model"), &text(m, "role"), "idle", "待機", "", vec![]))
                     .collect(),
             ));
+            show_work(&d);
         }
         "thread/promises" => {
             let items = params.get("promises").map(|p| p.get("items").unwrap_or(p)).and_then(|p| p.as_array()).cloned().unwrap_or_default();
@@ -130,8 +135,137 @@ pub(crate) fn on_notify(app: &AppWindow, method: &str, params: &serde_json::Valu
                     .collect(),
             ));
         }
+        "notes" => {
+            let notes = params.get("notes").and_then(|n| n.as_array()).cloned().unwrap_or_default();
+            d.set_notes(model(
+                notes
+                    .iter()
+                    .filter(|n| text(n, "status") != "retired")
+                    .map(|n| {
+                        let kind = match text(n, "kind").as_str() {
+                            "lesson" => "教訓",
+                            "procedure" => "手順",
+                            _ => "",
+                        };
+                        item(&text(n, "title"), kind, false)
+                    })
+                    .collect(),
+            ));
+        }
+        "issues" => {
+            let issues = params.get("issues").and_then(|n| n.as_array()).cloned().unwrap_or_default();
+            d.set_issues(model(
+                issues
+                    .iter()
+                    .map(|i| {
+                        let state = text(i, "state");
+                        let (label, done) = match state.as_str() {
+                            "open" => ("未対応", false),
+                            "in_progress" => ("対応中", false),
+                            "blocked" => ("ほかの issue 待ち", false),
+                            "done" => ("対応済み", true),
+                            "wontfix" => ("対応しない", true),
+                            other => (other, false),
+                        };
+                        let number = i.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
+                        item(&format!("#{number} {}", text(i, "title")), label, done)
+                    })
+                    .collect(),
+            ));
+        }
+        "team/status" => {
+            let agents = params.get("agents").and_then(|a| a.as_array()).cloned().unwrap_or_default();
+            AGENTS.with(|a| *a.borrow_mut() = agents);
+            show_work(&d);
+        }
         _ => {}
     }
+}
+
+const TAG_SIDE: &str = "side.ask";
+
+/// The inbox: the threads that wait for the person (an approval or an answer), stopped on an
+/// error, or ended a turn not read yet, newest first as the list has them.
+pub(crate) fn fill_inbox(app: &AppWindow, threads: &[crate::client::ThreadInfo]) {
+    let mut ids = Vec::new();
+    let mut items = Vec::new();
+    for t in threads.iter().filter(|t| t.parent.is_empty()) {
+        let (detail, done) = match (t.status, t.unread) {
+            (4, _) => ("承認か答えを待っています", false),
+            (3, _) => ("エラーで止まりました", false),
+            (0, true) => ("ターンが終わりました（未読）", true),
+            _ => continue,
+        };
+        let title = if t.title.trim().is_empty() { "（名前のない会話）" } else { t.title.as_str() };
+        ids.push(t.id.clone());
+        items.push(item(title, detail, done));
+    }
+    INBOX.with(|i| *i.borrow_mut() = ids);
+    app.global::<MockData>().set_inbox(model(items));
+}
+const TAG_MEMBER: &str = "member.add";
+const TAG_MEMBERS: &str = "member.list";
+
+/// The models the server listed, as (provider, model id, name), for a new member.
+fn member_models() -> Vec<(String, String, String)> {
+    crate::state::STATE.with(|s| {
+        s.borrow().models.iter().filter(|m| !m.hidden).map(|m| (m.provider.clone(), m.id.clone(), m.name.clone())).collect()
+    })
+}
+
+/// Sets the side chat's last answer, the one still being written.
+fn side_answer(app: &AppWindow, f: impl FnOnce(&str) -> String) {
+    let side = app.global::<MockData>().get_side();
+    let Some(v) = side.as_any().downcast_ref::<VecModel<MockMsg>>() else { return };
+    let last = v.row_count().saturating_sub(1);
+    if let Some(mut m) = v.row_data(last).filter(|m| !m.user) {
+        m.text = f(m.text.as_str()).into();
+        v.set_row_data(last, m);
+    }
+}
+
+pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<serde_json::Value, String>) {
+    match tag {
+        TAG_SIDE => side_answer(app, |_| match result {
+            Ok(r) => r.get("text").and_then(|t| t.as_str()).unwrap_or("").to_string(),
+            Err(e) => format!("答えられませんでした: {e}"),
+        }),
+        TAG_MEMBER => match result {
+            Ok(_) => {
+                crate::settings_page::rpc(TAG_MEMBERS, "members/list", serde_json::json!({}));
+                app.global::<MockData>().set_adding(false);
+                app.global::<AppState>().set_status("メンバーを追加しました".into());
+            }
+            Err(e) => app.global::<MockData>().set_add_error(format!("追加できませんでした: {e}").into()),
+        },
+        TAG_MEMBERS => {
+            if let Ok(r) = result {
+                on_notify(app, "members/list", r);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Marks each member with what the open thread's delegations to it are doing (`team/status`),
+/// whichever of the two answers came first.
+fn show_work(d: &MockData) {
+    let text = |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+    AGENTS.with(|agents| {
+        let agents = agents.borrow();
+        let members = d.get_members();
+            for i in 0..members.row_count() {
+                let Some(mut m) = members.row_data(i) else { continue };
+                let mine: Vec<&serde_json::Value> = agents.iter().filter(|a| text(a, "nickname") == m.name.as_str()).collect();
+                let running = mine.iter().find(|a| text(a, "state") == "running");
+                (m.state, m.state_label, m.task) = match (running, mine.last()) {
+                    (Some(a), _) => ("running".into(), "作業中".into(), text(a, "name").into()),
+                    (None, Some(a)) => ("idle".into(), "待機".into(), format!("最後: {}", text(a, "name")).into()),
+                    (None, None) => ("idle".into(), "待機".into(), "".into()),
+                };
+                members.set_row_data(i, m);
+            }
+    });
 }
 
 pub(crate) fn install(app: &AppWindow) {
@@ -172,49 +306,62 @@ pub(crate) fn install(app: &AppWindow) {
     ]));
     }
 
+    if !samples() {
+        // The side chat is written to as questions are asked.
+        d.set_side(model(Vec::new()));
+    }
     d.set_inbox_open(std::env::var("INOCODE_GUI_INBOX").is_ok());
     let weak = app.as_weak();
     d.on_side_send(move |text| {
         let Some(app) = weak.upgrade() else { return };
         let side = app.global::<MockData>().get_side();
-        if let Some(v) = side.as_any().downcast_ref::<VecModel<MockMsg>>() {
-            v.push(MockMsg { user: true, text: text.clone() });
-            v.push(MockMsg { user: false, text: "（見本の答えです。エンジンにつなぐと、モデルの答えがここに出ます。）".into() });
+        let Some(v) = side.as_any().downcast_ref::<VecModel<MockMsg>>() else { return };
+        v.push(MockMsg { user: true, text: text.clone() });
+        let thread = crate::state::STATE.with(|s| s.borrow().active.clone());
+        if thread.is_empty() {
+            v.push(MockMsg { user: false, text: "会話を開いてから聞いてください。横の質問は、開いている会話の内容をもとに答えます。".into() });
+            return;
         }
+        v.push(MockMsg { user: false, text: "…".into() });
+        crate::settings_page::rpc(TAG_SIDE, "thread/btw", serde_json::json!({ "threadId": thread, "question": text.as_str() }));
     });
-    let weak = app.as_weak();
     d.on_inbox_pick(move |i| {
-        let Some(app) = weak.upgrade() else { return };
-        let inbox = app.global::<MockData>().get_inbox();
-        if let Some(n) = inbox.row_data(i.max(0) as usize) {
-            app.global::<AppState>().set_status(format!("「{}」を開きます（見本）", n.title).into());
-        }
+        let Some(id) = INBOX.with(|ids| ids.borrow().get(i.max(0) as usize).cloned()) else { return };
+        crate::settings_page::send(crate::Command::OpenThread(id));
     });
     let weak = app.as_weak();
     d.on_add_member(move || {
-        if let Some(app) = weak.upgrade() {
-            app.global::<AppState>().set_status("メンバーの追加は見本です".into());
+        let Some(app) = weak.upgrade() else { return };
+        let models = member_models();
+        let d = app.global::<MockData>();
+        d.set_member_models(model(models.iter().map(|(p, m, name)| format!("{name}（{p} / {m}）").into()).collect()));
+        d.set_add_error("".into());
+        d.set_adding(true);
+    });
+    let weak = app.as_weak();
+    d.on_add_member_confirm(move |name, pick, role| {
+        let Some(app) = weak.upgrade() else { return };
+        let d = app.global::<MockData>();
+        let name = name.trim().to_string();
+        let chosen = usize::try_from(pick).ok().and_then(|i| member_models().into_iter().nth(i));
+        match (name.is_empty(), chosen) {
+            (true, _) => d.set_add_error("名前を入れてください".into()),
+            (_, None) => d.set_add_error("モデルを選んでください".into()),
+            (false, Some((provider, model, _))) => {
+                d.set_add_error("".into());
+                crate::settings_page::rpc(
+                    TAG_MEMBER,
+                    "members/add",
+                    serde_json::json!({ "name": name, "provider": provider, "model": model, "role": role.trim() }),
+                );
+            }
         }
     });
 
     let weak = app.as_weak();
     app.global::<DebateState>().on_send(move |text, reply_to| {
-        let Some(app) = weak.upgrade() else { return };
-        let state = app.global::<DebateState>();
-        let turns = state.get_shown().turns;
-        if let Some(v) = turns.as_any().downcast_ref::<VecModel<DebateTurn>>() {
-            // Before the speech still being written, as the engine reads it.
-            let at = v.row_count().saturating_sub(1);
-            let quote = match reply_to {
-                0 => String::new(),
-                _ => state.get_reply_quote().to_string(),
-            };
-            let number = v.row_data(at).map_or(1, |t| t.number);
-            v.insert(at, mine(number, &text, reply_to, &quote));
-            if let Some(mut writing) = v.row_data(at + 1) {
-                writing.number = number + 1;
-                v.set_row_data(at + 1, writing);
-            }
+        if let Some(app) = weak.upgrade() {
+            crate::debate_live::on_send(&app, &text, reply_to);
         }
     });
     let demo = std::env::var("INOCODE_GUI_DEMO").unwrap_or_default();
@@ -284,5 +431,9 @@ pub(crate) fn install(app: &AppWindow) {
 }
 
 thread_local! {
+    /// The thread of each inbox row.
+    static INBOX: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// The delegations of the open thread, from its last `team/status`.
+    static AGENTS: std::cell::RefCell<Vec<serde_json::Value>> = const { std::cell::RefCell::new(Vec::new()) };
     static DEMO: std::cell::RefCell<Option<slint::Timer>> = const { std::cell::RefCell::new(None) };
 }

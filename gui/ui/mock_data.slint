@@ -32,8 +32,8 @@ export struct MockMember {
     steps: [MockStep],
 }
 
-// Sample data of the engine's features that the server protocol of this GUI does not reach yet
-// (src/mock_data.rs fills it).
+// The engine's notes, issues, promises, members, the inbox and the side chat (src/mock_data.rs
+// fills them from the server).
 export global MockData {
     in property <[MockItem]> notes;
     in property <[MockItem]> issues;
@@ -45,7 +45,12 @@ export global MockData {
     in-out property <bool> inbox-open;
     callback side-send(string);
     callback inbox-pick(int);
+    // Opens the form to add a member: the models it offers are those the server listed.
     callback add-member;
+    callback add-member-confirm(string, int, string);
+    in property <[string]> member-models;
+    in-out property <bool> adding;
+    in-out property <string> add-error;
 }
 
 // A row of a list in the right panel: a mark, the title, and what it is about.

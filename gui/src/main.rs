@@ -30,6 +30,7 @@ mod prompts;
 mod reply;
 mod settings_page;
 mod settings_roles;
+mod debate_live;
 mod mock_data;
 mod sidebar;
 mod snapshot;

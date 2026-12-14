@@ -1,6 +1,7 @@
 import { Theme } from "../theme.slint";
 import { MockData, MockMember } from "../mock_data.slint";
-import { Tag } from "g_widgets.slint";
+import { Tag, Button, LineEdit } from "g_widgets.slint";
+import { SelectChip } from "../widgets.slint";
 import { Icon } from "../icons.slint";
 import { LogRow, LogList } from "log_rows.slint";
 
@@ -469,6 +470,51 @@ export component TeamTab inherits Rectangle {
                     background: aa.has-hover ? Theme.pressed : Theme.selected;
                     al := Text { text: "メンバーを追加"; color: Theme.fg; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
                     aa := TouchArea { mouse-cursor: pointer; clicked => { MockData.add-member(); } }
+                }
+            }
+            if MockData.adding: addform := Rectangle {
+                property <string> name;
+                property <string> role;
+                property <int> pick: -1;
+                border-radius: Theme.radius-row;
+                border-width: 1px;
+                border-color: Theme.border;
+                height: form.preferred-height;
+                form := VerticalLayout {
+                    padding: 12px;
+                    spacing: 8px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: "名前"; color: Theme.fg-secondary; font-size: 12px; width: 48px; vertical-alignment: center; }
+                        LineEdit { text <=> addform.name; horizontal-stretch: 1; }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: "モデル"; color: Theme.fg-secondary; font-size: 12px; width: 48px; vertical-alignment: center; }
+                        SelectChip {
+                            options: MockData.member-models;
+                            current: addform.pick;
+                            picked(i) => { addform.pick = i; }
+                        }
+                        if MockData.member-models.length == 0: Text { text: "モデルの一覧をまだ読めていません"; color: Theme.fg-tertiary; font-size: 12px; vertical-alignment: center; }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: "役割"; color: Theme.fg-secondary; font-size: 12px; width: 48px; vertical-alignment: center; }
+                        LineEdit { text <=> addform.role; horizontal-stretch: 1; }
+                    }
+                    if MockData.add-error != "": Text { text: MockData.add-error; color: Theme.danger; font-size: 12px; wrap: word-wrap; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: end;
+                        Button { label: "やめる"; clicked => { MockData.adding = false; } }
+                        Button {
+                            label: "追加";
+                            primary: true;
+                            clicked => { MockData.add-member-confirm(addform.name, addform.pick, addform.role); }
+                        }
+                    }
                 }
             }
             for m in MockData.members: VerticalLayout {

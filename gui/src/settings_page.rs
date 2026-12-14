@@ -4,9 +4,8 @@
 //! what they do follow Codex Desktop (ref/docs/18-settings-official.md). Only items that work
 //! here are shown. InoCode's own features are in their own group at the end.
 //!
-//! Official: config/read, config/value/write (approval_policy, sandbox_mode, web_search,
-//! model_verbosity, model_reasoning_summary, memories.*, desktop.followUpQueueMode, features.*),
-//! experimentalFeature/list, memory/reset, modelProvider/list, hooks/list, skills/*,
+//! Official: config/read, config/value/write (sandbox_mode, model_verbosity,
+//! model_reasoning_summary), memory/reset, modelProvider/list, hooks/list, skills/*,
 //! mcpServerStatus/list, thread/list (archived), account/rateLimits/read, account/read,
 //! account/login/start (apiKey), account/logout.
 
@@ -104,13 +103,6 @@ fn index_of(s: S) -> i32 {
 }
 
 const SCHEMES: [&str; 3] = ["システム", "ライト", "ダーク"];
-
-/// (config key, label, [(shown, written)]) of the "構成" page (Codex: Agent defaults).
-const AGENT_DEFAULTS: [(&str, &str, &[(&str, &str)]); 3] = [
-    ("approval_policy", "承認ポリシー", &[("未信頼", "untrusted"), ("リクエスト時", "on-request"), ("承認を求めない", "never")]),
-    ("sandbox_mode", "サンドボックス設定", &[("読み取り専用", "read-only"), ("ワークスペース内での書き込み", "workspace-write"), ("フルアクセス", "danger-full-access")]),
-    ("web_search", "ウェブ検索", &[("無効", "disabled"), ("キャッシュ済み", "cached"), ("インデックス済み", "indexed"), ("ライブ", "live")]),
-];
 
 /// The settings that only the Responses API (OpenAI) reads: Claude's adapter drops text.verbosity
 /// and reasoning.summary (codex-rs client.rs build_responses_request, codex-api wire.rs). They
@@ -294,27 +286,13 @@ pub(crate) fn show_section(app: &AppWindow, section: i32) {
     load(app, section);
 }
 
-fn config_dir() -> std::path::PathBuf {
-    std::env::var_os("INOCODE_HOME")
-        .map(std::path::PathBuf::from)
-        .or_else(|| std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(|h| std::path::PathBuf::from(h).join(".inocode")))
-        .unwrap_or_default()
-}
-
-fn agents_path() -> std::path::PathBuf {
-    config_dir().join("AGENTS.md")
-}
-
-fn open_file(path: &std::path::Path) {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        let _ = std::process::Command::new("cmd").args(["/C", "start", ""]).arg(path).creation_flags(0x0800_0000).spawn();
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = std::process::Command::new("xdg-open").arg(path).spawn();
-    }
+/// The AGENTS.md the engine reads for the open thread: the one in its project folder.
+fn agents_path() -> Option<std::path::PathBuf> {
+    crate::state::STATE.with(|s| {
+        let st = s.borrow();
+        let cwd = st.threads.iter().find(|t| t.id == st.active).map(|t| t.cwd.clone()).filter(|c| !c.is_empty())?;
+        Some(std::path::PathBuf::from(cwd).join("AGENTS.md"))
+    })
 }
 
 /// Open a URL in the default browser (the sign-in page).
@@ -356,9 +334,9 @@ fn shortcut_rows() -> Vec<SRow> {
     ]
 }
 
-fn general_rows(config: &Value) -> Vec<SRow> {
+fn general_rows() -> Vec<SRow> {
     let scheme = PREFS.with(|p| p.borrow().scheme) as usize;
-    let follow = lookup(config, "desktop.followUpQueueMode").and_then(Value::as_str).unwrap_or("queue");
+    let follow = if PREFS.with(|p| p.borrow().follow_steer) { "steer" } else { "queue" };
     let shown = FOLLOW_UP.iter().find(|(_, w)| *w == follow).map(|(s, _)| *s).unwrap_or(FOLLOW_UP[0].0);
     vec![
         row("", "外観", "", "", 6, false),
@@ -372,38 +350,24 @@ fn general_rows(config: &Value) -> Vec<SRow> {
 }
 
 fn config_rows(config: &Value) -> Vec<SRow> {
-    let default_row = |key: &str| {
-        let (key, label, opts) = AGENT_DEFAULTS.iter().find(|(k, _, _)| *k == key).copied().unwrap();
-        let wire = lookup(config, key).and_then(Value::as_str).unwrap_or("");
-        let shown = opts.iter().find(|(_, w)| *w == wire).map(|(s, _)| *s).unwrap_or("");
-        let desc = match key {
-            "approval_policy" => "ツールやコマンドを実行する前に、承認を求める条件。",
-            "sandbox_mode" => "コマンドを実行するときの、ファイルへのアクセスの範囲。",
-            "web_search" => "モデルがウェブ検索ツールを使う方法。",
-            _ => "",
-        };
-        described(choice(&format!("cfg:{key}"), label, shown, opts.iter().map(|(s, _)| s.to_string()).collect()), desc)
-    };
-    let net = lookup(config, "sandbox_workspace_write.network_access").and_then(Value::as_bool).unwrap_or(false);
+    // inocode-server has one sandbox switch (settings.json server.sandbox).
+    let on = lookup(config, "sandbox_mode").and_then(Value::as_str) != Some("danger-full-access");
     vec![
-        row("open-config", "config.toml", "", "ファイルを開く", 2, false),
-        row("", "承認とサンドボックス", "", "", 6, false),
-        default_row("approval_policy"),
-        default_row("sandbox_mode"),
-        row("cfgb:sandbox_workspace_write.network_access", "ネットワークアクセスを許可", "ワークスペース内での書き込みのとき、コマンドがネットワークを使えるようにします。", "", 1, net),
-        row("", "ツール", "", "", 6, false),
-        default_row("web_search"),
+        row("", "サンドボックス", "", "", 6, false),
+        row(
+            "sandbox",
+            "コマンドをサンドボックスの中で実行する",
+            "オンのとき、AI が実行するコマンドは、プロジェクトのフォルダーと一時フォルダーにだけ書き込めます。",
+            "",
+            1,
+            on,
+        ),
     ]
 }
 
-fn personal_rows(config: &Value) -> Vec<SRow> {
-    let b = |k: &str, d: bool| lookup(config, k).and_then(Value::as_bool).unwrap_or(d);
+fn personal_rows() -> Vec<SRow> {
     vec![
         row("", "メモリ", "", "", 6, false),
-        row("cfgb:memories.use_memories", "InoCode のメモリを有効にする", "過去のチャットから作ったメモリを、新しいチャットで使います。", "", 1, b("memories.use_memories", false)),
-        row("cfgb:memories.generate_memories", "メモリを生成する", "チャットの内容から、メモリを作ります。", "", 1, b("memories.generate_memories", false)),
-        // The config key says the opposite: disable_on_external_context.
-        row("cfgi:memories.disable_on_external_context", "ツールを使ったチャットからのメモリ生成を許可", "", "", 1, !b("memories.disable_on_external_context", false)),
         row("memory-reset", "InoCode のメモリをすべて削除", "", "削除", 2, false),
     ]
 }
@@ -469,7 +433,11 @@ fn load(app: &AppWindow, section: i32) {
 
 fn reload_agents(app: &AppWindow) {
     let s = app.global::<SettingsPageState>();
-    let path = agents_path();
+    let Some(path) = agents_path() else {
+        s.set_raw_text("".into());
+        s.set_raw_note("会話を開くと、そのプロジェクトの AGENTS.md を編集できます".into());
+        return;
+    };
     match std::fs::read_to_string(&path) {
         Ok(text) => {
             s.set_raw_text(text.into());
@@ -548,7 +516,6 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     st.on_row_action(move |id| {
         let Some(app) = weak.upgrade() else { return };
         match id.as_str() {
-            "open-config" => open_file(&config_dir().join("config.toml")),
             "mcp-reload" => rpc("spage.mcp.reload", "config/mcpServer/reload", json!({})),
             a if crate::settings_mcp::action(&app, a) => {}
             a if crate::settings_plugins::action(&app, a) => {}
@@ -575,12 +542,8 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         }
         if let Some(path) = id.strip_prefix("skill:") {
             rpc("spage.skill.write", "skills/config/write", json!({ "path": path, "enabled": on }));
-        } else if let Some(name) = id.strip_prefix("feat:") {
-            write_config(&format!("features.{name}"), json!(on));
-        } else if let Some(key) = id.strip_prefix("cfgb:") {
-            write_config(key, json!(on));
-        } else if let Some(key) = id.strip_prefix("cfgi:") {
-            write_config(key, json!(!on));
+        } else if id == "sandbox" {
+            write_config("sandbox_mode", json!(if on { "workspace-write" } else { "danger-full-access" }));
         }
     });
     let weak = app.as_weak();
@@ -600,14 +563,9 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             load(&app, index_of(S::General));
         } else if id == "follow" {
             if let Some((_, wire)) = FOLLOW_UP.get(index) {
-                crate::prompts::set_follow_steer(*wire == "steer");
-                write_config("desktop.followUpQueueMode", json!(wire));
-            }
-        } else if let Some(key) = id.strip_prefix("cfg:") {
-            if let Some((_, _, opts)) = AGENT_DEFAULTS.iter().find(|(k, _, _)| *k == key) {
-                if let Some((_, wire)) = opts.get(index) {
-                    write_config(key, json!(wire));
-                }
+                let steer = *wire == "steer";
+                crate::prompts::set_follow_steer(steer);
+                remember(|p| p.follow_steer = steer);
             }
         }
     });
@@ -631,10 +589,10 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     st.on_save_raw(move || {
         let Some(app) = weak.upgrade() else { return };
         let s = app.global::<SettingsPageState>();
-        let path = agents_path();
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
+        let Some(path) = agents_path() else {
+            s.set_raw_note("会話を開くと、そのプロジェクトの AGENTS.md を編集できます".into());
+            return;
+        };
         match std::fs::write(&path, s.get_raw_text().as_str()) {
             Ok(()) => s.set_raw_note(format!("{} に保存しました", path.display()).into()),
             Err(e) => s.set_raw_note(format!("保存できませんでした: {}", crate::errmsg::short(&e.to_string())).into()),
@@ -646,7 +604,6 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             reload_agents(&app);
         }
     });
-    st.on_open_config_file(|| open_file(&config_dir().join("config.toml")));
     let weak = app.as_weak();
     st.on_switch_transport(move || {
         if let Some(app) = weak.upgrade() {
@@ -684,7 +641,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                     app.global::<AppState>().set_status_level(2);
                     note(app, &format!("変更できませんでした: {}", crate::errmsg::short(e)));
                 }
-                "spage.account" | "spage.boot" | "spage.feat" => {}
+                "spage.account" | "spage.boot" => {}
                 _ => set_rows(app, vec![row("", "読み込めませんでした", "", &crate::errmsg::short(e), 0, false)]),
             }
             return;
@@ -696,45 +653,17 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
     match tag {
         "spage.boot" => {
             let config = v.get("config").cloned().unwrap_or(Value::Null);
-            let steer = lookup(&config, "desktop.followUpQueueMode").and_then(Value::as_str) == Some("steer");
-            crate::prompts::set_follow_steer(steer);
             DATA.with(|d| d.borrow_mut().config = config);
         }
         "spage.config" => {
             let config = v.get("config").cloned().unwrap_or(Value::Null);
             DATA.with(|d| d.borrow_mut().config = config.clone());
             match here {
-                Some(S::General) => {
-                    set_rows(app, general_rows(&config));
-                    // The beta features follow once the list arrives.
-                    rpc("spage.feat", "experimentalFeature/list", json!({ "limit": 100 }));
-                }
+                Some(S::General) => set_rows(app, general_rows()),
                 Some(S::Config) => set_rows(app, config_rows(&config)),
-                Some(S::Personal) => set_rows(app, personal_rows(&config)),
+                Some(S::Personal) => set_rows(app, personal_rows()),
                 _ => {}
             }
-        }
-        "spage.feat" => {
-            if !matches!(here, Some(S::General)) {
-                return;
-            }
-            let config = DATA.with(|d| d.borrow().config.clone());
-            let mut rows = general_rows(&config);
-            let mut any = false;
-            for f in v.get("data").and_then(Value::as_array).into_iter().flatten() {
-                if f.get("stage").and_then(Value::as_str) != Some("beta") {
-                    continue;
-                }
-                let name = f.get("name").and_then(Value::as_str).unwrap_or("");
-                let title = f.get("displayName").and_then(Value::as_str).filter(|t| !t.is_empty()).unwrap_or(name);
-                let desc = f.get("description").and_then(Value::as_str).unwrap_or("");
-                rows.push(row(&format!("feat:{name}"), title, desc, "", 1, f.get("enabled").and_then(Value::as_bool).unwrap_or(false)));
-                any = true;
-            }
-            if !any {
-                rows.push(row("", "実験機能(ベータ版)", "", "ベータ版の実験機能はありません", 0, false));
-            }
-            set_rows(app, rows);
         }
         "spage.cfg.write" => {
             note(app, "");

@@ -1,4 +1,5 @@
 import { Theme } from "theme.slint";
+import { AppState } from "state.slint";
 import { ImportPage } from "import_page.slint";
 import { Icon, Glyph } from "icons.slint";
 import { IconButton, Switch } from "widgets.slint";
@@ -76,7 +77,6 @@ export global SettingsPageState {
     in-out property <string> raw-text;
     in property <string> raw-note;
     // The transport of the connection (stdio or WS)
-    in property <string> transport;
 
     callback open-page;
     // The history inside the dialog
@@ -104,7 +104,6 @@ export global SettingsPageState {
     callback add-provider;
     callback save-raw;
     callback reload-raw;
-    callback open-config-file;
     callback switch-transport;
 }
 
@@ -273,10 +272,10 @@ export component SettingsPage inherits Rectangle {
                                 Text { text: SettingsPageState.title; color: Theme.fg; font-size: 18px; font-weight: 700; height: 40px; vertical-alignment: center; }
                                 Group {
                                     Row {
-                                        label: "接続方式";
-                                        value: SettingsPageState.transport;
+                                        label: "サーバーとの接続";
+                                        value: AppState.transport;
                                         clickable: false;
-                                        Chip { label: "切り替え"; clicked => { SettingsPageState.switch-transport(); } }
+                                        Chip { label: "つなぎ直す"; clicked => { SettingsPageState.switch-transport(); } }
                                     }
                                 }
                                 InocodePage { vertical-stretch: 1; }
@@ -306,7 +305,7 @@ export component SettingsPage inherits Rectangle {
                                 }
                                 if SettingsPageState.layout == 4: VerticalLayout {
                                     spacing: 8px;
-                                    GroupTitle { text: "InoCode の指示(AGENTS.md)"; }
+                                    GroupTitle { text: "このプロジェクトの指示（AGENTS.md）"; }
                                     Rectangle {
                                         height: 240px;
                                         border-radius: Theme.radius-row;
