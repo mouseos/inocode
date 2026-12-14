@@ -25,7 +25,14 @@ pub(crate) fn notify(title: &str, body: &str) {
         let (title, body) = (title.to_string(), body.to_string());
         std::thread::spawn(move || {
             let _ = std::process::Command::new("powershell")
-                .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", SCRIPT])
+                .args([
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-WindowStyle",
+                    "Hidden",
+                    "-Command",
+                    SCRIPT,
+                ])
                 .env("INOCODE_N_TITLE", title)
                 .env("INOCODE_N_BODY", body)
                 .env("INOCODE_N_PID", std::process::id().to_string())

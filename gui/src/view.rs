@@ -16,8 +16,18 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
         .clone()
         .filter(|e| efforts.contains(e))
         .or_else(|| Some(st.applied_effort.clone()).filter(|e| efforts.contains(e)))
-        .or_else(|| sel.map(|m| if m.default_effort.is_empty() { "medium".to_string() } else { m.default_effort.clone() }));
-    let ei = eff.as_ref().and_then(|e| efforts.iter().position(|x| x == e));
+        .or_else(|| {
+            sel.map(|m| {
+                if m.default_effort.is_empty() {
+                    "medium".to_string()
+                } else {
+                    m.default_effort.clone()
+                }
+            })
+        });
+    let ei = eff
+        .as_ref()
+        .and_then(|e| efforts.iter().position(|x| x == e));
     let eff_text = ei.map(|i| effort_label(&efforts[i])).unwrap_or_default();
 
     // Speed: Standard plus the model's service tiers.
@@ -44,7 +54,10 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
                 Kind::Daybreak => format!("{} Daybreak", m.name),
             };
             // The checked row is the one that matches the model and its mode.
-            let fast_on = m.fast_tier().map(|t| tier_sel.as_deref() == Some(t)).unwrap_or(false);
+            let fast_on = m
+                .fast_tier()
+                .map(|t| tier_sel.as_deref() == Some(t))
+                .unwrap_or(false);
             let mode = if st.settings.daybreak && m.has_daybreak_variant() {
                 Kind::Daybreak
             } else if fast_on {
@@ -52,9 +65,16 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
             } else {
                 Kind::Normal
             };
-            let on = sel.map(|s| s.id == m.id && s.provider == m.provider).unwrap_or(false) && mode == *kind;
+            let on = sel
+                .map(|s| s.id == m.id && s.provider == m.provider)
+                .unwrap_or(false)
+                && mode == *kind;
             // The ranking for the chosen use and the price go under the name of the model itself.
-            let desc = if *kind == Kind::Normal { crate::models_enrich::describe(st, m) } else { String::new() };
+            let desc = if *kind == Kind::Normal {
+                crate::models_enrich::describe(st, m)
+            } else {
+                String::new()
+            };
             row(&label, &desc, on, false)
         })
         .collect();
@@ -64,23 +84,43 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
         None if st.models_loaded => "モデルを選んでください".to_string(),
         None => "モデルを選択".to_string(),
     };
-    app.global::<AppState>().set_intelligence(IntelligenceState {
-        trigger: trigger.into(),
-        efforts: strings(efforts.iter().map(|e| effort_label(e))),
-        effort_index: ei.map(|i| i as i32).unwrap_or(-1),
-        effort_enabled: !efforts.is_empty(),
-        effort_label: eff_text.clone().into(),
-        models: rows(model_rows),
-        loading: !st.models_loaded,
-        uses_a: strings(crate::models_enrich::use_labels(st).into_iter().take(4)),
-        uses_b: strings(crate::models_enrich::use_labels(st).into_iter().skip(4)),
-        use_index: st.use_filter.as_deref().and_then(|u| crate::models_enrich::offered_uses(st).iter().position(|x| *x == u)).map(|i| i as i32 + 1).unwrap_or(0),
-        // The benchmark data comes with the attribution its sources ask for.
-        credit: if st.use_filter.as_deref().map(|u| u != "price").unwrap_or(false) { st.enrich_credits.join(" / ") } else { String::new() }.into(),
-        ultra_warning: eff.as_deref() == Some("ultra"),
-        can_reset: st.settings.effort.is_some() || st.settings.service_tier.is_some(),
-        missing: st.models_loaded && sel.is_none(),
-    });
+    app.global::<AppState>()
+        .set_intelligence(IntelligenceState {
+            trigger: trigger.into(),
+            efforts: strings(efforts.iter().map(|e| effort_label(e))),
+            effort_index: ei.map(|i| i as i32).unwrap_or(-1),
+            effort_enabled: !efforts.is_empty(),
+            effort_label: eff_text.clone().into(),
+            models: rows(model_rows),
+            loading: !st.models_loaded,
+            uses_a: strings(crate::models_enrich::use_labels(st).into_iter().take(4)),
+            uses_b: strings(crate::models_enrich::use_labels(st).into_iter().skip(4)),
+            use_index: st
+                .use_filter
+                .as_deref()
+                .and_then(|u| {
+                    crate::models_enrich::offered_uses(st)
+                        .iter()
+                        .position(|x| *x == u)
+                })
+                .map(|i| i as i32 + 1)
+                .unwrap_or(0),
+            // The benchmark data comes with the attribution its sources ask for.
+            credit: if st
+                .use_filter
+                .as_deref()
+                .map(|u| u != "price")
+                .unwrap_or(false)
+            {
+                st.enrich_credits.join(" / ")
+            } else {
+                String::new()
+            }
+            .into(),
+            ultra_warning: eff.as_deref() == Some("ultra"),
+            can_reset: st.settings.effort.is_some() || st.settings.service_tier.is_some(),
+            missing: st.models_loaded && sel.is_none(),
+        });
 
     // Permissions
     let cur = current_perm(st);
@@ -89,20 +129,57 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
     let mut perm_rows = vec![
         {
             let ok = perm_allowed(st, Perm::Ask);
-            row("承認を求める", if ok { "外部ファイルの編集やインターネットの利用について、常に確認を求めます" } else { disabled_desc }, cur == Perm::Ask, !ok)
+            row(
+                "承認を求める",
+                if ok {
+                    "外部ファイルの編集やインターネットの利用について、常に確認を求めます"
+                } else {
+                    disabled_desc
+                },
+                cur == Perm::Ask,
+                !ok,
+            )
         },
         {
             let ok = perm_allowed(st, Perm::Guardian);
-            row("代わりに承認", if ok { "安全でない可能性があると検出された操作についてのみ確認を求めます" } else { disabled_desc }, cur == Perm::Guardian, !ok)
+            row(
+                "代わりに承認",
+                if ok {
+                    "安全でない可能性があると検出された操作についてのみ確認を求めます"
+                } else {
+                    disabled_desc
+                },
+                cur == Perm::Guardian,
+                !ok,
+            )
         },
         {
             let ok = perm_allowed(st, Perm::Full);
-            row("フルアクセス", if ok { "インターネットとコンピューター上のすべてのファイルに無制限でアクセスします" } else { disabled_desc }, cur == Perm::Full, !ok)
+            row(
+                "フルアクセス",
+                if ok {
+                    "インターネットとコンピューター上のすべてのファイルに無制限でアクセスします"
+                } else {
+                    disabled_desc
+                },
+                cur == Perm::Full,
+                !ok,
+            )
         },
-        row("カスタム（config.toml）", "config.toml で定義された権限を使用します", cur == Perm::Server, false),
+        row(
+            "カスタム（config.toml）",
+            "config.toml で定義された権限を使用します",
+            cur == Perm::Server,
+            false,
+        ),
     ];
     if managed {
-        perm_rows.push(row("管理対象", "Enterprise ポリシーで管理されています", false, true));
+        perm_rows.push(row(
+            "管理対象",
+            "Enterprise ポリシーで管理されています",
+            false,
+            true,
+        ));
     }
     let (trigger, danger) = match cur {
         Perm::Ask => ("承認を依頼", false),
@@ -110,18 +187,29 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
         Perm::Full => ("フルアクセス", true),
         Perm::Server => ("カスタム", false),
     };
-    app.global::<AppState>().set_perm(PermState { trigger: trigger.into(), danger, rows: rows(perm_rows) });
+    app.global::<AppState>().set_perm(PermState {
+        trigger: trigger.into(),
+        danger,
+        rows: rows(perm_rows),
+    });
 
     // Projects: folders of the known threads.
     let cwds = project_folders(st);
-    let chosen = st.settings.cwd.clone().unwrap_or_else(|| st.active_cwd.clone());
+    let chosen = st
+        .settings
+        .cwd
+        .clone()
+        .unwrap_or_else(|| st.active_cwd.clone());
     let base = |p: &str| {
         std::path::Path::new(p)
             .file_name()
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_else(|| p.to_string())
     };
-    let project_rows: Vec<MenuRow> = cwds.iter().map(|c| row(&base(c), c, *c == chosen, false)).collect();
+    let project_rows: Vec<MenuRow> = cwds
+        .iter()
+        .map(|c| row(&base(c), c, *c == chosen, false))
+        .collect();
     app.global::<AppState>().set_project(ProjectState {
         location: "ローカルで作業".into(),
         project: if chosen.is_empty() {
@@ -139,7 +227,12 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
 /// The folders the project picker offers: those of the known threads, then the server's projects.
 fn project_folders(st: &State) -> Vec<String> {
     let mut cwds: Vec<String> = Vec::new();
-    for c in st.threads.iter().map(|t| &t.cwd).chain(st.server_projects.iter()) {
+    for c in st
+        .threads
+        .iter()
+        .map(|t| &t.cwd)
+        .chain(st.server_projects.iter())
+    {
         if !c.is_empty() && !cwds.contains(c) {
             cwds.push(c.clone());
         }
@@ -151,14 +244,23 @@ pub(crate) fn sync_project_cwds(st: &mut State) {
     st.project_cwds = project_folders(st);
 }
 
-pub(crate) fn messages_with<R>(app: &AppWindow, f: impl FnOnce(&VecModel<Message>) -> R) -> Option<R> {
+pub(crate) fn messages_with<R>(
+    app: &AppWindow,
+    f: impl FnOnce(&VecModel<Message>) -> R,
+) -> Option<R> {
     let model = app.global::<AppState>().get_messages();
     let vec = model.as_any().downcast_ref::<VecModel<Message>>()?;
     Some(f(vec))
 }
 
 pub(crate) fn push(model: &VecModel<Message>, id: &str, role: &str, text: &str) {
-    let mut m = Message { id: id.into(), role: role.into(), text: text.into(), detail: "".into(), ..Default::default() };
+    let mut m = Message {
+        id: id.into(),
+        role: role.into(),
+        text: text.into(),
+        detail: "".into(),
+        ..Default::default()
+    };
     crate::reply::decorate(&mut m);
     model.push(m);
 }
@@ -193,7 +295,13 @@ pub(crate) fn rebuild_projects(app: &AppWindow, state: &State) {
         } else {
             0
         };
-        ChatItem { id: t.id.as_str().into(), title: t.title.as_str().into(), status, selected, depth }
+        ChatItem {
+            id: t.id.as_str().into(),
+            title: t.title.as_str().into(),
+            status,
+            selected,
+            depth,
+        }
     };
     let shown: Vec<&ThreadInfo> = threads
         .iter()
@@ -207,7 +315,10 @@ pub(crate) fn rebuild_projects(app: &AppWindow, state: &State) {
     let ordered = |items: &[&ThreadInfo]| -> Vec<ChatItem> {
         let has = |id: &str| items.iter().any(|t| t.id == id);
         let mut out = Vec::new();
-        for t in items.iter().filter(|t| t.parent.is_empty() || !has(&t.parent)) {
+        for t in items
+            .iter()
+            .filter(|t| t.parent.is_empty() || !has(&t.parent))
+        {
             out.push(chat(t, 0));
             for c in items.iter().filter(|c| c.parent == t.id) {
                 out.push(chat(c, 1));
@@ -218,14 +329,34 @@ pub(crate) fn rebuild_projects(app: &AppWindow, state: &State) {
     let model = |chats: Vec<ChatItem>| ModelRc::from(Rc::new(VecModel::from(chats)));
     let mut projects: Vec<ProjectItem> = Vec::new();
     // Pinned sessions first, in their own group (not while viewing the archive).
-    let pinned: Vec<&ThreadInfo> = shown.iter().copied().filter(|t| t.pinned && filter != 3).collect();
+    let pinned: Vec<&ThreadInfo> = shown
+        .iter()
+        .copied()
+        .filter(|t| t.pinned && filter != 3)
+        .collect();
     if !pinned.is_empty() {
-        projects.push(ProjectItem { name: "ピン留め".into(), cwd: "".into(), chats: model(ordered(&pinned)), pinned: true, current: false });
+        projects.push(ProjectItem {
+            name: "ピン留め".into(),
+            cwd: "".into(),
+            chats: model(ordered(&pinned)),
+            pinned: true,
+            current: false,
+        });
     }
-    let rest: Vec<&ThreadInfo> = shown.iter().copied().filter(|t| !(t.pinned && filter != 3)).collect();
+    let rest: Vec<&ThreadInfo> = shown
+        .iter()
+        .copied()
+        .filter(|t| !(t.pinned && filter != 3))
+        .collect();
     if flat {
         if !rest.is_empty() {
-            projects.push(ProjectItem { name: "セッション".into(), cwd: "".into(), chats: model(ordered(&rest)), pinned: true, current: false });
+            projects.push(ProjectItem {
+                name: "セッション".into(),
+                cwd: "".into(),
+                chats: model(ordered(&rest)),
+                pinned: true,
+                current: false,
+            });
         }
     } else {
         // One group per folder; a folder is keyed by its full path (two folders can share a name).
@@ -243,25 +374,39 @@ pub(crate) fn rebuild_projects(app: &AppWindow, state: &State) {
                 .filter(|n| !n.is_empty())
                 .unwrap_or_else(|| "(フォルダーなし)".to_string());
             // Same name, different folder: show the parent folder too.
-            let dup = projects.iter().any(|p| p.name.as_str() == base) || threads.iter().any(|o| {
-                o.cwd != cwd && std::path::Path::new(&o.cwd).file_name() == std::path::Path::new(&cwd).file_name()
-            });
+            let dup = projects.iter().any(|p| p.name.as_str() == base)
+                || threads.iter().any(|o| {
+                    o.cwd != cwd
+                        && std::path::Path::new(&o.cwd).file_name()
+                            == std::path::Path::new(&cwd).file_name()
+                });
             let name = if dup && !cwd.is_empty() {
                 let parent = std::path::Path::new(&cwd)
                     .parent()
                     .and_then(|p| p.file_name())
                     .map(|n| n.to_string_lossy().to_string())
                     .unwrap_or_default();
-                if parent.is_empty() { base } else { format!("{base} — {parent}") }
+                if parent.is_empty() {
+                    base
+                } else {
+                    format!("{base} — {parent}")
+                }
             } else {
                 base
             };
             // The folder of the session that is open is marked.
             let current = !cwd.is_empty() && cwd == state.active_cwd;
-            projects.push(ProjectItem { name: name.into(), cwd: cwd.into(), chats: model(ordered(&items)), pinned: false, current });
+            projects.push(ProjectItem {
+                name: name.into(),
+                cwd: cwd.into(),
+                chats: model(ordered(&items)),
+                pinned: false,
+                current,
+            });
         }
     }
-    app.global::<AppState>().set_projects(ModelRc::from(Rc::new(VecModel::from(projects))));
+    app.global::<AppState>()
+        .set_projects(ModelRc::from(Rc::new(VecModel::from(projects))));
 }
 
 pub(crate) fn sandbox_label(t: &str) -> &'static str {
@@ -308,7 +453,8 @@ pub(crate) fn start_discovery(app: &AppWindow, force: bool) {
             refresh_discovery(app, &st);
             return;
         };
-        let Ok(program) = client::find_inocode(&std::env::var("INOCODE_BIN").unwrap_or_default()) else {
+        let Ok(program) = client::find_inocode(&std::env::var("INOCODE_BIN").unwrap_or_default())
+        else {
             refresh_discovery(app, &st);
             return;
         };
@@ -325,24 +471,28 @@ pub(crate) fn start_discovery(app: &AppWindow, force: bool) {
         st.discovery_running = true;
         refresh_discovery(app, &st);
         let weak = app.as_weak();
-        discovery::start(program.to_string_lossy().to_string(), base, st.prefs.headroom, move |res| {
-            let _ = slint::invoke_from_event_loop(move || {
-                let Some(app) = weak.upgrade() else { return };
-                STATE.with(|s| {
-                    let mut st = s.borrow_mut();
-                    st.discovery_running = false;
-                    if let Ok(o) = res {
-                        st.extra = o.extra_models();
-                        st.outcome = Some(o);
-                    }
-                    refresh_pickers(&app, &st);
-                    refresh_discovery(&app, &st);
+        discovery::start(
+            program.to_string_lossy().to_string(),
+            base,
+            st.prefs.headroom,
+            move |res| {
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(app) = weak.upgrade() else { return };
+                    STATE.with(|s| {
+                        let mut st = s.borrow_mut();
+                        st.discovery_running = false;
+                        if let Ok(o) = res {
+                            st.extra = o.extra_models();
+                            st.outcome = Some(o);
+                        }
+                        refresh_pickers(&app, &st);
+                        refresh_discovery(&app, &st);
+                    });
                 });
-            });
-        });
+            },
+        );
     });
 }
-
 
 /// At most this many trailing characters of a tool body are shown.
 const DETAIL_MAX: usize = 12000;
@@ -389,7 +539,11 @@ pub(crate) fn upsert_tool(model: &VecModel<Message>, id: &str, text: &str, detai
         running: client::is_running(text),
         detail: detail.map(clip_detail).unwrap_or_default().into(),
         diff: detail.map(diff_model).unwrap_or_default(),
-        blocks: if text == "プラン" { detail.map(crate::chat_md::blocks_of).unwrap_or_default() } else { Default::default() },
+        blocks: if text == "プラン" {
+            detail.map(crate::chat_md::blocks_of).unwrap_or_default()
+        } else {
+            Default::default()
+        },
         ..Default::default()
     });
 }
@@ -405,7 +559,12 @@ fn diff_model(detail: &str) -> ModelRc<DiffRow> {
 
 /// Whether the chat has a tool row with this id.
 pub(crate) fn has_tool(model: &VecModel<Message>, id: &str) -> bool {
-    (0..model.row_count()).any(|i| model.row_data(i).map(|r| r.role == "tool" && r.id == id).unwrap_or(false))
+    (0..model.row_count()).any(|i| {
+        model
+            .row_data(i)
+            .map(|r| r.role == "tool" && r.id == id)
+            .unwrap_or(false)
+    })
 }
 
 /// Current git branch of a folder, or "" when it is not a repository (or git is missing).

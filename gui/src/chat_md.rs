@@ -47,14 +47,26 @@ pub(crate) fn to_md_row(r: &Row) -> MdRow {
             .map(|l| {
                 let plain: String = l.iter().map(|t| t.0.replace(' ', "\u{a0}")).collect();
                 let md = markdown::code_line_md(l);
-                MdLine { text: StyledText::from_markdown(&md).unwrap_or_else(|_| StyledText::from_plain_text(&plain)) }
+                MdLine {
+                    text: StyledText::from_markdown(&md)
+                        .unwrap_or_else(|_| StyledText::from_plain_text(&plain)),
+                }
             })
             .collect()
     } else {
         Vec::new()
     };
-    let cells: Vec<StyledText> =
-        r.cells.iter().map(|c| if r.level == 1 { styled(&format!("**{c}**")) } else { styled(c) }).collect();
+    let cells: Vec<StyledText> = r
+        .cells
+        .iter()
+        .map(|c| {
+            if r.level == 1 {
+                styled(&format!("**{c}**"))
+            } else {
+                styled(c)
+            }
+        })
+        .collect();
     MdRow {
         kind,
         src: r.md.as_str().into(),
@@ -75,7 +87,12 @@ pub(crate) fn to_md_row(r: &Row) -> MdRow {
 /// code block that only grew keeps its lines and colours all but the new ones again.
 fn to_md_row_with(r: &Row, prev: Option<&MdRow>) -> MdRow {
     let Some(p) = prev else { return to_md_row(r) };
-    let same_shape = p.kind == kind_of(r.kind) && p.level == r.level && p.depth == r.depth && p.quote == r.quote && p.marker == r.marker.as_str() && p.lang == r.lang.as_str();
+    let same_shape = p.kind == kind_of(r.kind)
+        && p.level == r.level
+        && p.depth == r.depth
+        && p.quote == r.quote
+        && p.marker == r.marker.as_str()
+        && p.lang == r.lang.as_str();
     if same_shape && r.kind != Kind::Code && p.src == r.md.as_str() {
         // nothing in this block changed
         return p.clone();
@@ -88,7 +105,8 @@ fn to_md_row_with(r: &Row, prev: Option<&MdRow>) -> MdRow {
             if old.row_count() <= new_lines.len() {
                 for (i, line) in new_lines.iter().enumerate().skip(keep) {
                     let md = markdown::code_line_md(line);
-                    let text = StyledText::from_markdown(&md).unwrap_or_else(|_| StyledText::from_plain_text(&md));
+                    let text = StyledText::from_markdown(&md)
+                        .unwrap_or_else(|_| StyledText::from_plain_text(&md));
                     let l = MdLine { text };
                     if i < old.row_count() {
                         old.set_row_data(i, l);
@@ -133,18 +151,36 @@ pub(crate) fn reset() {
 /// this is done every 80 ms; `force` at the end of a text (a tool row, the end of the turn).
 pub(crate) fn sync_last(app: &AppWindow, force: bool) {
     let now = Instant::now();
-    if !force && LAST_SYNC.with(|l| l.get()).map(|t| now.duration_since(t) < SYNC_EVERY).unwrap_or(false) {
+    if !force
+        && LAST_SYNC
+            .with(|l| l.get())
+            .map(|t| now.duration_since(t) < SYNC_EVERY)
+            .unwrap_or(false)
+    {
         return;
     }
     messages_with(app, |model| {
-        let Some(i) = (0..model.row_count()).rev().find(|i| model.row_data(*i).map(|m| m.role == "assistant").unwrap_or(false)) else { return };
-        let Some(mut msg) = model.row_data(i) else { return };
+        let Some(i) = (0..model.row_count()).rev().find(|i| {
+            model
+                .row_data(*i)
+                .map(|m| m.role == "assistant")
+                .unwrap_or(false)
+        }) else {
+            return;
+        };
+        let Some(mut msg) = model.row_data(i) else {
+            return;
+        };
         let text = msg.text.to_string();
         let (from, rows) = STREAM.with(|c| c.borrow_mut().update_tail(&text));
         let blocks = msg.blocks.clone();
         let Some(vec) = blocks.as_any().downcast_ref::<VecModel<MdRow>>() else {
             // the first blocks of this answer: own model for the row
-            let all: Vec<MdRow> = STREAM.with(|c| c.borrow_mut().update(&text)).iter().map(to_md_row).collect();
+            let all: Vec<MdRow> = STREAM
+                .with(|c| c.borrow_mut().update(&text))
+                .iter()
+                .map(to_md_row)
+                .collect();
             msg.blocks = ModelRc::from(Rc::new(VecModel::from(all)));
             model.set_row_data(i, msg);
             LAST_SYNC.with(|l| l.set(Some(now)));
@@ -155,7 +191,11 @@ pub(crate) fn sync_last(app: &AppWindow, force: bool) {
         // only its new lines are drawn again).
         let prev = PREV.with(|p| {
             let mut p = p.borrow_mut();
-            if p.0 == from { (p.0, std::mem::take(&mut p.1)) } else { (usize::MAX, Vec::new()) }
+            if p.0 == from {
+                (p.0, std::mem::take(&mut p.1))
+            } else {
+                (usize::MAX, Vec::new())
+            }
         });
         if vec.row_count() < from {
             // not what was expected: all again
@@ -174,7 +214,11 @@ pub(crate) fn sync_last(app: &AppWindow, force: bool) {
                 if prev.0 == from && prev.1.get(k) == Some(r) && idx < vec.row_count() {
                     continue;
                 }
-                let before = if idx < vec.row_count() { vec.row_data(idx) } else { None };
+                let before = if idx < vec.row_count() {
+                    vec.row_data(idx)
+                } else {
+                    None
+                };
                 let new = to_md_row_with(r, before.as_ref());
                 if idx < vec.row_count() && r.kind == Kind::Code {
                     vec.set_row_data(idx, new);
@@ -210,7 +254,10 @@ fn percent_decode(s: &str) -> String {
     let mut i = 0;
     while i < b.len() {
         if b[i] == b'%' && i + 2 < b.len() {
-            if let Some(v) = s.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok()) {
+            if let Some(v) = s
+                .get(i + 1..i + 3)
+                .and_then(|h| u8::from_str_radix(h, 16).ok())
+            {
                 out.push(v);
                 i += 3;
                 continue;
@@ -230,13 +277,21 @@ pub(crate) fn link_target(link: &str, cwd: &str) -> Option<Target> {
         return None;
     }
     let lower = l.to_ascii_lowercase();
-    if lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("mailto:") {
+    if lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("mailto:")
+    {
         return Some(Target::Web(l.to_string()));
     }
-    let mut path = if let Some(rest) = l.strip_prefix("file:///").or_else(|| l.strip_prefix("file://")) {
+    let mut path = if let Some(rest) = l
+        .strip_prefix("file:///")
+        .or_else(|| l.strip_prefix("file://"))
+    {
         let p = percent_decode(rest);
         // file:///C:/x on Windows, file:///home/x elsewhere
-        if p.chars().nth(1) == Some(':') { p } else { format!("/{p}") }
+        if p.chars().nth(1) == Some(':') {
+            p
+        } else {
+            format!("/{p}")
+        }
     } else if lower.contains("://") {
         return None;
     } else {
@@ -261,7 +316,10 @@ pub(crate) fn link_target(link: &str, cwd: &str) -> Option<Target> {
     let full = if p.is_absolute() || path.chars().nth(1) == Some(':') || cwd.is_empty() {
         path
     } else {
-        std::path::Path::new(cwd).join(p).to_string_lossy().to_string()
+        std::path::Path::new(cwd)
+            .join(p)
+            .to_string_lossy()
+            .to_string()
     };
     Some(Target::File(full))
 }
@@ -270,7 +328,10 @@ fn open_with_default_app(target: &str) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        let _ = std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", target]).creation_flags(0x0800_0000).spawn();
+        let _ = std::process::Command::new("rundll32")
+            .args(["url.dll,FileProtocolHandler", target])
+            .creation_flags(0x0800_0000)
+            .spawn();
     }
     #[cfg(not(windows))]
     {
@@ -351,25 +412,31 @@ def add(a, b):
             }
         }
     });
-    timer.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(40), move || {
-        if pos.get() == 0 && DEMO_STARTED.with(|d| !d.get()) {
-            // wait for the answer to be started (6 s)
-            let _ = ();
-        }
-        let Some(app) = weak.upgrade() else { return };
-        if !DEMO_STARTED.with(|d| d.get()) {
-            return;
-        }
-        let i = pos.get();
-        if i >= chars.len() {
-            STATE.with(|s| crate::events::apply(&app, s, Event::TurnDone { interrupted: false }));
-            return;
-        }
-        let j = (i + 7).min(chars.len());
-        let piece: String = chars[i..j].iter().collect();
-        pos.set(j);
-        STATE.with(|s| crate::events::apply(&app, s, Event::Delta(piece)));
-    });
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(40),
+        move || {
+            if pos.get() == 0 && DEMO_STARTED.with(|d| !d.get()) {
+                // wait for the answer to be started (6 s)
+                let _ = ();
+            }
+            let Some(app) = weak.upgrade() else { return };
+            if !DEMO_STARTED.with(|d| d.get()) {
+                return;
+            }
+            let i = pos.get();
+            if i >= chars.len() {
+                STATE.with(|s| {
+                    crate::events::apply(&app, s, Event::TurnDone { interrupted: false })
+                });
+                return;
+            }
+            let j = (i + 7).min(chars.len());
+            let piece: String = chars[i..j].iter().collect();
+            pos.set(j);
+            STATE.with(|s| crate::events::apply(&app, s, Event::Delta(piece)));
+        },
+    );
     DEMO_TIMERS.with(|t| t.borrow_mut().extend([timer, t2]));
     let _ = DEMO_STARTED.with(|d| d.set(false));
     let weak2 = app.as_weak();
@@ -383,7 +450,10 @@ def add(a, b):
 }
 
 pub(crate) fn register(app: &AppWindow) {
-    if std::env::var("INOCODE_GUI_DEMO").map(|v| v == "md").unwrap_or(false) {
+    if std::env::var("INOCODE_GUI_DEMO")
+        .map(|v| v == "md")
+        .unwrap_or(false)
+    {
         demo(app);
     }
     let weak = app.as_weak();
@@ -417,16 +487,37 @@ mod tests {
 
     #[test]
     fn web_and_file_links() {
-        assert_eq!(link_target("https://example.com/a?b=1#c", ""), Some(Target::Web("https://example.com/a?b=1#c".into())));
-        assert_eq!(link_target("mailto:a@b.c", ""), Some(Target::Web("mailto:a@b.c".into())));
-        assert_eq!(link_target("D:\\work\\a.rs", "x"), Some(Target::File("D:\\work\\a.rs".into())));
-        assert_eq!(link_target("file:///C:/dir/a%20b.txt", ""), Some(Target::File("C:/dir/a b.txt".into())));
+        assert_eq!(
+            link_target("https://example.com/a?b=1#c", ""),
+            Some(Target::Web("https://example.com/a?b=1#c".into()))
+        );
+        assert_eq!(
+            link_target("mailto:a@b.c", ""),
+            Some(Target::Web("mailto:a@b.c".into()))
+        );
+        assert_eq!(
+            link_target("D:\\work\\a.rs", "x"),
+            Some(Target::File("D:\\work\\a.rs".into()))
+        );
+        assert_eq!(
+            link_target("file:///C:/dir/a%20b.txt", ""),
+            Some(Target::File("C:/dir/a b.txt".into()))
+        );
         // a position after the path is dropped
-        assert_eq!(link_target("D:\\work\\a.rs:12:5", ""), Some(Target::File("D:\\work\\a.rs".into())));
-        assert_eq!(link_target("/home/u/a.rs#L10", ""), Some(Target::File("/home/u/a.rs".into())));
+        assert_eq!(
+            link_target("D:\\work\\a.rs:12:5", ""),
+            Some(Target::File("D:\\work\\a.rs".into()))
+        );
+        assert_eq!(
+            link_target("/home/u/a.rs#L10", ""),
+            Some(Target::File("/home/u/a.rs".into()))
+        );
         // relative to the working folder
         let rel = link_target("src/main.rs:42", "D:\\proj").unwrap();
-        assert!(matches!(&rel, Target::File(p) if p.starts_with("D:\\proj") && p.ends_with("main.rs")), "{rel:?}");
+        assert!(
+            matches!(&rel, Target::File(p) if p.starts_with("D:\\proj") && p.ends_with("main.rs")),
+            "{rel:?}"
+        );
         assert_eq!(link_target("ftp://x", ""), None);
         assert_eq!(link_target("  ", ""), None);
     }

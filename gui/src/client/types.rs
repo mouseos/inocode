@@ -3,7 +3,6 @@
 use serde_json::Value;
 use std::sync::mpsc::Sender;
 
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Level {
     Info,
@@ -157,7 +156,11 @@ impl Perm {
     pub(super) fn reviewer(self, turn: bool) -> Option<&'static str> {
         match self {
             Perm::Server => None,
-            Perm::Guardian => Some(if turn { "auto_review" } else { "guardian_subagent" }),
+            Perm::Guardian => Some(if turn {
+                "auto_review"
+            } else {
+                "guardian_subagent"
+            }),
             Perm::Ask | Perm::Full => Some("user"),
         }
     }
@@ -210,19 +213,41 @@ impl Settings {
     /// "Custom": the values read from the server's configuration.
     /// Writing is meant: workspace-write or full access.
     pub fn wants_write(&self) -> bool {
-        matches!(self.permission(false).1.as_deref(), Some("workspace-write") | Some("danger-full-access"))
+        matches!(
+            self.permission(false).1.as_deref(),
+            Some("workspace-write") | Some("danger-full-access")
+        )
     }
 
-    pub(super) fn permission(&self, turn: bool) -> (Option<String>, Option<String>, Option<&'static str>) {
-        let ok = |list: &Option<Vec<String>>, v: &str| list.as_ref().map(|l| l.iter().any(|x| x == v)).unwrap_or(true);
+    pub(super) fn permission(
+        &self,
+        turn: bool,
+    ) -> (Option<String>, Option<String>, Option<&'static str>) {
+        let ok = |list: &Option<Vec<String>>, v: &str| {
+            list.as_ref()
+                .map(|l| l.iter().any(|x| x == v))
+                .unwrap_or(true)
+        };
         let perm = match self.perm {
             Some(p) => p,
-            None if ok(&self.allowed_policies, "on-request") && ok(&self.allowed_sandboxes, "workspace-write") => Perm::Ask,
+            None if ok(&self.allowed_policies, "on-request")
+                && ok(&self.allowed_sandboxes, "workspace-write") =>
+            {
+                Perm::Ask
+            }
             None => Perm::Server,
         };
         match perm {
-            Perm::Server => (self.server_policy.clone(), self.server_sandbox.clone(), None),
-            p => (p.policy().map(str::to_string), p.sandbox_mode().map(str::to_string), p.reviewer(turn)),
+            Perm::Server => (
+                self.server_policy.clone(),
+                self.server_sandbox.clone(),
+                None,
+            ),
+            p => (
+                p.policy().map(str::to_string),
+                p.sandbox_mode().map(str::to_string),
+                p.reviewer(turn),
+            ),
         }
     }
 }
@@ -271,48 +296,98 @@ pub struct ApprovalInfo {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
     Models(Vec<ModelInfo>),
-    Account { logged_in: bool, label: String },
+    Account {
+        logged_in: bool,
+        label: String,
+    },
     /// Context usage of the active thread (percent of the window) and a text summary.
-    Usage { percent: i32, text: String },
+    Usage {
+        percent: i32,
+        text: String,
+    },
     RateLimits(String),
     /// Cumulative token totals of the thread (total, last).
-    TokenTotals { total: i64, last_total: i64, last_output: i64 },
+    TokenTotals {
+        total: i64,
+        last_total: i64,
+        last_output: i64,
+    },
     /// The same report, split: the thread's totals of input, cached input and output tokens.
-    TokenSplit { input: i64, cached: i64, output: i64, total: i64 },
+    TokenSplit {
+        input: i64,
+        cached: i64,
+        output: i64,
+        total: i64,
+    },
     /// configRequirements/read: allowed approval policies / sandbox modes (None = unrestricted).
-    Requirements { policies: Option<Vec<String>>, sandboxes: Option<Vec<String>> },
+    Requirements {
+        policies: Option<Vec<String>>,
+        sandboxes: Option<Vec<String>>,
+    },
     /// thread.daybreakEnabled as stored by the server.
     Daybreak(bool),
     /// What the server reports for the thread that was just started or resumed.
-    Applied { model: String, effort: String, approval: String, sandbox: String, reviewer: String, cwd: String },
+    Applied {
+        model: String,
+        effort: String,
+        approval: String,
+        sandbox: String,
+        reviewer: String,
+        cwd: String,
+    },
     Status(String, Level),
     Threads(Vec<ThreadInfo>),
-    ThreadActive { id: String, title: String },
+    ThreadActive {
+        id: String,
+        title: String,
+    },
     /// Replace the conversation (new or resumed thread).
     History(Vec<Msg>),
     AssistantStart,
     Delta(String),
     /// Insert or update a command / tool row.
-    Tool { id: String, text: String, detail: String },
+    Tool {
+        id: String,
+        text: String,
+        detail: String,
+    },
     /// Streamed text for the body of a tool row (command output, reasoning summary, plan text).
-    ToolDelta { id: String, delta: String },
+    ToolDelta {
+        id: String,
+        delta: String,
+    },
     /// A row that is not an item: the turn's plan, the turn's file diff, a warning.
-    Note { id: String, text: String, detail: String },
+    Note {
+        id: String,
+        text: String,
+        detail: String,
+    },
     TurnStarted,
-    TurnDone { interrupted: bool },
+    TurnDone {
+        interrupted: bool,
+    },
     /// A request that needs an answer: command, file change, extra permissions, or an MCP
     /// server asking for input (decline or continue only).
     Approval(ApprovalInfo),
     /// Questions from the agent (item/tool/requestUserInput).
-    Questions { key: String, items: Vec<QuestionInfo> },
+    Questions {
+        key: String,
+        items: Vec<QuestionInfo>,
+    },
     ApprovalResolved(String),
     Error(String),
     /// Which transport is in use ("WS" or "stdio").
     Transport(String),
     /// Response to a Command::Rpc (the tag is the caller's); the error is the JSON-RPC message.
-    Rpc { tag: String, result: Result<Value, String> },
+    Rpc {
+        tag: String,
+        result: Result<Value, String>,
+    },
     /// A server notification the client does not handle itself (the `inocode/*` ones).
-    Notify { method: String, params: Value },
+    Notify {
+        method: String,
+        params: Value,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -362,16 +437,29 @@ pub enum Command {
     /// the answer comes back as the rpc event "slash.approve".
     ApproveDenied,
     /// `key` names the answer: it comes back as the rpc event "prompt.steer:<key>".
-    Steer { key: String, text: String },
+    Steer {
+        key: String,
+        text: String,
+    },
     /// Answers to an item/tool/requestUserInput request: (question id, answers).
-    Answer { key: String, answers: Vec<(String, Vec<String>)> },
-    Approve { key: String, decision: Decision },
+    Answer {
+        key: String,
+        answers: Vec<(String, Vec<String>)>,
+    },
+    Approve {
+        key: String,
+        decision: Decision,
+    },
     SwitchTransport,
     /// Reconnect now (do not wait for the retry timer).
     Reconnect,
     /// Generic request for the screen tabs; answered with Event::Rpc.
     #[allow(dead_code)]
-    Rpc { tag: String, method: String, params: Value },
+    Rpc {
+        tag: String,
+        method: String,
+        params: Value,
+    },
     Quit,
 }
 

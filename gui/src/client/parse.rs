@@ -1,8 +1,8 @@
 //! JSON parsing and request-parameter builders.
 
+use super::*;
 use serde_json::{json, Value};
 use std::process::Command as Proc;
-use super::*;
 
 // ------------------------------------------------------------------ helpers
 
@@ -33,12 +33,20 @@ pub fn tool_text(item: &Value) -> Option<String> {
 
 /// The lines of a text as one line: each line break (and the spaces around it) is one space.
 pub fn one_line(text: &str) -> String {
-    text.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ")
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn tool_text_lines(item: &Value) -> Option<String> {
     let status = status_label(item.get("status").and_then(Value::as_str).unwrap_or(""));
-    let suffix = if status.is_empty() { String::new() } else { format!(" — {status}") };
+    let suffix = if status.is_empty() {
+        String::new()
+    } else {
+        format!(" — {status}")
+    };
     match item.get("type").and_then(Value::as_str)? {
         "commandExecution" => {
             let inner = shell_inner(item.get("command").and_then(Value::as_str).unwrap_or(""));
@@ -52,20 +60,32 @@ fn tool_text_lines(item: &Value) -> Option<String> {
             Some(format!("実行: {cmd}{suffix}{exit}"))
         }
         "fileChange" => {
-            let n = item.get("changes").and_then(Value::as_array).map(Vec::len).unwrap_or(0);
+            let n = item
+                .get("changes")
+                .and_then(Value::as_array)
+                .map(Vec::len)
+                .unwrap_or(0);
             Some(format!("ファイル変更 {n} 件{suffix}"))
         }
         "mcpToolCall" => {
             let server = item.get("server").and_then(Value::as_str).unwrap_or("");
             let tool = item.get("tool").and_then(Value::as_str).unwrap_or("");
-            Some(if tool == "exec" { exec_text(item) } else { format!("ツール {server}/{tool}{suffix}") })
+            Some(if tool == "exec" {
+                exec_text(item)
+            } else {
+                format!("ツール {server}/{tool}{suffix}")
+            })
         }
         "dynamicToolCall" => {
             let tool = item.get("tool").and_then(Value::as_str).unwrap_or("");
             if let Some(text) = own_tool_text(item) {
                 return Some(text);
             }
-            Some(if tool == "exec" { exec_text(item) } else { format!("ツール {tool}{suffix}") })
+            Some(if tool == "exec" {
+                exec_text(item)
+            } else {
+                format!("ツール {tool}{suffix}")
+            })
         }
         // Claude: "Thinking…" while it runs, "Thought for {s}s" afterwards; no seconds when they
         // round to 0 (Codex: "Thinking" / "Thought for {elapsed}" / "Thought").
@@ -75,7 +95,8 @@ fn tool_text_lines(item: &Value) -> Option<String> {
                 (Some(a), Some(b)) if b >= a => Some(((b - a) + 500) / 1000),
                 _ => None,
             };
-            let done = secs.is_some() || item.get("status").and_then(Value::as_str) == Some("completed");
+            let done =
+                secs.is_some() || item.get("status").and_then(Value::as_str) == Some("completed");
             Some(match secs {
                 _ if !done => "思考しています…".to_string(),
                 Some(s) if s >= 1 => format!("{s}秒間思考しました"),
@@ -99,8 +120,18 @@ fn tool_text_lines(item: &Value) -> Option<String> {
             let failed = item.get("status").and_then(Value::as_str) == Some("failed");
             let given = |k: &str| item.get(k).map(|v| !v.is_null()).unwrap_or(false);
             let done = failed || given("results") || given("action") || !q.is_empty();
-            let act = |k: &str| item.pointer(&format!("/action/{k}")).and_then(Value::as_str).unwrap_or("");
-            let with = |label: &str, what: &str| if what.is_empty() { label.to_string() } else { format!("{label}: {what}") };
+            let act = |k: &str| {
+                item.pointer(&format!("/action/{k}"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+            };
+            let with = |label: &str, what: &str| {
+                if what.is_empty() {
+                    label.to_string()
+                } else {
+                    format!("{label}: {what}")
+                }
+            };
             // What is searched: the item's `tool` (an older server has none: the web).
             let target = match item.get("tool").and_then(Value::as_str) {
                 Some("shopping_search") => "ショッピング",
@@ -119,25 +150,43 @@ fn tool_text_lines(item: &Value) -> Option<String> {
                 }
             })
         }
-        "imageView" => Some(format!("画像を表示: {}", item.get("path").and_then(Value::as_str).unwrap_or(""))),
+        "imageView" => Some(format!(
+            "画像を表示: {}",
+            item.get("path").and_then(Value::as_str).unwrap_or("")
+        )),
         "collabAgentToolCall" => {
             let states = item.get("agentsStates").and_then(Value::as_object);
             let count = |want: &[&str]| {
                 states
-                    .map(|m| m.values().filter(|v| want.contains(&v.get("status").and_then(Value::as_str).unwrap_or(""))).count())
+                    .map(|m| {
+                        m.values()
+                            .filter(|v| {
+                                want.contains(
+                                    &v.get("status").and_then(Value::as_str).unwrap_or(""),
+                                )
+                            })
+                            .count()
+                    })
                     .unwrap_or(0)
             };
             let done = item.get("status").and_then(Value::as_str) != Some("inProgress");
-            Some(match item.get("tool").and_then(Value::as_str).unwrap_or("") {
-                "spawnAgent" => "サブエージェントを起動".to_string(),
-                "wait" if done => format!("待機が完了 ({} 件完了)", count(&["completed", "errored", "shutdown", "interrupted"])),
-                "wait" => format!("待機中 ({} 件実行中)", count(&["running", "pendingInit"])),
-                "sendInput" | "sendMessage" | "followupTask" => "サブエージェントへメッセージを送信".to_string(),
-                "closeAgent" => "サブエージェントを終了".to_string(),
-                "interruptAgent" => "サブエージェントを中断".to_string(),
-                "resumeAgent" => "サブエージェントを再開".to_string(),
-                _ => "サブエージェントの一覧".to_string(),
-            })
+            Some(
+                match item.get("tool").and_then(Value::as_str).unwrap_or("") {
+                    "spawnAgent" => "サブエージェントを起動".to_string(),
+                    "wait" if done => format!(
+                        "待機が完了 ({} 件完了)",
+                        count(&["completed", "errored", "shutdown", "interrupted"])
+                    ),
+                    "wait" => format!("待機中 ({} 件実行中)", count(&["running", "pendingInit"])),
+                    "sendInput" | "sendMessage" | "followupTask" => {
+                        "サブエージェントへメッセージを送信".to_string()
+                    }
+                    "closeAgent" => "サブエージェントを終了".to_string(),
+                    "interruptAgent" => "サブエージェントを中断".to_string(),
+                    "resumeAgent" => "サブエージェントを再開".to_string(),
+                    _ => "サブエージェントの一覧".to_string(),
+                },
+            )
         }
         "subAgentActivity" => {
             let path = item.get("agentPath").and_then(Value::as_str).unwrap_or("");
@@ -178,9 +227,23 @@ fn snake(s: &str) -> String {
 pub fn guardian_event(p: &Value) -> Value {
     fn conv(v: &Value, key: &str) -> Value {
         match v {
-            Value::Object(m) => Value::Object(m.iter().map(|(k, x)| (snake(k), conv(x, k))).collect()),
+            Value::Object(m) => {
+                Value::Object(m.iter().map(|(k, x)| (snake(k), conv(x, k))).collect())
+            }
             Value::Array(a) => Value::Array(a.iter().map(|x| conv(x, key)).collect()),
-            Value::String(s) if matches!(key, "type" | "source" | "status" | "decisionSource" | "riskLevel" | "userAuthorization") => Value::String(snake(s)),
+            Value::String(s)
+                if matches!(
+                    key,
+                    "type"
+                        | "source"
+                        | "status"
+                        | "decisionSource"
+                        | "riskLevel"
+                        | "userAuthorization"
+                ) =>
+            {
+                Value::String(snake(s))
+            }
             other => other.clone(),
         }
     }
@@ -218,9 +281,20 @@ pub fn clean_title(raw: &str) -> Option<String> {
         .and_then(|v| v.get("title").and_then(Value::as_str).map(str::to_string))
         .unwrap_or_else(|| {
             // No JSON: the first line that is not a fence.
-            raw.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with("```")).unwrap_or("").to_string()
+            raw.lines()
+                .map(str::trim)
+                .find(|l| !l.is_empty() && !l.starts_with("```"))
+                .unwrap_or("")
+                .to_string()
         });
-    let t = text.trim().trim_matches(|c: char| matches!(c, '"' | '\'' | '「' | '」' | '『' | '』' | '“' | '”' | '`')).trim().trim_end_matches('。').trim();
+    let t = text
+        .trim()
+        .trim_matches(|c: char| {
+            matches!(c, '"' | '\'' | '「' | '」' | '『' | '』' | '“' | '”' | '`')
+        })
+        .trim()
+        .trim_end_matches('。')
+        .trim();
     if t.is_empty() {
         None
     } else {
@@ -235,7 +309,12 @@ pub fn unescape_command(cmd: &str) -> String {
     let mut prev: Option<char> = None;
     let mut it = cmd.chars().peekable();
     while let Some(c) = it.next() {
-        if c == '\\' && it.peek() == Some(&'\\') && prev.map(|p| !p.is_whitespace() && p != '"' && p != '\'' && p != '\\').unwrap_or(false) {
+        if c == '\\'
+            && it.peek() == Some(&'\\')
+            && prev
+                .map(|p| !p.is_whitespace() && p != '"' && p != '\'' && p != '\\')
+                .unwrap_or(false)
+        {
             it.next();
         }
         out.push(c);
@@ -261,7 +340,9 @@ pub fn shell_inner(cmd: &str) -> String {
             Some((s[..end].to_string(), &s[end..]))
         }
     }
-    let Some((exe, mut rest)) = word(&cmd) else { return cmd };
+    let Some((exe, mut rest)) = word(&cmd) else {
+        return cmd;
+    };
     let base = exe.rsplit(['\\', '/']).next().unwrap_or("").to_lowercase();
     let base = base.trim_end_matches(".exe");
     if !matches!(base, "powershell" | "pwsh" | "cmd" | "bash" | "sh" | "zsh") {
@@ -269,17 +350,32 @@ pub fn shell_inner(cmd: &str) -> String {
     }
     while let Some((w, after)) = word(rest) {
         let l = w.to_lowercase();
-        if matches!(l.as_str(), "-command" | "-c" | "-lc" | "-cl" | "-ic" | "-ilc" | "/c" | "/k") {
+        if matches!(
+            l.as_str(),
+            "-command" | "-c" | "-lc" | "-cl" | "-ic" | "-ilc" | "/c" | "/k"
+        ) {
             let inner = after.trim();
             let quoted = inner.len() >= 2
-                && ((inner.starts_with('\'') && inner.ends_with('\'')) || (inner.starts_with('"') && inner.ends_with('"')));
-            return if quoted { inner[1..inner.len() - 1].to_string() } else { inner.to_string() };
+                && ((inner.starts_with('\'') && inner.ends_with('\''))
+                    || (inner.starts_with('"') && inner.ends_with('"')));
+            return if quoted {
+                inner[1..inner.len() - 1].to_string()
+            } else {
+                inner.to_string()
+            };
         }
         if !(l.starts_with('-') || l.starts_with('/')) {
             return cmd;
         }
         // These flags take a value.
-        rest = if matches!(l.as_str(), "-executionpolicy" | "-windowstyle" | "-workingdirectory") { word(after).map(|x| x.1).unwrap_or(after) } else { after };
+        rest = if matches!(
+            l.as_str(),
+            "-executionpolicy" | "-windowstyle" | "-workingdirectory"
+        ) {
+            word(after).map(|x| x.1).unwrap_or(after)
+        } else {
+            after
+        };
     }
     cmd
 }
@@ -337,7 +433,12 @@ pub fn file_changes_diff(changes: &Value) -> String {
 
 /// The body shown when a tool row is expanded.
 pub fn tool_detail(item: &Value) -> String {
-    let text = |k: &str| item.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+    let text = |k: &str| {
+        item.get(k)
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string()
+    };
     match item.get("type").and_then(Value::as_str).unwrap_or("") {
         "commandExecution" => {
             // The whole line, wrapper included, is in the body.
@@ -349,7 +450,10 @@ pub fn tool_detail(item: &Value) -> String {
                 format!("$ {full}\n{out}")
             }
         }
-        "fileChange" => item.get("changes").map(file_changes_diff).unwrap_or_default(),
+        "fileChange" => item
+            .get("changes")
+            .map(file_changes_diff)
+            .unwrap_or_default(),
         "mcpToolCall" | "dynamicToolCall" => {
             let mut out = String::new();
             if let Some(a) = item.get("arguments").filter(|a| !a.is_null()) {
@@ -368,18 +472,37 @@ pub fn tool_detail(item: &Value) -> String {
             let join = |k: &str| {
                 item.get(k)
                     .and_then(Value::as_array)
-                    .map(|a| a.iter().filter_map(Value::as_str).filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n\n"))
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(Value::as_str)
+                            .filter(|s| !s.is_empty())
+                            .collect::<Vec<_>>()
+                            .join("\n\n")
+                    })
                     .unwrap_or_default()
             };
             let summary = join("summary");
-            if summary.is_empty() { join("content") } else { summary }
+            if summary.is_empty() {
+                join("content")
+            } else {
+                summary
+            }
         }
         "webSearch" => {
             let mut out: Vec<String> = Vec::new();
-            if let Some(p) = item.get("provider").and_then(Value::as_str).filter(|p| !p.is_empty()) {
+            if let Some(p) = item
+                .get("provider")
+                .and_then(Value::as_str)
+                .filter(|p| !p.is_empty())
+            {
                 out.push(format!("提供元: {p}"));
             }
-            for r in item.get("results").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]) {
+            for r in item
+                .get("results")
+                .and_then(Value::as_array)
+                .map(Vec::as_slice)
+                .unwrap_or(&[])
+            {
                 let s = |k: &str| r.get(k).and_then(Value::as_str).unwrap_or("");
                 let mut block = s("title").to_string();
                 for part in [s("url"), s("snippet")] {
@@ -414,9 +537,17 @@ pub fn tool_detail(item: &Value) -> String {
 }
 
 pub(super) fn thread_title(thread: &Value) -> String {
-    let name = thread.get("name").and_then(Value::as_str).unwrap_or("").trim();
+    let name = thread
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
     let text = if name.is_empty() {
-        thread.get("preview").and_then(Value::as_str).unwrap_or("").trim()
+        thread
+            .get("preview")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
     } else {
         name
     };
@@ -438,12 +569,24 @@ pub fn parse_threads(result: &Value) -> Vec<ThreadInfo> {
                 .filter_map(|t| {
                     let id = t.get("id")?.as_str()?.to_string();
                     let read = states.and_then(|s| s.get(&id));
-                    let unread = read.and_then(|r| r.get("firstUnread")).map(|v| !v.is_null()).unwrap_or(false);
-                    let revision = read.and_then(|r| r.get("revision")).and_then(Value::as_str).unwrap_or("").to_string();
-                    let pinned = t.pointer("/section/name").and_then(Value::as_str) == Some("Pinned");
+                    let unread = read
+                        .and_then(|r| r.get("firstUnread"))
+                        .map(|v| !v.is_null())
+                        .unwrap_or(false);
+                    let revision = read
+                        .and_then(|r| r.get("revision"))
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string();
+                    let pinned =
+                        t.pointer("/section/name").and_then(Value::as_str) == Some("Pinned");
                     let flags = t.pointer("/status/activeFlags").and_then(Value::as_array);
                     let waiting = flags
-                        .map(|f| f.iter().filter_map(Value::as_str).any(|x| x.starts_with("waitingOn")))
+                        .map(|f| {
+                            f.iter()
+                                .filter_map(Value::as_str)
+                                .any(|x| x.starts_with("waitingOn"))
+                        })
                         .unwrap_or(false);
                     let status = match t.pointer("/status/type").and_then(Value::as_str) {
                         Some("active") if waiting => 4,
@@ -453,13 +596,21 @@ pub fn parse_threads(result: &Value) -> Vec<ThreadInfo> {
                     };
                     Some(ThreadInfo {
                         title: thread_title(t),
-                        cwd: t.get("cwd").and_then(Value::as_str).unwrap_or("").to_string(),
+                        cwd: t
+                            .get("cwd")
+                            .and_then(Value::as_str)
+                            .unwrap_or("")
+                            .to_string(),
                         id,
                         pinned,
                         unread,
                         revision,
                         status,
-                        parent: t.get("parentThreadId").and_then(Value::as_str).unwrap_or("").to_string(),
+                        parent: t
+                            .get("parentThreadId")
+                            .and_then(Value::as_str)
+                            .unwrap_or("")
+                            .to_string(),
                     })
                 })
                 .collect()
@@ -469,10 +620,25 @@ pub fn parse_threads(result: &Value) -> Vec<ThreadInfo> {
 
 pub fn history_from_thread(thread: &Value) -> Vec<Msg> {
     let mut out = Vec::new();
-    let turns = thread.get("turns").and_then(Value::as_array).cloned().unwrap_or_default();
+    let turns = thread
+        .get("turns")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
     for turn in turns {
-        let turn_id = turn.get("id").and_then(Value::as_str).unwrap_or("").to_string();
-        for (item_index, item) in turn.get("items").and_then(Value::as_array).cloned().unwrap_or_default().into_iter().enumerate() {
+        let turn_id = turn
+            .get("id")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        for (item_index, item) in turn
+            .get("items")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+            .into_iter()
+            .enumerate()
+        {
             let item_index = item_index as i32;
             let id = item_id(&item).unwrap_or_default();
             match item.get("type").and_then(Value::as_str) {
@@ -488,15 +654,40 @@ pub fn history_from_thread(thread: &Value) -> Vec<Msg> {
                                 .join("\n")
                         })
                         .unwrap_or_default();
-                    out.push(Msg { id, role: "user".into(), text, detail: String::new(), turn_id: turn_id.clone(), item_index });
+                    out.push(Msg {
+                        id,
+                        role: "user".into(),
+                        text,
+                        detail: String::new(),
+                        turn_id: turn_id.clone(),
+                        item_index,
+                    });
                 }
                 Some("agentMessage") => {
-                    let text = item.get("text").and_then(Value::as_str).unwrap_or("").to_string();
-                    out.push(Msg { id, role: "assistant".into(), text, detail: String::new(), turn_id: turn_id.clone(), item_index });
+                    let text = item
+                        .get("text")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string();
+                    out.push(Msg {
+                        id,
+                        role: "assistant".into(),
+                        text,
+                        detail: String::new(),
+                        turn_id: turn_id.clone(),
+                        item_index,
+                    });
                 }
                 _ => {
                     if let Some(text) = tool_text(&item) {
-                        out.push(Msg { id, role: "tool".into(), text, detail: tool_detail(&item), turn_id: turn_id.clone(), item_index });
+                        out.push(Msg {
+                            id,
+                            role: "tool".into(),
+                            text,
+                            detail: tool_detail(&item),
+                            turn_id: turn_id.clone(),
+                            item_index,
+                        });
                     }
                 }
             }
@@ -510,7 +701,13 @@ pub fn history_from_thread(thread: &Value) -> Vec<Msg> {
 pub fn own_tool_text(item: &Value) -> Option<String> {
     let tool = item.get("tool").and_then(Value::as_str)?;
     let args = item.get("arguments").cloned().unwrap_or(Value::Null);
-    let arg = |k: &str| args.get(k).and_then(Value::as_str).map(str::trim).unwrap_or("").to_string();
+    let arg = |k: &str| {
+        args.get(k)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .unwrap_or("")
+            .to_string()
+    };
     let output: Value = item
         .get("contentItems")
         .and_then(Value::as_array)
@@ -520,7 +717,11 @@ pub fn own_tool_text(item: &Value) -> Option<String> {
     let count = output.get("count").and_then(Value::as_u64);
     let with = |what: &str, q: String| {
         let n = count.map(|n| format!(" — {n} 件")).unwrap_or_default();
-        if q.is_empty() { format!("{what}{n}") } else { format!("{what}: {q}{n}") }
+        if q.is_empty() {
+            format!("{what}{n}")
+        } else {
+            format!("{what}: {q}{n}")
+        }
     };
     Some(match tool {
         "search_knowledge" => with("知識を検索しました", arg("query")),
@@ -551,8 +752,14 @@ fn group_evidence(rows: Vec<Msg>) -> Vec<Msg> {
     let flush = |run: &mut Vec<Msg>, out: &mut Vec<Msg>| {
         if run.len() > 1 {
             let mut first = run[0].clone();
-            first.detail = run.iter().map(|m| format!("- {}", m.text.trim_start_matches(ONE))).collect::<Vec<_>>().join("
-");
+            first.detail = run
+                .iter()
+                .map(|m| format!("- {}", m.text.trim_start_matches(ONE)))
+                .collect::<Vec<_>>()
+                .join(
+                    "
+",
+                );
             first.text = format!("根拠を {} 件記録しました", run.len());
             out.push(first);
         } else {
@@ -659,7 +866,12 @@ pub(super) fn turn_overrides(s: &Settings, with_permissions: bool, params: &mut 
     }
     if let Some(m) = &s.model {
         params["model"] = json!(m);
-        if let Some(program) = s.programs.iter().find(|x| &x.id == m).and_then(|x| x.program_for(s.daybreak)) {
+        if let Some(program) = s
+            .programs
+            .iter()
+            .find(|x| &x.id == m)
+            .and_then(|x| x.program_for(s.daybreak))
+        {
             params["cyberAccessProgram"] = json!(program);
         }
     }
@@ -675,11 +887,21 @@ pub(super) fn turn_overrides(s: &Settings, with_permissions: bool, params: &mut 
     }
     // Without this the model's default decides, and that is "none" for the models of the catalog:
     // no summary of the thinking is asked for, so there is nothing to show.
-    params["summary"] = json!(s.summary.as_deref().filter(|v| !v.is_empty()).unwrap_or("auto"));
+    params["summary"] = json!(s
+        .summary
+        .as_deref()
+        .filter(|v| !v.is_empty())
+        .unwrap_or("auto"));
 }
 
 pub(super) fn applied(result: &Value) -> Event {
-    let text = |p: &str| result.pointer(p).and_then(Value::as_str).unwrap_or("").to_string();
+    let text = |p: &str| {
+        result
+            .pointer(p)
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string()
+    };
     let approval = match result.get("approvalPolicy") {
         Some(Value::String(s)) => s.clone(),
         Some(v) if !v.is_null() => "granular".to_string(),
@@ -702,8 +924,16 @@ pub fn parse_models(result: &Value) -> Vec<ModelInfo> {
         .map(|list| {
             list.iter()
                 .filter_map(|m| {
-                    let id = m.get("model").or_else(|| m.get("id"))?.as_str()?.to_string();
-                    let name = m.get("displayName").and_then(Value::as_str).unwrap_or(&id).to_string();
+                    let id = m
+                        .get("model")
+                        .or_else(|| m.get("id"))?
+                        .as_str()?
+                        .to_string();
+                    let name = m
+                        .get("displayName")
+                        .and_then(Value::as_str)
+                        .unwrap_or(&id)
+                        .to_string();
                     let efforts = m
                         .get("supportedReasoningEfforts")
                         .and_then(Value::as_array)
@@ -714,16 +944,28 @@ pub fn parse_models(result: &Value) -> Vec<ModelInfo> {
                                 .collect()
                         })
                         .unwrap_or_default();
-                    let default_effort =
-                        m.get("defaultReasoningEffort").and_then(Value::as_str).unwrap_or("").to_string();
+                    let default_effort = m
+                        .get("defaultReasoningEffort")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string();
                     let programs = m
                         .pointer("/availableAccessPrograms/cyber")
                         .and_then(Value::as_array)
-                        .map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect())
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(Value::as_str)
+                                .map(str::to_string)
+                                .collect()
+                        })
                         .unwrap_or_default();
                     let hidden = m.get("hidden").and_then(Value::as_bool).unwrap_or(false);
                     let is_default = m.get("isDefault").and_then(Value::as_bool).unwrap_or(false);
-                    let description = m.get("description").and_then(Value::as_str).unwrap_or("").to_string();
+                    let description = m
+                        .get("description")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string();
                     let service_tiers = m
                         .get("serviceTiers")
                         .and_then(Value::as_array)
@@ -732,16 +974,29 @@ pub fn parse_models(result: &Value) -> Vec<ModelInfo> {
                                 .filter_map(|t| {
                                     Some((
                                         t.get("id")?.as_str()?.to_string(),
-                                        t.get("name").and_then(Value::as_str).unwrap_or("").to_string(),
-                                        t.get("description").and_then(Value::as_str).unwrap_or("").to_string(),
+                                        t.get("name")
+                                            .and_then(Value::as_str)
+                                            .unwrap_or("")
+                                            .to_string(),
+                                        t.get("description")
+                                            .and_then(Value::as_str)
+                                            .unwrap_or("")
+                                            .to_string(),
                                     ))
                                 })
                                 .collect()
                         })
                         .unwrap_or_default();
-                    let default_service_tier =
-                        m.get("defaultServiceTier").and_then(Value::as_str).map(str::to_string);
-                    let provider = m.get("modelProvider").and_then(Value::as_str).filter(|p| !p.is_empty()).unwrap_or("openai").to_string();
+                    let default_service_tier = m
+                        .get("defaultServiceTier")
+                        .and_then(Value::as_str)
+                        .map(str::to_string);
+                    let provider = m
+                        .get("modelProvider")
+                        .and_then(Value::as_str)
+                        .filter(|p| !p.is_empty())
+                        .unwrap_or("openai")
+                        .to_string();
                     Some(ModelInfo {
                         id,
                         provider,
@@ -768,14 +1023,34 @@ pub fn parse_models(result: &Value) -> Vec<ModelInfo> {
 pub fn parse_account(result: &Value) -> (bool, String) {
     match result.pointer("/account/type").and_then(Value::as_str) {
         Some("chatgpt") => {
-            let plan = result.pointer("/account/planType").and_then(Value::as_str).unwrap_or("");
-            (true, if plan.is_empty() { "アカウント".to_string() } else { plan.to_string() })
+            let plan = result
+                .pointer("/account/planType")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            (
+                true,
+                if plan.is_empty() {
+                    "アカウント".to_string()
+                } else {
+                    plan.to_string()
+                },
+            )
         }
         Some("apiKey") => (true, "API キー".to_string()),
         Some(_) => (true, "アカウント".to_string()),
         None => {
-            let need = result.get("requiresOpenaiAuth").and_then(Value::as_bool).unwrap_or(true);
-            (!need, if need { "未ログイン".to_string() } else { "ローカル".to_string() })
+            let need = result
+                .get("requiresOpenaiAuth")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            (
+                !need,
+                if need {
+                    "未ログイン".to_string()
+                } else {
+                    "ローカル".to_string()
+                },
+            )
         }
     }
 }
@@ -837,7 +1112,10 @@ pub(super) fn approval_result(method: &str, params: &Value, decision: Decision) 
             Decision::Cancel => "cancel",
         };
         // "Allow for this session" of a tool approval: the server is told to remember it.
-        let is_tool = params.pointer("/_meta/codex_approval_kind").and_then(Value::as_str) == Some("mcp_tool_call");
+        let is_tool = params
+            .pointer("/_meta/codex_approval_kind")
+            .and_then(Value::as_str)
+            == Some("mcp_tool_call");
         let meta = match (is_tool, decision) {
             (true, Decision::AcceptForSession) => json!({ "persist": "session" }),
             (true, Decision::AcceptAlways) => json!({ "persist": "always" }),
@@ -847,4 +1125,3 @@ pub(super) fn approval_result(method: &str, params: &Value, decision: Decision) 
     }
     json!({ "decision": decision.wire() })
 }
-

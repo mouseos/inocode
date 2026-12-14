@@ -23,8 +23,14 @@ const PARAM_LABELS: [(&str, &str); 14] = [
     ("advisor.alternation_len", "往復の長さ"),
     ("compaction.reattach_files", "再添付のファイル数"),
     ("compaction.reattach_tokens", "再添付のトークン上限"),
-    ("compaction.max_consecutive_failures", "自動圧縮を止める連続失敗の回数"),
-    ("compaction.preview_bytes", "退避した出力のプレビュー(バイト)"),
+    (
+        "compaction.max_consecutive_failures",
+        "自動圧縮を止める連続失敗の回数",
+    ),
+    (
+        "compaction.preview_bytes",
+        "退避した出力のプレビュー(バイト)",
+    ),
     ("team.speedup_threshold", "複数にする速度向上の閾値"),
     ("team.split_overhead_secs", "分割の所要時間(秒)"),
     ("team.integrate_overhead_secs", "統合の所要時間(秒)"),
@@ -86,14 +92,23 @@ fn parse_params(result: &Value) -> Vec<Param> {
                     let value = x.get("value").map(num_text).unwrap_or_default();
                     Some(Param {
                         key,
-                        kind: x.get("kind").and_then(Value::as_str).unwrap_or("string").to_string(),
+                        kind: x
+                            .get("kind")
+                            .and_then(Value::as_str)
+                            .unwrap_or("string")
+                            .to_string(),
                         default: x.get("default").map(num_text).unwrap_or_default(),
                         edit: value.clone(),
                         value,
                         options: x
                             .get("options")
                             .and_then(Value::as_array)
-                            .map(|o| o.iter().filter_map(Value::as_str).map(str::to_string).collect())
+                            .map(|o| {
+                                o.iter()
+                                    .filter_map(Value::as_str)
+                                    .map(str::to_string)
+                                    .collect()
+                            })
                             .unwrap_or_default(),
                     })
                 })
@@ -107,13 +122,21 @@ fn write_value(kind: &str, text: &str) -> Option<Value> {
     let t = text.trim();
     match kind {
         "int" => t.parse::<i64>().ok().map(Value::from),
-        "float" => t.parse::<f64>().ok().filter(|f| f.is_finite()).map(Value::from),
+        "float" => t
+            .parse::<f64>()
+            .ok()
+            .filter(|f| f.is_finite())
+            .map(Value::from),
         _ => Some(Value::from(t)),
     }
 }
 
 fn param_row(p: &Param) -> ParamRow {
-    let label = PARAM_LABELS.iter().find(|(k, _)| *k == p.key).map(|(_, l)| l.to_string()).unwrap_or_else(|| p.key.clone());
+    let label = PARAM_LABELS
+        .iter()
+        .find(|(k, _)| *k == p.key)
+        .map(|(_, l)| l.to_string())
+        .unwrap_or_else(|| p.key.clone());
     ParamRow {
         key: p.key.as_str().into(),
         label: label.into(),
@@ -126,8 +149,18 @@ fn param_row(p: &Param) -> ParamRow {
         text: p.edit.as_str().into(),
         dirty: p.edit != p.value,
         at_default: p.value == p.default,
-        options: ModelRc::from(Rc::new(VecModel::from(p.options.iter().map(|o| o.as_str().into()).collect::<Vec<slint::SharedString>>()))),
-        option_labels: ModelRc::from(Rc::new(VecModel::from(p.options.iter().map(|o| option_label(o).into()).collect::<Vec<slint::SharedString>>()))),
+        options: ModelRc::from(Rc::new(VecModel::from(
+            p.options
+                .iter()
+                .map(|o| o.as_str().into())
+                .collect::<Vec<slint::SharedString>>(),
+        ))),
+        option_labels: ModelRc::from(Rc::new(VecModel::from(
+            p.options
+                .iter()
+                .map(|o| option_label(o).into())
+                .collect::<Vec<slint::SharedString>>(),
+        ))),
         current: p.value.as_str().into(),
     }
 }
@@ -146,7 +179,12 @@ fn render_params(app: &AppWindow) {
     PARAMS.with(|p| {
         let guard = p.borrow();
         let mut all: Vec<&Param> = guard.iter().collect();
-        all.sort_by_key(|x| PARAM_LABELS.iter().position(|(k, _)| *k == x.key).unwrap_or(usize::MAX));
+        all.sort_by_key(|x| {
+            PARAM_LABELS
+                .iter()
+                .position(|(k, _)| *k == x.key)
+                .unwrap_or(usize::MAX)
+        });
         for x in all {
             groups[group_of(&x.key)].push(param_row(x));
         }
@@ -161,9 +199,16 @@ fn render_params(app: &AppWindow) {
 
 /// 入力中は行の dirty だけ直す(入力欄を作り直さない)。
 fn refresh_dirty(app: &AppWindow, key: &str) {
-    let Some(param) = PARAMS.with(|p| p.borrow().iter().find(|x| x.key == key).cloned()) else { return };
+    let Some(param) = PARAMS.with(|p| p.borrow().iter().find(|x| x.key == key).cloned()) else {
+        return;
+    };
     let st = app.global::<SettingsTabState>();
-    for model in [st.get_params_advisor(), st.get_params_compaction(), st.get_params_team(), st.get_params_other()] {
+    for model in [
+        st.get_params_advisor(),
+        st.get_params_compaction(),
+        st.get_params_team(),
+        st.get_params_other(),
+    ] {
         for i in 0..model.row_count() {
             if let Some(mut row) = model.row_data(i) {
                 if row.key == key {
@@ -177,7 +222,11 @@ fn refresh_dirty(app: &AppWindow, key: &str) {
 }
 
 fn write_param(host: &Host, key: &str, value: Value) {
-    host.rpc(TAG_PARAMS_WRITE, "inocode/params/write", json!({ "key": key, "value": value }));
+    host.rpc(
+        TAG_PARAMS_WRITE,
+        "inocode/params/write",
+        json!({ "key": key, "value": value }),
+    );
 }
 
 fn install_params(app: &AppWindow, host: &Host) {
@@ -195,19 +244,26 @@ fn install_params(app: &AppWindow, host: &Host) {
     let (weak, h) = (app.as_weak(), host.clone());
     st.on_param_save(move |key| {
         let Some(app) = weak.upgrade() else { return };
-        let Some(p) = PARAMS.with(|p| p.borrow().iter().find(|x| x.key == key.as_str()).cloned()) else { return };
+        let Some(p) = PARAMS.with(|p| p.borrow().iter().find(|x| x.key == key.as_str()).cloned())
+        else {
+            return;
+        };
         match write_value(&p.kind, &p.edit) {
             Some(v) => {
                 app.global::<SettingsTabState>().set_error("".into());
                 write_param(&h, &p.key, v);
             }
-            None => app.global::<SettingsTabState>().set_error(format!("{} には数値を入力してください", p.key).into()),
+            None => app
+                .global::<SettingsTabState>()
+                .set_error(format!("{} には数値を入力してください", p.key).into()),
         }
     });
     let h = host.clone();
     st.on_param_reset(move |key| write_param(&h, key.as_str(), Value::Null));
     let h = host.clone();
-    st.on_param_choose(move |key, value| write_param(&h, key.as_str(), Value::from(value.as_str())));
+    st.on_param_choose(move |key, value| {
+        write_param(&h, key.as_str(), Value::from(value.as_str()))
+    });
 }
 
 thread_local! {
@@ -224,7 +280,10 @@ const FLAGS: [(&str, &str); 11] = [
     ("protocol.enabled", "内部通信の電報文"),
     ("peer_messaging.enabled", "兄弟同士の直接メッセージ"),
     ("advisor.enabled", "停滞の検出とアドバイザー"),
-    ("compaction.persist_large_output", "大きな出力のディスク退避"),
+    (
+        "compaction.persist_large_output",
+        "大きな出力のディスク退避",
+    ),
     ("team.auto_select", "1 人か複数かの自動選択"),
     ("evidence.enabled", "根拠データベース"),
 ];
@@ -240,18 +299,24 @@ pub fn install(app: &AppWindow, host: &Host) {
     render(app);
     let write_host = host.clone();
     let weak = app.as_weak();
-    app.global::<SettingsTabState>().on_set_flag(move |key, on| {
-        let Some(app) = weak.upgrade() else { return };
-        VALUES.with(|v| {
-            if let Some(x) = v.borrow_mut().iter_mut().find(|(k, _)| *k == key.as_str()) {
-                x.1 = on;
-            }
+    app.global::<SettingsTabState>()
+        .on_set_flag(move |key, on| {
+            let Some(app) = weak.upgrade() else { return };
+            VALUES.with(|v| {
+                if let Some(x) = v.borrow_mut().iter_mut().find(|(k, _)| *k == key.as_str()) {
+                    x.1 = on;
+                }
+            });
+            render(&app);
+            write_host.rpc(
+                TAG_WRITE,
+                "inocode/flags/write",
+                json!({ "key": key.as_str(), "value": on }),
+            );
         });
-        render(&app);
-        write_host.rpc(TAG_WRITE, "inocode/flags/write", json!({ "key": key.as_str(), "value": on }));
-    });
     let host = host.clone();
-    app.global::<SettingsTabState>().on_refresh(move || read(&host));
+    app.global::<SettingsTabState>()
+        .on_refresh(move || read(&host));
 }
 
 pub fn opened(app: &AppWindow, host: &Host) {
@@ -266,7 +331,9 @@ fn read(host: &Host) {
 
 pub fn event(app: &AppWindow, host: &Host, event: &Event) {
     super::accounts::event(app, host, event);
-    let Event::Rpc { tag, result } = event else { return };
+    let Event::Rpc { tag, result } = event else {
+        return;
+    };
     let state = app.global::<SettingsTabState>();
     match (tag.as_str(), result) {
         (TAG_PARAMS_READ, Ok(v)) => {
@@ -303,9 +370,18 @@ fn parse_flags(result: &Value) -> Vec<(String, bool)> {
     let mut flags: Vec<(String, bool)> = result
         .get("flags")
         .and_then(Value::as_object)
-        .map(|o| o.iter().filter_map(|(k, v)| Some((k.clone(), v.as_bool()?))).collect())
+        .map(|o| {
+            o.iter()
+                .filter_map(|(k, v)| Some((k.clone(), v.as_bool()?)))
+                .collect()
+        })
         .unwrap_or_default();
-    flags.sort_by_key(|(k, _)| (FLAGS.iter().position(|(f, _)| f == k).unwrap_or(usize::MAX), k.clone()));
+    flags.sort_by_key(|(k, _)| {
+        (
+            FLAGS.iter().position(|(f, _)| f == k).unwrap_or(usize::MAX),
+            k.clone(),
+        )
+    });
     flags
 }
 
@@ -314,12 +390,20 @@ fn render(app: &AppWindow) {
         vals.borrow()
             .iter()
             .map(|(key, on)| {
-                let label = FLAGS.iter().find(|(k, _)| k == key).map_or(key.as_str(), |(_, l)| l);
-                FlagRow { key: key.as_str().into(), label: label.into(), on: *on }
+                let label = FLAGS
+                    .iter()
+                    .find(|(k, _)| k == key)
+                    .map_or(key.as_str(), |(_, l)| l);
+                FlagRow {
+                    key: key.as_str().into(),
+                    label: label.into(),
+                    on: *on,
+                }
             })
             .collect()
     });
-    app.global::<SettingsTabState>().set_flags(ModelRc::from(Rc::new(VecModel::from(rows))));
+    app.global::<SettingsTabState>()
+        .set_flags(ModelRc::from(Rc::new(VecModel::from(rows))));
 }
 
 #[cfg(test)]
@@ -327,7 +411,9 @@ mod tests {
     use super::*;
 
     fn fixture(name: &str) -> Value {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/contract").join(name);
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/contract")
+            .join(name);
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
     }
 
@@ -337,23 +423,44 @@ mod tests {
         // advisor.model is chosen in the roles section from the models' lists.
         assert_eq!(list.len(), 13);
         assert!(list.iter().all(|p| p.key != "advisor.model"));
-        let k = list.iter().find(|p| p.key == "advisor.same_failure_k").unwrap();
-        assert_eq!((k.kind.as_str(), k.value.as_str(), k.default.as_str()), ("int", "3", "3"));
-        let t = list.iter().find(|p| p.key == "team.speedup_threshold").unwrap();
+        let k = list
+            .iter()
+            .find(|p| p.key == "advisor.same_failure_k")
+            .unwrap();
+        assert_eq!(
+            (k.kind.as_str(), k.value.as_str(), k.default.as_str()),
+            ("int", "3", "3")
+        );
+        let t = list
+            .iter()
+            .find(|p| p.key == "team.speedup_threshold")
+            .unwrap();
         assert_eq!(t.value, "1.3");
-        let s = list.iter().find(|p| p.key == "team.split_overhead_secs").unwrap();
+        let s = list
+            .iter()
+            .find(|p| p.key == "team.split_overhead_secs")
+            .unwrap();
         assert_eq!(s.value, "60", "60.0 is shown without a fraction");
-        let f = list.iter().find(|p| p.key == "team.fork_turns_default").unwrap();
+        let f = list
+            .iter()
+            .find(|p| p.key == "team.fork_turns_default")
+            .unwrap();
         assert_eq!(f.options, vec!["none", "all"]);
         assert_eq!(param_row(f).kind, 3);
     }
 
     #[test]
     fn only_the_flags_the_server_answers_with_are_shown_in_order() {
-        let flags = parse_flags(&json!({"flags": {"metrics.enabled": true, "advisor.enabled": false, "zzz": true}}));
+        let flags = parse_flags(
+            &json!({"flags": {"metrics.enabled": true, "advisor.enabled": false, "zzz": true}}),
+        );
         assert_eq!(
             flags,
-            vec![("metrics.enabled".to_string(), true), ("advisor.enabled".to_string(), false), ("zzz".to_string(), true)]
+            vec![
+                ("metrics.enabled".to_string(), true),
+                ("advisor.enabled".to_string(), false),
+                ("zzz".to_string(), true)
+            ]
         );
         assert!(parse_flags(&json!({})).is_empty());
     }
@@ -364,7 +471,10 @@ mod tests {
         assert_eq!(write_value("int", "4.5"), None);
         assert_eq!(write_value("float", "1.5"), Some(json!(1.5)));
         assert_eq!(write_value("float", "x"), None);
-        assert_eq!(write_value("string", " gpt-5.6-luna "), Some(json!("gpt-5.6-luna")));
+        assert_eq!(
+            write_value("string", " gpt-5.6-luna "),
+            Some(json!("gpt-5.6-luna"))
+        );
     }
 
     #[test]

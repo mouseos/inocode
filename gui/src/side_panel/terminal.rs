@@ -74,7 +74,11 @@ pub fn install(app: &AppWindow, host: &Host) {
         });
         if let Some(term) = handle {
             if !term.exited {
-                h.rpc("term.kill", "process/kill", json!({ "processHandle": term.handle }));
+                h.rpc(
+                    "term.kill",
+                    "process/kill",
+                    json!({ "processHandle": term.handle }),
+                );
             }
         }
         render(&app);
@@ -248,7 +252,9 @@ fn shell() -> Vec<String> {
 fn spawn(app: &AppWindow, host: &Host) {
     let cwd = crate::state::STATE.with(|s| s.borrow().active_cwd.clone());
     let cwd = if cwd.is_empty() {
-        std::env::current_dir().map(|p| p.display().to_string()).unwrap_or_default()
+        std::env::current_dir()
+            .map(|p| p.display().to_string())
+            .unwrap_or_default()
     } else {
         cwd
     };
@@ -290,10 +296,17 @@ fn spawn(app: &AppWindow, host: &Host) {
 fn write(host: &Host, bytes: &[u8]) {
     let handle = TERMS.with(|t| {
         let t = t.borrow();
-        t.list.get(t.current).filter(|x| !x.exited).map(|x| x.handle.clone())
+        t.list
+            .get(t.current)
+            .filter(|x| !x.exited)
+            .map(|x| x.handle.clone())
     });
     if let Some(handle) = handle {
-        host.rpc("term.write", "process/writeStdin", json!({ "processHandle": handle, "deltaBase64": b64::encode(bytes) }));
+        host.rpc(
+            "term.write",
+            "process/writeStdin",
+            json!({ "processHandle": handle, "deltaBase64": b64::encode(bytes) }),
+        );
     }
 }
 
@@ -307,7 +320,12 @@ fn copy_selection(app: &AppWindow) {
             Some((a, b)) => (a.min(b), a.max(b)),
             None => (0, lines.len().saturating_sub(1)),
         };
-        let picked: Vec<&str> = lines.iter().skip(from).take(to + 1 - from).map(String::as_str).collect();
+        let picked: Vec<&str> = lines
+            .iter()
+            .skip(from)
+            .take(to + 1 - from)
+            .map(String::as_str)
+            .collect();
         Some(picked.join("\n").trim_end().to_string())
     });
     let Some(text) = text else { return };
@@ -319,8 +337,12 @@ fn copy_selection(app: &AppWindow) {
 
 /// The clipboard text is typed into the terminal (line breaks as Enter).
 fn paste(host: &Host) {
-    let Ok(mut clipboard) = arboard::Clipboard::new() else { return };
-    let Ok(text) = clipboard.get_text() else { return };
+    let Ok(mut clipboard) = arboard::Clipboard::new() else {
+        return;
+    };
+    let Ok(text) = clipboard.get_text() else {
+        return;
+    };
     let text = text.replace("\r\n", "\r").replace('\n', "\r");
     if !text.is_empty() {
         write(host, text.as_bytes());
@@ -381,19 +403,31 @@ fn key_bytes(text: &str, ctrl: bool, alt: bool, _shift: bool) -> Option<Vec<u8>>
 
 pub fn event(app: &AppWindow, host: &Host, event: &Event) {
     match event {
-        Event::Rpc { tag, result: Err(e) } if tag.starts_with("term.spawn:") => {
+        Event::Rpc {
+            tag,
+            result: Err(e),
+        } if tag.starts_with("term.spawn:") => {
             let handle = &tag["term.spawn:".len()..];
             TERMS.with(|t| {
                 if let Some(term) = t.borrow_mut().list.iter_mut().find(|x| x.handle == handle) {
-                    term.screen.feed(format!("\x1b[31m{}\x1b[0m\r\n", e.replace('\n', " ")).as_bytes());
+                    term.screen
+                        .feed(format!("\x1b[31m{}\x1b[0m\r\n", e.replace('\n', " ")).as_bytes());
                     term.exited = true;
                 }
             });
             render(app);
         }
         Event::Notify { method, params } if method == "process/outputDelta" => {
-            let handle = params.get("processHandle").and_then(Value::as_str).unwrap_or("");
-            let data = b64::decode(params.get("deltaBase64").and_then(Value::as_str).unwrap_or(""));
+            let handle = params
+                .get("processHandle")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let data = b64::decode(
+                params
+                    .get("deltaBase64")
+                    .and_then(Value::as_str)
+                    .unwrap_or(""),
+            );
             let mut reply = Vec::new();
             let known = TERMS.with(|t| {
                 let mut t = t.borrow_mut();
@@ -408,18 +442,28 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
             });
             if known {
                 if !reply.is_empty() {
-                    host.rpc("term.write", "process/writeStdin", json!({ "processHandle": handle, "deltaBase64": b64::encode(&reply) }));
+                    host.rpc(
+                        "term.write",
+                        "process/writeStdin",
+                        json!({ "processHandle": handle, "deltaBase64": b64::encode(&reply) }),
+                    );
                 }
                 render(app);
             }
         }
         Event::Notify { method, params } if method == "process/exited" => {
-            let handle = params.get("processHandle").and_then(Value::as_str).unwrap_or("");
+            let handle = params
+                .get("processHandle")
+                .and_then(Value::as_str)
+                .unwrap_or("");
             let code = params.get("exitCode").and_then(Value::as_i64).unwrap_or(0);
             TERMS.with(|t| {
                 if let Some(term) = t.borrow_mut().list.iter_mut().find(|x| x.handle == handle) {
                     term.exited = true;
-                    term.screen.feed(format!("\r\n\x1b[90m[プロセスは終了しました (コード {code})]\x1b[0m\r\n").as_bytes());
+                    term.screen.feed(
+                        format!("\r\n\x1b[90m[プロセスは終了しました (コード {code})]\x1b[0m\r\n")
+                            .as_bytes(),
+                    );
                 }
             });
             render(app);
@@ -452,18 +496,27 @@ fn render(app: &AppWindow) {
             .list
             .iter()
             .enumerate()
-            .map(|(i, x)| TermTab { title: x.title.as_str().into(), selected: i == t.current, exited: x.exited })
+            .map(|(i, x)| TermTab {
+                title: x.title.as_str().into(),
+                selected: i == t.current,
+                exited: x.exited,
+            })
             .collect();
         state.set_tabs(ModelRc::from(Rc::new(VecModel::from(tabs))));
         let lines: Vec<TermLine> = match t.list.get(t.current) {
             Some(term) => {
-                let (from, to) = term.sel.map(|(a, b)| (a.min(b), a.max(b))).unwrap_or((1, 0));
+                let (from, to) = term
+                    .sel
+                    .map(|(a, b)| (a.min(b), a.max(b)))
+                    .unwrap_or((1, 0));
                 term.screen
                     .lines_at(term.offset)
                     .iter()
                     .enumerate()
                     .map(|(i, l)| TermLine {
-                        runs: ModelRc::from(Rc::new(VecModel::from(l.iter().map(run).collect::<Vec<_>>()))),
+                        runs: ModelRc::from(Rc::new(VecModel::from(
+                            l.iter().map(run).collect::<Vec<_>>(),
+                        ))),
                         selected: i >= from && i <= to,
                     })
                     .collect()
@@ -483,7 +536,10 @@ mod tests {
         assert_eq!(key_bytes("a", false, false, false).unwrap(), b"a");
         assert_eq!(key_bytes("c", true, false, false).unwrap(), vec![3]);
         assert_eq!(key_bytes("\n", false, false, false).unwrap(), b"\r");
-        assert_eq!(key_bytes("\u{f700}", false, false, false).unwrap(), b"\x1b[A");
+        assert_eq!(
+            key_bytes("\u{f700}", false, false, false).unwrap(),
+            b"\x1b[A"
+        );
         assert_eq!(key_bytes("\u{3}", true, false, false).unwrap(), vec![3]);
         assert!(key_bytes("\u{f710}", false, false, false).is_none());
     }

@@ -43,7 +43,11 @@ thread_local! {
 
 fn rpc(tag: &str, method: &str, params: Value) {
     if let Some(h) = HANDLE.with(|c| c.borrow().clone()) {
-        h.send(Command::Rpc { tag: tag.to_string(), method: method.to_string(), params });
+        h.send(Command::Rpc {
+            tag: tag.to_string(),
+            method: method.to_string(),
+            params,
+        });
     }
 }
 
@@ -65,7 +69,11 @@ fn show_question(app: &AppWindow) {
                 s.set_question_text(q.question.as_str().into());
                 s.set_question_options(strings(q.options.clone()));
                 s.set_question_secret(q.secret);
-                s.set_question_progress(if d.items.len() > 1 { format!("{} / {}", d.idx + 1, d.items.len()).into() } else { "".into() });
+                s.set_question_progress(if d.items.len() > 1 {
+                    format!("{} / {}", d.idx + 1, d.items.len()).into()
+                } else {
+                    "".into()
+                });
                 s.set_question_open(true);
             }
             None => s.set_question_open(false),
@@ -97,7 +105,9 @@ pub(crate) fn on_resolved(app: &AppWindow, key: &str) {
 fn record(app: &AppWindow, answer: Option<String>) {
     let done = DATA.with(|d| {
         let mut d = d.borrow_mut();
-        let Some(q) = d.items.get(d.idx) else { return None };
+        let Some(q) = d.items.get(d.idx) else {
+            return None;
+        };
         let id = q.id.clone();
         d.answers.push((id, answer.into_iter().collect()));
         d.idx += 1;
@@ -140,7 +150,13 @@ pub(crate) fn submit(app: &AppWindow, h: &client::Handle, text: String) {
             let mut d = d.borrow_mut();
             d.next_out += 1;
             let id = format!("out-{}", d.next_out);
-            d.outbox.push(Out { id: id.clone(), client_id: format!("ino-{}", now_nanos()), text: text.clone(), extra, failed: false });
+            d.outbox.push(Out {
+                id: id.clone(),
+                client_id: format!("ino-{}", now_nanos()),
+                text: text.clone(),
+                extra,
+                failed: false,
+            });
             id
         });
         set_queue_model(app);
@@ -154,13 +170,20 @@ pub(crate) fn submit(app: &AppWindow, h: &client::Handle, text: String) {
 
 /// Hand an outbox message to the running turn: into it at once (steer), or behind it (queue).
 fn send_busy(app: &AppWindow, h: &client::Handle, id: &str) {
-    let Some((text, client_id, extra)) =
-        DATA.with(|d| d.borrow().outbox.iter().find(|o| o.id == id).map(|o| (o.text.clone(), o.client_id.clone(), o.extra.clone())))
-    else {
+    let Some((text, client_id, extra)) = DATA.with(|d| {
+        d.borrow()
+            .outbox
+            .iter()
+            .find(|o| o.id == id)
+            .map(|o| (o.text.clone(), o.client_id.clone(), o.extra.clone()))
+    }) else {
         return;
     };
     if FOLLOW_STEER.with(|f| f.get()) && extra.is_empty() {
-        h.send(Command::Steer { key: id.to_string(), text });
+        h.send(Command::Steer {
+            key: id.to_string(),
+            text,
+        });
     } else if let Some(tid) = active() {
         let mut inputs = input(&text);
         if let Some(a) = inputs.as_array_mut() {
@@ -193,19 +216,30 @@ fn take_out(id: &str) -> Option<Out> {
 }
 
 fn now_nanos() -> u128 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0)
 }
 
 fn list_queue() {
     if let Some(tid) = active() {
-        rpc("prompt.queue.list", "thread/queue/list", json!({ "threadId": tid }));
+        rpc(
+            "prompt.queue.list",
+            "thread/queue/list",
+            json!({ "threadId": tid }),
+        );
     }
 }
 
 fn set_queue_model(app: &AppWindow) {
     let rows: Vec<QueueRow> = DATA.with(|d| {
         let d = d.borrow();
-        let queued = d.queue.iter().map(|(id, text)| QueueRow { id: id.as_str().into(), text: text.as_str().into(), state: "".into() });
+        let queued = d.queue.iter().map(|(id, text)| QueueRow {
+            id: id.as_str().into(),
+            text: text.as_str().into(),
+            state: "".into(),
+        });
         let out = d.outbox.iter().map(|o| QueueRow {
             id: o.id.as_str().into(),
             text: o.text.as_str().into(),
@@ -213,7 +247,8 @@ fn set_queue_model(app: &AppWindow) {
         });
         queued.chain(out).collect()
     });
-    app.global::<PromptState>().set_queue(ModelRc::from(Rc::new(VecModel::from(rows))));
+    app.global::<PromptState>()
+        .set_queue(ModelRc::from(Rc::new(VecModel::from(rows))));
 }
 
 pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
@@ -260,18 +295,31 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             return;
         }
         let Some(tid) = active() else { return };
-        let text = DATA.with(|d| d.borrow().queue.iter().find(|(q, _)| *q == id.as_str()).map(|(_, t)| t.clone()));
+        let text = DATA.with(|d| {
+            d.borrow()
+                .queue
+                .iter()
+                .find(|(q, _)| *q == id.as_str())
+                .map(|(_, t)| t.clone())
+        });
         let Some(text) = text else { return };
         match kind.as_str() {
             // The queued message goes out of the queue only when the running turn took it.
             "now" => {
-                h.send(Command::Steer { key: format!("now.{id}"), text });
+                h.send(Command::Steer {
+                    key: format!("now.{id}"),
+                    text,
+                });
                 return;
             }
             "edit" => app.set_prompt(text.into()),
             _ => {}
         }
-        rpc("prompt.queue.delete", "thread/queue/delete", json!({ "threadId": tid, "queuedSubmissionId": id.to_string() }));
+        rpc(
+            "prompt.queue.delete",
+            "thread/queue/delete",
+            json!({ "threadId": tid, "queuedSubmissionId": id.to_string() }),
+        );
     });
     let weak = app.as_weak();
     let h = handle.clone();
@@ -298,7 +346,11 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         let Some(app) = weak.upgrade() else { return };
         if let Some(tid) = active() {
             app.global::<PromptState>().set_compacting(true);
-            rpc("prompt.compact", "thread/compact/start", json!({ "threadId": tid }));
+            rpc(
+                "prompt.compact",
+                "thread/compact/start",
+                json!({ "threadId": tid }),
+            );
         }
     });
 }
@@ -330,10 +382,22 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         if let Some(qid) = key.strip_prefix("now.") {
             match result {
                 Ok(_) => {
-                    let text = DATA.with(|d| d.borrow().queue.iter().find(|(q, _)| q == qid).map(|(_, t)| t.clone()));
+                    let text = DATA.with(|d| {
+                        d.borrow()
+                            .queue
+                            .iter()
+                            .find(|(q, _)| q == qid)
+                            .map(|(_, t)| t.clone())
+                    });
                     if let (Some(text), Some(tid)) = (text, active()) {
-                        crate::view::messages_with(app, |m| crate::view::push(m, "", "user", &text));
-                        rpc("prompt.queue.delete", "thread/queue/delete", json!({ "threadId": tid, "queuedSubmissionId": qid }));
+                        crate::view::messages_with(app, |m| {
+                            crate::view::push(m, "", "user", &text)
+                        });
+                        rpc(
+                            "prompt.queue.delete",
+                            "thread/queue/delete",
+                            json!({ "threadId": tid, "queuedSubmissionId": qid }),
+                        );
                     }
                 }
                 Err(e) => show_banner(app, &format!("送信できませんでした: {e}"), 1),
@@ -351,8 +415,18 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                     .map(|a| {
                         a.iter()
                             .map(|q| {
-                                let text = q.pointer("/input/0/text").and_then(Value::as_str).unwrap_or("").to_string();
-                                (q.get("id").and_then(Value::as_str).unwrap_or("").to_string(), text)
+                                let text = q
+                                    .pointer("/input/0/text")
+                                    .and_then(Value::as_str)
+                                    .unwrap_or("")
+                                    .to_string();
+                                (
+                                    q.get("id")
+                                        .and_then(Value::as_str)
+                                        .unwrap_or("")
+                                        .to_string(),
+                                    text,
+                                )
                             })
                             .collect()
                     })
@@ -386,7 +460,11 @@ pub(crate) fn on_turn_done(app: &AppWindow, thread: &str, interrupted: bool) {
     let first = DATA.with(|d| d.borrow().queue.first().cloned());
     if let Some((_, text)) = first.filter(|_| !interrupted && !thread.is_empty()) {
         crate::view::messages_with(app, |m| crate::view::push(m, "", "user", &text));
-        rpc("prompt.queue.start", "thread/queue/start", json!({ "threadId": thread }));
+        rpc(
+            "prompt.queue.start",
+            "thread/queue/start",
+            json!({ "threadId": thread }),
+        );
     }
 }
 
@@ -401,11 +479,19 @@ pub(crate) fn demo(app: &AppWindow) {
             let mut d = d.borrow_mut();
             d.next_out += 1;
             let id = format!("out-{}", d.next_out);
-            d.outbox.push(Out { id: id.clone(), client_id: String::new(), text: text.to_string(), extra: Vec::new(), failed: false });
+            d.outbox.push(Out {
+                id: id.clone(),
+                client_id: String::new(),
+                text: text.to_string(),
+                extra: Vec::new(),
+                failed: false,
+            });
             id
         })
     };
-    crate::view::messages_with(app, |m| crate::view::push(m, "", "user", "テストを全部直して"));
+    crate::view::messages_with(app, |m| {
+        crate::view::push(m, "", "user", "テストを全部直して")
+    });
     let ok = add("あわせて README も更新して");
     on_sent(app, &ok, &Ok(json!({ "turnId": "t1" })));
     let failed = add("さっきの修正は、元に戻して");

@@ -75,7 +75,11 @@ fn date_label(secs: i64) -> String {
 }
 
 fn last_part(path: &str) -> String {
-    path.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().unwrap_or(path).to_string()
+    path.trim_end_matches(['/', '\\'])
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(path)
+        .to_string()
 }
 
 fn status_of(v: &Value) -> (String, bool) {
@@ -102,11 +106,25 @@ fn render(app: &AppWindow) {
                     status = s.clone();
                 }
                 ImportRow {
-                    source: source_label(v.get("source").and_then(Value::as_str).unwrap_or_default()).into(),
-                    project: v.get("cwd").and_then(Value::as_str).map(last_part).unwrap_or_default().into(),
-                    title: v.get("title").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| last_part(path)).into(),
+                    source: source_label(
+                        v.get("source").and_then(Value::as_str).unwrap_or_default(),
+                    )
+                    .into(),
+                    project: v
+                        .get("cwd")
+                        .and_then(Value::as_str)
+                        .map(last_part)
+                        .unwrap_or_default()
+                        .into(),
+                    title: v
+                        .get("title")
+                        .and_then(Value::as_str)
+                        .map(str::to_string)
+                        .unwrap_or_else(|| last_part(path))
+                        .into(),
                     date: date_label(v.get("modified").and_then(Value::as_i64).unwrap_or(0)).into(),
-                    size: size_label(v.get("sizeBytes").and_then(Value::as_u64).unwrap_or(0)).into(),
+                    size: size_label(v.get("sizeBytes").and_then(Value::as_u64).unwrap_or(0))
+                        .into(),
                     status: status.into(),
                     imported,
                     checked: d.checked.get(i).copied().unwrap_or(false),
@@ -118,13 +136,25 @@ fn render(app: &AppWindow) {
             .iter()
             .map(|v| {
                 let path = v.get("path").and_then(Value::as_str).unwrap_or_default();
-                let parent = std::path::Path::new(path).parent().map(|p| last_part(&p.to_string_lossy())).unwrap_or_default();
+                let parent = std::path::Path::new(path)
+                    .parent()
+                    .map(|p| last_part(&p.to_string_lossy()))
+                    .unwrap_or_default();
                 MemoryRow {
-                    source: source_label(v.get("source").and_then(Value::as_str).unwrap_or_default()).into(),
+                    source: source_label(
+                        v.get("source").and_then(Value::as_str).unwrap_or_default(),
+                    )
+                    .into(),
                     name: format!("{parent}/{}", last_part(path)).into(),
-                    project: v.get("cwd").and_then(Value::as_str).map(last_part).unwrap_or_default().into(),
+                    project: v
+                        .get("cwd")
+                        .and_then(Value::as_str)
+                        .map(last_part)
+                        .unwrap_or_default()
+                        .into(),
                     date: date_label(v.get("modified").and_then(Value::as_i64).unwrap_or(0)).into(),
-                    size: size_label(v.get("sizeBytes").and_then(Value::as_u64).unwrap_or(0)).into(),
+                    size: size_label(v.get("sizeBytes").and_then(Value::as_u64).unwrap_or(0))
+                        .into(),
                 }
             })
             .collect();
@@ -217,7 +247,12 @@ pub(crate) fn install(app: &AppWindow) {
             let mut d = d.borrow_mut();
             // All the ones not imported yet; again: none.
             let open: Vec<bool> = d.sessions.iter().map(|v| !status_of(v).1).collect();
-            let all = d.checked.iter().zip(&open).filter(|(_, o)| **o).all(|(c, _)| *c);
+            let all = d
+                .checked
+                .iter()
+                .zip(&open)
+                .filter(|(_, o)| **o)
+                .all(|(c, _)| *c);
             d.checked = open.iter().map(|o| *o && !all).collect();
         });
         render(&app);
@@ -227,7 +262,13 @@ pub(crate) fn install(app: &AppWindow) {
         let Some(app) = weak.upgrade() else { return };
         let n = D.with(|d| {
             let mut d = d.borrow_mut();
-            let picked: VecDeque<usize> = d.checked.iter().enumerate().filter(|(_, c)| **c).map(|(i, _)| i).collect();
+            let picked: VecDeque<usize> = d
+                .checked
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| **c)
+                .map(|(i, _)| i)
+                .collect();
             d.total = picked.len();
             d.done = 0;
             d.failed = 0;
@@ -243,7 +284,14 @@ pub(crate) fn install(app: &AppWindow) {
     let weak = app.as_weak();
     st.on_open(move |i| {
         let Some(app) = weak.upgrade() else { return };
-        let id = D.with(|d| d.borrow().sessions.get(i as usize).and_then(|v| v.get("threadId")).and_then(Value::as_str).map(str::to_string));
+        let id = D.with(|d| {
+            d.borrow()
+                .sessions
+                .get(i as usize)
+                .and_then(|v| v.get("threadId"))
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        });
         if let Some(id) = id {
             close_settings(&app);
             app.global::<AppState>().invoke_open_thread(id.into());
@@ -277,9 +325,15 @@ pub(crate) fn install(app: &AppWindow) {
     let weak = app.as_weak();
     st.on_extract(move || {
         let Some(app) = weak.upgrade() else { return };
-        let Some((id, source)) = D.with(|d| d.borrow_mut().asking.take()) else { return };
+        let Some((id, source)) = D.with(|d| d.borrow_mut().asking.take()) else {
+            return;
+        };
         app.global::<ImportState>().set_ask(false);
-        rpc("spage.import.decide", "inocode/import/decide", json!({ "threadId": id, "decision": "started" }));
+        rpc(
+            "spage.import.decide",
+            "inocode/import/decide",
+            json!({ "threadId": id, "decision": "started" }),
+        );
         // inocode-server extracts by itself when told to start; the other server is asked in the chat.
         if crate::client::legacy() {
             app.invoke_submit(extraction_prompt(&source).into());
@@ -289,9 +343,15 @@ pub(crate) fn install(app: &AppWindow) {
         let weak = app.as_weak();
         let f = move || {
             let Some(app) = weak.upgrade() else { return };
-            let Some((id, _)) = D.with(|d| d.borrow_mut().asking.take()) else { return };
+            let Some((id, _)) = D.with(|d| d.borrow_mut().asking.take()) else {
+                return;
+            };
             app.global::<ImportState>().set_ask(false);
-            rpc("spage.import.decide", "inocode/import/decide", json!({ "threadId": id, "decision": decision }));
+            rpc(
+                "spage.import.decide",
+                "inocode/import/decide",
+                json!({ "threadId": id, "decision": decision }),
+            );
         };
         if quiet {
             st.on_quiet(f);
@@ -313,13 +373,21 @@ pub(crate) fn on_thread_active(app: &AppWindow, id: &str, title: &str) {
         }
         return;
     }
-    rpc(&format!("spage.import.state:{id}"), "inocode/import/state", json!({ "threadId": id }));
+    rpc(
+        &format!("spage.import.state:{id}"),
+        "inocode/import/state",
+        json!({ "threadId": id }),
+    );
 }
 
 fn ask_text(source: &str, estimate: &str, tokens: i64) -> String {
     let mut t = format!("このセッションは {source} からインポートしました。失敗・事実・出典・禁止事項を抽出しますか?");
     if tokens > 0 {
-        let size = if tokens >= 10_000 { format!("約 {} 万トークン", tokens / 10_000) } else { format!("約 {tokens} トークン") };
+        let size = if tokens >= 10_000 {
+            format!("約 {} 万トークン", tokens / 10_000)
+        } else {
+            format!("約 {tokens} トークン")
+        };
         t.push_str(&format!(" 入力 {size}"));
         if !estimate.is_empty() {
             t.push_str(&format!(": {estimate}"));
@@ -330,14 +398,24 @@ fn ask_text(source: &str, estimate: &str, tokens: i64) -> String {
 
 /// Replies of the `spage.import.*` requests. True when it was one of them.
 pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>) -> bool {
-    let Some(rest) = tag.strip_prefix("spage.import.") else { return false };
+    let Some(rest) = tag.strip_prefix("spage.import.") else {
+        return false;
+    };
     let st = app.global::<ImportState>();
     if rest == "detect" {
         st.set_loading(false);
         match result {
             Ok(v) => {
-                let sessions = v.get("sessions").and_then(Value::as_array).cloned().unwrap_or_default();
-                let memories = v.get("memories").and_then(Value::as_array).cloned().unwrap_or_default();
+                let sessions = v
+                    .get("sessions")
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default();
+                let memories = v
+                    .get("memories")
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default();
                 D.with(|d| {
                     let mut d = d.borrow_mut();
                     d.checked = vec![false; sessions.len()];
@@ -350,14 +428,18 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
             Err(e) => st.set_progress(format!("検出できませんでした: {e}").into()),
         }
         render(app);
-    } else if let Some(i) = rest.strip_prefix("run:").and_then(|i| i.parse::<usize>().ok()) {
+    } else if let Some(i) = rest
+        .strip_prefix("run:")
+        .and_then(|i| i.parse::<usize>().ok())
+    {
         D.with(|d| {
             let mut d = d.borrow_mut();
             d.done += 1;
             match result {
                 Ok(v) => {
                     if let Some(s) = d.sessions.get_mut(i) {
-                        if let (Some(o), Some(t)) = (s.as_object_mut(), v.get("threadId").cloned()) {
+                        if let (Some(o), Some(t)) = (s.as_object_mut(), v.get("threadId").cloned())
+                        {
                             o.insert("threadId".into(), t);
                             o.insert("changed".into(), Value::Bool(false));
                         }
@@ -377,7 +459,8 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         if v.get("ask").and_then(Value::as_bool) != Some(true) {
             return true;
         }
-        let source = source_label(v.get("source").and_then(Value::as_str).unwrap_or_default()).to_string();
+        let source =
+            source_label(v.get("source").and_then(Value::as_str).unwrap_or_default()).to_string();
         let tokens = v.get("contextTokens").and_then(Value::as_i64).unwrap_or(0);
         D.with(|d| {
             let mut d = d.borrow_mut();
@@ -401,7 +484,9 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         }
     } else if rest == "estimate" {
         let Ok(v) = result else { return true };
-        let Some((_, source)) = D.with(|d| d.borrow().asking.clone()) else { return true };
+        let Some((_, source)) = D.with(|d| d.borrow().asking.clone()) else {
+            return true;
+        };
         let tokens = D.with(|d| d.borrow().context_tokens);
         st.set_ask_text(ask_text(&source, &crate::tabs::estimate_label(v), tokens).into());
     }

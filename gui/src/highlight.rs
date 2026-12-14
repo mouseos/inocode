@@ -51,8 +51,10 @@ const RUST: Lang = Lang {
     block_comment: Some(("/*", "*/")),
     quotes: &['"', '\''],
     keywords: &[
-        "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum", "extern", "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod",
-        "move", "mut", "pub", "ref", "return", "self", "Self", "static", "struct", "super", "trait", "true", "type", "unsafe", "use", "where", "while",
+        "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum",
+        "extern", "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move",
+        "mut", "pub", "ref", "return", "self", "Self", "static", "struct", "super", "trait",
+        "true", "type", "unsafe", "use", "where", "while",
     ],
     types: true,
     dollar_vars: false,
@@ -64,8 +66,10 @@ const PYTHON: Lang = Lang {
     block_comment: None,
     quotes: &['"', '\''],
     keywords: &[
-        "and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del", "elif", "else", "except", "False", "finally", "for", "from", "global", "if", "import",
-        "in", "is", "lambda", "None", "nonlocal", "not", "or", "pass", "raise", "return", "True", "try", "while", "with", "yield", "self",
+        "and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del",
+        "elif", "else", "except", "False", "finally", "for", "from", "global", "if", "import",
+        "in", "is", "lambda", "None", "nonlocal", "not", "or", "pass", "raise", "return", "True",
+        "try", "while", "with", "yield", "self",
     ],
     types: true,
     dollar_vars: false,
@@ -77,9 +81,54 @@ const JS: Lang = Lang {
     block_comment: Some(("/*", "*/")),
     quotes: &['"', '\'', '`'],
     keywords: &[
-        "async", "await", "break", "case", "catch", "class", "const", "continue", "default", "delete", "do", "else", "enum", "export", "extends", "false", "finally", "for", "from",
-        "function", "if", "implements", "import", "in", "instanceof", "interface", "let", "new", "null", "of", "private", "public", "readonly", "return", "static", "super", "switch",
-        "this", "throw", "true", "try", "type", "typeof", "undefined", "var", "void", "while", "yield",
+        "async",
+        "await",
+        "break",
+        "case",
+        "catch",
+        "class",
+        "const",
+        "continue",
+        "default",
+        "delete",
+        "do",
+        "else",
+        "enum",
+        "export",
+        "extends",
+        "false",
+        "finally",
+        "for",
+        "from",
+        "function",
+        "if",
+        "implements",
+        "import",
+        "in",
+        "instanceof",
+        "interface",
+        "let",
+        "new",
+        "null",
+        "of",
+        "private",
+        "public",
+        "readonly",
+        "return",
+        "static",
+        "super",
+        "switch",
+        "this",
+        "throw",
+        "true",
+        "try",
+        "type",
+        "typeof",
+        "undefined",
+        "var",
+        "void",
+        "while",
+        "yield",
     ],
     types: true,
     dollar_vars: false,
@@ -111,8 +160,32 @@ const SHELL: Lang = Lang {
     block_comment: None,
     quotes: &['"', '\''],
     keywords: &[
-        "if", "then", "else", "elif", "fi", "for", "while", "until", "do", "done", "case", "esac", "in", "function", "return", "exit", "export", "local", "set", "unset", "echo",
-        "cd", "source", "sudo", "Write-Host", "param",
+        "if",
+        "then",
+        "else",
+        "elif",
+        "fi",
+        "for",
+        "while",
+        "until",
+        "do",
+        "done",
+        "case",
+        "esac",
+        "in",
+        "function",
+        "return",
+        "exit",
+        "export",
+        "local",
+        "set",
+        "unset",
+        "echo",
+        "cd",
+        "source",
+        "sudo",
+        "Write-Host",
+        "param",
     ],
     types: false,
     dollar_vars: true,
@@ -126,7 +199,8 @@ fn lang_of(name: &str) -> Option<&'static Lang> {
         "js" | "javascript" | "jsx" | "ts" | "typescript" | "tsx" | "mjs" | "cjs" => Some(&JS),
         "json" | "jsonc" | "json5" => Some(&JSON),
         "toml" | "ini" | "yaml" | "yml" => Some(&TOML),
-        "sh" | "bash" | "shell" | "zsh" | "console" | "powershell" | "ps1" | "pwsh" | "bat" | "cmd" => Some(&SHELL),
+        "sh" | "bash" | "shell" | "zsh" | "console" | "powershell" | "ps1" | "pwsh" | "bat"
+        | "cmd" => Some(&SHELL),
         _ => None,
     }
 }
@@ -201,7 +275,9 @@ fn scan(lang: &Lang, code: &str) -> Vec<(String, Tok)> {
                     continue;
                 }
             }
-            let triple = chars.get(i + 1) == Some(&c) && chars.get(i + 2) == Some(&c) && (c == '"' || c == '\'');
+            let triple = chars.get(i + 1) == Some(&c)
+                && chars.get(i + 2) == Some(&c)
+                && (c == '"' || c == '\'');
             let mut j = i + if triple { 3 } else { 1 };
             while j < chars.len() {
                 if chars[j] == '\\' && !triple {
@@ -209,7 +285,8 @@ fn scan(lang: &Lang, code: &str) -> Vec<(String, Tok)> {
                     continue;
                 }
                 if triple {
-                    if chars[j] == c && chars.get(j + 1) == Some(&c) && chars.get(j + 2) == Some(&c) {
+                    if chars[j] == c && chars.get(j + 1) == Some(&c) && chars.get(j + 2) == Some(&c)
+                    {
                         j += 3;
                         break;
                     }
@@ -244,7 +321,9 @@ fn scan(lang: &Lang, code: &str) -> Vec<(String, Tok)> {
         }
         if c.is_ascii_digit() {
             let mut j = i + 1;
-            while j < chars.len() && (chars[j].is_ascii_alphanumeric() || chars[j] == '.' || chars[j] == '_') {
+            while j < chars.len()
+                && (chars[j].is_ascii_alphanumeric() || chars[j] == '.' || chars[j] == '_')
+            {
                 j += 1;
             }
             push(chars[i..j].iter().collect(), Tok::Number);
@@ -259,7 +338,13 @@ fn scan(lang: &Lang, code: &str) -> Vec<(String, Tok)> {
             let word: String = chars[i..j].iter().collect();
             let tok = if lang.keywords.contains(&word.as_str()) {
                 Tok::Keyword
-            } else if lang.types && word.chars().next().map(|c| c.is_uppercase()).unwrap_or(false) {
+            } else if lang.types
+                && word
+                    .chars()
+                    .next()
+                    .map(|c| c.is_uppercase())
+                    .unwrap_or(false)
+            {
                 Tok::Type
             } else {
                 Tok::Plain
@@ -297,7 +382,12 @@ fn by_lines(tokens: Vec<(String, Tok)>) -> Vec<Vec<(String, Tok)>> {
 fn diff_lines(code: &str) -> Vec<Vec<(String, Tok)>> {
     code.split('\n')
         .map(|l| {
-            let tok = if l.starts_with("+++") || l.starts_with("---") || l.starts_with("@@") || l.starts_with("diff ") || l.starts_with("index ") {
+            let tok = if l.starts_with("+++")
+                || l.starts_with("---")
+                || l.starts_with("@@")
+                || l.starts_with("diff ")
+                || l.starts_with("index ")
+            {
                 Tok::Meta
             } else if l.starts_with('+') {
                 Tok::Add
@@ -323,14 +413,27 @@ pub fn highlight(lang: &str, code: &str) -> Vec<Vec<(String, Tok)>> {
         return diff_lines(code);
     }
     let Some(l) = lang_of(&name) else {
-        return code.split('\n').map(|l| if l.is_empty() { vec![] } else { vec![(l.to_string(), Tok::Plain)] }).collect();
+        return code
+            .split('\n')
+            .map(|l| {
+                if l.is_empty() {
+                    vec![]
+                } else {
+                    vec![(l.to_string(), Tok::Plain)]
+                }
+            })
+            .collect();
     };
     let mut lines = by_lines(scan(l, code));
     // TOML section headers: "[table]" lines
     if name == "toml" {
         let src: Vec<&str> = code.split('\n').collect();
         for (i, line) in lines.iter_mut().enumerate() {
-            if src.get(i).map(|s| s.trim_start().starts_with('[')).unwrap_or(false) {
+            if src
+                .get(i)
+                .map(|s| s.trim_start().starts_with('['))
+                .unwrap_or(false)
+            {
                 let text: String = line.iter().map(|t| t.0.as_str()).collect();
                 *line = vec![(text, Tok::Type)];
             }
@@ -362,9 +465,14 @@ mod tests {
     #[test]
     fn concatenated_tokens_are_the_code() {
         let code = "def f(x):\n    \"\"\"doc\n    more\"\"\"\n    return x  # c\n";
-        for lang in ["python", "rust", "js", "json", "toml", "sh", "diff", "unknown"] {
+        for lang in [
+            "python", "rust", "js", "json", "toml", "sh", "diff", "unknown",
+        ] {
             let lines = highlight(lang, code);
-            let joined: Vec<String> = lines.iter().map(|l| l.iter().map(|t| t.0.as_str()).collect::<String>()).collect();
+            let joined: Vec<String> = lines
+                .iter()
+                .map(|l| l.iter().map(|t| t.0.as_str()).collect::<String>())
+                .collect();
             assert_eq!(joined.join("\n"), code.trim_end_matches('\n'), "{lang}");
         }
     }
@@ -389,17 +497,36 @@ mod tests {
     #[test]
     fn diff_lines_are_coloured_by_their_first_character() {
         let l = highlight("diff", "--- a\n+++ b\n@@ -1 +1 @@\n-old\n+new\n same");
-        let first: Vec<Tok> = l.iter().map(|line| line.first().map(|t| t.1).unwrap_or(Tok::Plain)).collect();
-        assert_eq!(first, vec![Tok::Meta, Tok::Meta, Tok::Meta, Tok::Del, Tok::Add, Tok::Plain]);
+        let first: Vec<Tok> = l
+            .iter()
+            .map(|line| line.first().map(|t| t.1).unwrap_or(Tok::Plain))
+            .collect();
+        assert_eq!(
+            first,
+            vec![
+                Tok::Meta,
+                Tok::Meta,
+                Tok::Meta,
+                Tok::Del,
+                Tok::Add,
+                Tok::Plain
+            ]
+        );
     }
 
     #[test]
     fn json_and_toml_and_shell() {
         let j = kinds("json", "{\"a\": [1, true, null]}");
-        assert!(j.contains(&("\"a\"".to_string(), Tok::Str)) && j.contains(&("true".to_string(), Tok::Keyword)));
+        assert!(
+            j.contains(&("\"a\"".to_string(), Tok::Str))
+                && j.contains(&("true".to_string(), Tok::Keyword))
+        );
         let t = kinds("toml", "[package]\nname = \"x\" # c");
         assert!(t.contains(&("[package]".to_string(), Tok::Type)));
         let s = kinds("sh", "if [ -n \"$HOME\" ]; then echo $HOME; fi");
-        assert!(s.contains(&("if".to_string(), Tok::Keyword)) && s.contains(&("$HOME".to_string(), Tok::Type)));
+        assert!(
+            s.contains(&("if".to_string(), Tok::Keyword))
+                && s.contains(&("$HOME".to_string(), Tok::Type))
+        );
     }
 }

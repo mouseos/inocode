@@ -15,7 +15,11 @@ pub(crate) fn register(handle: &Rc<client::Handle>) {
 
 pub(crate) fn request_list() {
     if let Some(h) = HANDLE.with(|c| c.borrow().clone()) {
-        h.send(Command::Rpc { tag: "projects.list".into(), method: "project/list".into(), params: json!({}) });
+        h.send(Command::Rpc {
+            tag: "projects.list".into(),
+            method: "project/list".into(),
+            params: json!({}),
+        });
     }
 }
 
@@ -49,7 +53,13 @@ fn roots_of(project: &Value) -> Vec<String> {
 pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>) {
     let Ok(v) = result else { return };
     let found: Vec<String> = match tag {
-        "projects.list" => v.get("data").and_then(Value::as_array).into_iter().flatten().flat_map(roots_of).collect(),
+        "projects.list" => v
+            .get("data")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .flat_map(roots_of)
+            .collect(),
         "projects.create" => v.get("project").map(roots_of).unwrap_or_default(),
         _ => return,
     };

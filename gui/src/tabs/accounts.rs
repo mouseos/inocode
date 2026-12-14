@@ -39,7 +39,10 @@ fn s<'a>(v: &'a Value, k: &str) -> &'a str {
 }
 
 fn now_secs() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 /// Unix 秒 -> "11-11 05:00"(UTC)
@@ -48,9 +51,15 @@ fn time_label(secs: i64) -> String {
 }
 
 fn window_label(w: Option<&Value>) -> (f32, String) {
-    let Some(w) = w.filter(|w| w.is_object()) else { return (0.0, "—".into()) };
+    let Some(w) = w.filter(|w| w.is_object()) else {
+        return (0.0, "—".into());
+    };
     let pct = w.get("usedPercent").and_then(Value::as_f64).unwrap_or(0.0);
-    let reset = w.get("resetsAt").and_then(Value::as_i64).map(|t| format!(" · リセット {}", time_label(t))).unwrap_or_default();
+    let reset = w
+        .get("resetsAt")
+        .and_then(Value::as_i64)
+        .map(|t| format!(" · リセット {}", time_label(t)))
+        .unwrap_or_default();
     (pct as f32, format!("{}%{reset}", pct.round() as i64))
 }
 
@@ -114,7 +123,11 @@ const SELECTIONS: [&str; 3] = ["quota", "roundRobin", "fillFirst"];
 const ORDERS: [&str; 3] = ["afterChatgpt", "beforeChatgpt", "mixed"];
 
 fn index_of(table: &[&str], v: &str, default: i32) -> i32 {
-    table.iter().position(|x| *x == v).map(|i| i as i32).unwrap_or(default)
+    table
+        .iter()
+        .position(|x| *x == v)
+        .map(|i| i as i32)
+        .unwrap_or(default)
 }
 
 fn num_text(v: Option<&Value>) -> String {
@@ -126,16 +139,34 @@ fn num_text(v: Option<&Value>) -> String {
 }
 
 /// フォームの値で方針を作る。読み込んだ方針の未知の項目は残す。
-fn build_policy(base: &Value, threshold: &str, cooldown: &str, window: i32, selection: i32, order: i32, auto: bool) -> Result<Value, String> {
-    let t: f64 = threshold.trim().parse().map_err(|_| "しきい値には数値を入力してください")?;
+fn build_policy(
+    base: &Value,
+    threshold: &str,
+    cooldown: &str,
+    window: i32,
+    selection: i32,
+    order: i32,
+    auto: bool,
+) -> Result<Value, String> {
+    let t: f64 = threshold
+        .trim()
+        .parse()
+        .map_err(|_| "しきい値には数値を入力してください")?;
     if !(0.0..=100.0).contains(&t) {
         return Err("しきい値は 0〜100 の範囲で入力してください".into());
     }
-    let c: i64 = cooldown.trim().parse().map_err(|_| "クールダウンの既定値には整数(秒)を入力してください")?;
+    let c: i64 = cooldown
+        .trim()
+        .parse()
+        .map_err(|_| "クールダウンの既定値には整数(秒)を入力してください")?;
     if c < 0 {
         return Err("クールダウンの既定値は 0 以上で入力してください".into());
     }
-    let mut p = if base.is_object() { base.clone() } else { json!({}) };
+    let mut p = if base.is_object() {
+        base.clone()
+    } else {
+        json!({})
+    };
     p["thresholdPercent"] = json!(t);
     p["defaultCooldownSeconds"] = json!(c);
     p["window"] = json!(WINDOWS[window.clamp(0, 2) as usize]);
@@ -149,7 +180,10 @@ fn open_url(url: &str) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        let _ = std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]).creation_flags(0x0800_0000).spawn();
+        let _ = std::process::Command::new("rundll32")
+            .args(["url.dll,FileProtocolHandler", url])
+            .creation_flags(0x0800_0000)
+            .spawn();
     }
     #[cfg(not(windows))]
     {
@@ -167,7 +201,8 @@ fn render(app: &AppWindow) {
         list.sort_by_key(|x| s(x, "provider") == "claude");
         list.iter().map(|x| account_row(x, now)).collect()
     });
-    app.global::<SettingsTabState>().set_accounts(ModelRc::from(Rc::new(VecModel::from(rows))));
+    app.global::<SettingsTabState>()
+        .set_accounts(ModelRc::from(Rc::new(VecModel::from(rows))));
 }
 
 fn render_policy(app: &AppWindow) {
@@ -192,7 +227,14 @@ fn request_all(host: &Host) {
 }
 
 fn alias_of(id: &str) -> String {
-    A.with(|a| a.borrow().accounts.iter().find(|x| s(x, "id") == id).map(|x| s(x, "alias").to_string())).unwrap_or_default()
+    A.with(|a| {
+        a.borrow()
+            .accounts
+            .iter()
+            .find(|x| s(x, "id") == id)
+            .map(|x| s(x, "alias").to_string())
+    })
+    .unwrap_or_default()
 }
 
 // ------------------------------------------------------------------ hooks (called from settings.rs)
@@ -219,12 +261,20 @@ pub fn install(app: &AppWindow, host: &Host) {
         st.set_acc_note("".into());
         st.set_login_pending(true);
         st.set_login_note("".into());
-        h.rpc(TAG_LOGIN, "inocode/accounts/login/start", json!({ "alias": alias, "method": "browser" }));
+        h.rpc(
+            TAG_LOGIN,
+            "inocode/accounts/login/start",
+            json!({ "alias": alias, "method": "browser" }),
+        );
     });
     let (weak, h) = (app.as_weak(), host.clone());
     st.on_acc_cancel_login(move || {
         if let Some(id) = A.with(|a| a.borrow_mut().login_id.take()) {
-            h.rpc(TAG_ACTION, "inocode/accounts/login/cancel", json!({ "loginId": id }));
+            h.rpc(
+                TAG_ACTION,
+                "inocode/accounts/login/cancel",
+                json!({ "loginId": id }),
+            );
         }
         if let Some(app) = weak.upgrade() {
             let st = app.global::<SettingsTabState>();
@@ -236,7 +286,10 @@ pub fn install(app: &AppWindow, host: &Host) {
     st.on_acc_add_key(move || {
         let Some(app) = weak.upgrade() else { return };
         let st = app.global::<SettingsTabState>();
-        let (alias, key) = (st.get_new_alias().trim().to_string(), st.get_new_key().trim().to_string());
+        let (alias, key) = (
+            st.get_new_alias().trim().to_string(),
+            st.get_new_key().trim().to_string(),
+        );
         if alias.is_empty() || key.is_empty() {
             st.set_acc_note("別名と API キーを入力してください".into());
             return;
@@ -244,7 +297,11 @@ pub fn install(app: &AppWindow, host: &Host) {
         st.set_acc_note("".into());
         // 保存後は表示しない: 送った時点で入力欄を空にする
         st.set_new_key("".into());
-        h.rpc(TAG_ACTION, "inocode/accounts/addApiKey", json!({ "alias": alias, "apiKey": key }));
+        h.rpc(
+            TAG_ACTION,
+            "inocode/accounts/addApiKey",
+            json!({ "alias": alias, "apiKey": key }),
+        );
     });
 
     let weak = app.as_weak();
@@ -288,34 +345,77 @@ pub fn install(app: &AppWindow, host: &Host) {
     st.on_acc_rename_save(move || {
         let Some(app) = weak.upgrade() else { return };
         let st = app.global::<SettingsTabState>();
-        let (id, alias) = (st.get_renaming_id().to_string(), st.get_rename_text().trim().to_string());
+        let (id, alias) = (
+            st.get_renaming_id().to_string(),
+            st.get_rename_text().trim().to_string(),
+        );
         if alias.is_empty() {
             st.set_acc_note("別名を入力してください".into());
             return;
         }
         st.set_renaming_id("".into());
-        h.rpc(TAG_ACTION, "inocode/accounts/rename", json!({ "id": id, "alias": alias }));
+        h.rpc(
+            TAG_ACTION,
+            "inocode/accounts/rename",
+            json!({ "id": id, "alias": alias }),
+        );
     });
 
     let h = host.clone();
     st.on_acc_priority(move |id, delta| {
-        let cur = A.with(|a| a.borrow().accounts.iter().find(|x| s(x, "id") == id.as_str()).and_then(|x| x.get("priority").and_then(Value::as_i64))).unwrap_or(0);
-        h.rpc(TAG_ACTION, "inocode/accounts/setPriority", json!({ "id": id.as_str(), "priority": cur + delta as i64 }));
+        let cur = A
+            .with(|a| {
+                a.borrow()
+                    .accounts
+                    .iter()
+                    .find(|x| s(x, "id") == id.as_str())
+                    .and_then(|x| x.get("priority").and_then(Value::as_i64))
+            })
+            .unwrap_or(0);
+        h.rpc(
+            TAG_ACTION,
+            "inocode/accounts/setPriority",
+            json!({ "id": id.as_str(), "priority": cur + delta as i64 }),
+        );
     });
     let h = host.clone();
-    st.on_acc_toggle(move |id, enabled| h.rpc(TAG_ACTION, "inocode/accounts/setEnabled", json!({ "id": id.as_str(), "enabled": enabled })));
+    st.on_acc_toggle(move |id, enabled| {
+        h.rpc(
+            TAG_ACTION,
+            "inocode/accounts/setEnabled",
+            json!({ "id": id.as_str(), "enabled": enabled }),
+        )
+    });
     let h = host.clone();
-    st.on_acc_use(move |id| h.rpc(TAG_ACTION, "inocode/accounts/use", json!({ "id": id.as_str() })));
+    st.on_acc_use(move |id| {
+        h.rpc(
+            TAG_ACTION,
+            "inocode/accounts/use",
+            json!({ "id": id.as_str() }),
+        )
+    });
 
     let (weak, h) = (app.as_weak(), host.clone());
     st.on_pol_save(move || {
         let Some(app) = weak.upgrade() else { return };
         let st = app.global::<SettingsTabState>();
         let base = A.with(|a| a.borrow().policy.clone());
-        match build_policy(&base, &st.get_pol_threshold(), &st.get_pol_cooldown(), st.get_pol_window(), st.get_pol_selection(), st.get_pol_order(), st.get_pol_auto()) {
+        match build_policy(
+            &base,
+            &st.get_pol_threshold(),
+            &st.get_pol_cooldown(),
+            st.get_pol_window(),
+            st.get_pol_selection(),
+            st.get_pol_order(),
+            st.get_pol_auto(),
+        ) {
             Ok(p) => {
                 st.set_acc_note("".into());
-                h.rpc(TAG_POLICY_WRITE, "inocode/accounts/policy/write", json!({ "policy": p }));
+                h.rpc(
+                    TAG_POLICY_WRITE,
+                    "inocode/accounts/policy/write",
+                    json!({ "policy": p }),
+                );
             }
             Err(e) => st.set_acc_note(e.into()),
         }
@@ -333,7 +433,13 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
     match event {
         Event::Rpc { tag, result } => match (tag.as_str(), result) {
             (TAG_LIST, Ok(v)) => {
-                A.with(|a| a.borrow_mut().accounts = payload(v).get("accounts").and_then(Value::as_array).cloned().unwrap_or_default());
+                A.with(|a| {
+                    a.borrow_mut().accounts = payload(v)
+                        .get("accounts")
+                        .and_then(Value::as_array)
+                        .cloned()
+                        .unwrap_or_default()
+                });
                 render(app);
             }
             (TAG_POLICY_READ, Ok(v)) | (TAG_POLICY_WRITE, Ok(v)) => {
@@ -349,7 +455,14 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
                     open_url(s(p, "authUrl"));
                     st.set_login_note("ブラウザーでログインしてください".into());
                 } else if !s(p, "verificationUrl").is_empty() {
-                    st.set_login_note(format!("{} を開いてコード {} を入力してください", s(p, "verificationUrl"), s(p, "userCode")).into());
+                    st.set_login_note(
+                        format!(
+                            "{} を開いてコード {} を入力してください",
+                            s(p, "verificationUrl"),
+                            s(p, "userCode")
+                        )
+                        .into(),
+                    );
                 }
             }
             (TAG_LOGIN, Err(e)) => {
@@ -360,7 +473,10 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
                 st.set_acc_note("".into());
                 host.rpc(TAG_LIST, "inocode/accounts/list", json!({}));
             }
-            (TAG_ACTION, Err(e)) | (TAG_POLICY_READ, Err(e)) | (TAG_POLICY_WRITE, Err(e)) | (TAG_LIST, Err(e)) => {
+            (TAG_ACTION, Err(e))
+            | (TAG_POLICY_READ, Err(e))
+            | (TAG_POLICY_WRITE, Err(e))
+            | (TAG_LIST, Err(e)) => {
                 st.set_acc_note(e.as_str().into());
             }
             _ => {}
@@ -387,12 +503,18 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
                 A.with(|a| a.borrow_mut().login_id = None);
                 st.set_login_pending(false);
                 st.set_login_note("".into());
-                if params.get("success").and_then(Value::as_bool).unwrap_or(false) {
+                if params
+                    .get("success")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false)
+                {
                     st.set_new_alias("".into());
                     st.set_acc_note("".into());
                     host.rpc(TAG_LIST, "inocode/accounts/list", json!({}));
                 } else {
-                    st.set_acc_note(format!("ログインに失敗しました: {}", s(params, "error")).into());
+                    st.set_acc_note(
+                        format!("ログインに失敗しました: {}", s(params, "error")).into(),
+                    );
                 }
             }
             _ => {}
@@ -406,15 +528,28 @@ mod tests {
     use super::*;
 
     fn fixture(name: &str) -> Value {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/contract").join(name);
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/contract")
+            .join(name);
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
     }
 
     #[test]
     fn rows_show_usage_cooldown_and_never_an_email() {
-        let list = payload(&fixture("accounts-list.json")).get("accounts").and_then(Value::as_array).cloned().unwrap();
+        let list = payload(&fixture("accounts-list.json"))
+            .get("accounts")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap();
         let main = account_row(&list[0], 1794390000);
-        assert_eq!((main.alias.as_str(), main.kind_label.as_str(), main.plan.as_str()), ("メイン", "ChatGPT", "pro"));
+        assert_eq!(
+            (
+                main.alias.as_str(),
+                main.kind_label.as_str(),
+                main.plan.as_str()
+            ),
+            ("メイン", "ChatGPT", "pro")
+        );
         assert!(main.in_use && main.has_usage && main.enabled);
         assert!(main.five_label.starts_with("42%"));
         let sub = account_row(&list[1], 1794390000);
@@ -428,20 +563,41 @@ mod tests {
         // the server list carries an email for each account; no row text may show it
         for a in &list {
             let r = account_row(a, 1794390000);
-            let text = [r.id.as_str(), r.alias.as_str(), r.kind_label.as_str(), r.plan.as_str(), r.five_label.as_str(), r.weekly_label.as_str(), r.state.as_str(), r.state_label.as_str(), r.cooldown_label.as_str()].join(" ");
+            let text = [
+                r.id.as_str(),
+                r.alias.as_str(),
+                r.kind_label.as_str(),
+                r.plan.as_str(),
+                r.five_label.as_str(),
+                r.weekly_label.as_str(),
+                r.state.as_str(),
+                r.state_label.as_str(),
+                r.cooldown_label.as_str(),
+            ]
+            .join(" ");
             assert!(!text.contains('@'), "{text}");
         }
     }
 
     #[test]
     fn policy_round_trip_keeps_unknown_fields() {
-        let base = payload(&fixture("accounts-policy-read.json")).get("policy").cloned().unwrap();
+        let base = payload(&fixture("accounts-policy-read.json"))
+            .get("policy")
+            .cloned()
+            .unwrap();
         let mut with_extra = base.clone();
         with_extra["future"] = json!(1);
         let p = build_policy(&with_extra, "85", "120", 0, 1, 2, false).unwrap();
         assert_eq!(p["thresholdPercent"], json!(85.0));
         assert_eq!(p["defaultCooldownSeconds"], json!(120));
-        assert_eq!((p["window"].as_str(), p["selection"].as_str(), p["apiKeyOrder"].as_str()), (Some("fiveHour"), Some("roundRobin"), Some("mixed")));
+        assert_eq!(
+            (
+                p["window"].as_str(),
+                p["selection"].as_str(),
+                p["apiKeyOrder"].as_str()
+            ),
+            (Some("fiveHour"), Some("roundRobin"), Some("mixed"))
+        );
         assert_eq!(p["autoSwitch"], json!(false));
         assert_eq!(p["future"], json!(1));
         assert!(build_policy(&base, "x", "60", 0, 0, 0, true).is_err());

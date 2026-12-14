@@ -11,7 +11,9 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 
 pub fn enabled() -> bool {
-    std::env::var("INOCODE_GUI_MOCK").map(|v| !v.is_empty() && v != "0").unwrap_or(false)
+    std::env::var("INOCODE_GUI_MOCK")
+        .map(|v| !v.is_empty() && v != "0")
+        .unwrap_or(false)
 }
 
 /// Answers `inocode/*` calls in mock mode. Returns false when the request is not mocked.
@@ -21,19 +23,31 @@ pub fn mock_rpc(on_event: &impl Fn(Event), tag: &str, method: &str, params: &Val
     }
     // A request for another provider uses the fixture with that provider as a suffix when there is one
     // (accounts-login-start-claude.json).
-    let variant = params.get("provider").and_then(Value::as_str).filter(|p| *p != "openai");
-    let mut result = variant.and_then(|v| fixture_named(method, Some(v))).unwrap_or_else(|| fixture(method));
+    let variant = params
+        .get("provider")
+        .and_then(Value::as_str)
+        .filter(|p| *p != "openai");
+    let mut result = variant
+        .and_then(|v| fixture_named(method, Some(v)))
+        .unwrap_or_else(|| fixture(method));
     // The fixtures name the thread "thr_01HZX"; an answer is about the thread that was asked for.
-    if let (Some(tid), Ok(v)) = (params.get("threadId").and_then(Value::as_str), result.as_mut()) {
+    if let (Some(tid), Ok(v)) = (
+        params.get("threadId").and_then(Value::as_str),
+        result.as_mut(),
+    ) {
         if let Ok(text) = serde_json::to_string(&*v) {
             if text.contains("thr_01HZX") {
-                if let Ok(replaced) = serde_json::from_str::<Value>(&text.replace("thr_01HZX", tid)) {
+                if let Ok(replaced) = serde_json::from_str::<Value>(&text.replace("thr_01HZX", tid))
+                {
                     *v = replaced;
                 }
             }
         }
     }
-    on_event(Event::Rpc { tag: tag.to_string(), result });
+    on_event(Event::Rpc {
+        tag: tag.to_string(),
+        result,
+    });
     true
 }
 
@@ -50,7 +64,11 @@ fn fixture_dir() -> Option<PathBuf> {
     starts.extend(std::env::current_dir().ok());
     for start in starts {
         for dir in start.ancestors() {
-            for rel in [["ref", "contract-fixtures"], ["tests/fixtures", "contract"], ["gui/tests/fixtures", "contract"]] {
+            for rel in [
+                ["ref", "contract-fixtures"],
+                ["tests/fixtures", "contract"],
+                ["gui/tests/fixtures", "contract"],
+            ] {
                 let candidate = dir.join(rel[0]).join(rel[1]);
                 if candidate.is_dir() {
                     return Some(candidate);
@@ -89,14 +107,24 @@ fn fixture_named(method: &str, suffix: Option<&str>) -> Option<Result<Value, Str
         if let Ok(text) = std::fs::read_to_string(&path) {
             let value: Value = match serde_json::from_str(&text) {
                 Ok(v) => v,
-                Err(e) => return Some(Err(format!("モック: {} を解析できません: {e}", path.display()))),
+                Err(e) => {
+                    return Some(Err(format!(
+                        "モック: {} を解析できません: {e}",
+                        path.display()
+                    )))
+                }
             };
             return Some(Ok(match value {
                 // ref/contract-fixtures files are {method, request, response, note}: the response is the result.
-                Value::Object(mut o) if o.contains_key("response") && (o.contains_key("method") || o.contains_key("request")) => {
+                Value::Object(mut o)
+                    if o.contains_key("response")
+                        && (o.contains_key("method") || o.contains_key("request")) =>
+                {
                     o.remove("response").unwrap()
                 }
-                Value::Object(mut o) if o.len() == 1 && o.contains_key("result") => o.remove("result").unwrap(),
+                Value::Object(mut o) if o.len() == 1 && o.contains_key("result") => {
+                    o.remove("result").unwrap()
+                }
                 other => other,
             }));
         }
@@ -110,7 +138,10 @@ mod tests {
 
     #[test]
     fn candidate_names_include_area_dash_name() {
-        let names: Vec<String> = candidates("inocode/knowledge/list", None).iter().map(|p| p.display().to_string()).collect();
+        let names: Vec<String> = candidates("inocode/knowledge/list", None)
+            .iter()
+            .map(|p| p.display().to_string())
+            .collect();
         assert!(names.contains(&"knowledge-list.json".to_string()));
     }
 

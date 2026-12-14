@@ -372,7 +372,10 @@ mod tests {
         };
         let command = first_request(2, 7, &request(" /issues list"));
         assert_eq!(command["method"], "command/run");
-        assert_eq!(command["params"], json!({"thread_id": 7, "text": "/issues list"}));
+        assert_eq!(
+            command["params"],
+            json!({"thread_id": 7, "text": "/issues list"})
+        );
         let turn = first_request(2, 7, &request("fix the build"));
         assert_eq!(turn["method"], "turn/start");
         assert_eq!(

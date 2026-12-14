@@ -103,7 +103,12 @@ pub(crate) fn dialog_visit(app: &AppWindow, e: Entry) {
 
 /// The step the dialog is at is the modal of the history.
 pub(crate) fn dialog_at_modal() -> bool {
-    DIALOG.with(|h| matches!(h.borrow().entries.get(h.borrow().idx), Some(Entry::Modal(..))))
+    DIALOG.with(|h| {
+        matches!(
+            h.borrow().entries.get(h.borrow().idx),
+            Some(Entry::Modal(..))
+        )
+    })
 }
 
 pub(crate) fn dialog_go(app: &AppWindow, back: bool) {
@@ -250,11 +255,27 @@ pub(crate) fn app_menu(app: &AppWindow) -> Vec<MenuItem> {
         head("表示"),
         it("app:sidebar", "サイドバーの表示切り替え", ""),
         it("app:panel", "右パネルの表示切り替え", ""),
-        it("app:fullscreen", if fullscreen { "全画面表示を終了" } else { "全画面表示" }, ""),
+        it(
+            "app:fullscreen",
+            if fullscreen {
+                "全画面表示を終了"
+            } else {
+                "全画面表示"
+            },
+            "",
+        ),
         menus::separator(),
         head("ウィンドウ"),
         it("app:min", "最小化", ""),
-        it("app:max", if maximized { "元のサイズに戻す" } else { "最大化" }, ""),
+        it(
+            "app:max",
+            if maximized {
+                "元のサイズに戻す"
+            } else {
+                "最大化"
+            },
+            "",
+        ),
         menus::separator(),
         head("ヘルプ"),
         it("app:about", "バージョン情報", ""),
@@ -263,7 +284,9 @@ pub(crate) fn app_menu(app: &AppWindow) -> Vec<MenuItem> {
 
 /// Menu actions of the ≡ menu. Returns true when the action was ours.
 pub(crate) fn menu_pick(app: &AppWindow, action: &str) -> bool {
-    let Some(a) = action.strip_prefix("app:") else { return false };
+    let Some(a) = action.strip_prefix("app:") else {
+        return false;
+    };
     match a {
         "new" => app.global::<AppState>().invoke_new_chat(),
         "palette" => app.global::<PaletteState>().set_open(true),
@@ -276,7 +299,11 @@ pub(crate) fn menu_pick(app: &AppWindow, action: &str) -> bool {
         "fullscreen" => app.window().set_fullscreen(!app.window().is_fullscreen()),
         "min" => app.window().set_minimized(true),
         "max" => app.window().set_maximized(!app.window().is_maximized()),
-        "about" => crate::sidebar::show_info(app, "InoCode Desktop", &format!("バージョン {}", env!("CARGO_PKG_VERSION"))),
+        "about" => crate::sidebar::show_info(
+            app,
+            "InoCode Desktop",
+            &format!("バージョン {}", env!("CARGO_PKG_VERSION")),
+        ),
         t if t.starts_with("tab:") => {
             let i: i32 = t[4..].parse().unwrap_or(0);
             app.global::<SettingsPageState>().set_open(false);

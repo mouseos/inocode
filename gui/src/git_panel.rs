@@ -76,7 +76,9 @@ pub(crate) fn parse_status(out: &str) -> Vec<Entry> {
     let mut entries = Vec::new();
     while let Some(p) = parts.next() {
         let mut chars = p.chars();
-        let (Some(x), Some(y), Some(' ')) = (chars.next(), chars.next(), chars.next()) else { continue };
+        let (Some(x), Some(y), Some(' ')) = (chars.next(), chars.next(), chars.next()) else {
+            continue;
+        };
         let path = chars.as_str().to_string();
         if x == 'R' || x == 'C' || y == 'R' || y == 'C' {
             let _old = parts.next();
@@ -94,7 +96,15 @@ pub(crate) fn parse_name_status(out: &str) -> Vec<Entry> {
             let mut f = l.split('\t');
             let code = f.next()?.chars().next()?;
             let path = f.last()?.to_string();
-            Some(Entry { path, x: ' ', y: if matches!(code, 'A' | 'D' | 'R' | 'C') { code } else { 'M' } })
+            Some(Entry {
+                path,
+                x: ' ',
+                y: if matches!(code, 'A' | 'D' | 'R' | 'C') {
+                    code
+                } else {
+                    'M'
+                },
+            })
         })
         .collect()
 }
@@ -105,7 +115,10 @@ pub(crate) fn parse_numstat(out: &str) -> HashMap<String, (i64, i64)> {
         .filter_map(|l| {
             let mut f = l.splitn(3, '\t');
             let (a, d, path) = (f.next()?, f.next()?, f.next()?);
-            Some((path.to_string(), (a.parse().unwrap_or(0), d.parse().unwrap_or(0))))
+            Some((
+                path.to_string(),
+                (a.parse().unwrap_or(0), d.parse().unwrap_or(0)),
+            ))
         })
         .collect()
 }
@@ -153,7 +166,14 @@ pub(crate) fn diff_rows(text: &str) -> Vec<Row> {
             if head {
                 hunk += 1;
             }
-            let kind = if l.starts_with("+++") || l.starts_with("---") || l.starts_with("diff --git") || l.starts_with("index ") || head || l.starts_with("new file") || l.starts_with("deleted file") {
+            let kind = if l.starts_with("+++")
+                || l.starts_with("---")
+                || l.starts_with("diff --git")
+                || l.starts_with("index ")
+                || head
+                || l.starts_with("new file")
+                || l.starts_with("deleted file")
+            {
                 4
             } else if l.starts_with('+') {
                 1
@@ -162,7 +182,12 @@ pub(crate) fn diff_rows(text: &str) -> Vec<Row> {
             } else {
                 0
             };
-            Row { text: l.to_string(), kind, hunk, head }
+            Row {
+                text: l.to_string(),
+                kind,
+                hunk,
+                head,
+            }
         })
         .collect()
 }
@@ -193,11 +218,18 @@ pub(crate) fn hunk_patch(diff: &str, hunk: usize) -> Option<String> {
 
 /// A new file shown as added lines.
 pub(crate) fn as_added(text: &str) -> Vec<(String, i32)> {
-    text.lines().take(MAX_LINES).map(|l| (format!("+{l}"), 1)).collect()
+    text.lines()
+        .take(MAX_LINES)
+        .map(|l| (format!("+{l}"), 1))
+        .collect()
 }
 
 pub(crate) fn branch_names(out: &str) -> Vec<String> {
-    out.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('(')).map(str::to_string).collect()
+    out.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('('))
+        .map(str::to_string)
+        .collect()
 }
 
 /// A name that git accepts for a branch and that cannot be taken for an option.
@@ -211,7 +243,9 @@ pub(crate) fn valid_branch_name(n: &str) -> bool {
         && !n.contains("..")
         && !n.contains("//")
         && !n.contains("@{")
-        && !n.chars().any(|c| c.is_whitespace() || c.is_control() || "~^:?*[\\".contains(c))
+        && !n
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || "~^:?*[\\".contains(c))
 }
 
 /// `git worktree list --porcelain`: (path, branch or "(detached)").
@@ -244,7 +278,10 @@ pub(crate) fn worktree_dir(toplevel: &str, name: &str) -> String {
         None => (".", top),
     };
     let sep = if top.contains('\\') { '\\' } else { '/' };
-    format!("{parent}{sep}{repo}-worktrees{sep}{}", name.replace('/', "-"))
+    format!(
+        "{parent}{sep}{repo}-worktrees{sep}{}",
+        name.replace('/', "-")
+    )
 }
 
 fn stat_label(a: i64, d: i64) -> String {
@@ -274,8 +311,16 @@ fn finish(out: std::process::Output) -> Result<String, String> {
         Ok(String::from_utf8_lossy(&bytes).to_string())
     } else {
         let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        let msg = if err.is_empty() { String::from_utf8_lossy(&out.stdout).trim().to_string() } else { err };
-        Err(msg.lines().next().unwrap_or("コマンドが失敗しました").to_string())
+        let msg = if err.is_empty() {
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        } else {
+            err
+        };
+        Err(msg
+            .lines()
+            .next()
+            .unwrap_or("コマンドが失敗しました")
+            .to_string())
     }
 }
 
@@ -283,17 +328,29 @@ fn git(cwd: &str, args: &[&str]) -> Result<String, String> {
     let mut cmd = Proc::new("git");
     cmd.arg("-C").arg(cwd).args(args).stdin(Stdio::null());
     quiet(&mut cmd);
-    finish(cmd.output().map_err(|e| format!("git を起動できません: {e}"))?)
+    finish(
+        cmd.output()
+            .map_err(|e| format!("git を起動できません: {e}"))?,
+    )
 }
 
 /// git with text on its standard input (`git apply -`).
 fn git_in(cwd: &str, args: &[&str], input: &str) -> Result<String, String> {
     let mut cmd = Proc::new("git");
-    cmd.arg("-C").arg(cwd).args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    cmd.arg("-C")
+        .arg(cwd)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     quiet(&mut cmd);
-    let mut child = cmd.spawn().map_err(|e| format!("git を起動できません: {e}"))?;
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("git を起動できません: {e}"))?;
     if let Some(mut stdin) = child.stdin.take() {
-        stdin.write_all(input.as_bytes()).map_err(|e| e.to_string())?;
+        stdin
+            .write_all(input.as_bytes())
+            .map_err(|e| e.to_string())?;
     }
     finish(child.wait_with_output().map_err(|e| e.to_string())?)
 }
@@ -303,7 +360,10 @@ fn gh(cwd: &str, args: &[&str]) -> Result<String, String> {
     let mut cmd = Proc::new("gh");
     cmd.current_dir(cwd).args(args).stdin(Stdio::null());
     quiet(&mut cmd);
-    finish(cmd.output().map_err(|e| format!("gh を起動できません: {e}"))?)
+    finish(
+        cmd.output()
+            .map_err(|e| format!("gh を起動できません: {e}"))?,
+    )
 }
 
 fn cwd() -> String {
@@ -328,7 +388,15 @@ fn render_diff(app: &AppWindow) {
             return;
         };
         let rows: Vec<Row> = if cur.untracked {
-            as_added(&cur.raw).into_iter().map(|(text, kind)| Row { text, kind, hunk: -1, head: false }).collect()
+            as_added(&cur.raw)
+                .into_iter()
+                .map(|(text, kind)| Row {
+                    text,
+                    kind,
+                    hunk: -1,
+                    head: false,
+                })
+                .collect()
         } else {
             diff_rows(&cur.raw)
         };
@@ -352,9 +420,17 @@ fn render_diff(app: &AppWindow) {
 
 fn render_comments(app: &AppWindow) {
     let rows: Vec<GitComment> = DATA.with(|d| {
-        d.borrow().comments.iter().map(|c| GitComment { place: format!("{}:{}", c.path, c.line + 1).into(), text: c.comment.as_str().into() }).collect()
+        d.borrow()
+            .comments
+            .iter()
+            .map(|c| GitComment {
+                place: format!("{}:{}", c.path, c.line + 1).into(),
+                text: c.comment.as_str().into(),
+            })
+            .collect()
     });
-    app.global::<GitState>().set_comments(ModelRc::from(Rc::new(VecModel::from(rows))));
+    app.global::<GitState>()
+        .set_comments(ModelRc::from(Rc::new(VecModel::from(rows))));
 }
 
 /// The branch under the composer (empty: not a git folder).
@@ -380,7 +456,8 @@ fn render_files(app: &AppWindow, selected: Option<usize>, stats: &HashMap<String
             })
             .collect()
     });
-    app.global::<GitState>().set_files(ModelRc::from(Rc::new(VecModel::from(rows))));
+    app.global::<GitState>()
+        .set_files(ModelRc::from(Rc::new(VecModel::from(rows))));
 }
 
 fn base() -> String {
@@ -390,7 +467,11 @@ fn base() -> String {
 /// The numbers of the list: against HEAD, or against what is compared with.
 fn numstat(cwd: &str) -> HashMap<String, (i64, i64)> {
     let base = base();
-    let against = if base.is_empty() { "HEAD" } else { base.as_str() };
+    let against = if base.is_empty() {
+        "HEAD"
+    } else {
+        base.as_str()
+    };
     git(cwd, &["diff", against, "--numstat"])
         .or_else(|_| git(cwd, &["diff", "--numstat"]))
         .map(|o| parse_numstat(&o))
@@ -423,9 +504,13 @@ fn refresh(app: &AppWindow) {
     }
     let base = base();
     let entries = if base.is_empty() {
-        git(&cwd, &["status", "--porcelain=v1", "-z"]).map(|o| parse_status(&o)).unwrap_or_default()
+        git(&cwd, &["status", "--porcelain=v1", "-z"])
+            .map(|o| parse_status(&o))
+            .unwrap_or_default()
     } else {
-        git(&cwd, &["diff", "--name-status", &base]).map(|o| parse_name_status(&o)).unwrap_or_default()
+        git(&cwd, &["diff", "--name-status", &base])
+            .map(|o| parse_name_status(&o))
+            .unwrap_or_default()
     };
     ENTRIES.with(|x| *x.borrow_mut() = entries);
     render_files(app, None, &numstat(&cwd));
@@ -436,13 +521,26 @@ fn refresh(app: &AppWindow) {
     });
     render_diff(app);
     g.set_comparing(!base.is_empty());
-    g.set_base_label(if base.is_empty() { "HEAD".into() } else { base.as_str().into() });
-    let branches = git(&cwd, &["branch", "--format=%(refname:short)"]).map(|o| branch_names(&o)).unwrap_or_default();
-    g.set_branches(ModelRc::from(Rc::new(VecModel::from(branches.into_iter().map(SharedString::from).collect::<Vec<_>>()))));
+    g.set_base_label(if base.is_empty() {
+        "HEAD".into()
+    } else {
+        base.as_str().into()
+    });
+    let branches = git(&cwd, &["branch", "--format=%(refname:short)"])
+        .map(|o| branch_names(&o))
+        .unwrap_or_default();
+    g.set_branches(ModelRc::from(Rc::new(VecModel::from(
+        branches
+            .into_iter()
+            .map(SharedString::from)
+            .collect::<Vec<_>>(),
+    ))));
 }
 
 fn select(app: &AppWindow, i: usize) {
-    let Some(entry) = ENTRIES.with(|e| e.borrow().get(i).cloned()) else { return };
+    let Some(entry) = ENTRIES.with(|e| e.borrow().get(i).cloned()) else {
+        return;
+    };
     let cwd = cwd();
     let base = base();
     let untracked = entry.x == '?';
@@ -456,13 +554,20 @@ fn select(app: &AppWindow, i: usize) {
             Err(e) => format!("読めません: {e}"),
         }
     } else if base.is_empty() {
-        git(&cwd, &["diff", "HEAD", "--", &entry.path]).or_else(|_| git(&cwd, &["diff", "--", &entry.path])).unwrap_or_else(|e| e)
+        git(&cwd, &["diff", "HEAD", "--", &entry.path])
+            .or_else(|_| git(&cwd, &["diff", "--", &entry.path]))
+            .unwrap_or_else(|e| e)
     } else {
         git(&cwd, &["diff", &base, "--", &entry.path]).unwrap_or_else(|e| e)
     };
     DATA.with(|d| {
         let mut d = d.borrow_mut();
-        d.cur = Some(Cur { path: entry.path.clone(), raw, untracked, x: entry.x });
+        d.cur = Some(Cur {
+            path: entry.path.clone(),
+            raw,
+            untracked,
+            x: entry.x,
+        });
         d.selected_line = None;
     });
     render_files(app, Some(i), &numstat(&cwd));
@@ -475,8 +580,20 @@ fn change(app: &AppWindow, args: &[&str], done: &str) -> bool {
     match git(&cwd, args) {
         Ok(out) => {
             refresh(app);
-            let first = out.lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim().to_string();
-            set_note(app, &if first.is_empty() { done.to_string() } else { format!("{done}: {first}") });
+            let first = out
+                .lines()
+                .find(|l| !l.trim().is_empty())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            set_note(
+                app,
+                &if first.is_empty() {
+                    done.to_string()
+                } else {
+                    format!("{done}: {first}")
+                },
+            );
             true
         }
         Err(e) => {
@@ -494,12 +611,18 @@ fn set_mode(app: &AppWindow, mode: i32) {
         2 => {
             let current = g.get_branch().to_string();
             let mut bases = vec![("未コミットの変更 (HEAD)".to_string(), String::new())];
-            for b in git(&cwd, &["branch", "--format=%(refname:short)"]).map(|o| branch_names(&o)).unwrap_or_default() {
+            for b in git(&cwd, &["branch", "--format=%(refname:short)"])
+                .map(|o| branch_names(&o))
+                .unwrap_or_default()
+            {
                 if b != current {
                     bases.push((b.clone(), b));
                 }
             }
-            for l in git(&cwd, &["log", "-n", "30", "--format=%h\t%s"]).unwrap_or_default().lines() {
+            for l in git(&cwd, &["log", "-n", "30", "--format=%h\t%s"])
+                .unwrap_or_default()
+                .lines()
+            {
                 if let Some((h, s)) = l.split_once('\t') {
                     bases.push((format!("{h}  {s}"), h.to_string()));
                 }
@@ -514,10 +637,16 @@ fn set_mode(app: &AppWindow, mode: i32) {
 }
 
 fn refresh_worktrees(app: &AppWindow) {
-    let list = git(&cwd(), &["worktree", "list", "--porcelain"]).map(|o| parse_worktrees(&o)).unwrap_or_default();
-    let labels: Vec<SharedString> = list.iter().map(|(p, b)| format!("{b}  —  {p}").into()).collect();
+    let list = git(&cwd(), &["worktree", "list", "--porcelain"])
+        .map(|o| parse_worktrees(&o))
+        .unwrap_or_default();
+    let labels: Vec<SharedString> = list
+        .iter()
+        .map(|(p, b)| format!("{b}  —  {p}").into())
+        .collect();
     DATA.with(|d| d.borrow_mut().worktrees = list);
-    app.global::<GitState>().set_worktrees(ModelRc::from(Rc::new(VecModel::from(labels))));
+    app.global::<GitState>()
+        .set_worktrees(ModelRc::from(Rc::new(VecModel::from(labels))));
 }
 
 pub(crate) fn open(app: &AppWindow) {
@@ -538,17 +667,38 @@ fn ask(app: &AppWindow, text: &str, label: &str, p: Pending) {
 fn confirmed(app: &AppWindow) {
     let g = app.global::<GitState>();
     g.set_confirm_text("".into());
-    let Some(p) = DATA.with(|d| d.borrow_mut().pending.take()) else { return };
+    let Some(p) = DATA.with(|d| d.borrow_mut().pending.take()) else {
+        return;
+    };
     let cwd = cwd();
     match p {
         Pending::RevertFile => {
-            let Some((path, untracked, x)) = DATA.with(|d| d.borrow().cur.as_ref().map(|c| (c.path.clone(), c.untracked, c.x))) else { return };
+            let Some((path, untracked, x)) = DATA.with(|d| {
+                d.borrow()
+                    .cur
+                    .as_ref()
+                    .map(|c| (c.path.clone(), c.untracked, c.x))
+            }) else {
+                return;
+            };
             let result = if untracked {
-                std::fs::remove_file(std::path::Path::new(&cwd).join(&path)).map_err(|e| e.to_string())
+                std::fs::remove_file(std::path::Path::new(&cwd).join(&path))
+                    .map_err(|e| e.to_string())
             } else if x == 'A' {
                 git(&cwd, &["rm", "-f", "--", &path]).map(|_| ())
             } else {
-                git(&cwd, &["restore", "--source=HEAD", "--staged", "--worktree", "--", &path]).map(|_| ())
+                git(
+                    &cwd,
+                    &[
+                        "restore",
+                        "--source=HEAD",
+                        "--staged",
+                        "--worktree",
+                        "--",
+                        &path,
+                    ],
+                )
+                .map(|_| ())
             };
             match result {
                 Ok(()) => {
@@ -559,8 +709,17 @@ fn confirmed(app: &AppWindow) {
             }
         }
         Pending::RevertHunk(h) => {
-            let Some((path, raw)) = DATA.with(|d| d.borrow().cur.as_ref().map(|c| (c.path.clone(), c.raw.clone()))) else { return };
-            let Some(patch) = hunk_patch(&raw, h) else { return };
+            let Some((path, raw)) = DATA.with(|d| {
+                d.borrow()
+                    .cur
+                    .as_ref()
+                    .map(|c| (c.path.clone(), c.raw.clone()))
+            }) else {
+                return;
+            };
+            let Some(patch) = hunk_patch(&raw, h) else {
+                return;
+            };
             match git_in(&cwd, &["apply", "-R", "--recount", "-"], &patch) {
                 Ok(_) => {
                     refresh(app);
@@ -580,7 +739,11 @@ fn confirmed(app: &AppWindow) {
 }
 
 /// Run a slow command (push, a pull request) off the UI thread and show what it says.
-fn background(app: &AppWindow, label: &str, job: impl FnOnce(String) -> Result<String, String> + Send + 'static) {
+fn background(
+    app: &AppWindow,
+    label: &str,
+    job: impl FnOnce(String) -> Result<String, String> + Send + 'static,
+) {
     let g = app.global::<GitState>();
     if g.get_busy() {
         return;
@@ -637,11 +800,17 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     let weak = app.as_weak();
     g.on_toggle_stage(move |i| {
         let Some(app) = weak.upgrade() else { return };
-        let Some(e) = ENTRIES.with(|x| x.borrow().get(i.max(0) as usize).cloned()) else { return };
+        let Some(e) = ENTRIES.with(|x| x.borrow().get(i.max(0) as usize).cloned()) else {
+            return;
+        };
         if can_stage(&e) {
             change(&app, &["add", "--", &e.path], "ステージしました");
         } else {
-            change(&app, &["restore", "--staged", "--", &e.path], "ステージングを解除しました");
+            change(
+                &app,
+                &["restore", "--staged", "--", &e.path],
+                "ステージングを解除しました",
+            );
         }
     });
     let weak = app.as_weak();
@@ -709,7 +878,9 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     let weak = app.as_weak();
     g.on_pick_base(move |i| {
         let Some(app) = weak.upgrade() else { return };
-        let Some((_, r)) = DATA.with(|d| d.borrow().bases.get(i.max(0) as usize).cloned()) else { return };
+        let Some((_, r)) = DATA.with(|d| d.borrow().bases.get(i.max(0) as usize).cloned()) else {
+            return;
+        };
         DATA.with(|d| d.borrow_mut().base = r);
         app.global::<GitState>().set_mode(0);
         refresh(&app);
@@ -719,17 +890,33 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     let weak = app.as_weak();
     g.on_revert_file(move || {
         let Some(app) = weak.upgrade() else { return };
-        let Some(path) = DATA.with(|d| d.borrow().cur.as_ref().map(|c| c.path.clone())) else { return };
-        ask(&app, &format!("「{path}」の変更をすべて捨てて、HEAD の状態に戻します。この操作は元に戻せません。"), "元に戻す", Pending::RevertFile);
+        let Some(path) = DATA.with(|d| d.borrow().cur.as_ref().map(|c| c.path.clone())) else {
+            return;
+        };
+        ask(
+            &app,
+            &format!(
+                "「{path}」の変更をすべて捨てて、HEAD の状態に戻します。この操作は元に戻せません。"
+            ),
+            "元に戻す",
+            Pending::RevertFile,
+        );
     });
     let weak = app.as_weak();
     g.on_revert_hunk(move |h| {
         let Some(app) = weak.upgrade() else { return };
-        let Some(path) = DATA.with(|d| d.borrow().cur.as_ref().map(|c| c.path.clone())) else { return };
+        let Some(path) = DATA.with(|d| d.borrow().cur.as_ref().map(|c| c.path.clone())) else {
+            return;
+        };
         if h < 0 {
             return;
         }
-        ask(&app, &format!("「{path}」のこの hunk の変更を捨てます。この操作は元に戻せません。"), "元に戻す", Pending::RevertHunk(h as usize));
+        ask(
+            &app,
+            &format!("「{path}」のこの hunk の変更を捨てます。この操作は元に戻せません。"),
+            "元に戻す",
+            Pending::RevertHunk(h as usize),
+        );
     });
     let weak = app.as_weak();
     g.on_confirm(move || {
@@ -762,10 +949,17 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         }
         DATA.with(|d| {
             let mut d = d.borrow_mut();
-            let (Some(line), Some(cur)) = (d.selected_line, d.cur.as_ref()) else { return };
+            let (Some(line), Some(cur)) = (d.selected_line, d.cur.as_ref()) else {
+                return;
+            };
             let text = cur.raw.lines().nth(line).unwrap_or("").to_string();
             let path = cur.path.clone();
-            d.comments.push(Comment { path, line, text, comment });
+            d.comments.push(Comment {
+                path,
+                line,
+                text,
+                comment,
+            });
         });
         g.set_comment_text("".into());
         render_comments(&app);
@@ -793,7 +987,13 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             }
             let mut t = String::from("次の行へのコメントに対応してください。\n");
             for c in &d.comments {
-                t.push_str(&format!("\n- {}:{}\n  `{}`\n  {}\n", c.path, c.line + 1, c.text.trim(), c.comment));
+                t.push_str(&format!(
+                    "\n- {}:{}\n  `{}`\n  {}\n",
+                    c.path,
+                    c.line + 1,
+                    c.text.trim(),
+                    c.comment
+                ));
             }
             t
         });
@@ -819,7 +1019,11 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             return;
         }
         background(&app, "プッシュしています", move |cwd| {
-            let has_upstream = git(&cwd, &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]).is_ok();
+            let has_upstream = git(
+                &cwd,
+                &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
+            )
+            .is_ok();
             if has_upstream {
                 git(&cwd, &["push"])?;
             } else {
@@ -837,8 +1041,18 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
                 args.push("--draft");
             }
             let out = gh(&cwd, &args)?;
-            let url = out.lines().rev().find(|l| l.trim().starts_with("http")).unwrap_or("").trim().to_string();
-            Ok(if url.is_empty() { "PR を作成しました".to_string() } else { format!("PR を作成しました: {url}") })
+            let url = out
+                .lines()
+                .rev()
+                .find(|l| l.trim().starts_with("http"))
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            Ok(if url.is_empty() {
+                "PR を作成しました".to_string()
+            } else {
+                format!("PR を作成しました: {url}")
+            })
         });
     });
 
@@ -864,8 +1078,21 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         if let Some(parent) = std::path::Path::new(&dir).parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        let exists = git(&cwd, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{name}")]).is_ok();
-        let result = if exists { git(&cwd, &["worktree", "add", &dir, &name]) } else { git(&cwd, &["worktree", "add", "-b", &name, &dir]) };
+        let exists = git(
+            &cwd,
+            &[
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                &format!("refs/heads/{name}"),
+            ],
+        )
+        .is_ok();
+        let result = if exists {
+            git(&cwd, &["worktree", "add", &dir, &name])
+        } else {
+            git(&cwd, &["worktree", "add", "-b", &name, &dir])
+        };
         match result {
             Ok(_) => {
                 g.set_new_worktree_name("".into());
@@ -878,7 +1105,10 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     let weak = app.as_weak();
     g.on_thread_in_worktree(move |i| {
         let Some(app) = weak.upgrade() else { return };
-        let Some((path, _)) = DATA.with(|d| d.borrow().worktrees.get(i.max(0) as usize).cloned()) else { return };
+        let Some((path, _)) = DATA.with(|d| d.borrow().worktrees.get(i.max(0) as usize).cloned())
+        else {
+            return;
+        };
         if let Some(h) = HANDLE.with(|c| c.borrow().clone()) {
             h.send(Command::NewThreadIn(path));
         }
@@ -901,45 +1131,51 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
 /// Without the mouse (for the snapshot): INOCODE_GUI_GIT="open;select:0;mode:2;..." does the steps
 /// one every 1.5 seconds from the 3rd second, through the same callbacks the buttons call.
 fn demo(app: &AppWindow) {
-    let Ok(script) = std::env::var("INOCODE_GUI_GIT") else { return };
+    let Ok(script) = std::env::var("INOCODE_GUI_GIT") else {
+        return;
+    };
     for (i, step) in script.split(';').enumerate() {
         let (weak, step) = (app.as_weak(), step.to_string());
         let t = slint::Timer::default();
-        t.start(slint::TimerMode::SingleShot, std::time::Duration::from_millis(3000 + 1500 * i as u64), move || {
-            let Some(app) = weak.upgrade() else { return };
-            let g = app.global::<GitState>();
-            let (name, arg) = step.split_once(':').unwrap_or((step.as_str(), ""));
-            let n = arg.parse::<i32>().unwrap_or(0);
-            match name {
-                "open" => g.invoke_show(),
-                "select" => g.invoke_select(n),
-                "mode" => g.invoke_set_mode(n),
-                "pickbase" => g.invoke_pick_base(n),
-                "line" => g.invoke_select_line(n),
-                "comment" => {
-                    g.set_comment_text(arg.into());
-                    g.invoke_add_comment();
+        t.start(
+            slint::TimerMode::SingleShot,
+            std::time::Duration::from_millis(3000 + 1500 * i as u64),
+            move || {
+                let Some(app) = weak.upgrade() else { return };
+                let g = app.global::<GitState>();
+                let (name, arg) = step.split_once(':').unwrap_or((step.as_str(), ""));
+                let n = arg.parse::<i32>().unwrap_or(0);
+                match name {
+                    "open" => g.invoke_show(),
+                    "select" => g.invoke_select(n),
+                    "mode" => g.invoke_set_mode(n),
+                    "pickbase" => g.invoke_pick_base(n),
+                    "line" => g.invoke_select_line(n),
+                    "comment" => {
+                        g.set_comment_text(arg.into());
+                        g.invoke_add_comment();
+                    }
+                    "sendcomments" => g.invoke_send_comments(),
+                    "revertfile" => g.invoke_revert_file(),
+                    "reverthunk" => g.invoke_revert_hunk(n),
+                    "confirm" => g.invoke_confirm(),
+                    "cancel" => g.invoke_cancel_confirm(),
+                    "newwt" => {
+                        g.set_new_worktree_name(arg.into());
+                        g.invoke_new_worktree();
+                    }
+                    "rmwt" => g.invoke_remove_worktree(n),
+                    "push" => g.invoke_push(),
+                    "pr" => g.invoke_create_pr(false),
+                    "stageall" => g.invoke_stage_all(),
+                    "commit" => {
+                        g.set_commit_message(arg.into());
+                        g.invoke_commit();
+                    }
+                    _ => {}
                 }
-                "sendcomments" => g.invoke_send_comments(),
-                "revertfile" => g.invoke_revert_file(),
-                "reverthunk" => g.invoke_revert_hunk(n),
-                "confirm" => g.invoke_confirm(),
-                "cancel" => g.invoke_cancel_confirm(),
-                "newwt" => {
-                    g.set_new_worktree_name(arg.into());
-                    g.invoke_new_worktree();
-                }
-                "rmwt" => g.invoke_remove_worktree(n),
-                "push" => g.invoke_push(),
-                "pr" => g.invoke_create_pr(false),
-                "stageall" => g.invoke_stage_all(),
-                "commit" => {
-                    g.set_commit_message(arg.into());
-                    g.invoke_commit();
-                }
-                _ => {}
-            }
-        });
+            },
+        );
         TIMERS.with(|ts| ts.borrow_mut().push(t));
     }
 }
@@ -950,10 +1186,21 @@ mod tests {
 
     #[test]
     fn status_entries_with_renames_and_new_files() {
-        let out = " M src/a.rs\0A  new.rs\0?? notes.txt\0R  moved.rs\0old.rs\0MM both.rs\0 D gone.rs\0";
+        let out =
+            " M src/a.rs\0A  new.rs\0?? notes.txt\0R  moved.rs\0old.rs\0MM both.rs\0 D gone.rs\0";
         let e = parse_status(out);
         let paths: Vec<&str> = e.iter().map(|x| x.path.as_str()).collect();
-        assert_eq!(paths, vec!["src/a.rs", "new.rs", "notes.txt", "moved.rs", "both.rs", "gone.rs"]);
+        assert_eq!(
+            paths,
+            vec![
+                "src/a.rs",
+                "new.rs",
+                "notes.txt",
+                "moved.rs",
+                "both.rs",
+                "gone.rs"
+            ]
+        );
         let letters: Vec<&str> = e.iter().map(status_letter).collect();
         assert_eq!(letters, vec!["M", "A", "?", "R", "M", "D"]);
         // a change that is not staged can be staged; a staged one only unstaged
@@ -977,14 +1224,24 @@ mod tests {
         let hunks: Vec<i32> = rows.iter().map(|l| l.hunk).collect();
         assert_eq!(hunks, vec![-1, -1, -1, 0, 0, 0, 0, 1, 1, 1]);
         assert!(rows[3].head && rows[7].head && !rows[4].head);
-        assert_eq!(as_added("a\nb"), vec![("+a".to_string(), 1), ("+b".to_string(), 1)]);
+        assert_eq!(
+            as_added("a\nb"),
+            vec![("+a".to_string(), 1), ("+b".to_string(), 1)]
+        );
     }
 
     #[test]
     fn hunk_patch_has_the_header_and_only_that_hunk() {
-        let diff = "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n@@ -9 +9 @@\n-a\n+b\n";
-        assert_eq!(hunk_patch(diff, 1).unwrap(), "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -9 +9 @@\n-a\n+b\n");
-        assert_eq!(hunk_patch(diff, 0).unwrap(), "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n");
+        let diff =
+            "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n@@ -9 +9 @@\n-a\n+b\n";
+        assert_eq!(
+            hunk_patch(diff, 1).unwrap(),
+            "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -9 +9 @@\n-a\n+b\n"
+        );
+        assert_eq!(
+            hunk_patch(diff, 0).unwrap(),
+            "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n"
+        );
         assert!(hunk_patch(diff, 2).is_none());
     }
 
@@ -1000,9 +1257,14 @@ mod tests {
 
     #[test]
     fn branch_names_and_validation() {
-        assert_eq!(branch_names("main\nfeat/x\n(HEAD detached at abc)\n"), vec!["main", "feat/x"]);
+        assert_eq!(
+            branch_names("main\nfeat/x\n(HEAD detached at abc)\n"),
+            vec!["main", "feat/x"]
+        );
         assert!(valid_branch_name("feat/new-thing"));
-        for bad in ["", "-x", "a b", "a..b", "a~1", "x.lock", "/a", "a/", "a//b", "a:b", "a@{1}", "a\\b"] {
+        for bad in [
+            "", "-x", "a b", "a..b", "a~1", "x.lock", "/a", "a/", "a//b", "a:b", "a@{1}", "a\\b",
+        ] {
             assert!(!valid_branch_name(bad), "{bad}");
         }
     }
@@ -1018,7 +1280,13 @@ mod tests {
                 ("D:/w/other".to_string(), "(detached)".to_string()),
             ]
         );
-        assert_eq!(worktree_dir("D:\\w\\repo", "feat/x"), "D:\\w\\repo-worktrees\\feat-x");
-        assert_eq!(worktree_dir("/home/u/repo/", "x"), "/home/u/repo-worktrees/x");
+        assert_eq!(
+            worktree_dir("D:\\w\\repo", "feat/x"),
+            "D:\\w\\repo-worktrees\\feat-x"
+        );
+        assert_eq!(
+            worktree_dir("/home/u/repo/", "x"),
+            "/home/u/repo-worktrees/x"
+        );
     }
 }

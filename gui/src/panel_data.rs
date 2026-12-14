@@ -16,7 +16,11 @@ thread_local! {
 
 fn rpc(tag: &str, method: &str, params: Value) {
     if let Some(h) = HANDLE.with(|c| c.borrow().clone()) {
-        h.send(Command::Rpc { tag: tag.to_string(), method: method.to_string(), params });
+        h.send(Command::Rpc {
+            tag: tag.to_string(),
+            method: method.to_string(),
+            params,
+        });
     }
 }
 
@@ -27,24 +31,44 @@ fn active() -> Option<String> {
 pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     HANDLE.with(|c| *c.borrow_mut() = Some(handle.clone()));
     app.global::<PanelState>().on_toggle_remote(|on| {
-        rpc("panel.remote", if on { "remoteControl/enable" } else { "remoteControl/disable" }, json!({}));
+        rpc(
+            "panel.remote",
+            if on {
+                "remoteControl/enable"
+            } else {
+                "remoteControl/disable"
+            },
+            json!({}),
+        );
     });
-    app.global::<PanelState>().on_reload_mcp(|| rpc("panel.mcp.reload", "config/mcpServer/reload", json!({})));
+    app.global::<PanelState>()
+        .on_reload_mcp(|| rpc("panel.mcp.reload", "config/mcpServer/reload", json!({})));
     app.global::<PanelState>().on_stop_terminal(|id| {
         if let Some(t) = active() {
-            rpc("panel.term.stop", "thread/backgroundTerminals/terminate", json!({ "threadId": t, "processId": id.to_string() }));
+            rpc(
+                "panel.term.stop",
+                "thread/backgroundTerminals/terminate",
+                json!({ "threadId": t, "processId": id.to_string() }),
+            );
         }
     });
     app.global::<PanelState>().on_stop_all_terminals(|| {
         if let Some(t) = active() {
-            rpc("panel.term.stop", "thread/backgroundTerminals/clean", json!({ "threadId": t }));
+            rpc(
+                "panel.term.stop",
+                "thread/backgroundTerminals/clean",
+                json!({ "threadId": t }),
+            );
         }
     });
 }
 
 /// A thread became active: show its folder and reload the panel's lists.
 pub(crate) fn on_thread_active(app: &AppWindow, id: &str, cwd: &str) {
-    let name = std::path::Path::new(cwd).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let name = std::path::Path::new(cwd)
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
     app.global::<PanelState>().set_thread_id(id.into());
     app.global::<PanelState>().set_folder_name(name.into());
     refresh(id);
@@ -52,14 +76,22 @@ pub(crate) fn on_thread_active(app: &AppWindow, id: &str, cwd: &str) {
 
 pub(crate) fn refresh(thread: &str) {
     rpc("panel.mcp", "mcpServerStatus/list", json!({}));
-    rpc("panel.remote.read", "remoteControl/status/read", Value::Null);
+    rpc(
+        "panel.remote.read",
+        "remoteControl/status/read",
+        Value::Null,
+    );
     refresh_terminals(thread);
 }
 
 /// Takes the thread id: the caller may hold the shared state.
 pub(crate) fn refresh_terminals(thread: &str) {
     if !thread.is_empty() {
-        rpc("panel.terms", "thread/backgroundTerminals/list", json!({ "threadId": thread }));
+        rpc(
+            "panel.terms",
+            "thread/backgroundTerminals/list",
+            json!({ "threadId": thread }),
+        );
     }
 }
 
@@ -78,7 +110,12 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         ("panel.mcp", Ok(v)) => {
             let mut rows = Vec::new();
             let mut connected = 0;
-            for m in v.get("data").and_then(Value::as_array).into_iter().flatten() {
+            for m in v
+                .get("data")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
                 let name = m.get("name").and_then(Value::as_str).unwrap_or("");
                 let status = match m.get("runtimeStatus").and_then(Value::as_str).unwrap_or("") {
                     "connected" => {
@@ -92,9 +129,16 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                     "notStarted" => "未起動",
                     other => other,
                 };
-                rows.push(McpRow { name: name.into(), status: status.into() });
+                rows.push(McpRow {
+                    name: name.into(),
+                    status: status.into(),
+                });
             }
-            s.set_mcp_summary(if rows.is_empty() { "".into() } else { format!("{connected} / {} 件接続", rows.len()).into() });
+            s.set_mcp_summary(if rows.is_empty() {
+                "".into()
+            } else {
+                format!("{connected} / {} 件接続", rows.len()).into()
+            });
             s.set_mcp(ModelRc::from(Rc::new(VecModel::from(rows))));
         }
         ("panel.mcp.reload", _) => rpc("panel.mcp", "mcpServerStatus/list", json!({})),
@@ -105,22 +149,46 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 .into_iter()
                 .flatten()
                 .map(|t| TermRow {
-                    id: t.get("processId").and_then(Value::as_str).unwrap_or("").into(),
-                    text: t.get("command").and_then(Value::as_str).unwrap_or("").into(),
+                    id: t
+                        .get("processId")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .into(),
+                    text: t
+                        .get("command")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .into(),
                 })
                 .collect();
             s.set_terminals(ModelRc::from(Rc::new(VecModel::from(rows))));
         }
         // The thread may not be loaded yet: no terminals.
-        ("panel.terms", Err(_)) => s.set_terminals(ModelRc::from(Rc::new(VecModel::<TermRow>::default()))),
+        ("panel.terms", Err(_)) => {
+            s.set_terminals(ModelRc::from(Rc::new(VecModel::<TermRow>::default())))
+        }
         ("panel.term.stop", _) => refresh_terminals(&active().unwrap_or_default()),
-        ("panel.remote.read", Ok(v)) => set_remote(app, v.get("status").and_then(Value::as_str).unwrap_or("disabled")),
-        ("panel.remote", Ok(_)) => rpc("panel.remote.read", "remoteControl/status/read", Value::Null),
+        ("panel.remote.read", Ok(v)) => set_remote(
+            app,
+            v.get("status")
+                .and_then(Value::as_str)
+                .unwrap_or("disabled"),
+        ),
+        ("panel.remote", Ok(_)) => rpc(
+            "panel.remote.read",
+            "remoteControl/status/read",
+            Value::Null,
+        ),
         ("panel.remote", Err(e)) => {
             // Put the switch back to what the server reports.
-            app.global::<AppState>().set_status(format!("Remote Control: {e}").into());
+            app.global::<AppState>()
+                .set_status(format!("Remote Control: {e}").into());
             app.global::<AppState>().set_status_level(2);
-            rpc("panel.remote.read", "remoteControl/status/read", Value::Null);
+            rpc(
+                "panel.remote.read",
+                "remoteControl/status/read",
+                Value::Null,
+            );
         }
         _ => {}
     }
@@ -176,7 +244,8 @@ pub(crate) fn menu_pick(app: &AppWindow, action: &str) -> bool {
         _ => return false,
     };
     if let Err(e) = arboard::Clipboard::new().and_then(|mut c| c.set_text(text)) {
-        app.global::<AppState>().set_status(format!("コピーできませんでした: {e}").into());
+        app.global::<AppState>()
+            .set_status(format!("コピーできませんでした: {e}").into());
         app.global::<AppState>().set_status_level(2);
     }
     true

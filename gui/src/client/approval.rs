@@ -28,7 +28,15 @@ pub fn permission_lines(profile: &Value) -> Vec<String> {
     }
     if let Some(fs) = profile.get("fileSystem").filter(|f| f.is_object()) {
         let list = |k: &str| -> Vec<String> {
-            fs.get(k).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default()
+            fs.get(k)
+                .and_then(Value::as_array)
+                .map(|a| {
+                    a.iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_string)
+                        .collect()
+                })
+                .unwrap_or_default()
         };
         for p in list("read") {
             out.push(format!("読み取り: {p}"));
@@ -41,7 +49,11 @@ pub fn permission_lines(profile: &Value) -> Vec<String> {
                 // The path is a string, or an object ({"path": "...", "type": "path"}).
                 let path = match e.get("path") {
                     Some(Value::String(s)) => s.clone(),
-                    Some(o) if o.get("path").and_then(Value::as_str).is_some() => o.get("path").and_then(Value::as_str).unwrap_or("").to_string(),
+                    Some(o) if o.get("path").and_then(Value::as_str).is_some() => o
+                        .get("path")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string(),
                     Some(o) => o.to_string(),
                     None => String::new(),
                 };
@@ -64,7 +76,10 @@ pub fn permission_lines(profile: &Value) -> Vec<String> {
 
 /// One file change (`{path, kind: {type}, diff}`) as card lines; returns (adds, removes).
 fn change_lines(change: &Value, out: &mut Vec<(String, i32)>) -> (usize, usize) {
-    let kind = change.pointer("/kind/type").and_then(Value::as_str).unwrap_or("update");
+    let kind = change
+        .pointer("/kind/type")
+        .and_then(Value::as_str)
+        .unwrap_or("update");
     let label = match kind {
         "add" => "追加",
         "delete" => "削除",
@@ -78,7 +93,14 @@ fn change_lines(change: &Value, out: &mut Vec<(String, i32)>) -> (usize, usize) 
         let k = match kind {
             "add" => ADDED,
             "delete" => REMOVED,
-            _ if line.starts_with("+++") || line.starts_with("---") || line.starts_with("diff --git") || line.starts_with("index ") || line.starts_with("@@") => NOTE,
+            _ if line.starts_with("+++")
+                || line.starts_with("---")
+                || line.starts_with("diff --git")
+                || line.starts_with("index ")
+                || line.starts_with("@@") =>
+            {
+                NOTE
+            }
             _ if line.starts_with('+') => ADDED,
             _ if line.starts_with('-') => REMOVED,
             _ => PLAIN,
@@ -95,9 +117,16 @@ fn change_lines(change: &Value, out: &mut Vec<(String, i32)>) -> (usize, usize) 
 
 /// The card of one server request. `changes` is the `changes` array of the file-change item
 /// the request is about (from its item/started), when it has arrived. None: not an approval.
-pub fn approval_info(method: &str, params: &Value, changes: Option<&Value>) -> Option<ApprovalInfo> {
+pub fn approval_info(
+    method: &str,
+    params: &Value,
+    changes: Option<&Value>,
+) -> Option<ApprovalInfo> {
     let thread = text(params, "threadId").unwrap_or("").to_string();
-    let mut info = ApprovalInfo { thread, ..ApprovalInfo::default() };
+    let mut info = ApprovalInfo {
+        thread,
+        ..ApprovalInfo::default()
+    };
     let mut detail: Vec<String> = Vec::new();
     match method {
         "item/commandExecution/requestApproval" => {
@@ -115,10 +144,24 @@ pub fn approval_info(method: &str, params: &Value, changes: Option<&Value>) -> O
             if let Some(r) = text(params, "reason") {
                 detail.push(format!("理由: {r}"));
             }
-            if let Some(n) = params.get("networkApprovalContext").filter(|n| n.is_object()) {
-                detail.push(format!("ネットワーク: {} {}", text(n, "protocol").unwrap_or(""), text(n, "host").unwrap_or("")).trim().to_string());
+            if let Some(n) = params
+                .get("networkApprovalContext")
+                .filter(|n| n.is_object())
+            {
+                detail.push(
+                    format!(
+                        "ネットワーク: {} {}",
+                        text(n, "protocol").unwrap_or(""),
+                        text(n, "host").unwrap_or("")
+                    )
+                    .trim()
+                    .to_string(),
+                );
             }
-            if let Some(p) = params.get("additionalPermissions").filter(|p| p.is_object()) {
+            if let Some(p) = params
+                .get("additionalPermissions")
+                .filter(|p| p.is_object())
+            {
                 for l in permission_lines(p) {
                     detail.push(format!("追加の権限 {l}"));
                 }
@@ -157,25 +200,43 @@ pub fn approval_info(method: &str, params: &Value, changes: Option<&Value>) -> O
                 detail.push(format!("理由: {r}"));
             }
             if let Some(p) = params.get("permissions") {
-                info.lines = permission_lines(p).into_iter().map(|l| (l, PLAIN)).collect();
+                info.lines = permission_lines(p)
+                    .into_iter()
+                    .map(|l| (l, PLAIN))
+                    .collect();
             }
         }
         "mcpServer/elicitation/request" => {
             let server = text(params, "serverName").unwrap_or("MCP");
             // The approval of a call of an MCP tool (the server asks before it runs the tool).
             let meta = params.get("_meta");
-            if meta.and_then(|m| m.get("codex_approval_kind")).and_then(Value::as_str) == Some("mcp_tool_call") {
-                let tool = meta.and_then(|m| m.get("tool_title").or_else(|| m.get("tool_name"))).and_then(Value::as_str).unwrap_or("?");
+            if meta
+                .and_then(|m| m.get("codex_approval_kind"))
+                .and_then(Value::as_str)
+                == Some("mcp_tool_call")
+            {
+                let tool = meta
+                    .and_then(|m| m.get("tool_title").or_else(|| m.get("tool_name")))
+                    .and_then(Value::as_str)
+                    .unwrap_or("?");
                 info.title = format!("{server} のツール「{tool}」を実行しますか？");
                 info.persist_always = match meta.and_then(|m| m.get("persist")) {
                     Some(Value::Array(a)) => a.iter().any(|v| v.as_str() == Some("always")),
                     Some(Value::String(s)) => s == "always",
                     _ => false,
                 };
-                if let Some(args) = meta.and_then(|m| m.get("tool_params")).filter(|a| !a.is_null()) {
-                    let pretty = serde_json::to_string_pretty(args).unwrap_or_else(|_| args.to_string());
+                if let Some(args) = meta
+                    .and_then(|m| m.get("tool_params"))
+                    .filter(|a| !a.is_null())
+                {
+                    let pretty =
+                        serde_json::to_string_pretty(args).unwrap_or_else(|_| args.to_string());
                     info.summary = "引数".into();
-                    info.lines = pretty.lines().take(MAX_LINES).map(|l| (l.to_string(), PLAIN)).collect();
+                    info.lines = pretty
+                        .lines()
+                        .take(MAX_LINES)
+                        .map(|l| (l.to_string(), PLAIN))
+                        .collect();
                 }
                 return Some(info);
             }
@@ -202,7 +263,10 @@ pub fn elicitation_questions(params: &Value) -> Option<Vec<QuestionInfo>> {
     if !matches!(mode, "form" | "openai/form" | "openaiForm") {
         return None;
     }
-    let props = params.get("requestedSchema")?.get("properties")?.as_object()?;
+    let props = params
+        .get("requestedSchema")?
+        .get("properties")?
+        .as_object()?;
     if props.is_empty() {
         return None;
     }
@@ -221,35 +285,76 @@ pub fn elicitation_questions(params: &Value) -> Option<Vec<QuestionInfo>> {
         let title = text(p, "title").unwrap_or(name).to_string();
         let mut question = text(p, "description").unwrap_or("").to_string();
         if i == 0 && !message.is_empty() {
-            question = if question.is_empty() { message.clone() } else { format!("{message}\n{question}") };
+            question = if question.is_empty() {
+                message.clone()
+            } else {
+                format!("{message}\n{question}")
+            };
         }
-        out.push(QuestionInfo { id: name.clone(), header: title, question, options: elicitation_options(p).into_iter().map(|(label, _)| label).collect(), secret: false });
+        out.push(QuestionInfo {
+            id: name.clone(),
+            header: title,
+            question,
+            options: elicitation_options(p)
+                .into_iter()
+                .map(|(label, _)| label)
+                .collect(),
+            secret: false,
+        });
     }
     Some(out)
 }
 
 /// (shown, sent) of the choices of one property.
 fn elicitation_options(p: &Value) -> Vec<(String, Value)> {
-    if let Some(list) = p.get("oneOf").or_else(|| p.get("anyOf")).and_then(Value::as_array) {
+    if let Some(list) = p
+        .get("oneOf")
+        .or_else(|| p.get("anyOf"))
+        .and_then(Value::as_array)
+    {
         return list
             .iter()
             .filter_map(|o| {
                 let c = o.get("const")?.clone();
-                let label = text(o, "title").map(str::to_string).unwrap_or_else(|| c.as_str().map(str::to_string).unwrap_or_else(|| c.to_string()));
+                let label = text(o, "title").map(str::to_string).unwrap_or_else(|| {
+                    c.as_str()
+                        .map(str::to_string)
+                        .unwrap_or_else(|| c.to_string())
+                });
                 Some((label, c))
             })
             .collect();
     }
     if let Some(list) = p.get("enum").and_then(Value::as_array) {
-        let names: Vec<String> = p.get("enumNames").and_then(Value::as_array).map(|a| a.iter().filter_map(|n| n.as_str().map(str::to_string)).collect()).unwrap_or_default();
+        let names: Vec<String> = p
+            .get("enumNames")
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|n| n.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default();
         return list
             .iter()
             .enumerate()
-            .map(|(i, v)| (names.get(i).cloned().unwrap_or_else(|| v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string())), v.clone()))
+            .map(|(i, v)| {
+                (
+                    names.get(i).cloned().unwrap_or_else(|| {
+                        v.as_str()
+                            .map(str::to_string)
+                            .unwrap_or_else(|| v.to_string())
+                    }),
+                    v.clone(),
+                )
+            })
             .collect();
     }
     if p.get("type").and_then(Value::as_str) == Some("boolean") {
-        return vec![("はい".into(), json!(true)), ("いいえ".into(), json!(false))];
+        return vec![
+            ("はい".into(), json!(true)),
+            ("いいえ".into(), json!(false)),
+        ];
     }
     Vec::new()
 }
@@ -257,18 +362,33 @@ fn elicitation_options(p: &Value) -> Vec<(String, Value)> {
 /// The answer to an elicitation from what the user answered: accepted with the fields they filled
 /// in; declined when they skipped every question.
 pub fn elicitation_result(params: &Value, answers: &[(String, Vec<String>)]) -> Value {
-    let props = params.get("requestedSchema").and_then(|s| s.get("properties")).and_then(Value::as_object);
+    let props = params
+        .get("requestedSchema")
+        .and_then(|s| s.get("properties"))
+        .and_then(Value::as_object);
     let mut content = serde_json::Map::new();
     for (id, list) in answers {
-        let Some(shown) = list.first().filter(|t| !t.trim().is_empty()) else { continue };
-        let Some(p) = props.and_then(|p| p.get(id)) else { continue };
+        let Some(shown) = list.first().filter(|t| !t.trim().is_empty()) else {
+            continue;
+        };
+        let Some(p) = props.and_then(|p| p.get(id)) else {
+            continue;
+        };
         let options = elicitation_options(p);
         let value = if let Some((_, v)) = options.iter().find(|(label, _)| label == shown) {
             v.clone()
         } else {
             match p.get("type").and_then(Value::as_str) {
-                Some("integer") => shown.trim().parse::<i64>().map(|n| json!(n)).unwrap_or_else(|_| json!(shown)),
-                Some("number") => shown.trim().parse::<f64>().map(|n| json!(n)).unwrap_or_else(|_| json!(shown)),
+                Some("integer") => shown
+                    .trim()
+                    .parse::<i64>()
+                    .map(|n| json!(n))
+                    .unwrap_or_else(|_| json!(shown)),
+                Some("number") => shown
+                    .trim()
+                    .parse::<f64>()
+                    .map(|n| json!(n))
+                    .unwrap_or_else(|_| json!(shown)),
                 Some("boolean") => json!(matches!(shown.trim(), "true" | "はい" | "yes")),
                 _ => json!(shown),
             }
@@ -293,7 +413,11 @@ pub fn dynamic_tool_failure(params: &Value) -> (Value, String, String) {
     };
     let message = format!("InoCode Desktop は動的ツール「{name}」を実行できません");
     let result = serde_json::json!({ "contentItems": [{ "type": "inputText", "text": message }], "success": false });
-    let args = params.get("arguments").filter(|a| !a.is_null()).map(|a| format!("引数: {a}")).unwrap_or_default();
+    let args = params
+        .get("arguments")
+        .filter(|a| !a.is_null())
+        .map(|a| format!("引数: {a}"))
+        .unwrap_or_default();
     (result, format!("{message}(失敗として返しました)"), args)
 }
 
@@ -308,7 +432,10 @@ mod tests {
         let (result, row, body) = dynamic_tool_failure(&p);
         assert_eq!(result["success"], false);
         assert_eq!(result["contentItems"][0]["type"], "inputText");
-        assert!(result["contentItems"][0]["text"].as_str().unwrap().contains("ide.openFile"));
+        assert!(result["contentItems"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("ide.openFile"));
         assert!(row.contains("失敗として返しました"));
         assert!(body.contains("a.rs"));
         assert_eq!(dynamic_tool_failure(&json!({})).2, "");
@@ -327,10 +454,21 @@ mod tests {
         assert_eq!(i.lines.len(), 2);
         assert_eq!(i.lines[1].0, long);
         assert!(i.long);
-        assert!(i.detail.contains("作業フォルダー: D:/w") && i.detail.contains("理由: ネットワークが要る"));
+        assert!(
+            i.detail.contains("作業フォルダー: D:/w")
+                && i.detail.contains("理由: ネットワークが要る")
+        );
         assert!(i.detail.contains("ネットワーク: https example.com"));
-        assert!(i.detail.contains("追加の権限 ネットワーク: 許可") && i.detail.contains("追加の権限 書き込み: D:/out"));
-        let short = approval_info("item/commandExecution/requestApproval", &json!({ "command": "dir" }), None).unwrap();
+        assert!(
+            i.detail.contains("追加の権限 ネットワーク: 許可")
+                && i.detail.contains("追加の権限 書き込み: D:/out")
+        );
+        let short = approval_info(
+            "item/commandExecution/requestApproval",
+            &json!({ "command": "dir" }),
+            None,
+        )
+        .unwrap();
         assert!(!short.long);
     }
 
@@ -345,7 +483,10 @@ mod tests {
         let i = approval_info("item/fileChange/requestApproval", &p, Some(&changes)).unwrap();
         assert_eq!(i.summary, "3 ファイル  +3 −2");
         let kinds: Vec<i32> = i.lines.iter().map(|l| l.1).collect();
-        assert_eq!(kinds, vec![HEADER, NOTE, PLAIN, REMOVED, ADDED, HEADER, ADDED, ADDED, HEADER, REMOVED]);
+        assert_eq!(
+            kinds,
+            vec![HEADER, NOTE, PLAIN, REMOVED, ADDED, HEADER, ADDED, ADDED, HEADER, REMOVED]
+        );
         assert_eq!(i.lines[0].0, "変更 a.rs");
         assert!(i.detail.contains("r") && i.detail.contains("対象フォルダー: D:/w"));
         // 差分がまだ届いていないとき: 理由と対象フォルダだけ
@@ -355,9 +496,17 @@ mod tests {
 
     #[test]
     fn huge_diffs_are_cut() {
-        let diff = (0..1000).map(|i| format!("+line {i}")).collect::<Vec<_>>().join("\n");
+        let diff = (0..1000)
+            .map(|i| format!("+line {i}"))
+            .collect::<Vec<_>>()
+            .join("\n");
         let changes = json!([{ "path": "big", "kind": { "type": "update" }, "diff": diff }]);
-        let i = approval_info("item/fileChange/requestApproval", &json!({}), Some(&changes)).unwrap();
+        let i = approval_info(
+            "item/fileChange/requestApproval",
+            &json!({}),
+            Some(&changes),
+        )
+        .unwrap();
         assert_eq!(i.lines.len(), MAX_LINES + 1);
         assert_eq!(i.lines.last().unwrap().1, NOTE);
         assert!(i.summary.contains("+1000"));
@@ -369,7 +518,14 @@ mod tests {
             "permissions": { "network": { "enabled": true }, "fileSystem": { "read": ["C:/sdk"], "write": ["D:/w/out"] } } });
         let i = approval_info("item/permissions/requestApproval", &p, None).unwrap();
         let lines: Vec<&str> = i.lines.iter().map(|l| l.0.as_str()).collect();
-        assert_eq!(lines, vec!["ネットワーク: 許可", "読み取り: C:/sdk", "書き込み: D:/w/out"]);
+        assert_eq!(
+            lines,
+            vec![
+                "ネットワーク: 許可",
+                "読み取り: C:/sdk",
+                "書き込み: D:/w/out"
+            ]
+        );
         assert!(i.detail.contains("理由: ビルド"));
     }
 
@@ -386,7 +542,9 @@ mod tests {
         });
         let q = elicitation_questions(&p).unwrap();
         assert_eq!(q.len(), 4);
-        assert!(q.iter().any(|x| x.id == "ok" && x.options == vec!["はい".to_string(), "いいえ".to_string()]));
+        assert!(q
+            .iter()
+            .any(|x| x.id == "ok" && x.options == vec!["はい".to_string(), "いいえ".to_string()]));
         let answers = vec![
             ("name".to_string(), vec!["x".to_string()]),
             ("count".to_string(), vec!["3".to_string()]),
@@ -412,14 +570,19 @@ mod tests {
         });
         assert!(elicitation_questions(&p).is_none());
         let i = approval_info("mcpServer/elicitation/request", &p, None).unwrap();
-        assert!(i.title.contains("demo") && i.title.contains("ask"), "{}", i.title);
+        assert!(
+            i.title.contains("demo") && i.title.contains("ask"),
+            "{}",
+            i.title
+        );
         assert!(!i.simple);
         assert!(i.lines.iter().any(|(l, _)| l.contains("\"q\"")));
     }
 
     #[test]
     fn elicitation_is_simple_and_unknown_methods_are_not_approvals() {
-        let p = json!({ "serverName": "docs", "message": "ログインしてください", "url": "https://x" });
+        let p =
+            json!({ "serverName": "docs", "message": "ログインしてください", "url": "https://x" });
         let i = approval_info("mcpServer/elicitation/request", &p, None).unwrap();
         assert!(i.simple);
         assert_eq!(i.title, "docs が入力を求めています");

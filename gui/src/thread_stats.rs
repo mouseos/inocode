@@ -101,7 +101,10 @@ pub(crate) fn line(f: &Figures) -> String {
     if f.llm_secs > 0.0 {
         parts.push(format!("LLM {}", duration_label(f.llm_secs)));
     }
-    let speed = f.tok_per_s.filter(|s| *s > 0.0).map(|s| format!("{} tok/s", s.round() as i64));
+    let speed = f
+        .tok_per_s
+        .filter(|s| *s > 0.0)
+        .map(|s| format!("{} tok/s", s.round() as i64));
     match (f.ttft, speed) {
         (Some(t), Some(s)) => parts.push(format!("初回応答 平均 {t:.1} 秒 · {s}")),
         (Some(t), None) => parts.push(format!("初回応答 平均 {t:.1} 秒")),
@@ -112,21 +115,41 @@ pub(crate) fn line(f: &Figures) -> String {
         parts.push(format!("キャッシュ {}%", p.round() as i64));
     }
     if f.input > 0 || f.output > 0 {
-        parts.push(format!("入力 {} · 出力 {}", short_count(f.input), short_count(f.output)));
+        parts.push(format!(
+            "入力 {} · 出力 {}",
+            short_count(f.input),
+            short_count(f.output)
+        ));
     }
     parts.join(" | ")
 }
 
 /// The figures of `model` from the sums that were kept.
-fn figures_of(aggs: &[Agg], model: &str, steps: u32, input: i64, cached: i64, output: i64, turns: usize) -> Figures {
+fn figures_of(
+    aggs: &[Agg],
+    model: &str,
+    steps: u32,
+    input: i64,
+    cached: i64,
+    output: i64,
+    turns: usize,
+) -> Figures {
     let mine = aggs.iter().find(|a| a.model == model);
     Figures {
         turns,
         steps,
         llm_secs: aggs.iter().map(|a| a.gen_secs).sum(),
-        ttft: mine.filter(|a| a.ttft_n > 0).map(|a| a.ttft_sum / a.ttft_n as f64),
-        tok_per_s: mine.filter(|a| a.gen_secs > 1.0 && a.out > 0).map(|a| a.out as f64 / a.gen_secs),
-        cache_pct: if input > 0 { Some((cached as f64 / input as f64 * 100.0).clamp(0.0, 100.0)) } else { None },
+        ttft: mine
+            .filter(|a| a.ttft_n > 0)
+            .map(|a| a.ttft_sum / a.ttft_n as f64),
+        tok_per_s: mine
+            .filter(|a| a.gen_secs > 1.0 && a.out > 0)
+            .map(|a| a.out as f64 / a.gen_secs),
+        cache_pct: if input > 0 {
+            Some((cached as f64 / input as f64 * 100.0).clamp(0.0, 100.0))
+        } else {
+            None
+        },
         input,
         output,
     }
@@ -183,7 +206,10 @@ pub(crate) fn turn_finished(app: &AppWindow, gen_secs: f64, out_tokens: i64) {
         let i = match t.aggs.iter().position(|a| a.model == model) {
             Some(i) => i,
             None => {
-                t.aggs.push(Agg { model: model.clone(), ..Agg::default() });
+                t.aggs.push(Agg {
+                    model: model.clone(),
+                    ..Agg::default()
+                });
                 t.aggs.len() - 1
             }
         };
@@ -207,12 +233,21 @@ pub(crate) fn reset(app: &AppWindow) {
 fn current_model() -> String {
     STATE.with(|s| {
         let st = s.borrow();
-        st.settings.model.clone().filter(|m| !m.is_empty()).unwrap_or_else(|| st.applied_model.clone())
+        st.settings
+            .model
+            .clone()
+            .filter(|m| !m.is_empty())
+            .unwrap_or_else(|| st.applied_model.clone())
     })
 }
 
 fn turns(app: &AppWindow) -> usize {
-    messages_with(app, |m| (0..m.row_count()).filter(|i| m.row_data(*i).map(|r| r.role == "user").unwrap_or(false)).count()).unwrap_or(0)
+    messages_with(app, |m| {
+        (0..m.row_count())
+            .filter(|i| m.row_data(*i).map(|r| r.role == "user").unwrap_or(false))
+            .count()
+    })
+    .unwrap_or(0)
 }
 
 /// Write the line under the composer again.
@@ -221,7 +256,9 @@ pub(crate) fn refresh(app: &AppWindow) {
     let n = turns(app);
     let text = T.with(|t| {
         let t = t.borrow();
-        line(&figures_of(&t.aggs, &model, t.steps, t.input, t.cached, t.output, n))
+        line(&figures_of(
+            &t.aggs, &model, t.steps, t.input, t.cached, t.output, n,
+        ))
     });
     app.global::<MetricsState>().set_thread_text(text.into());
 }
@@ -232,23 +269,50 @@ mod tests {
 
     #[test]
     fn the_whole_line() {
-        let f = Figures { turns: 3, steps: 7, llm_secs: 7.2, ttft: Some(3.3), tok_per_s: Some(95.0), cache_pct: Some(12.0), input: 8700, output: 368 };
+        let f = Figures {
+            turns: 3,
+            steps: 7,
+            llm_secs: 7.2,
+            ttft: Some(3.3),
+            tok_per_s: Some(95.0),
+            cache_pct: Some(12.0),
+            input: 8700,
+            output: 368,
+        };
         assert_eq!(line(&f), "3 ターン · 7 ステップ | LLM 7.2 秒 | 初回応答 平均 3.3 秒 · 95 tok/s | キャッシュ 12% | 入力 8.7K · 出力 368");
     }
 
     #[test]
     fn what_is_not_known_is_not_written() {
         // a resumed thread: the turns are known, nothing else
-        assert_eq!(line(&Figures { turns: 2, ..Figures::default() }), "2 ターン");
+        assert_eq!(
+            line(&Figures {
+                turns: 2,
+                ..Figures::default()
+            }),
+            "2 ターン"
+        );
         // no turn: no line
         assert_eq!(line(&Figures::default()), "");
         // speed without a first answer time, and the other way round
-        let only_speed = Figures { turns: 1, tok_per_s: Some(40.4), ..Figures::default() };
+        let only_speed = Figures {
+            turns: 1,
+            tok_per_s: Some(40.4),
+            ..Figures::default()
+        };
         assert_eq!(line(&only_speed), "1 ターン | 40 tok/s");
-        let only_ttft = Figures { turns: 1, ttft: Some(1.26), ..Figures::default() };
+        let only_ttft = Figures {
+            turns: 1,
+            ttft: Some(1.26),
+            ..Figures::default()
+        };
         assert_eq!(line(&only_ttft), "1 ターン | 初回応答 平均 1.3 秒");
         // no input: no cache figure
-        let f = Figures { turns: 1, output: 12, ..Figures::default() };
+        let f = Figures {
+            turns: 1,
+            output: 12,
+            ..Figures::default()
+        };
         assert_eq!(line(&f), "1 ターン | 入力 0 · 出力 12");
     }
 
@@ -266,8 +330,20 @@ mod tests {
     #[test]
     fn speed_and_first_answer_are_of_one_model_only() {
         let aggs = vec![
-            Agg { model: "fast".into(), gen_secs: 10.0, out: 1000, ttft_sum: 2.0, ttft_n: 2 },
-            Agg { model: "slow".into(), gen_secs: 100.0, out: 1000, ttft_sum: 40.0, ttft_n: 2 },
+            Agg {
+                model: "fast".into(),
+                gen_secs: 10.0,
+                out: 1000,
+                ttft_sum: 2.0,
+                ttft_n: 2,
+            },
+            Agg {
+                model: "slow".into(),
+                gen_secs: 100.0,
+                out: 1000,
+                ttft_sum: 40.0,
+                ttft_n: 2,
+            },
         ];
         let f = figures_of(&aggs, "fast", 5, 1000, 250, 400, 2);
         assert_eq!(f.tok_per_s, Some(100.0));

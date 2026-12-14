@@ -1,5 +1,6 @@
 //! Transports (WebSocket and stdio child process) and the search for the inocode binary.
 
+use super::*;
 use serde_json::Value;
 use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -8,7 +9,6 @@ use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 use tungstenite::client::IntoClientRequest;
 use tungstenite::{client, Message as WsMessage, WebSocket};
-use super::*;
 
 // ---------------------------------------------------------------- transport
 
@@ -41,11 +41,16 @@ impl Conn {
 
     pub(super) fn send(&mut self, value: Value) -> Result<(), String> {
         match self {
-            Conn::Ws(ws) => ws.send(WsMessage::text(value.to_string())).map_err(|e| e.to_string()),
+            Conn::Ws(ws) => ws
+                .send(WsMessage::text(value.to_string()))
+                .map_err(|e| e.to_string()),
             Conn::Stdio { stdin, .. } => {
                 let mut line = value.to_string();
                 line.push('\n');
-                stdin.write_all(line.as_bytes()).and_then(|_| stdin.flush()).map_err(|e| e.to_string())
+                stdin
+                    .write_all(line.as_bytes())
+                    .and_then(|_| stdin.flush())
+                    .map_err(|e| e.to_string())
             }
         }
     }
@@ -68,7 +73,9 @@ impl Conn {
                 Ok(Ok(line)) => Ok(Some(line)),
                 Ok(Err(e)) => Err(e),
                 Err(mpsc::RecvTimeoutError::Timeout) => Ok(None),
-                Err(mpsc::RecvTimeoutError::Disconnected) => Err("app-server が終了しました".into()),
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    Err("app-server が終了しました".into())
+                }
             },
         }
     }
@@ -84,10 +91,13 @@ pub(super) fn open_ws(url: &str) -> Result<Conn, String> {
         .map_err(|e| e.to_string())?
         .next()
         .ok_or("アドレスを解決できません")?;
-    let stream = TcpStream::connect_timeout(&addr, Duration::from_secs(3)).map_err(|e| e.to_string())?;
+    let stream =
+        TcpStream::connect_timeout(&addr, Duration::from_secs(3)).map_err(|e| e.to_string())?;
     let _ = stream.set_nodelay(true);
     let (ws, _) = client(request, stream).map_err(|e| e.to_string())?;
-    ws.get_ref().set_read_timeout(Some(POLL)).map_err(|e| e.to_string())?;
+    ws.get_ref()
+        .set_read_timeout(Some(POLL))
+        .map_err(|e| e.to_string())?;
     Ok(Conn::Ws(Box::new(ws)))
 }
 
@@ -95,7 +105,14 @@ pub(super) fn open_ws(url: &str) -> Result<Conn, String> {
 /// executable, then development build output (`cli/inocode-codex/codex-rs/target-win/dev-small`)
 /// relative to the executable and to the working directory.
 pub fn find_inocode(configured: &str) -> Result<std::path::PathBuf, String> {
-    find_binary(configured, if cfg!(windows) { "inocode.exe" } else { "inocode" })
+    find_binary(
+        configured,
+        if cfg!(windows) {
+            "inocode.exe"
+        } else {
+            "inocode"
+        },
+    )
 }
 
 /// The server to run: `inocode-app-server` (no TUI, smaller) when it is found, else `inocode`.
@@ -103,13 +120,19 @@ pub fn find_inocode(configured: &str) -> Result<std::path::PathBuf, String> {
 pub fn find_server(configured: &str) -> Result<(std::path::PathBuf, bool), String> {
     let explicit = !configured.is_empty() && configured != "inocode";
     if !explicit {
-        let name = if cfg!(windows) { "inocode-app-server.exe" } else { "inocode-app-server" };
+        let name = if cfg!(windows) {
+            "inocode-app-server.exe"
+        } else {
+            "inocode-app-server"
+        };
         if let Ok(p) = find_binary("", name) {
             return Ok((p, true));
         }
     }
     let p = find_inocode(configured)?;
-    let standalone = p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("inocode-app-server"));
+    let standalone = p
+        .file_name()
+        .is_some_and(|n| n.to_string_lossy().starts_with("inocode-app-server"));
     Ok((p, standalone))
 }
 
@@ -121,7 +144,9 @@ fn find_binary(configured: &str, name: &str) -> Result<std::path::PathBuf, Strin
         return if p.is_file() {
             Ok(p)
         } else {
-            Err(format!("INOCODE_BIN が指すファイルが見つかりません: {configured}"))
+            Err(format!(
+                "INOCODE_BIN が指すファイルが見つかりません: {configured}"
+            ))
         };
     }
     if let Some(paths) = std::env::var_os("PATH") {
@@ -132,14 +157,21 @@ fn find_binary(configured: &str, name: &str) -> Result<std::path::PathBuf, Strin
             }
         }
     }
-    let exe_dir = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf));
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(Path::to_path_buf));
     if let Some(dir) = &exe_dir {
         let p = dir.join(name);
         if p.is_file() {
             return Ok(p);
         }
     }
-    let dev = Path::new("cli").join("inocode").join("codex-rs").join("target-win").join("dev-small").join(name);
+    let dev = Path::new("cli")
+        .join("inocode")
+        .join("codex-rs")
+        .join("target-win")
+        .join("dev-small")
+        .join(name);
     let mut bases: Vec<PathBuf> = Vec::new();
     if let Some(dir) = &exe_dir {
         bases.extend(dir.ancestors().map(Path::to_path_buf));
@@ -153,7 +185,9 @@ fn find_binary(configured: &str, name: &str) -> Result<std::path::PathBuf, Strin
             return Ok(p);
         }
     }
-    Err(format!("{name} が見つかりません。INOCODE_BIN を指定してください"))
+    Err(format!(
+        "{name} が見つかりません。INOCODE_BIN を指定してください"
+    ))
 }
 
 /// Version (x.y.z) reported by the installed official Codex CLI (`codex --version`), if any.
@@ -164,14 +198,19 @@ pub fn official_codex_version() -> Option<String> {
         use std::os::windows::process::CommandExt;
         // The npm shim is a .cmd file, so go through cmd.exe.
         cmd = Proc::new("cmd");
-        cmd.args(["/c", "codex", "--version"]).creation_flags(0x0800_0000);
+        cmd.args(["/c", "codex", "--version"])
+            .creation_flags(0x0800_0000);
     }
     #[cfg(not(windows))]
     {
         cmd = Proc::new("codex");
         cmd.arg("--version");
     }
-    let out = cmd.stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
+    let out = cmd
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
     parse_codex_version(&String::from_utf8_lossy(&out.stdout))
 }
 
@@ -180,15 +219,21 @@ pub fn parse_codex_version(text: &str) -> Option<String> {
     text.split_whitespace().find_map(|word| {
         let whole = word.split(['-', '+']).next()?;
         let parts: Vec<&str> = whole.split('.').collect();
-        (parts.len() == 3 && parts.iter().all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit())))
-            .then(|| whole.to_string())
+        (parts.len() == 3
+            && parts
+                .iter()
+                .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit())))
+        .then(|| whole.to_string())
     })
 }
 
 /// The version the main app-server presents: INOCODE_CLIENT_VERSION if set, else the
 /// installed official Codex's.
 pub fn base_client_version() -> Option<String> {
-    std::env::var("INOCODE_CLIENT_VERSION").ok().and_then(|v| parse_codex_version(&v)).or_else(official_codex_version)
+    std::env::var("INOCODE_CLIENT_VERSION")
+        .ok()
+        .and_then(|v| parse_codex_version(&v))
+        .or_else(official_codex_version)
 }
 
 /// Start a short-lived app-server that presents `version`, read model/list
@@ -207,7 +252,9 @@ pub fn probe_models(program: &str, version: &str) -> Result<Vec<Value>, String> 
             return Err("モデル一覧の取得がタイムアウトしました".into());
         }
         let Some(line) = conn.recv()? else { continue };
-        let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
+        let Ok(v) = serde_json::from_str::<Value>(&line) else {
+            continue;
+        };
         match v.get("id").and_then(Value::as_u64) {
             Some(1) if !sent_list => {
                 if v.get("error").is_some() {
@@ -220,9 +267,17 @@ pub fn probe_models(program: &str, version: &str) -> Result<Vec<Value>, String> 
             }
             Some(2) => {
                 if let Some(e) = v.get("error") {
-                    return Err(e.get("message").and_then(Value::as_str).unwrap_or("model/list failed").to_string());
+                    return Err(e
+                        .get("message")
+                        .and_then(Value::as_str)
+                        .unwrap_or("model/list failed")
+                        .to_string());
                 }
-                let list = v.pointer("/result/data").and_then(Value::as_array).cloned().unwrap_or_default();
+                let list = v
+                    .pointer("/result/data")
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default();
                 return Ok(list);
             }
             _ => {}
@@ -245,7 +300,8 @@ pub(super) fn open_stdio(program: &str, version: Option<&str>) -> Result<Conn, S
     // Optional model catalog file (for example OpenCodex's), passed as a config override.
     if let Ok(path) = std::env::var("INOCODE_MODEL_CATALOG") {
         if !path.is_empty() {
-            cmd.arg("-c").arg(format!("model_catalog_json={}", toml_string(&path)));
+            cmd.arg("-c")
+                .arg(format!("model_catalog_json={}", toml_string(&path)));
         }
     }
     // Present the version of the official Codex that is installed, so the backend offers the
@@ -265,7 +321,9 @@ pub(super) fn open_stdio(program: &str, version: Option<&str>) -> Result<Conn, S
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
-    let mut child = cmd.spawn().map_err(|e| format!("{} を起動できません: {e}", program.display()))?;
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("{} を起動できません: {e}", program.display()))?;
     let stdin = child.stdin.take().ok_or("stdin を取得できません")?;
     let stdout = child.stdout.take().ok_or("stdout を取得できません")?;
     let (tx, rx) = mpsc::channel();
@@ -286,6 +344,9 @@ pub(super) fn open_stdio(program: &str, version: Option<&str>) -> Result<Conn, S
         }
         let _ = tx.send(Err("app-server が終了しました".into()));
     });
-    Ok(Conn::Stdio { child, stdin, lines: rx })
+    Ok(Conn::Stdio {
+        child,
+        stdin,
+        lines: rx,
+    })
 }
-

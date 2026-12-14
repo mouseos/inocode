@@ -27,7 +27,11 @@ pub(crate) fn on_models(app: &AppWindow) {
     refresh_providers();
     crate::models_enrich::request();
     if let Some(h) = HANDLE.with(|c| c.borrow().clone()) {
-        h.send(Command::Rpc { tag: "model.config".into(), method: "config/read".into(), params: json!({ "includeLayers": false }) });
+        h.send(Command::Rpc {
+            tag: "model.config".into(),
+            method: "config/read".into(),
+            params: json!({ "includeLayers": false }),
+        });
     }
 }
 
@@ -39,7 +43,11 @@ pub(crate) fn refresh_providers() {
         return;
     }
     if let Some(h) = HANDLE.with(|c| c.borrow().clone()) {
-        h.send(Command::Rpc { tag: "model.accounts".into(), method: "inocode/accounts/list".into(), params: json!({ "refresh": false }) });
+        h.send(Command::Rpc {
+            tag: "model.accounts".into(),
+            method: "inocode/accounts/list".into(),
+            params: json!({ "refresh": false }),
+        });
     }
 }
 
@@ -48,12 +56,22 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
     // the server cannot fork, start a new thread as before.
     if tag == "model.fork" {
         if let Some(h) = HANDLE.with(|c| c.borrow().clone()) {
-            match result.as_ref().ok().and_then(|v| v.pointer("/thread/id")).and_then(Value::as_str) {
+            match result
+                .as_ref()
+                .ok()
+                .and_then(|v| v.pointer("/thread/id"))
+                .and_then(Value::as_str)
+            {
                 Some(id) => {
                     // The fork carries the name of the thread it was made from.
                     let name = app.global::<AppState>().get_session_title().to_string();
-                    if !name.is_empty() && name != "新しいセッション" && name != "(無題)" {
-                        h.send(Command::Rpc { tag: "model.fork.name".into(), method: "thread/name/set".into(), params: json!({ "threadId": id, "name": name }) });
+                    if !name.is_empty() && name != "新しいセッション" && name != "(無題)"
+                    {
+                        h.send(Command::Rpc {
+                            tag: "model.fork.name".into(),
+                            method: "thread/name/set".into(),
+                            params: json!({ "threadId": id, "name": name }),
+                        });
                     }
                     h.send(Command::OpenThread(id.to_string()));
                     crate::sidebar::refresh();
@@ -66,17 +84,34 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
     if tag == "model.accounts" {
         let Ok(v) = result else { return };
         let mut providers: Vec<String> = Vec::new();
-        for a in v.get("accounts").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]) {
-            let p = a.get("provider").and_then(Value::as_str).filter(|p| !p.is_empty()).unwrap_or("openai");
+        for a in v
+            .get("accounts")
+            .and_then(Value::as_array)
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
+        {
+            let p = a
+                .get("provider")
+                .and_then(Value::as_str)
+                .filter(|p| !p.is_empty())
+                .unwrap_or("openai");
             if !providers.iter().any(|x| x == p) {
                 providers.push(p.to_string());
             }
         }
         // A provider without an account has no section, unless it is one of the config.
         let custom = CUSTOM.with(|c| c.borrow().clone());
-        STATE.with(|s| s.borrow_mut().provider_models.retain(|k, _| providers.contains(k) || custom.contains(k)));
+        STATE.with(|s| {
+            s.borrow_mut()
+                .provider_models
+                .retain(|k, _| providers.contains(k) || custom.contains(k))
+        });
         if let Some(h) = HANDLE.with(|c| c.borrow().clone()) {
-            h.send(Command::Rpc { tag: "model.mp".into(), method: "modelProvider/list".into(), params: json!({}) });
+            h.send(Command::Rpc {
+                tag: "model.mp".into(),
+                method: "modelProvider/list".into(),
+                params: json!({}),
+            });
             for p in &providers {
                 h.send(Command::Rpc {
                     tag: format!("model.list:{p}"),
@@ -97,7 +132,9 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
             .into_iter()
             .flatten()
             .filter_map(|p| p.get("id").and_then(Value::as_str))
-            .filter(|id| !id.is_empty() && !matches!(*id, "openai" | "claude" | "anthropic" | "deepai"))
+            .filter(|id| {
+                !id.is_empty() && !matches!(*id, "openai" | "claude" | "anthropic" | "deepai")
+            })
             .map(str::to_string)
             .collect();
         CUSTOM.with(|c| *c.borrow_mut() = ids.clone());
@@ -133,8 +170,15 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
     }
     let Ok(v) = result else { return };
     let cfg = v.get("config").unwrap_or(v);
-    let id = cfg.get("model").and_then(Value::as_str).filter(|m| !m.is_empty());
-    let provider = cfg.get("model_provider").and_then(Value::as_str).filter(|p| !p.is_empty()).map(str::to_string);
+    let id = cfg
+        .get("model")
+        .and_then(Value::as_str)
+        .filter(|m| !m.is_empty());
+    let provider = cfg
+        .get("model_provider")
+        .and_then(Value::as_str)
+        .filter(|p| !p.is_empty())
+        .map(str::to_string);
     STATE.with(|s| s.borrow_mut().config_model = id.map(|m| (m.to_string(), provider)));
     apply(app);
 }

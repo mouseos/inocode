@@ -15,7 +15,14 @@ thread_local! {
 
 /// The approval of the screen from what the client collected.
 pub(crate) fn to_approval(info: &client::ApprovalInfo) -> Approval {
-    let lines: Vec<ALine> = info.lines.iter().map(|(t, k)| ALine { text: t.as_str().into(), kind: *k }).collect();
+    let lines: Vec<ALine> = info
+        .lines
+        .iter()
+        .map(|(t, k)| ALine {
+            text: t.as_str().into(),
+            kind: *k,
+        })
+        .collect();
     Approval {
         key: info.key.as_str().into(),
         title: info.title.as_str().into(),
@@ -36,13 +43,19 @@ pub(crate) fn push_pending(list: &mut Vec<(String, Approval)>, thread: &str, a: 
 
 /// The approvals shown for `active`: those of that thread (and those that name no thread).
 pub(crate) fn visible(list: &[(String, Approval)], active: &str) -> Vec<Approval> {
-    list.iter().filter(|(t, _)| t.is_empty() || t == active).map(|(_, a)| a.clone()).collect()
+    list.iter()
+        .filter(|(t, _)| t.is_empty() || t == active)
+        .map(|(_, a)| a.clone())
+        .collect()
 }
 
 /// config/value/write key of a folder's trust: projects."<path>".trust_level. The path is a
 /// quoted segment, so dots stay in it, and backslashes and quotes are escaped.
 pub(crate) fn trust_key_path(path: &str) -> String {
-    format!("projects.\"{}\".trust_level", path.replace('\\', "\\\\").replace('"', "\\\""))
+    format!(
+        "projects.\"{}\".trust_level",
+        path.replace('\\', "\\\\").replace('"', "\\\"")
+    )
 }
 
 /// Why a folder cannot be written, which decides the words and the button of the banner.
@@ -78,12 +91,20 @@ pub(crate) fn is_trusted(config: &Value, cwd: &str) -> bool {
     config
         .get("projects")
         .and_then(Value::as_object)
-        .map(|m| m.iter().any(|(k, v)| norm(k) == want && v.get("trust_level").and_then(Value::as_str) == Some("trusted")))
+        .map(|m| {
+            m.iter().any(|(k, v)| {
+                norm(k) == want && v.get("trust_level").and_then(Value::as_str) == Some("trusted")
+            })
+        })
         .unwrap_or(false)
 }
 
 /// The cause from what was read: the Windows set-up state (None off Windows) and the trust.
-pub(crate) fn cause_of(windows: bool, readiness: Option<&Result<String, String>>, trusted: bool) -> Cause {
+pub(crate) fn cause_of(
+    windows: bool,
+    readiness: Option<&Result<String, String>>,
+    trusted: bool,
+) -> Cause {
     if windows {
         match readiness {
             Some(Ok(status)) if status == "ready" => {}
@@ -113,20 +134,37 @@ struct Check {
 
 fn rpc(tag: &str, method: &str, params: Value) {
     if let Some(h) = HANDLE.with(|c| c.borrow().clone()) {
-        h.send(Command::Rpc { tag: tag.into(), method: method.into(), params });
+        h.send(Command::Rpc {
+            tag: tag.into(),
+            method: method.into(),
+            params,
+        });
     }
 }
 
 /// Read the state that tells why the folder cannot be written.
 fn start_check(app: &AppWindow, cwd: &str) {
-    CHECK.with(|c| *c.borrow_mut() = Check { cwd: cwd.to_string(), ..Check::default() });
+    CHECK.with(|c| {
+        *c.borrow_mut() = Check {
+            cwd: cwd.to_string(),
+            ..Check::default()
+        }
+    });
     app.global::<AppState>().set_sandbox_notice("".into());
     if cfg!(windows) {
-        rpc("coding.cause.readiness", "windowsSandbox/readiness", Value::Null);
+        rpc(
+            "coding.cause.readiness",
+            "windowsSandbox/readiness",
+            Value::Null,
+        );
     } else {
         CHECK.with(|c| c.borrow_mut().readiness = Some(Ok("ready".into())));
     }
-    rpc("coding.cause.config", "config/read", json!({ "includeLayers": false }));
+    rpc(
+        "coding.cause.config",
+        "config/read",
+        json!({ "includeLayers": false }),
+    );
 }
 
 fn show(app: &AppWindow, cause: Cause) {
@@ -143,7 +181,9 @@ fn classify(app: &AppWindow) {
         let c = c.borrow();
         (c.readiness.clone(), c.trusted)
     });
-    let (Some(_), Some(trusted)) = (readiness.as_ref(), trusted) else { return };
+    let (Some(_), Some(trusted)) = (readiness.as_ref(), trusted) else {
+        return;
+    };
     show(app, cause_of(cfg!(windows), readiness.as_ref(), trusted));
 }
 
@@ -151,14 +191,18 @@ fn classify(app: &AppWindow) {
 
 pub(crate) fn render_approvals(app: &AppWindow, st: &State) {
     let rows = visible(&st.pending, &st.active);
-    app.global::<AppState>().set_approvals(ModelRc::from(Rc::new(VecModel::from(rows))));
+    app.global::<AppState>()
+        .set_approvals(ModelRc::from(Rc::new(VecModel::from(rows))));
 }
 
 /// The server told what the thread runs with.
 pub(crate) fn on_applied(app: &AppWindow, st: &mut State, sandbox: &str, cwd: &str) {
     // Writing was meant (workspace-write or full access) but the server runs it read-only.
     // inocode-server has no Windows sandbox to set up, so its banner belongs to the other server only.
-    let downgraded = crate::client::legacy() && !sandbox.is_empty() && sandbox == "readOnly" && st.settings.wants_write();
+    let downgraded = crate::client::legacy()
+        && !sandbox.is_empty()
+        && sandbox == "readOnly"
+        && st.settings.wants_write();
     if downgraded {
         start_check(app, cwd);
     } else {
@@ -179,13 +223,24 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
     match (tag, result) {
         // The answers that tell the cause.
         ("coding.cause.readiness", r) => {
-            let status = r.as_ref().map(|v| v.get("status").and_then(Value::as_str).unwrap_or("").to_string()).map_err(|e| e.clone());
+            let status = r
+                .as_ref()
+                .map(|v| {
+                    v.get("status")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string()
+                })
+                .map_err(|e| e.clone());
             CHECK.with(|c| c.borrow_mut().readiness = Some(status));
             classify(app);
         }
         ("coding.cause.config", r) => {
             let cwd = CHECK.with(|c| c.borrow().cwd.clone());
-            let trusted = r.as_ref().map(|v| is_trusted(v.get("config").unwrap_or(v), &cwd)).unwrap_or(false);
+            let trusted = r
+                .as_ref()
+                .map(|v| is_trusted(v.get("config").unwrap_or(v), &cwd))
+                .unwrap_or(false);
             CHECK.with(|c| c.borrow_mut().trusted = Some(trusted));
             classify(app);
         }
@@ -212,7 +267,9 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
             CHECK.with(|c| c.borrow_mut().cause = Some(Cause::Setup));
         }
         // The trust was written (chat.trust is the sidebar's answer): a new chat starts with it.
-        ("chat.trust", Ok(_)) if CHECK.with(|c| c.borrow().cause) == Some(Cause::Trust) => new_chat_here(app),
+        ("chat.trust", Ok(_)) if CHECK.with(|c| c.borrow().cause) == Some(Cause::Trust) => {
+            new_chat_here(app)
+        }
         ("chat.trust", Err(_)) if CHECK.with(|c| c.borrow().cause) == Some(Cause::Trust) => {
             s.set_sandbox_notice("設定の保存に失敗しました".into());
             s.set_sandbox_action("".into());
@@ -228,21 +285,33 @@ fn new_chat_here(app: &AppWindow) {
     s.set_sandbox_notice("".into());
     s.set_sandbox_action("".into());
     if let Some(h) = HANDLE.with(|c| c.borrow().clone()) {
-        h.send(if cwd.is_empty() { Command::NewThread } else { Command::NewThreadIn(cwd) });
+        h.send(if cwd.is_empty() {
+            Command::NewThread
+        } else {
+            Command::NewThreadIn(cwd)
+        });
     }
 }
 
 pub(crate) fn on_notify(app: &AppWindow, method: &str, params: &Value) {
     if method == "windowsSandbox/setupCompleted" {
         let s = app.global::<AppState>();
-        if params.get("success").and_then(Value::as_bool).unwrap_or(false) {
+        if params
+            .get("success")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+        {
             // Set up: the next thing is a new chat that has it.
             s.set_sandbox_notice("Windows のセットアップが完了しました".into());
             s.set_sandbox_action("新しいチャットで始める".into());
             CHECK.with(|c| c.borrow_mut().cause = Some(Cause::Fresh));
         } else {
             let e = params.get("error").and_then(Value::as_str).unwrap_or("");
-            let text = if e.is_empty() { "Windows のセットアップが完了しませんでした".to_string() } else { format!("Windows のセットアップが完了しませんでした: {e}") };
+            let text = if e.is_empty() {
+                "Windows のセットアップが完了しませんでした".to_string()
+            } else {
+                format!("Windows のセットアップが完了しませんでした: {e}")
+            };
             s.set_sandbox_notice(text.into());
             s.set_sandbox_action("セットアップを再試行".into());
             CHECK.with(|c| c.borrow_mut().cause = Some(Cause::Setup));
@@ -263,7 +332,11 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             (c.cause, c.cwd.clone())
         });
         match cause {
-            Some(Cause::Setup) => rpc("coding.sandbox.readiness", "windowsSandbox/readiness", Value::Null),
+            Some(Cause::Setup) => rpc(
+                "coding.sandbox.readiness",
+                "windowsSandbox/readiness",
+                Value::Null,
+            ),
             Some(Cause::Retry) => start_check(&app, &cwd),
             // The same question as for a folder that was added: the path is shown, and only an
             // answer of yes writes the trust.
@@ -272,7 +345,10 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             None => {}
         }
     });
-    if let Some(which) = std::env::var("INOCODE_GUI_DEMO").ok().filter(|v| v == "1" || v == "2") {
+    if let Some(which) = std::env::var("INOCODE_GUI_DEMO")
+        .ok()
+        .filter(|v| v == "1" || v == "2")
+    {
         // After the connection came up (it clears the requests of the old one).
         let weak = app.as_weak();
         slint::Timer::single_shot(std::time::Duration::from_secs(6), move || {
@@ -294,12 +370,13 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
 fn demo(app: &AppWindow, notices: bool) {
     if notices {
         let s = app.global::<AppState>();
-        let (text, action) = sandbox_banner(match std::env::var("INOCODE_GUI_DEMO_CAUSE").as_deref() {
-            Ok("trust") => Cause::Trust,
-            Ok("fresh") => Cause::Fresh,
-            Ok("retry") => Cause::Retry,
-            _ => Cause::Setup,
-        });
+        let (text, action) =
+            sandbox_banner(match std::env::var("INOCODE_GUI_DEMO_CAUSE").as_deref() {
+                Ok("trust") => Cause::Trust,
+                Ok("fresh") => Cause::Fresh,
+                Ok("retry") => Cause::Retry,
+                _ => Cause::Setup,
+            });
         s.set_sandbox_notice(text.into());
         s.set_sandbox_action(action.into());
         s.set_disconnected(true);
@@ -311,9 +388,21 @@ fn demo(app: &AppWindow, notices: bool) {
     ]);
     let cmd = format!("cargo build --release --target x86_64-pc-windows-msvc && copy target\\release\\app.exe D:\\deploy\\app.exe\ncd D:\\deploy\nstart app.exe --config {}", "x".repeat(260));
     let reqs = [
-        ("item/commandExecution/requestApproval", json!({ "threadId": "", "command": cmd, "cwd": "D:/work/demo", "reason": "リリースビルドを配置します" }), None),
-        ("item/fileChange/requestApproval", json!({ "threadId": "", "reason": "main.rs を直し、文書を足します", "grantRoot": "D:/work/demo" }), Some(changes)),
-        ("item/permissions/requestApproval", json!({ "threadId": "", "cwd": "D:/work/demo", "reason": "ビルドの出力先に書き込みます", "permissions": { "network": { "enabled": true }, "fileSystem": { "write": ["D:/work/demo/out"] } } }), None),
+        (
+            "item/commandExecution/requestApproval",
+            json!({ "threadId": "", "command": cmd, "cwd": "D:/work/demo", "reason": "リリースビルドを配置します" }),
+            None,
+        ),
+        (
+            "item/fileChange/requestApproval",
+            json!({ "threadId": "", "reason": "main.rs を直し、文書を足します", "grantRoot": "D:/work/demo" }),
+            Some(changes),
+        ),
+        (
+            "item/permissions/requestApproval",
+            json!({ "threadId": "", "cwd": "D:/work/demo", "reason": "ビルドの出力先に書き込みます", "permissions": { "network": { "enabled": true }, "fileSystem": { "write": ["D:/work/demo/out"] } } }),
+            None,
+        ),
     ];
     STATE.with(|s| {
         let mut st = s.borrow_mut();
@@ -332,7 +421,10 @@ mod tests {
     use super::*;
 
     fn approval(key: &str) -> Approval {
-        Approval { key: key.into(), ..Approval::default() }
+        Approval {
+            key: key.into(),
+            ..Approval::default()
+        }
     }
 
     #[test]
@@ -355,8 +447,14 @@ mod tests {
 
     #[test]
     fn trust_key_path_quotes_the_folder() {
-        assert_eq!(trust_key_path("D:\\work\\my.app"), "projects.\"D:\\\\work\\\\my.app\".trust_level");
-        assert_eq!(trust_key_path("/home/a"), "projects.\"/home/a\".trust_level");
+        assert_eq!(
+            trust_key_path("D:\\work\\my.app"),
+            "projects.\"D:\\\\work\\\\my.app\".trust_level"
+        );
+        assert_eq!(
+            trust_key_path("/home/a"),
+            "projects.\"/home/a\".trust_level"
+        );
     }
 
     #[test]

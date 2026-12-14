@@ -38,7 +38,11 @@ thread_local! {
 pub fn agent_title(a: &Value) -> String {
     let s = |k: &str| a.get(k).and_then(Value::as_str).unwrap_or("");
     let mut parts: Vec<String> = Vec::new();
-    parts.push(if s("nickname").is_empty() { s("name").to_string() } else { s("nickname").to_string() });
+    parts.push(if s("nickname").is_empty() {
+        s("name").to_string()
+    } else {
+        s("nickname").to_string()
+    });
     if !s("model").is_empty() {
         parts.push(s("model").to_string());
     }
@@ -52,7 +56,11 @@ pub fn agent_title(a: &Value) -> String {
 /// The name of an agent: the nickname, or the role name without one.
 pub fn agent_label(a: &Value) -> String {
     let s = |k: &str| a.get(k).and_then(Value::as_str).unwrap_or("");
-    if s("nickname").is_empty() { s("name").to_string() } else { s("nickname").to_string() }
+    if s("nickname").is_empty() {
+        s("name").to_string()
+    } else {
+        s("nickname").to_string()
+    }
 }
 
 /// The agents of the roster, and those the chat showed that the roster does not have; the message
@@ -61,11 +69,19 @@ fn merged(d: &Data) -> (Vec<Value>, Vec<Value>) {
     let mut agents = d.agents.clone();
     for a in &d.collab_agents {
         let id = a.get("id").and_then(Value::as_str).unwrap_or("");
-        if !agents.iter().any(|x| x.get("id").and_then(Value::as_str) == Some(id)) {
+        if !agents
+            .iter()
+            .any(|x| x.get("id").and_then(Value::as_str) == Some(id))
+        {
             agents.push(a.clone());
         }
     }
-    let key = |m: &Value| (m.get("fromId").cloned().unwrap_or(Value::Null), m.get("toId").cloned().unwrap_or(Value::Null));
+    let key = |m: &Value| {
+        (
+            m.get("fromId").cloned().unwrap_or(Value::Null),
+            m.get("toId").cloned().unwrap_or(Value::Null),
+        )
+    };
     let mut messages = d.messages.clone();
     for m in &d.collab_messages {
         if !messages.iter().any(|x| key(x) == key(m)) {
@@ -105,17 +121,31 @@ fn apply_collab(d: &mut Data, item: &Value) {
     let s = |k: &str| item.get(k).and_then(Value::as_str).unwrap_or("");
     let sender = s("senderThreadId").to_string();
     let tool = s("tool");
-    let ts = item.get("completedAtMs").or_else(|| item.get("startedAtMs")).and_then(Value::as_i64).unwrap_or(0);
+    let ts = item
+        .get("completedAtMs")
+        .or_else(|| item.get("startedAtMs"))
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
     let receivers: Vec<String> = item
         .get("receiverThreadIds")
         .and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
         .unwrap_or_default();
     let upsert = |d: &mut Data, id: &str| -> usize {
-        match d.collab_agents.iter().position(|a| a.get("id").and_then(Value::as_str) == Some(id)) {
+        match d
+            .collab_agents
+            .iter()
+            .position(|a| a.get("id").and_then(Value::as_str) == Some(id))
+        {
             Some(i) => i,
             None => {
-                d.collab_agents.push(json!({ "id": id, "name": "", "state": "running", "parentId": sender }));
+                d.collab_agents
+                    .push(json!({ "id": id, "name": "", "state": "running", "parentId": sender }));
                 d.collab_agents.len() - 1
             }
         }
@@ -151,7 +181,9 @@ fn apply_collab(d: &mut Data, item: &Value) {
     if let Some(states) = item.get("agentsStates").and_then(Value::as_object) {
         for (tid, st) in states {
             let i = upsert(d, tid);
-            d.collab_agents[i]["state"] = json!(collab_state(st.get("status").and_then(Value::as_str).unwrap_or("")));
+            d.collab_agents[i]["state"] = json!(collab_state(
+                st.get("status").and_then(Value::as_str).unwrap_or("")
+            ));
         }
     }
 }
@@ -170,7 +202,8 @@ pub fn install(app: &AppWindow, host: &Host) {
     let h = host.clone();
     app.global::<TeamState>().on_refresh(move || request(&h, 0));
     let h = host.clone();
-    app.global::<TeamState>().on_period_changed(move |i| request_metrics(&h, i));
+    app.global::<TeamState>()
+        .on_period_changed(move |i| request_metrics(&h, i));
 }
 
 pub fn opened(app: &AppWindow, host: &Host) {
@@ -189,14 +222,26 @@ fn period_params(period: i32, now: i64) -> (String, &'static str) {
 
 fn request_metrics(host: &Host, period: i32) {
     let (since, bucket) = period_params(period, now_secs());
-    host.rpc(TAG_METRICS, "inocode/metrics/summary", json!({ "since": since }));
-    host.rpc(TAG_HISTORY, "inocode/metrics/history", json!({ "since": since, "bucket": bucket }));
+    host.rpc(
+        TAG_METRICS,
+        "inocode/metrics/summary",
+        json!({ "since": since }),
+    );
+    host.rpc(
+        TAG_HISTORY,
+        "inocode/metrics/history",
+        json!({ "since": since, "bucket": bucket }),
+    );
 }
 
 fn request(host: &Host, period: i32) {
     let thread_id = DATA.with(|d| d.borrow().thread_id.clone());
     if !thread_id.is_empty() {
-        host.rpc(TAG_STATUS, "inocode/team/status", json!({ "threadId": thread_id }));
+        host.rpc(
+            TAG_STATUS,
+            "inocode/team/status",
+            json!({ "threadId": thread_id }),
+        );
     }
     request_metrics(host, period);
     super::team_log::request(host, &thread_id);
@@ -224,7 +269,12 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
             }
         }
         Event::Threads(list) => {
-            DATA.with(|d| d.borrow_mut().titles = list.iter().map(|t| (t.id.clone(), t.title.clone())).collect());
+            DATA.with(|d| {
+                d.borrow_mut().titles = list
+                    .iter()
+                    .map(|t| (t.id.clone(), t.title.clone()))
+                    .collect()
+            });
         }
         // An item of the chat that tells of sub-agents (sent by the client's own session code).
         Event::Notify { method, params } if method == "gui/collabItem" => {
@@ -240,8 +290,16 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
             Ok(v) => {
                 DATA.with(|d| {
                     let mut d = d.borrow_mut();
-                    d.agents = v.get("agents").and_then(Value::as_array).cloned().unwrap_or_default();
-                    d.messages = v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
+                    d.agents = v
+                        .get("agents")
+                        .and_then(Value::as_array)
+                        .cloned()
+                        .unwrap_or_default();
+                    d.messages = v
+                        .get("messages")
+                        .and_then(Value::as_array)
+                        .cloned()
+                        .unwrap_or_default();
                     d.estimate = v.get("estimate").cloned();
                 });
                 app.global::<TeamState>().set_error("".into());
@@ -263,7 +321,11 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
                 // the roster of an agent that started others: the whole tree comes from status
                 let thread_id = DATA.with(|d| d.borrow().thread_id.clone());
                 if !thread_id.is_empty() {
-                    host.rpc(TAG_STATUS, "inocode/team/status", json!({ "threadId": thread_id }));
+                    host.rpc(
+                        TAG_STATUS,
+                        "inocode/team/status",
+                        json!({ "threadId": thread_id }),
+                    );
                 }
                 return;
             }
@@ -273,14 +335,23 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
                 if let Some(changed) = params.get("agents").and_then(Value::as_array) {
                     for a in changed {
                         let id = a.get("id").and_then(Value::as_str).unwrap_or("");
-                        match d.agents.iter_mut().find(|x| x.get("id").and_then(Value::as_str) == Some(id)) {
+                        match d
+                            .agents
+                            .iter_mut()
+                            .find(|x| x.get("id").and_then(Value::as_str) == Some(id))
+                        {
                             Some(slot) => *slot = a.clone(),
                             None => d.agents.push(a.clone()),
                         }
                     }
                 }
                 if let Some(changed) = params.get("messages").and_then(Value::as_array) {
-                    let key = |m: &Value| (m.get("fromId").cloned().unwrap_or(Value::Null), m.get("toId").cloned().unwrap_or(Value::Null));
+                    let key = |m: &Value| {
+                        (
+                            m.get("fromId").cloned().unwrap_or(Value::Null),
+                            m.get("toId").cloned().unwrap_or(Value::Null),
+                        )
+                    };
                     for m in changed {
                         match d.messages.iter_mut().find(|x| key(x) == key(m)) {
                             Some(slot) => *slot = m.clone(),
@@ -325,7 +396,12 @@ fn render(app: &AppWindow) {
                 let paths = a
                     .get("ownedPaths")
                     .and_then(Value::as_array)
-                    .map(|p| p.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("、"))
+                    .map(|p| {
+                        p.iter()
+                            .filter_map(Value::as_str)
+                            .collect::<Vec<_>>()
+                            .join("、")
+                    })
                     .filter(|p| !p.is_empty())
                     .unwrap_or_default();
                 let tokens = a
@@ -333,7 +409,9 @@ fn render(app: &AppWindow) {
                     .and_then(Value::as_i64)
                     .map(|t| format!("{} トークン", group(t)))
                     .unwrap_or_default();
-                let started = parse_rfc3339(s("startedAt")).map(|t| ago(now - t)).unwrap_or_default();
+                let started = parse_rfc3339(s("startedAt"))
+                    .map(|t| ago(now - t))
+                    .unwrap_or_default();
                 AgentRow {
                     name: agent_title(a).into(),
                     paths: paths.into(),
@@ -346,21 +424,43 @@ fn render(app: &AppWindow) {
             .collect();
         // the grid takes them all; the lists take them by state
         let part = |f: &dyn Fn(&str) -> bool| -> ModelRc<AgentRow> {
-            ModelRc::from(Rc::new(VecModel::from(rows.iter().filter(|r| f(r.state.as_str())).cloned().collect::<Vec<_>>())))
+            ModelRc::from(Rc::new(VecModel::from(
+                rows.iter()
+                    .filter(|r| f(r.state.as_str()))
+                    .cloned()
+                    .collect::<Vec<_>>(),
+            )))
         };
         ts.set_attention(part(&|s| s == "blocked" || s == "waiting"));
         ts.set_active(part(&|s| s == "running"));
         ts.set_finished(part(&|s| s == "done"));
         let done = rows.iter().filter(|r| r.state == "done").count();
-        ts.set_progress(if rows.is_empty() { String::new() } else { format!("{done}/{}", rows.len()) }.into());
+        ts.set_progress(
+            if rows.is_empty() {
+                String::new()
+            } else {
+                format!("{done}/{}", rows.len())
+            }
+            .into(),
+        );
         ts.set_agents(ModelRc::from(Rc::new(VecModel::from(rows))));
         super::team_graph::render(app);
         match &d.estimate {
             Some(e) if estimate_says_something(e) => {
                 let num = |k: &str| e.get(k).and_then(Value::as_f64);
                 ts.set_has_estimate(true);
-                ts.set_speedup(num("speedup").map(|v| format!("×{v:.1}")).unwrap_or_default().into());
-                ts.set_cost(num("costMultiplier").map(|v| format!("×{v:.1}")).unwrap_or_default().into());
+                ts.set_speedup(
+                    num("speedup")
+                        .map(|v| format!("×{v:.1}"))
+                        .unwrap_or_default()
+                        .into(),
+                );
+                ts.set_cost(
+                    num("costMultiplier")
+                        .map(|v| format!("×{v:.1}"))
+                        .unwrap_or_default()
+                        .into(),
+                );
                 let decision = match e.get("decision").and_then(Value::as_str) {
                     Some("multi") => "複数",
                     Some("single") => "1 人",
@@ -368,14 +468,21 @@ fn render(app: &AppWindow) {
                     None => "",
                 };
                 ts.set_decision(decision.into());
-                ts.set_reason(reason_text(e.get("reason").and_then(Value::as_str).unwrap_or("")).into());
-                let tasks: Vec<MetricRow> =
-                    e.get("tasks").and_then(Value::as_array).map(|a| a.iter().map(task_row).collect()).unwrap_or_default();
+                ts.set_reason(
+                    reason_text(e.get("reason").and_then(Value::as_str).unwrap_or("")).into(),
+                );
+                let tasks: Vec<MetricRow> = e
+                    .get("tasks")
+                    .and_then(Value::as_array)
+                    .map(|a| a.iter().map(task_row).collect())
+                    .unwrap_or_default();
                 ts.set_tasks(ModelRc::from(Rc::new(VecModel::from(tasks))));
             }
             _ => {
                 ts.set_has_estimate(false);
-                ts.set_tasks(ModelRc::from(Rc::new(VecModel::from(Vec::<MetricRow>::new()))));
+                ts.set_tasks(ModelRc::from(Rc::new(VecModel::from(
+                    Vec::<MetricRow>::new(),
+                ))));
             }
         }
     });
@@ -385,8 +492,18 @@ fn render(app: &AppWindow) {
 /// nothing and is not shown.
 fn estimate_says_something(e: &Value) -> bool {
     let num = |k: &str| e.get(k).and_then(Value::as_f64);
-    let has_tasks = e.get("tasks").and_then(Value::as_array).map(|a| !a.is_empty()).unwrap_or(false);
-    has_tasks || num("speedup").map(|v| (v - 1.0).abs() > 1e-6).unwrap_or(false) || num("costMultiplier").map(|v| (v - 1.0).abs() > 1e-6).unwrap_or(false)
+    let has_tasks = e
+        .get("tasks")
+        .and_then(Value::as_array)
+        .map(|a| !a.is_empty())
+        .unwrap_or(false);
+    has_tasks
+        || num("speedup")
+            .map(|v| (v - 1.0).abs() > 1e-6)
+            .unwrap_or(false)
+        || num("costMultiplier")
+            .map(|v| (v - 1.0).abs() > 1e-6)
+            .unwrap_or(false)
         || !reason_text(e.get("reason").and_then(Value::as_str).unwrap_or("")).is_empty()
 }
 
@@ -405,13 +522,21 @@ fn task_row(t: &Value) -> MetricRow {
     let paths = t
         .get("writePaths")
         .and_then(Value::as_array)
-        .map(|p| p.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("、"))
+        .map(|p| {
+            p.iter()
+                .filter_map(Value::as_str)
+                .collect::<Vec<_>>()
+                .join("、")
+        })
         .unwrap_or_default();
     let mut value = format!("約 {}", duration(secs));
     if !paths.is_empty() {
         value.push_str(&format!(" · {paths}"));
     }
-    MetricRow { label: t.get("name").and_then(Value::as_str).unwrap_or("").into(), value: value.into() }
+    MetricRow {
+        label: t.get("name").and_then(Value::as_str).unwrap_or("").into(),
+        value: value.into(),
+    }
 }
 
 fn counter_rows(c: &Value) -> Vec<MetricRow> {
@@ -419,13 +544,19 @@ fn counter_rows(c: &Value) -> Vec<MetricRow> {
     let mut rows = Vec::new();
     let mut add = |label: &str, value: Option<String>| {
         if let Some(value) = value {
-            rows.push(MetricRow { label: label.into(), value: SharedString::from(value) });
+            rows.push(MetricRow {
+                label: label.into(),
+                value: SharedString::from(value),
+            });
         }
     };
     add("経過時間", n("wallClockMs").map(|ms| duration(ms / 1000)));
     add("入力トークン", n("tokensIn").map(group));
     add("出力トークン", n("tokensOut").map(group));
-    add("wait_agent の呼び出し", n("waitAgentCalls").map(|x| x.to_string()));
+    add(
+        "wait_agent の呼び出し",
+        n("waitAgentCalls").map(|x| x.to_string()),
+    );
     add("聞き返し", n("clarifications").map(|x| x.to_string()));
     add("停滞の検出", n("stallsDetected").map(|x| x.to_string()));
     add("誤検知", n("falsePositives").map(|x| x.to_string()));
@@ -433,8 +564,15 @@ fn counter_rows(c: &Value) -> Vec<MetricRow> {
 }
 
 pub(super) fn thread_name(id: &str) -> String {
-    DATA.with(|d| d.borrow().titles.iter().find(|(i, _)| i == id).map(|(_, t)| t.clone()).filter(|t| !t.is_empty()))
-        .unwrap_or_else(|| id.to_string())
+    DATA.with(|d| {
+        d.borrow()
+            .titles
+            .iter()
+            .find(|(i, _)| i == id)
+            .map(|(_, t)| t.clone())
+            .filter(|t| !t.is_empty())
+    })
+    .unwrap_or_else(|| id.to_string())
 }
 
 fn thread_rows(v: &Value) -> Vec<ThreadMetricRow> {
@@ -446,9 +584,11 @@ fn thread_rows(v: &Value) -> Vec<ThreadMetricRow> {
                     let c = t.get("counters").unwrap_or(&Value::Null);
                     let n = |k: &str| c.get(k).and_then(Value::as_i64).unwrap_or(0);
                     ThreadMetricRow {
-                        name: thread_name(t.get("threadId").and_then(Value::as_str).unwrap_or("")).into(),
+                        name: thread_name(t.get("threadId").and_then(Value::as_str).unwrap_or(""))
+                            .into(),
                         wall: duration(n("wallClockMs") / 1000).into(),
-                        tokens: format!("{} / {}", group(n("tokensIn")), group(n("tokensOut"))).into(),
+                        tokens: format!("{} / {}", group(n("tokensIn")), group(n("tokensOut")))
+                            .into(),
                         waits: n("waitAgentCalls").to_string().into(),
                         asks: n("clarifications").to_string().into(),
                     }
@@ -469,7 +609,11 @@ fn set_metrics(app: &AppWindow, v: &Value) {
 /// "11-11 05:00" (UTC) for an hour bucket, "11-11" for a day bucket.
 fn bucket_label(ms: i64, daily: bool) -> String {
     let t = rfc3339(ms / 1000);
-    if daily { t[5..10].to_string() } else { format!("{} {}:00", &t[5..10], &t[11..13]) }
+    if daily {
+        t[5..10].to_string()
+    } else {
+        format!("{} {}:00", &t[5..10], &t[11..13])
+    }
 }
 
 fn history_rows(v: &Value, period: i32) -> Vec<MetricRow> {
@@ -490,7 +634,11 @@ fn history_rows(v: &Value, period: i32) -> Vec<MetricRow> {
                         n("stallsDetected")
                     );
                     MetricRow {
-                        label: bucket_label(b.get("startMs").and_then(Value::as_i64).unwrap_or(0), daily).into(),
+                        label: bucket_label(
+                            b.get("startMs").and_then(Value::as_i64).unwrap_or(0),
+                            daily,
+                        )
+                        .into(),
                         value: value.into(),
                     }
                 })
@@ -502,7 +650,10 @@ fn history_rows(v: &Value, period: i32) -> Vec<MetricRow> {
 }
 
 fn set_history(app: &AppWindow, v: &Value, period: i32) {
-    app.global::<TeamState>().set_history(ModelRc::from(Rc::new(VecModel::from(history_rows(v, period)))));
+    app.global::<TeamState>()
+        .set_history(ModelRc::from(Rc::new(VecModel::from(history_rows(
+            v, period,
+        )))));
 }
 
 fn group(n: i64) -> String {
@@ -548,7 +699,10 @@ fn ago(secs: i64) -> String {
 }
 
 fn now_secs() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 // Days since 1970-01-01 for a civil date (Howard Hinnant's algorithm).
@@ -577,14 +731,26 @@ fn civil_from_days(z: i64) -> (i64, i64, i64) {
 /// "2026-11-11T01:10:00Z" (UTC, optional fraction) -> epoch seconds.
 fn parse_rfc3339(s: &str) -> Option<i64> {
     let n = |r: std::ops::Range<usize>| s.get(r)?.parse::<i64>().ok();
-    let (y, mo, d, h, mi, sec) = (n(0..4)?, n(5..7)?, n(8..10)?, n(11..13)?, n(14..16)?, n(17..19)?);
+    let (y, mo, d, h, mi, sec) = (
+        n(0..4)?,
+        n(5..7)?,
+        n(8..10)?,
+        n(11..13)?,
+        n(14..16)?,
+        n(17..19)?,
+    );
     Some(days_from_civil(y, mo, d) * 86400 + h * 3600 + mi * 60 + sec)
 }
 
 pub(super) fn rfc3339(t: i64) -> String {
     let (y, m, d) = civil_from_days(t.div_euclid(86400));
     let r = t.rem_euclid(86400);
-    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", r / 3600, r % 3600 / 60, r % 60)
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
+        r / 3600,
+        r % 3600 / 60,
+        r % 60
+    )
 }
 
 #[cfg(test)]
@@ -606,13 +772,18 @@ mod tests {
     }
 
     fn fixture(name: &str) -> Value {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/contract").join(name);
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/contract")
+            .join(name);
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
     }
 
     #[test]
     fn period_since_and_bucket() {
-        assert_eq!(period_params(0, 90_000), ("1970-01-01T01:00:00Z".to_string(), "hour"));
+        assert_eq!(
+            period_params(0, 90_000),
+            ("1970-01-01T01:00:00Z".to_string(), "hour")
+        );
         assert_eq!(period_params(1, 8 * 86400).1, "day");
         assert_eq!(period_params(3, 5).0, "1970-01-01T00:00:00Z");
     }
@@ -621,7 +792,9 @@ mod tests {
     fn summary_rows_include_stalls_and_threads() {
         let f = fixture("metrics-summary.json");
         let rows = counter_rows(payload(&f).get("counters").unwrap());
-        assert!(rows.iter().any(|r| r.label == "停滞の検出" && r.value == "2"));
+        assert!(rows
+            .iter()
+            .any(|r| r.label == "停滞の検出" && r.value == "2"));
         assert_eq!(thread_rows(payload(&f)).len(), 2);
     }
 

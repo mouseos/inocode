@@ -12,11 +12,19 @@ thread_local! {
 }
 
 fn row(id: &str, title: &str, sub: &str, kind: i32) -> PaletteRow {
-    PaletteRow { id: id.into(), title: title.into(), sub: sub.into(), kind }
+    PaletteRow {
+        id: id.into(),
+        title: title.into(),
+        sub: sub.into(),
+        kind,
+    }
 }
 
 fn folder_name(cwd: &str) -> String {
-    std::path::Path::new(cwd).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
+    std::path::Path::new(cwd)
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default()
 }
 
 fn set_rows(app: &AppWindow, rows: Vec<PaletteRow>) {
@@ -52,7 +60,13 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         let needle = q.to_lowercase();
         let mut rows = Vec::new();
         STATE.with(|s| {
-            for t in s.borrow().threads.iter().filter(|t| t.title.to_lowercase().contains(&needle)).take(10) {
+            for t in s
+                .borrow()
+                .threads
+                .iter()
+                .filter(|t| t.title.to_lowercase().contains(&needle))
+                .take(10)
+            {
                 rows.push(row(&t.id, &t.title, &folder_name(&t.cwd), 2));
             }
         });
@@ -84,11 +98,31 @@ pub(crate) fn on_search(app: &AppWindow, query: &str, result: &Value) {
         return;
     }
     let mut rows = Vec::new();
-    for hit in result.get("data").and_then(Value::as_array).into_iter().flatten() {
-        let Some(thread) = hit.get("thread") else { continue };
-        let Some(info) = client::parse_threads(&json!({ "data": [thread] })).into_iter().next() else { continue };
-        let snippet = hit.get("snippet").and_then(Value::as_str).unwrap_or("").replace('\n', " ");
-        let sub = if snippet.is_empty() { folder_name(&info.cwd) } else { snippet.chars().take(40).collect() };
+    for hit in result
+        .get("data")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let Some(thread) = hit.get("thread") else {
+            continue;
+        };
+        let Some(info) = client::parse_threads(&json!({ "data": [thread] }))
+            .into_iter()
+            .next()
+        else {
+            continue;
+        };
+        let snippet = hit
+            .get("snippet")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .replace('\n', " ");
+        let sub = if snippet.is_empty() {
+            folder_name(&info.cwd)
+        } else {
+            snippet.chars().take(40).collect()
+        };
         rows.push(row(&info.id, &info.title, &sub, 2));
     }
     if !rows.is_empty() {

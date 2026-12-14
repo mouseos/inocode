@@ -27,9 +27,18 @@ thread_local! {
 
 /// One step of a debate (`debate/step`: the call's id and the helper's step).
 pub(crate) fn on_step(app: &AppWindow, params: &Value) {
-    let call = params.get("callId").and_then(Value::as_str).unwrap_or("").to_string();
+    let call = params
+        .get("callId")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
     let step = params.get("step").unwrap_or(&Value::Null);
-    let text = |k: &str| step.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+    let text = |k: &str| {
+        step.get(k)
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string()
+    };
     let debate = LIVE.with(|live| {
         let mut live = live.borrow_mut();
         let d = live.entry(call.clone()).or_insert_with(|| Live {
@@ -45,12 +54,25 @@ pub(crate) fn on_step(app: &AppWindow, params: &Value) {
                 if !d.speakers.contains(&name) {
                     d.speakers.push(name.clone());
                 }
-                let number = step.get("line").and_then(Value::as_i64).map(|l| l as i32).unwrap_or(d.turns.row_count() as i32 + 1);
-                d.turns.push(DebateTurn { number, speaker: name.into(), verdict: THINKING, ..Default::default() });
+                let number = step
+                    .get("line")
+                    .and_then(Value::as_i64)
+                    .map(|l| l as i32)
+                    .unwrap_or(d.turns.row_count() as i32 + 1);
+                d.turns.push(DebateTurn {
+                    number,
+                    speaker: name.into(),
+                    verdict: THINKING,
+                    ..Default::default()
+                });
             }
             "started" if d.title.is_empty() => d.title = question(&text("question")),
             "ended" => {
-                let at = (0..d.turns.row_count()).rev().find(|i| d.turns.row_data(*i).is_some_and(|t| !t.mine && t.verdict == THINKING));
+                let at = (0..d.turns.row_count()).rev().find(|i| {
+                    d.turns
+                        .row_data(*i)
+                        .is_some_and(|t| !t.mine && t.verdict == THINKING)
+                });
                 if let Some(at) = at {
                     let mut t = d.turns.row_data(at).unwrap_or_default();
                     let first = (0..at).all(|i| d.turns.row_data(i).is_some_and(|t| t.mine));
@@ -89,18 +111,43 @@ pub(crate) fn on_send(app: &AppWindow, text: &str, reply_to: i32) {
     if let Some(v) = turns.as_any().downcast_ref::<VecModel<DebateTurn>>() {
         let at = v.row_count().saturating_sub(1);
         let number = v.row_data(at).map_or(1, |t| t.number);
-        let quote: String = if reply_to > 0 { state.get_reply_quote().chars().take(30).collect() } else { String::new() };
-        v.insert(at, DebateTurn { number, speaker: "あなた".into(), verdict: 1, said: text.into(), mine: true, reply_to, quote: quote.into(), ..Default::default() });
+        let quote: String = if reply_to > 0 {
+            state.get_reply_quote().chars().take(30).collect()
+        } else {
+            String::new()
+        };
+        v.insert(
+            at,
+            DebateTurn {
+                number,
+                speaker: "あなた".into(),
+                verdict: 1,
+                said: text.into(),
+                mine: true,
+                reply_to,
+                quote: quote.into(),
+                ..Default::default()
+            },
+        );
     }
     let thread = crate::state::STATE.with(|s| s.borrow().active.clone());
-    let reply = if reply_to > 0 { serde_json::json!(reply_to) } else { Value::Null };
-    crate::settings_page::rpc("debate.say", "debate/say", serde_json::json!({ "threadId": thread, "text": text, "replyTo": reply }));
+    let reply = if reply_to > 0 {
+        serde_json::json!(reply_to)
+    } else {
+        Value::Null
+    };
+    crate::settings_page::rpc(
+        "debate.say",
+        "debate/say",
+        serde_json::json!({ "threadId": thread, "text": text, "replyTo": reply }),
+    );
 }
 
 pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>) {
     if tag == "debate.say" {
         if let Err(e) = result {
-            app.global::<AppState>().set_status(format!("議論に届けられませんでした: {e}").into());
+            app.global::<AppState>()
+                .set_status(format!("議論に届けられませんでした: {e}").into());
             app.global::<AppState>().set_status_level(2);
         }
     }
@@ -108,8 +155,15 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
 
 /// The question of the debate, from the first debater's prompt.
 fn question(prompt: &str) -> String {
-    let rest = prompt.split_once("Question to design for:").map_or(prompt, |(_, q)| q);
-    rest.trim().split("\n\n").next().unwrap_or("").trim().to_string()
+    let rest = prompt
+        .split_once("Question to design for:")
+        .map_or(prompt, |(_, q)| q);
+    rest.trim()
+        .split("\n\n")
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_string()
 }
 
 struct Speech {
@@ -124,7 +178,11 @@ struct Speech {
 fn parse(answer: &str) -> Speech {
     let mut body = answer.trim().to_string();
     let mut verdict = 1;
-    if let Some((rest, last)) = body.rsplit_once('\n').map(|(r, l)| (r.to_string(), l.trim().to_string())).or_else(|| Some((String::new(), body.clone()))) {
+    if let Some((rest, last)) = body
+        .rsplit_once('\n')
+        .map(|(r, l)| (r.to_string(), l.trim().to_string()))
+        .or_else(|| Some((String::new(), body.clone())))
+    {
         let found = match last.as_str() {
             "VERDICT: AGREE" => Some(2),
             "VERDICT: CHANGES" => Some(1),
@@ -137,38 +195,74 @@ fn parse(answer: &str) -> Speech {
         }
     }
     let (talk, design) = match body.find("Design:") {
-        Some(at) => (body[..at].to_string(), body[at + "Design:".len()..].trim().to_string()),
+        Some(at) => (
+            body[..at].to_string(),
+            body[at + "Design:".len()..].trim().to_string(),
+        ),
         None => (body.clone(), String::new()),
     };
     let (said, asked) = match talk.find("Requests:") {
-        Some(at) => (talk[..at].to_string(), talk[at + "Requests:".len()..].trim().to_string()),
+        Some(at) => (
+            talk[..at].to_string(),
+            talk[at + "Requests:".len()..].trim().to_string(),
+        ),
         None => (talk, String::new()),
     };
-    let said = said.trim().trim_start_matches("Problems:").trim().to_string();
-    Speech { verdict, said, asked, design }
+    let said = said
+        .trim()
+        .trim_start_matches("Problems:")
+        .trim()
+        .to_string();
+    Speech {
+        verdict,
+        said,
+        asked,
+        design,
+    }
 }
 
 /// The latest design said before line `at`: the one an agreement accepts.
 fn last_design(turns: &VecModel<DebateTurn>, at: usize) -> String {
-    (0..at).rev().filter_map(|i| turns.row_data(i)).find(|t| !t.design.is_empty()).map(|t| t.design.to_string()).unwrap_or_default()
+    (0..at)
+        .rev()
+        .filter_map(|i| turns.row_data(i))
+        .find(|t| !t.design.is_empty())
+        .map(|t| t.design.to_string())
+        .unwrap_or_default()
 }
 
 fn debate_of(d: &Live) -> Debate {
-    let spoken = (0..d.turns.row_count()).filter(|i| d.turns.row_data(*i).is_some_and(|t| !t.mine && t.verdict != THINKING)).count();
+    let spoken = (0..d.turns.row_count())
+        .filter(|i| {
+            d.turns
+                .row_data(*i)
+                .is_some_and(|t| !t.mine && t.verdict != THINKING)
+        })
+        .count();
     let stopped = d.stuck >= 2;
     let designs = if stopped {
         d.speakers
             .iter()
             .filter_map(|s| {
-                let design = (0..d.turns.row_count()).rev().filter_map(|i| d.turns.row_data(i)).find(|t| t.speaker.as_str() == s && !t.design.is_empty())?;
-                Some(DebateDesign { by: s.as_str().into(), design: design.design })
+                let design = (0..d.turns.row_count())
+                    .rev()
+                    .filter_map(|i| d.turns.row_data(i))
+                    .find(|t| t.speaker.as_str() == s && !t.design.is_empty())?;
+                Some(DebateDesign {
+                    by: s.as_str().into(),
+                    design: design.design,
+                })
             })
             .collect()
     } else {
         Vec::new()
     };
     Debate {
-        title: if d.title.is_empty() { "議論".into() } else { d.title.as_str().into() },
+        title: if d.title.is_empty() {
+            "議論".into()
+        } else {
+            d.title.as_str().into()
+        },
         pair: d.speakers.join(" ⇄ ").into(),
         progress: if !d.agreed.is_empty() {
             "合意".into()
@@ -180,7 +274,11 @@ fn debate_of(d: &Live) -> Debate {
         turns: ModelRc::from(d.turns.clone()),
         agreed: d.agreed.as_str().into(),
         halt: if stopped { 2 } else { 0 },
-        halt_note: if stopped { "二人とも続けて「これ以上話しても合意しない」と言いました。メイン担当が二人の設計から選ぶか、あなたに聞きます。".into() } else { "".into() },
+        halt_note: if stopped {
+            "二人とも続けて「これ以上話しても合意しない」と言いました。メイン担当が二人の設計から選ぶか、あなたに聞きます。".into()
+        } else {
+            "".into()
+        },
         designs: ModelRc::from(Rc::new(VecModel::from(designs))),
     }
 }
@@ -196,7 +294,12 @@ fn show(app: &AppWindow, call: &str, debate: Debate) {
                     m.set_row_data(i, row);
                 }
             }
-            None => m.push(Message { id: id.as_str().into(), role: "debate".into(), debate: debate.clone(), ..Default::default() }),
+            None => m.push(Message {
+                id: id.as_str().into(),
+                role: "debate".into(),
+                debate: debate.clone(),
+                ..Default::default()
+            }),
         }
     });
     let state = app.global::<DebateState>();
@@ -212,9 +315,27 @@ mod tests {
     #[test]
     fn a_speech_is_split_into_talk_requests_design_and_verdict() {
         let s = parse("Problems: the token never expires.\nRequests:\nrun cargo test\nDesign:\nExpire in 15 minutes.\nVERDICT: CHANGES");
-        assert_eq!((s.verdict, s.said.as_str(), s.asked.as_str(), s.design.as_str()), (1, "the token never expires.", "run cargo test", "Expire in 15 minutes."));
+        assert_eq!(
+            (
+                s.verdict,
+                s.said.as_str(),
+                s.asked.as_str(),
+                s.design.as_str()
+            ),
+            (
+                1,
+                "the token never expires.",
+                "run cargo test",
+                "Expire in 15 minutes."
+            )
+        );
         assert_eq!(parse("Fine as it is.\nVERDICT: AGREE").verdict, 2);
         assert_eq!(parse("VERDICT: STUCK").verdict, 5);
-        assert_eq!(question("Question to design for:\nHow to expire tokens?\n\nYou write the first design."), "How to expire tokens?");
+        assert_eq!(
+            question(
+                "Question to design for:\nHow to expire tokens?\n\nYou write the first design."
+            ),
+            "How to expire tokens?"
+        );
     }
 }

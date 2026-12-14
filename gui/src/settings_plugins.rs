@@ -56,7 +56,11 @@ pub fn rows(v: &Value) -> Vec<SRow> {
     let mut items: Vec<Item> = Vec::new();
     let mut marketplaces: Vec<String> = Vec::new();
     let busy = D.with(|d| d.borrow().busy.clone());
-    let list = v.get("marketplaces").and_then(Value::as_array).cloned().unwrap_or_default();
+    let list = v
+        .get("marketplaces")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
     for m in &list {
         let mname = s(m, "name");
         marketplaces.push(mname.to_string());
@@ -68,39 +72,107 @@ pub fn rows(v: &Value) -> Vec<SRow> {
             .unwrap_or(mname);
         out.push(row("", title, "", "", 6, false));
         let path = m.get("path").and_then(Value::as_str).map(str::to_string);
-        for p in m.get("plugins").and_then(Value::as_array).into_iter().flatten() {
+        for p in m
+            .get("plugins")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
             let idx = items.len();
             let name = s(p, "name");
             let id = s(p, "id");
-            items.push(Item { id: id.to_string(), name: name.to_string(), marketplace: mname.to_string(), path: path.clone() });
+            items.push(Item {
+                id: id.to_string(),
+                name: name.to_string(),
+                marketplace: mname.to_string(),
+                path: path.clone(),
+            });
             let iface = p.get("interface");
-            let shown = iface.and_then(|i| i.get("displayName")).and_then(Value::as_str).filter(|t| !t.is_empty()).unwrap_or(name);
-            let desc = iface.and_then(|i| i.get("shortDescription")).and_then(Value::as_str).unwrap_or("");
+            let shown = iface
+                .and_then(|i| i.get("displayName"))
+                .and_then(Value::as_str)
+                .filter(|t| !t.is_empty())
+                .unwrap_or(name);
+            let desc = iface
+                .and_then(|i| i.get("shortDescription"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
             let installed = p.get("installed").and_then(Value::as_bool).unwrap_or(false);
             let working = busy.iter().any(|b| b == id);
             if installed {
                 let enabled = p.get("enabled").and_then(Value::as_bool).unwrap_or(false);
                 out.push(row(&format!("plgen:{idx}"), shown, desc, "", 1, enabled));
-                out.push(row(&format!("plgdel:{idx}"), "", "", if working { "アンインストール中" } else { "アンインストール" }, 2, false));
+                out.push(row(
+                    &format!("plgdel:{idx}"),
+                    "",
+                    "",
+                    if working {
+                        "アンインストール中"
+                    } else {
+                        "アンインストール"
+                    },
+                    2,
+                    false,
+                ));
             } else {
-                let disabled = s(p, "availability").to_ascii_lowercase().contains("unavailable") || p.get("disabledReason").map(|r| r.is_string()).unwrap_or(false);
-                let label = if working { "インストール中" } else if disabled { "利用できません" } else { "インストール" };
+                let disabled = s(p, "availability")
+                    .to_ascii_lowercase()
+                    .contains("unavailable")
+                    || p.get("disabledReason")
+                        .map(|r| r.is_string())
+                        .unwrap_or(false);
+                let label = if working {
+                    "インストール中"
+                } else if disabled {
+                    "利用できません"
+                } else {
+                    "インストール"
+                };
                 out.push(row(&format!("plginst:{idx}"), shown, desc, label, 2, false));
             }
         }
     }
     if items.is_empty() {
-        out.insert(0, row("", "インストールできるプラグインはありません", "", "", 0, false));
+        out.insert(
+            0,
+            row(
+                "",
+                "インストールできるプラグインはありません",
+                "",
+                "",
+                0,
+                false,
+            ),
+        );
     }
-    for e in v.get("marketplaceLoadErrors").and_then(Value::as_array).into_iter().flatten() {
-        out.push(row("", &format!("{} を読み込めませんでした", s(e, "marketplaceName")), s(e, "message"), "", 0, false));
+    for e in v
+        .get("marketplaceLoadErrors")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        out.push(row(
+            "",
+            &format!("{} を読み込めませんでした", s(e, "marketplaceName")),
+            s(e, "message"),
+            "",
+            0,
+            false,
+        ));
     }
     out.push(row("", "マーケットプレース", "", "", 6, false));
     for (i, m) in marketplaces.iter().enumerate() {
         out.push(row(&format!("plgmdel:{i}"), m, "", "削除", 2, false));
     }
     let src = D.with(|d| d.borrow().source.clone());
-    out.push(row("plgf:source", "ソース(Git のリポジトリかフォルダー)", "", &src, 5, false));
+    out.push(row(
+        "plgf:source",
+        "ソース(Git のリポジトリかフォルダー)",
+        "",
+        &src,
+        5,
+        false,
+    ));
     out.push(row("plg-madd", "", "", "追加", 2, false));
     out.push(row("plg-mup", "", "", "すべて更新", 2, false));
     D.with(|d| {
@@ -117,7 +189,11 @@ fn op(tag: &str, method: &str, params: Value) {
 
 /// ボタンの行。使ったら true。
 pub fn action(app: &AppWindow, id: &str) -> bool {
-    let item = |s: &str| s.parse::<usize>().ok().and_then(|i| D.with(|d| d.borrow().items.get(i).cloned()));
+    let item = |s: &str| {
+        s.parse::<usize>()
+            .ok()
+            .and_then(|i| D.with(|d| d.borrow().items.get(i).cloned()))
+    };
     if let Some(i) = id.strip_prefix("plginst:") {
         let Some(it) = item(i) else { return true };
         D.with(|d| d.borrow_mut().busy.push(it.id.clone()));
@@ -133,13 +209,25 @@ pub fn action(app: &AppWindow, id: &str) -> bool {
     if let Some(i) = id.strip_prefix("plgdel:") {
         let Some(it) = item(i) else { return true };
         D.with(|d| d.borrow_mut().busy.push(it.id.clone()));
-        op("spage.plg.uninstall", "plugin/uninstall", json!({ "pluginId": it.id }));
+        op(
+            "spage.plg.uninstall",
+            "plugin/uninstall",
+            json!({ "pluginId": it.id }),
+        );
         refresh_plugins(app);
         return true;
     }
     if let Some(i) = id.strip_prefix("plgmdel:") {
-        if let Some(name) = i.parse::<usize>().ok().and_then(|i| D.with(|d| d.borrow().marketplaces.get(i).cloned())) {
-            op("spage.plg.op", "marketplace/remove", json!({ "marketplaceName": name }));
+        if let Some(name) = i
+            .parse::<usize>()
+            .ok()
+            .and_then(|i| D.with(|d| d.borrow().marketplaces.get(i).cloned()))
+        {
+            op(
+                "spage.plg.op",
+                "marketplace/remove",
+                json!({ "marketplaceName": name }),
+            );
         }
         return true;
     }
@@ -149,7 +237,11 @@ pub fn action(app: &AppWindow, id: &str) -> bool {
             if source.is_empty() {
                 status(app, "ソースを入力してください", 2);
             } else {
-                op("spage.plg.madd", "marketplace/add", json!({ "source": source }));
+                op(
+                    "spage.plg.madd",
+                    "marketplace/add",
+                    json!({ "source": source }),
+                );
             }
             true
         }
@@ -163,8 +255,16 @@ pub fn action(app: &AppWindow, id: &str) -> bool {
 
 /// スイッチの行(有効・無効)。
 pub fn toggle(id: &str, on: bool) -> bool {
-    let Some(i) = id.strip_prefix("plgen:") else { return false };
-    let Some(it) = i.parse::<usize>().ok().and_then(|i| D.with(|d| d.borrow().items.get(i).cloned())) else { return true };
+    let Some(i) = id.strip_prefix("plgen:") else {
+        return false;
+    };
+    let Some(it) = i
+        .parse::<usize>()
+        .ok()
+        .and_then(|i| D.with(|d| d.borrow().items.get(i).cloned()))
+    else {
+        return true;
+    };
     // the id may hold dots: it is one quoted part of the key path
     let quoted = it.id.replace('\\', "\\\\").replace('"', "\\\"");
     rpc(
@@ -185,13 +285,21 @@ pub fn text(id: &str, value: &str) -> bool {
 
 /// この画面の RPC の応答。使ったら true。
 pub fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>) -> bool {
-    let fail = |what: &str, e: &str| status(app, &format!("{what}: {}", crate::errmsg::short(e)), 2);
+    let fail =
+        |what: &str, e: &str| status(app, &format!("{what}: {}", crate::errmsg::short(e)), 2);
     match tag {
         "spage.plg.install" | "spage.plg.uninstall" => {
             D.with(|d| d.borrow_mut().busy.clear());
             match result {
                 Ok(_) => {}
-                Err(e) => fail(if tag == "spage.plg.install" { "プラグインをインストールできませんでした" } else { "プラグインをアンインストールできませんでした" }, e),
+                Err(e) => fail(
+                    if tag == "spage.plg.install" {
+                        "プラグインをインストールできませんでした"
+                    } else {
+                        "プラグインをアンインストールできませんでした"
+                    },
+                    e,
+                ),
             }
             refresh_plugins(app);
             true

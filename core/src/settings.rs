@@ -240,7 +240,6 @@ impl Kind {
             Self::DeepAi => crate::deepai::DEEPAI_BASE,
         }
     }
-
 }
 
 /// The credential store entry holding the API key of the provider `id`.

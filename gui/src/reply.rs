@@ -48,7 +48,10 @@ thread_local! {
 /// The marker of a message: its start, whitespace as one space, 20 characters.
 pub(crate) fn hint_of(text: &str) -> String {
     let flat: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    let flat: String = flat.chars().filter(|c| !matches!(c, '「' | '」' | '[' | ']')).collect();
+    let flat: String = flat
+        .chars()
+        .filter(|c| !matches!(c, '「' | '」' | '[' | ']'))
+        .collect();
     let mut chars = flat.chars();
     let head: String = chars.by_ref().take(HINT_CHARS).collect();
     if chars.next().is_some() {
@@ -135,7 +138,11 @@ fn parse_ref_line(line: &str) -> Option<Ref> {
                 }
                 thread = t.to_string();
             } else if let Some((a, b)) = word.split_once('-') {
-                if a.is_empty() || b.is_empty() || !a.chars().all(|c| c.is_ascii_digit()) || !b.chars().all(|c| c.is_ascii_digit()) {
+                if a.is_empty()
+                    || b.is_empty()
+                    || !a.chars().all(|c| c.is_ascii_digit())
+                    || !b.chars().all(|c| c.is_ascii_digit())
+                {
                     return None;
                 }
                 range = word.to_string();
@@ -146,7 +153,12 @@ fn parse_ref_line(line: &str) -> Option<Ref> {
         if !tail.is_empty() && !tail.starts_with(' ') {
             return None;
         }
-        return Some(Ref { id, hint: String::new(), thread, range });
+        return Some(Ref {
+            id,
+            hint: String::new(),
+            thread,
+            range,
+        });
     }
     let body = line.strip_prefix("[返信 ")?;
     let (id, tail) = take_number(body)?;
@@ -169,7 +181,12 @@ fn parse_ref_line(line: &str) -> Option<Ref> {
             t
         }
     };
-    Some(Ref { id, hint: hint.to_string(), thread: thread.to_string(), range: String::new() })
+    Some(Ref {
+        id,
+        hint: hint.to_string(),
+        thread: thread.to_string(),
+        range: String::new(),
+    })
 }
 
 /// The text to send: the lines of the quotes, then the text.
@@ -199,12 +216,22 @@ pub(crate) fn take_links(text: &str) -> Option<(String, Vec<Ref>)> {
     while let Some(at) = rest.find(START) {
         out.push_str(&rest[..at]);
         let tail = &rest[at + START.len()..];
-        let thread_len = tail.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').count();
+        let thread_len = tail
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+            .count();
         let (thread, after) = tail.split_at(thread_len);
-        let parsed = after.strip_prefix('#').and_then(|n| take_number(&format!("#{n}")).map(|(id, t)| (id, n.len() + 1 - t.len() - 0, t.len())));
+        let parsed = after.strip_prefix('#').and_then(|n| {
+            take_number(&format!("#{n}")).map(|(id, t)| (id, n.len() + 1 - t.len() - 0, t.len()))
+        });
         match parsed {
             Some((id, _, tail_len)) if !thread.is_empty() => {
-                refs.push(Ref { id, hint: String::new(), thread: thread.to_string(), range: String::new() });
+                refs.push(Ref {
+                    id,
+                    hint: String::new(),
+                    thread: thread.to_string(),
+                    range: String::new(),
+                });
                 rest = &after[after.len() - tail_len..];
             }
             _ => {
@@ -230,7 +257,11 @@ pub(crate) fn excerpt_lines(text: &str) -> Vec<String> {
         .map(|l| {
             let mut it = l.chars();
             let head: String = it.by_ref().take(WIDTH).collect();
-            if it.next().is_some() { format!("{head}…") } else { head }
+            if it.next().is_some() {
+                format!("{head}…")
+            } else {
+                head
+            }
         })
         .collect()
 }
@@ -239,12 +270,18 @@ pub(crate) fn excerpt_lines(text: &str) -> Vec<String> {
 pub(crate) fn char_range(text: &str, a: usize, b: usize) -> (usize, usize) {
     let a = a.min(text.len());
     let b = b.min(text.len());
-    (text.get(..a).map_or(0, |t| t.chars().count()), text.get(..b).map_or(0, |t| t.chars().count()))
+    (
+        text.get(..a).map_or(0, |t| t.chars().count()),
+        text.get(..b).map_or(0, |t| t.chars().count()),
+    )
 }
 
 /// The characters [start, end) of a text.
 pub(crate) fn slice_chars(text: &str, start: usize, end: usize) -> String {
-    text.chars().skip(start).take(end.saturating_sub(start)).collect()
+    text.chars()
+        .skip(start)
+        .take(end.saturating_sub(start))
+        .collect()
 }
 
 /// For each row of the screen (role, text): the message of the thread (role, text) it is, in
@@ -265,7 +302,11 @@ pub(crate) fn align(rows: &[(String, String)], thread: &[(String, String)]) -> V
 // ------------------------------------------------------------------ screen
 
 fn key_of(r: &Ref, active: &str) -> String {
-    let thread = if r.thread.is_empty() { active } else { r.thread.as_str() };
+    let thread = if r.thread.is_empty() {
+        active
+    } else {
+        r.thread.as_str()
+    };
     format!("{thread}|{}|{}", r.id, r.range)
 }
 
@@ -284,7 +325,14 @@ fn card_of(r: &Ref, active: &str) -> ReplyRef {
     };
     let other = !r.thread.is_empty() && r.thread != active;
     let thread_name = if other {
-        STATE.with(|s| s.borrow().threads.iter().find(|t| t.id == r.thread).map(|t| t.title.clone()).unwrap_or_default())
+        STATE.with(|s| {
+            s.borrow()
+                .threads
+                .iter()
+                .find(|t| t.id == r.thread)
+                .map(|t| t.title.clone())
+                .unwrap_or_default()
+        })
     } else {
         String::new()
     };
@@ -303,7 +351,11 @@ fn card_of(r: &Ref, active: &str) -> ReplyRef {
     ReplyRef {
         id: r.id.as_str().into(),
         hint: r.hint.as_str().into(),
-        thread: if other { r.thread.as_str().into() } else { "".into() },
+        thread: if other {
+            r.thread.as_str().into()
+        } else {
+            "".into()
+        },
         head: head.join(" · ").into(),
         lines: ModelRc::from(Rc::new(VecModel::from(lines))),
         // 0: can be pressed, 1: dim and not pressable
@@ -313,7 +365,9 @@ fn card_of(r: &Ref, active: &str) -> ReplyRef {
 
 /// Ask what the cards need (once for each, a batch at a time).
 fn ensure_resolved(refs: &[Ref]) {
-    let Some(h) = HANDLE.with(|c| c.borrow().clone()) else { return };
+    let Some(h) = HANDLE.with(|c| c.borrow().clone()) else {
+        return;
+    };
     let active = STATE.with(|s| s.borrow().active.clone());
     if active.is_empty() {
         return;
@@ -326,7 +380,9 @@ fn ensure_resolved(refs: &[Ref]) {
             continue;
         }
         let key = key_of(r, &active);
-        if RESOLVED.with(|c| c.borrow().contains_key(&key)) || !ASKED_KEYS.with(|k| k.borrow_mut().insert(key.clone())) {
+        if RESOLVED.with(|c| c.borrow().contains_key(&key))
+            || !ASKED_KEYS.with(|k| k.borrow_mut().insert(key.clone()))
+        {
             continue;
         }
         let mut ask = json!({ "id": r.id });
@@ -357,7 +413,8 @@ fn render_chips(app: &AppWindow) {
     let chips = CHIPS.with(|c| c.borrow().clone());
     ensure_resolved(&chips);
     let rows: Vec<ReplyRef> = chips.iter().map(|r| card_of(r, &active)).collect();
-    app.global::<ReplyState>().set_chips(ModelRc::from(Rc::new(VecModel::from(rows))));
+    app.global::<ReplyState>()
+        .set_chips(ModelRc::from(Rc::new(VecModel::from(rows))));
 }
 
 /// The cards in the messages of the chat are drawn again (what the server said came).
@@ -365,7 +422,9 @@ fn refresh_rows(app: &AppWindow) {
     let active = STATE.with(|s| s.borrow().active.clone());
     messages_with(app, |model| {
         for i in 0..model.row_count() {
-            let Some(mut m) = model.row_data(i) else { continue };
+            let Some(mut m) = model.row_data(i) else {
+                continue;
+            };
             if m.role != "user" || m.refs.row_count() == 0 {
                 continue;
             }
@@ -408,7 +467,10 @@ pub(crate) fn compose(app: &AppWindow, text: String) -> String {
 pub(crate) fn add_ref(app: &AppWindow, r: Ref) {
     CHIPS.with(|c| {
         let mut c = c.borrow_mut();
-        if !c.iter().any(|x| x.id == r.id && x.thread == r.thread && x.range == r.range) {
+        if !c
+            .iter()
+            .any(|x| x.id == r.id && x.thread == r.thread && x.range == r.range)
+        {
             c.push(r);
         }
     });
@@ -417,12 +479,22 @@ pub(crate) fn add_ref(app: &AppWindow, r: Ref) {
 
 /// A quote by its parts (the team log uses it).
 pub(crate) fn add_chip(app: &AppWindow, id: &str, hint: &str, thread: &str) {
-    add_ref(app, Ref { id: id.to_string(), hint: hint.to_string(), thread: thread.to_string(), range: String::new() });
+    add_ref(
+        app,
+        Ref {
+            id: id.to_string(),
+            hint: hint.to_string(),
+            thread: thread.to_string(),
+            range: String::new(),
+        },
+    );
 }
 
 /// A link was pasted in the composer: the cards of the links, and the text without them.
 pub(crate) fn pasted_links(app: &AppWindow, text: &str) -> bool {
-    let Some((rest, refs)) = take_links(text) else { return false };
+    let Some((rest, refs)) = take_links(text) else {
+        return false;
+    };
     let active = STATE.with(|s| s.borrow().active.clone());
     for mut r in refs {
         if r.thread == active {
@@ -437,12 +509,18 @@ pub(crate) fn pasted_links(app: &AppWindow, text: &str) -> bool {
 /// "Quote" under a message (the whole message, or `part` of its text, in bytes).
 fn reply_to(app: &AppWindow, index: usize, part: Option<(usize, usize)>) {
     let model = app.global::<AppState>().get_messages();
-    let Some(m) = model.row_data(index) else { return };
+    let Some(m) = model.row_data(index) else {
+        return;
+    };
     if m.role != "user" && m.role != "assistant" {
         return;
     }
     let text = m.text.to_string();
-    let body = if m.role == "user" { parse_ref_lines(&text).1 } else { text };
+    let body = if m.role == "user" {
+        parse_ref_lines(&text).1
+    } else {
+        text
+    };
     let (source, range) = match part {
         Some((a, b)) => {
             let (ca, cb) = char_range(&body, a, b);
@@ -457,10 +535,22 @@ fn reply_to(app: &AppWindow, index: usize, part: Option<(usize, usize)>) {
         RESOLVED.with(|c| {
             c.borrow_mut().insert(
                 format!("{thread}|{}|{range}", m.ref_id),
-                Resolved { state: 0, role: m.role.to_string(), text: source.clone() },
+                Resolved {
+                    state: 0,
+                    role: m.role.to_string(),
+                    text: source.clone(),
+                },
             )
         });
-        add_ref(app, Ref { id: m.ref_id.to_string(), hint, thread, range });
+        add_ref(
+            app,
+            Ref {
+                id: m.ref_id.to_string(),
+                hint,
+                thread,
+                range,
+            },
+        );
         return;
     }
     // Not named yet: ask now. A message that does not know where it sits in the thread learns it
@@ -487,19 +577,27 @@ fn reply_to(app: &AppWindow, index: usize, part: Option<(usize, usize)>) {
 
 fn number_of(v: &Value) -> Option<String> {
     let p = v.get("response").unwrap_or(v);
-    Some(format!("#{}.{}", p.get("turnNumber")?.as_i64()?, p.get("itemNumber")?.as_i64()?))
+    Some(format!(
+        "#{}.{}",
+        p.get("turnNumber")?.as_i64()?,
+        p.get("itemNumber")?.as_i64()?
+    ))
 }
 
 /// Ask for the numbers of the messages that have none yet (a few at a time).
 fn pump() {
-    let Some(h) = HANDLE.with(|c| c.borrow().clone()) else { return };
+    let Some(h) = HANDLE.with(|c| c.borrow().clone()) else {
+        return;
+    };
     let thread = STATE.with(|s| s.borrow().active.clone());
     if thread.is_empty() {
         QUEUE.with(|q| q.borrow_mut().clear());
         return;
     }
     while ASKED.with(|a| *a.borrow()) < IN_FLIGHT {
-        let Some((turn, item)) = QUEUE.with(|q| q.borrow_mut().pop_front()) else { break };
+        let Some((turn, item)) = QUEUE.with(|q| q.borrow_mut().pop_front()) else {
+            break;
+        };
         ASKED.with(|a| *a.borrow_mut() += 1);
         h.send(Command::Rpc {
             tag: format!("reply.num|{turn}|{item}"),
@@ -516,7 +614,11 @@ pub(crate) fn number_all(app: &AppWindow) {
     let model = app.global::<AppState>().get_messages();
     let jobs: Vec<(String, i32)> = (0..model.row_count())
         .filter_map(|i| model.row_data(i))
-        .filter(|m| (m.role == "user" || m.role == "assistant") && m.ref_id.is_empty() && !m.turn_id.is_empty())
+        .filter(|m| {
+            (m.role == "user" || m.role == "assistant")
+                && m.ref_id.is_empty()
+                && !m.turn_id.is_empty()
+        })
         .map(|m| (m.turn_id.to_string(), m.item_index))
         .collect();
     QUEUE.with(|q| q.borrow_mut().extend(jobs));
@@ -532,7 +634,11 @@ pub(crate) fn after_turn(app: &AppWindow) {
     }
     let _ = app;
     if let Some(h) = HANDLE.with(|c| c.borrow().clone()) {
-        h.send(Command::Rpc { tag: "reply.read".into(), method: "thread/read".into(), params: json!({ "threadId": thread, "includeTurns": true }) });
+        h.send(Command::Rpc {
+            tag: "reply.read".into(),
+            method: "thread/read".into(),
+            params: json!({ "threadId": thread, "includeTurns": true }),
+        });
     }
 }
 
@@ -540,15 +646,25 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
     if tag == "reply.read" {
         let Ok(v) = result else { return };
         let hist = client::history_from_thread(v.get("thread").unwrap_or(&Value::Null));
-        let thread: Vec<(String, String)> = hist.iter().map(|m| (m.role.clone(), m.text.clone())).collect();
+        let thread: Vec<(String, String)> = hist
+            .iter()
+            .map(|m| (m.role.clone(), m.text.clone()))
+            .collect();
         messages_with(app, |model| {
             let rows: Vec<(String, String)> = (0..model.row_count())
-                .map(|i| model.row_data(i).map(|m| (m.role.to_string(), m.text.to_string())).unwrap_or_default())
+                .map(|i| {
+                    model
+                        .row_data(i)
+                        .map(|m| (m.role.to_string(), m.text.to_string()))
+                        .unwrap_or_default()
+                })
                 .collect();
             let found = align(&rows, &thread);
             for (i, j) in found.into_iter().enumerate() {
                 let Some(j) = j else { continue };
-                let Some(mut m) = model.row_data(i) else { continue };
+                let Some(mut m) = model.row_data(i) else {
+                    continue;
+                };
                 if (m.role == "user" || m.role == "assistant") && m.turn_id.is_empty() {
                     m.turn_id = hist[j].turn_id.as_str().into();
                     m.item_index = hist[j].item_index;
@@ -569,7 +685,10 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 messages_with(app, |model| {
                     for i in 0..model.row_count() {
                         if let Some(mut m) = model.row_data(i) {
-                            if m.turn_id.as_str() == turn && m.item_index == item && m.ref_id.as_str() != id {
+                            if m.turn_id.as_str() == turn
+                                && m.item_index == item
+                                && m.ref_id.as_str() != id
+                            {
                                 m.ref_id = id.as_str().into();
                                 model.set_row_data(i, m);
                             }
@@ -593,7 +712,15 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
             Ok(v) => match number_of(v) {
                 Some(id) => {
                     let thread = STATE.with(|s| s.borrow().active.clone());
-                    add_ref(app, Ref { id, hint, thread, range });
+                    add_ref(
+                        app,
+                        Ref {
+                            id,
+                            hint,
+                            thread,
+                            range,
+                        },
+                    );
                 }
                 None => status(app, "この発言の番号を取得できません"),
             },
@@ -603,7 +730,13 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
     }
     if let Some(keys) = tag.strip_prefix("quote.many|") {
         let keys: Vec<&str> = keys.split('\u{1}').collect();
-        let items = result.as_ref().ok().and_then(|v| v.get("items")).and_then(Value::as_array).cloned().unwrap_or_default();
+        let items = result
+            .as_ref()
+            .ok()
+            .and_then(|v| v.get("items"))
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
         for (i, key) in keys.iter().enumerate() {
             ASKED_KEYS.with(|k| k.borrow_mut().remove(*key));
             let Some(it) = items.get(i) else { continue };
@@ -613,9 +746,20 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 Some("outOfScope") => 3,
                 _ => 1,
             };
-            let text = it.get("text").and_then(Value::as_str).unwrap_or("").to_string();
-            let role = it.get("role").and_then(Value::as_str).unwrap_or("").to_string();
-            RESOLVED.with(|c| c.borrow_mut().insert(key.to_string(), Resolved { state, role, text }));
+            let text = it
+                .get("text")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            let role = it
+                .get("role")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            RESOLVED.with(|c| {
+                c.borrow_mut()
+                    .insert(key.to_string(), Resolved { state, role, text })
+            });
         }
         refresh_rows(app);
         render_chips(app);
@@ -624,9 +768,14 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
 
 /// A button that waited for the number of its message: done now when the message has one.
 fn retry_pending_act(app: &AppWindow) {
-    let Some((kind, index)) = PENDING_ACT.with(|p| p.borrow().clone()) else { return };
+    let Some((kind, index)) = PENDING_ACT.with(|p| p.borrow().clone()) else {
+        return;
+    };
     let model = app.global::<AppState>().get_messages();
-    if model.row_data(index).map_or(false, |m| !m.ref_id.is_empty()) {
+    if model
+        .row_data(index)
+        .map_or(false, |m| !m.ref_id.is_empty())
+    {
         PENDING_ACT.with(|p| *p.borrow_mut() = None);
         act(app, &kind, index);
     }
@@ -636,13 +785,25 @@ fn retry_pending_act(app: &AppWindow) {
 /// desktop client; only what is implemented.
 pub(crate) fn context_menu(app: &AppWindow, index: usize, x: f32, y: f32) {
     let model = app.global::<AppState>().get_messages();
-    let Some(m) = model.row_data(index) else { return };
+    let Some(m) = model.row_data(index) else {
+        return;
+    };
     if m.role != "user" && m.role != "assistant" {
         return;
     }
-    let it = |kind: &str, label: &str, glyph: &str| crate::sidebar::simple_item(&format!("msg:{kind}:{index}"), label, glyph);
+    let it = |kind: &str, label: &str, glyph: &str| {
+        crate::sidebar::simple_item(&format!("msg:{kind}:{index}"), label, glyph)
+    };
     let mut items = vec![
-        it("copy", if m.role == "user" { "メッセージをコピー" } else { "Markdown としてコピー" }, "\u{e14d}"),
+        it(
+            "copy",
+            if m.role == "user" {
+                "メッセージをコピー"
+            } else {
+                "Markdown としてコピー"
+            },
+            "\u{e14d}",
+        ),
         it("copy-link", "リンクをコピー", "\u{e157}"),
         it("reply", "引用", "\u{e15e}"),
         crate::sidebar::separator(),
@@ -657,8 +818,12 @@ pub(crate) fn context_menu(app: &AppWindow, index: usize, x: f32, y: f32) {
 
 /// A pick of the menu of a message: "msg:<what>:<row>".
 pub(crate) fn menu_pick(app: &AppWindow, action: &str) -> bool {
-    let Some(rest) = action.strip_prefix("msg:") else { return false };
-    let Some((kind, index)) = rest.rsplit_once(':') else { return true };
+    let Some(rest) = action.strip_prefix("msg:") else {
+        return false;
+    };
+    let Some((kind, index)) = rest.rsplit_once(':') else {
+        return true;
+    };
     if let Ok(i) = index.parse::<i32>() {
         app.global::<MessageActions>().invoke_act(kind.into(), i);
     }
@@ -668,7 +833,12 @@ pub(crate) fn menu_pick(app: &AppWindow, action: &str) -> bool {
 /// Scroll to the message with this number in the chat that is open.
 fn jump_in_chat(app: &AppWindow, id: &str) -> bool {
     let model = app.global::<AppState>().get_messages();
-    match (0..model.row_count()).find(|i| model.row_data(*i).map(|m| m.ref_id.as_str() == id).unwrap_or(false)) {
+    match (0..model.row_count()).find(|i| {
+        model
+            .row_data(*i)
+            .map(|m| m.ref_id.as_str() == id)
+            .unwrap_or(false)
+    }) {
         Some(i) => {
             app.invoke_scroll_to(i as i32);
             true
@@ -679,7 +849,9 @@ fn jump_in_chat(app: &AppWindow, id: &str) -> bool {
 
 /// The numbers of a thread that was opened for a jump came: move to the message.
 fn try_pending_jump(app: &AppWindow) {
-    let Some(id) = PENDING_JUMP.with(|p| p.borrow().clone()) else { return };
+    let Some(id) = PENDING_JUMP.with(|p| p.borrow().clone()) else {
+        return;
+    };
     if jump_in_chat(app, &id) {
         PENDING_JUMP.with(|p| *p.borrow_mut() = None);
     }
@@ -687,7 +859,10 @@ fn try_pending_jump(app: &AppWindow) {
 
 pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     HANDLE.with(|c| *c.borrow_mut() = Some(handle.clone()));
-    if std::env::var("INOCODE_GUI_DEMO").map(|v| v == "reply").unwrap_or(false) {
+    if std::env::var("INOCODE_GUI_DEMO")
+        .map(|v| v == "reply")
+        .unwrap_or(false)
+    {
         // Mock only: a conversation with numbers, so that the screen can be looked at.
         let weak = app.as_weak();
         let timer = slint::Timer::default();
@@ -748,17 +923,23 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         jump_in_chat(&app, id.as_str());
     });
     let weak = app.as_weak();
-    app.global::<MessageActions>().on_context(move |index, x, y| {
-        if let Some(app) = weak.upgrade() {
-            context_menu(&app, index.max(0) as usize, x, y);
-        }
-    });
+    app.global::<MessageActions>()
+        .on_context(move |index, x, y| {
+            if let Some(app) = weak.upgrade() {
+                context_menu(&app, index.max(0) as usize, x, y);
+            }
+        });
     let weak = app.as_weak();
-    app.global::<MessageActions>().on_reply_selection(move |index, start, end| {
-        if let Some(app) = weak.upgrade() {
-            reply_to(&app, index.max(0) as usize, Some((start.max(0) as usize, end.max(0) as usize)));
-        }
-    });
+    app.global::<MessageActions>()
+        .on_reply_selection(move |index, start, end| {
+            if let Some(app) = weak.upgrade() {
+                reply_to(
+                    &app,
+                    index.max(0) as usize,
+                    Some((start.max(0) as usize, end.max(0) as usize)),
+                );
+            }
+        });
 }
 
 /// "reply" and "copy-id" of the buttons under a message. True when it was one of them.
@@ -775,7 +956,9 @@ pub(crate) fn act(app: &AppWindow, kind: &str, index: usize) -> bool {
             let thread = STATE.with(|s| s.borrow().active.clone());
             match model.row_data(index) {
                 Some(m) if !thread.is_empty() && !m.ref_id.is_empty() => {
-                    if let Err(e) = arboard::Clipboard::new().and_then(|mut c| c.set_text(link_of(&thread, m.ref_id.as_str()))) {
+                    if let Err(e) = arboard::Clipboard::new()
+                        .and_then(|mut c| c.set_text(link_of(&thread, m.ref_id.as_str())))
+                    {
                         status(app, &format!("コピーできませんでした: {e}"));
                     }
                 }
@@ -791,7 +974,9 @@ pub(crate) fn act(app: &AppWindow, kind: &str, index: usize) -> bool {
         "copy-id" => {
             let model = app.global::<AppState>().get_messages();
             if let Some(m) = model.row_data(index) {
-                if let Err(e) = arboard::Clipboard::new().and_then(|mut c| c.set_text(m.ref_id.to_string())) {
+                if let Err(e) =
+                    arboard::Clipboard::new().and_then(|mut c| c.set_text(m.ref_id.to_string()))
+                {
                     status(app, &format!("コピーできませんでした: {e}"));
                 }
             }
@@ -807,7 +992,10 @@ mod tests {
 
     #[test]
     fn the_marker_is_the_start_of_the_message_on_one_line() {
-        assert_eq!(hint_of("SQLite の並行書き込みについて、WAL を使うと読み取りが止まりません"), "SQLite の並行書き込みについて、W…");
+        assert_eq!(
+            hint_of("SQLite の並行書き込みについて、WAL を使うと読み取りが止まりません"),
+            "SQLite の並行書き込みについて、W…"
+        );
         assert_eq!(hint_of("a\n\n  b\tc"), "a b c");
         assert_eq!(hint_of("短い"), "短い");
         // the characters of the format are not in a marker
@@ -817,12 +1005,21 @@ mod tests {
     }
 
     fn r(id: &str, hint: &str, thread: &str, range: &str) -> Ref {
-        Ref { id: id.into(), hint: hint.into(), thread: thread.into(), range: range.into() }
+        Ref {
+            id: id.into(),
+            hint: hint.into(),
+            thread: thread.into(),
+            range: range.into(),
+        }
     }
 
     #[test]
     fn quote_lines_are_written_and_read_back() {
-        let chips = vec![r("#12.3", "", "thr-1", "40-95"), r("#2.1", "", "thr-1", ""), r("#4.@2", "", "thr_sender", "")];
+        let chips = vec![
+            r("#12.3", "", "thr-1", "40-95"),
+            r("#2.1", "", "thr-1", ""),
+            r("#4.@2", "", "thr_sender", ""),
+        ];
         let sent = with_refs(&chips, "ありがとう\n続き");
         assert_eq!(sent, "[引用 #12.3 thread:thr-1 40-95]\n[引用 #2.1 thread:thr-1]\n[引用 #4.@2 thread:thr_sender]\nありがとう\n続き");
         let (refs, body) = parse_ref_lines(&sent);
@@ -831,7 +1028,10 @@ mod tests {
         assert_eq!(with_refs(&[], "text"), "text");
         assert_eq!(ref_line(&r("#1.1", "", "", "")), "[引用 #1.1]");
         // no quote lines
-        assert_eq!(parse_ref_lines("hello\n[引用 #1.1]"), (Vec::<Ref>::new(), "hello\n[引用 #1.1]".to_string()));
+        assert_eq!(
+            parse_ref_lines("hello\n[引用 #1.1]"),
+            (Vec::<Ref>::new(), "hello\n[引用 #1.1]".to_string())
+        );
         assert_eq!(parse_ref_lines("[引用 #1.1]").1, "");
         // something that only looks like one
         assert!(parse_ref_line("[引用 #a.1]").is_none());
@@ -844,8 +1044,14 @@ mod tests {
 
     #[test]
     fn the_old_reply_lines_are_still_read() {
-        assert_eq!(parse_ref_line("[返信 #10.22「a」b」]"), Some(r("#10.22", "a」b", "", "")));
-        assert_eq!(parse_ref_line("[返信 #3.@1「依頼」 thread:abc-1]"), Some(r("#3.@1", "依頼", "abc-1", "")));
+        assert_eq!(
+            parse_ref_line("[返信 #10.22「a」b」]"),
+            Some(r("#10.22", "a」b", "", ""))
+        );
+        assert_eq!(
+            parse_ref_line("[返信 #3.@1「依頼」 thread:abc-1]"),
+            Some(r("#3.@1", "依頼", "abc-1", ""))
+        );
         assert!(parse_ref_line("[返信 #a.1「x」]").is_none());
         assert!(parse_ref_line("[返信 #1.「x」]").is_none());
         assert!(parse_ref_line("[返信 #1.1 x]").is_none());
@@ -853,17 +1059,28 @@ mod tests {
         assert!(parse_ref_line("[返信 #3.@1「x」 thread:]").is_none());
         assert!(parse_ref_line("[返信 #3.@1「x」 thread:a b]").is_none());
         assert!(parse_ref_line("[返信 #3.@1「x」 other]").is_none());
-        assert_eq!(parse_ref_line("[返信 #12.3 thread:abc]"), Some(r("#12.3", "", "abc", "")));
-        assert_eq!(parse_ref_line("[返信 #12.@2]"), Some(r("#12.@2", "", "", "")));
+        assert_eq!(
+            parse_ref_line("[返信 #12.3 thread:abc]"),
+            Some(r("#12.3", "", "abc", ""))
+        );
+        assert_eq!(
+            parse_ref_line("[返信 #12.@2]"),
+            Some(r("#12.@2", "", "", ""))
+        );
         assert!(parse_ref_line("[返信 #12.3 abc]").is_none());
     }
 
     #[test]
     fn a_message_has_a_link_and_a_pasted_link_becomes_a_card() {
         assert_eq!(link_of("thr-1", "#12.3"), "inocode://thread/thr-1#12.3");
-        let (rest, refs) = take_links("見て inocode://thread/019db3ea-fe9e#1.2 と inocode://thread/abc#3.1 です").unwrap();
+        let (rest, refs) =
+            take_links("見て inocode://thread/019db3ea-fe9e#1.2 と inocode://thread/abc#3.1 です")
+                .unwrap();
         assert_eq!(rest, "見て  と  です");
-        assert_eq!(refs, vec![r("#1.2", "", "019db3ea-fe9e", ""), r("#3.1", "", "abc", "")]);
+        assert_eq!(
+            refs,
+            vec![r("#1.2", "", "019db3ea-fe9e", ""), r("#3.1", "", "abc", "")]
+        );
         assert_eq!(take_links("inocode://thread/abc#4.2").unwrap().0, "");
         // not a link of a message
         assert!(take_links("inocode://thread/abc").is_none());
@@ -874,7 +1091,10 @@ mod tests {
     #[test]
     fn a_card_shows_three_lines_and_a_range_counts_characters() {
         assert_eq!(excerpt_lines("a\n\nb\nc\nd"), vec!["a", "b", "c"]);
-        assert_eq!(excerpt_lines(&"あ".repeat(70))[0], format!("{}…", "あ".repeat(64)));
+        assert_eq!(
+            excerpt_lines(&"あ".repeat(70))[0],
+            format!("{}…", "あ".repeat(64))
+        );
         let text = "ab日本語cd";
         // bytes 2..11 are the three Japanese characters
         assert_eq!(char_range(text, 2, 11), (2, 5));
@@ -884,10 +1104,25 @@ mod tests {
     #[test]
     fn rows_of_the_screen_find_their_place_in_the_thread() {
         let row = |r: &str, t: &str| (r.to_string(), t.to_string());
-        let thread = vec![row("user", "q1"), row("assistant", "a1"), row("user", "q2"), row("assistant", "a2")];
+        let thread = vec![
+            row("user", "q1"),
+            row("assistant", "a1"),
+            row("user", "q2"),
+            row("assistant", "a2"),
+        ];
         // a status line in between, and the last answer not in the thread yet
-        let rows = vec![row("user", "q1"), row("assistant", "a1"), row("tool", "status"), row("user", "q2"), row("assistant", "a2"), row("assistant", "new")];
-        assert_eq!(align(&rows, &thread), vec![Some(0), Some(1), None, Some(2), Some(3), None]);
+        let rows = vec![
+            row("user", "q1"),
+            row("assistant", "a1"),
+            row("tool", "status"),
+            row("user", "q2"),
+            row("assistant", "a2"),
+            row("assistant", "new"),
+        ];
+        assert_eq!(
+            align(&rows, &thread),
+            vec![Some(0), Some(1), None, Some(2), Some(3), None]
+        );
         // the same text twice: in order
         let twice = vec![row("user", "ok"), row("assistant", "x"), row("user", "ok")];
         let th = vec![row("user", "ok"), row("assistant", "x"), row("user", "ok")];
@@ -898,7 +1133,10 @@ mod tests {
     fn the_server_gives_the_number() {
         let v = json!({ "turnNumber": 12, "itemNumber": 3, "text": "x" });
         assert_eq!(number_of(&v), Some("#12.3".to_string()));
-        assert_eq!(number_of(&json!({ "response": { "turnNumber": 1, "itemNumber": 2 } })), Some("#1.2".to_string()));
+        assert_eq!(
+            number_of(&json!({ "response": { "turnNumber": 1, "itemNumber": 2 } })),
+            Some("#1.2".to_string())
+        );
         assert_eq!(number_of(&json!({})), None);
     }
 }

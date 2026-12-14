@@ -37,7 +37,11 @@ impl Host {
     /// INOCODE_GUI_MOCK=1 のとき、`inocode/*` は ref/contract-fixtures の JSON が返る。
     #[allow(dead_code)]
     pub fn rpc(&self, tag: &str, method: &str, params: Value) {
-        self.handle.send(Command::Rpc { tag: tag.to_string(), method: method.to_string(), params });
+        self.handle.send(Command::Rpc {
+            tag: tag.to_string(),
+            method: method.to_string(),
+            params,
+        });
     }
 }
 
@@ -49,9 +53,21 @@ struct Tab {
 
 /// ui/tabs.slint の Tabs.titles と同じ順 (チャットを除く: 添字 i が Tabs.current == i + 1)。
 const TABS: [Tab; 3] = [
-    Tab { install: team::install, opened: team::opened, event: team::event },
-    Tab { install: browser::install, opened: browser::opened, event: browser::event },
-    Tab { install: settings::install, opened: settings::opened, event: settings::event },
+    Tab {
+        install: team::install,
+        opened: team::opened,
+        event: team::event,
+    },
+    Tab {
+        install: browser::install,
+        opened: browser::opened,
+        event: browser::event,
+    },
+    Tab {
+        install: settings::install,
+        opened: settings::opened,
+        event: settings::event,
+    },
 ];
 
 pub fn install(app: &AppWindow, host: &Host) {

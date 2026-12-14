@@ -56,7 +56,10 @@ fn resolve(agents: &[Value], main_id: &str, id: &str) -> Option<usize> {
 }
 
 pub fn now_ms() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 fn state_label(state: &str) -> &str {
@@ -77,8 +80,9 @@ pub fn build(agent_values: &[Value], messages: &[Value], main_id: &str, now: i64
     let n = agents.len();
 
     // relations as pairs of (from, to) with MAIN for the main thread
-    let parent: Vec<Option<usize>> =
-        (0..n).map(|i| resolve(agents, main_id, s(&agents[i], "parentId")).filter(|&p| p != i)).collect();
+    let parent: Vec<Option<usize>> = (0..n)
+        .map(|i| resolve(agents, main_id, s(&agents[i], "parentId")).filter(|&p| p != i))
+        .collect();
     let mut pairs: Vec<(usize, usize, i64)> = Vec::new();
     for (i, p) in parent.iter().enumerate() {
         if let Some(p) = p {
@@ -86,7 +90,12 @@ pub fn build(agent_values: &[Value], messages: &[Value], main_id: &str, now: i64
         }
     }
     for m in messages {
-        let (Some(a), Some(b)) = (resolve(agents, main_id, s(m, "fromId")), resolve(agents, main_id, s(m, "toId"))) else { continue };
+        let (Some(a), Some(b)) = (
+            resolve(agents, main_id, s(m, "fromId")),
+            resolve(agents, main_id, s(m, "toId")),
+        ) else {
+            continue;
+        };
         if a == b {
             continue;
         }
@@ -97,7 +106,11 @@ pub fn build(agent_values: &[Value], messages: &[Value], main_id: &str, now: i64
     }
 
     // the main thread is a point only when a relation reaches it
-    let main_idx = if pairs.iter().any(|p| p.0 == MAIN || p.1 == MAIN) { Some(n) } else { None };
+    let main_idx = if pairs.iter().any(|p| p.0 == MAIN || p.1 == MAIN) {
+        Some(n)
+    } else {
+        None
+    };
     let fix = |x: usize| if x == MAIN { n } else { x };
 
     // the points that have a relation; the others are in the grid and the list below
@@ -127,7 +140,9 @@ pub fn build(agent_values: &[Value], messages: &[Value], main_id: &str, now: i64
             break;
         }
     }
-    let indices: Vec<usize> = (0..total).filter(|&i| used[i] && (i != n || main_idx.is_some())).collect();
+    let indices: Vec<usize> = (0..total)
+        .filter(|&i| used[i] && (i != n || main_idx.is_some()))
+        .collect();
     let levels = indices.iter().map(|&i| level[i]).max().unwrap_or(0) + 1;
 
     // order inside a level by where the parent stands; x spread evenly
@@ -135,18 +150,36 @@ pub fn build(agent_values: &[Value], messages: &[Value], main_id: &str, now: i64
     let mut span = vec![1.0f32; total];
     let mut dy = vec![0.0f32; total];
     for lv in 0..levels {
-        let mut row: Vec<usize> = indices.iter().copied().filter(|&i| level[i] == lv).collect();
+        let mut row: Vec<usize> = indices
+            .iter()
+            .copied()
+            .filter(|&i| level[i] == lv)
+            .collect();
         row.sort_by(|&a, &b| {
-            let pa = if a < n { parent[a].map(|p| x[fix(p)]).unwrap_or(0.0) } else { 0.0 };
-            let pb = if b < n { parent[b].map(|p| x[fix(p)]).unwrap_or(0.0) } else { 0.0 };
-            pa.partial_cmp(&pb).unwrap_or(std::cmp::Ordering::Equal).then(a.cmp(&b))
+            let pa = if a < n {
+                parent[a].map(|p| x[fix(p)]).unwrap_or(0.0)
+            } else {
+                0.0
+            };
+            let pb = if b < n {
+                parent[b].map(|p| x[fix(p)]).unwrap_or(0.0)
+            } else {
+                0.0
+            };
+            pa.partial_cmp(&pb)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then(a.cmp(&b))
         });
         let count = row.len() as f32;
         for (k, &i) in row.iter().enumerate() {
             x[i] = (k as f32 + 0.5) / count;
             span[i] = 1.0 / count * if row.len() > 7 { 2.0 } else { 1.0 };
             // a crowded level zigzags so that the names do not lie on each other
-            dy[i] = if row.len() > 7 && k % 2 == 1 { 16.0 } else { 0.0 };
+            dy[i] = if row.len() > 7 && k % 2 == 1 {
+                16.0
+            } else {
+                0.0
+            };
         }
     }
 
@@ -155,14 +188,31 @@ pub fn build(agent_values: &[Value], messages: &[Value], main_id: &str, now: i64
     let mut nodes = Vec::new();
     for &i in &indices {
         new_of[i] = nodes.len();
-        let y = if levels > 1 { level[i] as f32 / (levels - 1) as f32 } else { 0.5 };
+        let y = if levels > 1 {
+            level[i] as f32 / (levels - 1) as f32
+        } else {
+            0.5
+        };
         if i == n {
-            nodes.push(Node { label: "メイン".into(), detail: "メイン".into(), state: String::new(), main: true, x: x[i], y, dy: dy[i], span: span[i] });
+            nodes.push(Node {
+                label: "メイン".into(),
+                detail: "メイン".into(),
+                state: String::new(),
+                main: true,
+                x: x[i],
+                y,
+                dy: dy[i],
+                span: span[i],
+            });
         } else {
             let a = &agents[i];
             let state = s(a, "state");
             let title = super::team::agent_title(a);
-            let tokens = a.get("tokens").and_then(Value::as_i64).map(|t| format!("  {t} トークン")).unwrap_or_default();
+            let tokens = a
+                .get("tokens")
+                .and_then(Value::as_i64)
+                .map(|t| format!("  {t} トークン"))
+                .unwrap_or_default();
             nodes.push(Node {
                 label: super::team::agent_label(a),
                 detail: format!("{}  {}{}", title, state_label(state), tokens),
@@ -180,7 +230,10 @@ pub fn build(agent_values: &[Value], messages: &[Value], main_id: &str, now: i64
     let mut edges: Vec<(usize, usize, i64)> = Vec::new(); // (from, to, last message ts)
     for (a, b, ts) in &pairs {
         let (a, b) = (new_of[fix(*a)], new_of[fix(*b)]);
-        match edges.iter_mut().find(|e| (e.0 == a && e.1 == b) || (e.0 == b && e.1 == a)) {
+        match edges
+            .iter_mut()
+            .find(|e| (e.0 == a && e.1 == b) || (e.0 == b && e.1 == a))
+        {
             Some(e) => {
                 if *ts > e.2 {
                     *e = (a, b, *ts);
@@ -199,7 +252,11 @@ pub fn build(agent_values: &[Value], messages: &[Value], main_id: &str, now: i64
         })
         .collect();
 
-    Graph { nodes, edges, levels }
+    Graph {
+        nodes,
+        edges,
+        levels,
+    }
 }
 
 /// Shows the graph when there are lines to draw; with none the tab shows no graph.
@@ -208,8 +265,12 @@ pub fn render(app: &AppWindow) {
     let g = build(&agents, &messages, &main_id, now_ms());
     let ts = app.global::<TeamState>();
     if g.nodes.len() < 2 || g.edges.is_empty() {
-        ts.set_graph_nodes(ModelRc::from(Rc::new(VecModel::from(Vec::<GraphNode>::new()))));
-        ts.set_graph_edges(ModelRc::from(Rc::new(VecModel::from(Vec::<GraphEdge>::new()))));
+        ts.set_graph_nodes(ModelRc::from(Rc::new(VecModel::from(
+            Vec::<GraphNode>::new(),
+        ))));
+        ts.set_graph_edges(ModelRc::from(Rc::new(VecModel::from(
+            Vec::<GraphEdge>::new(),
+        ))));
         ts.set_graph_height(0.0);
         return;
     }
@@ -232,7 +293,15 @@ pub fn render(app: &AppWindow) {
         .iter()
         .map(|e| {
             let (a, b) = (&g.nodes[e.from], &g.nodes[e.to]);
-            GraphEdge { x1: a.x, y1: a.y, dy1: a.dy, x2: b.x, y2: b.y, dy2: b.dy, active: e.active }
+            GraphEdge {
+                x1: a.x,
+                y1: a.y,
+                dy1: a.dy,
+                x2: b.x,
+                y2: b.y,
+                dy2: b.dy,
+                active: e.active,
+            }
         })
         .collect();
     ts.set_graph_nodes(ModelRc::from(Rc::new(VecModel::from(nodes))));

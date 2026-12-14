@@ -39,7 +39,10 @@ thread_local! {
 /// The commands of the composer. The names are Codex's own slash commands; only the ones that the
 /// app-server (or this window) can carry out are here.
 const SLASH: [(&str, &str); 16] = [
-    ("/review", "変更をレビューして問題を見つける(続けて指示も書ける)"),
+    (
+        "/review",
+        "変更をレビューして問題を見つける(続けて指示も書ける)",
+    ),
     ("/diff", "git の差分と、ステージ・コミット・ブランチ"),
     ("/init", "AGENTS.md を作成"),
     ("/compact", "このセッションのコンテキストを圧縮"),
@@ -76,7 +79,8 @@ fn refresh_chips(app: &AppWindow) {
             })
             .collect()
     });
-    app.global::<AttachState>().set_items(ModelRc::from(Rc::new(VecModel::from(rows))));
+    app.global::<AttachState>()
+        .set_items(ModelRc::from(Rc::new(VecModel::from(rows))));
 }
 
 fn set_suggestions(app: &AppWindow, kind: &str, rows: Vec<SuggestRow>) {
@@ -89,7 +93,10 @@ fn set_suggestions(app: &AppWindow, kind: &str, rows: Vec<SuggestRow>) {
 fn add(app: &AppWindow, label: String, kind: &'static str, input: Value) {
     // A picture is shown as itself; one that cannot be read stays a pill with its name.
     let thumb = if kind == "image" {
-        input.get("path").and_then(Value::as_str).and_then(|p| slint::Image::load_from_path(std::path::Path::new(p)).ok())
+        input
+            .get("path")
+            .and_then(Value::as_str)
+            .and_then(|p| slint::Image::load_from_path(std::path::Path::new(p)).ok())
     } else {
         None
     };
@@ -97,7 +104,13 @@ fn add(app: &AppWindow, label: String, kind: &'static str, input: Value) {
         let mut d = d.borrow_mut();
         d.next += 1;
         let id = format!("a{}", d.next);
-        d.items.push(Attach { id, label, kind, thumb, input });
+        d.items.push(Attach {
+            id,
+            label,
+            kind,
+            thumb,
+            input,
+        });
     });
     refresh_chips(app);
 }
@@ -109,17 +122,38 @@ fn active_cwd() -> String {
 /// A file to send along: an image goes as a picture, anything else as a mention.
 pub(crate) fn attach_file(app: &AppWindow, f: &std::path::Path) {
     let path = f.to_string_lossy().to_string();
-    let name = f.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| path.clone());
-    let ext = f.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let name = f
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| path.clone());
+    let ext = f
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
     if IMAGE_EXT.contains(&ext.as_str()) {
-        add(app, name, "image", json!({ "type": "localImage", "path": path }));
+        add(
+            app,
+            name,
+            "image",
+            json!({ "type": "localImage", "path": path }),
+        );
     } else {
-        add(app, name.clone(), "file", json!({ "type": "mention", "name": name, "path": path }));
+        add(
+            app,
+            name.clone(),
+            "file",
+            json!({ "type": "mention", "name": name, "path": path }),
+        );
     }
 }
 
 fn pick_files(app: &AppWindow) {
-    let Some(files) = rfd::FileDialog::new().set_title("ファイルまたは写真を追加").pick_files() else { return };
+    let Some(files) = rfd::FileDialog::new()
+        .set_title("ファイルまたは写真を追加")
+        .pick_files()
+    else {
+        return;
+    };
     for f in files {
         attach_file(app, &f);
     }
@@ -144,22 +178,37 @@ fn rgba_to_png(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, String> 
 /// The picture on the clipboard becomes an attachment (a PNG file in the temp folder).
 /// False when the clipboard holds no picture: the paste is then left to the text field.
 fn paste_image(app: &AppWindow) -> bool {
-    let Ok(mut clip) = arboard::Clipboard::new() else { return false };
-    let Ok(img) = clip.get_image() else { return false };
+    let Ok(mut clip) = arboard::Clipboard::new() else {
+        return false;
+    };
+    let Ok(img) = clip.get_image() else {
+        return false;
+    };
     match rgba_to_png(img.width as u32, img.height as u32, &img.bytes) {
         Ok(png) => {
             let dir = std::env::temp_dir().join("inocode-desktop-paste");
             let _ = std::fs::create_dir_all(&dir);
-            let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis())
+                .unwrap_or(0);
             let path = dir.join(format!("paste-{stamp}.png"));
             match std::fs::write(&path, png) {
-                Ok(()) => add(app, "貼り付けた画像".to_string(), "image", json!({ "type": "localImage", "path": path.to_string_lossy() })),
-                Err(e) => app.global::<AppState>().set_status(format!("画像を保存できません: {e}").into()),
+                Ok(()) => add(
+                    app,
+                    "貼り付けた画像".to_string(),
+                    "image",
+                    json!({ "type": "localImage", "path": path.to_string_lossy() }),
+                ),
+                Err(e) => app
+                    .global::<AppState>()
+                    .set_status(format!("画像を保存できません: {e}").into()),
             }
             true
         }
         Err(e) => {
-            app.global::<AppState>().set_status(format!("画像を貼り付けられません: {e}").into());
+            app.global::<AppState>()
+                .set_status(format!("画像を貼り付けられません: {e}").into());
             true
         }
     }
@@ -171,7 +220,8 @@ pub(crate) fn menu_pick(app: &AppWindow, action: &str) -> bool {
         "plus:file" => pick_files(app),
         "plus:paste" => {
             if !paste_image(app) {
-                app.global::<AppState>().set_status("クリップボードに画像がありません".into());
+                app.global::<AppState>()
+                    .set_status("クリップボードに画像がありません".into());
             }
         }
         "plus:slash" => {
@@ -181,7 +231,12 @@ pub(crate) fn menu_pick(app: &AppWindow, action: &str) -> bool {
         a if a.starts_with("skill:") => {
             let idx: usize = a[6..].parse().unwrap_or(usize::MAX);
             if let Some((name, path, _)) = DATA.with(|d| d.borrow().skills.get(idx).cloned()) {
-                add(app, name.clone(), "skill", json!({ "type": "skill", "name": name, "path": path }));
+                add(
+                    app,
+                    name.clone(),
+                    "skill",
+                    json!({ "type": "skill", "name": name, "path": path }),
+                );
             }
         }
         _ => return false,
@@ -228,23 +283,32 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         if let Some(h) = HANDLE.with(|c| c.borrow().clone()) {
             let cwd = active_cwd();
             if !cwd.is_empty() {
-                h.send(Command::Rpc { tag: "attach.skills".into(), method: "skills/list".into(), params: json!({ "cwds": [cwd] }) });
+                h.send(Command::Rpc {
+                    tag: "attach.skills".into(),
+                    method: "skills/list".into(),
+                    params: json!({ "cwds": [cwd] }),
+                });
             }
         }
     });
     let weak = app.as_weak();
     app.global::<AttachState>().on_choose_folder(move || {
         let Some(app) = weak.upgrade() else { return };
-        if let Some(dir) = rfd::FileDialog::new().set_title("作業フォルダーを選択").pick_folder() {
+        if let Some(dir) = rfd::FileDialog::new()
+            .set_title("作業フォルダーを選択")
+            .pick_folder()
+        {
             // The folder becomes a project of the server, and a new session starts in it.
             crate::projects::create(&dir.to_string_lossy());
-            app.global::<AppState>().invoke_new_chat_in(dir.to_string_lossy().to_string().into());
+            app.global::<AppState>()
+                .invoke_new_chat_in(dir.to_string_lossy().to_string().into());
             // A folder that was just added: ask whether to trust it.
             crate::sidebar::ask_trust(&app, &dir.to_string_lossy());
         }
     });
     let weak = app.as_weak();
-    app.global::<AttachState>().on_paste_image(move || weak.upgrade().map(|app| paste_image(&app)).unwrap_or(false));
+    app.global::<AttachState>()
+        .on_paste_image(move || weak.upgrade().map(|app| paste_image(&app)).unwrap_or(false));
     let weak = app.as_weak();
     app.global::<AttachState>().on_files_dropped(move |data| {
         let Some(app) = weak.upgrade() else { return };
@@ -270,15 +334,16 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     // Tab: a command goes into the composer with a space after it (Enter runs it); a file is taken
     // as it is.
     let weak = app.as_weak();
-    app.global::<AttachState>().on_complete_suggestion(move |id| {
-        let Some(app) = weak.upgrade() else { return };
-        if let Some(cmd) = id.strip_prefix("slash:") {
-            app.set_prompt(format!("{cmd} ").into());
-            set_suggestions(&app, "", Vec::new());
-        } else {
-            app.global::<AttachState>().invoke_pick_suggestion(id);
-        }
-    });
+    app.global::<AttachState>()
+        .on_complete_suggestion(move |id| {
+            let Some(app) = weak.upgrade() else { return };
+            if let Some(cmd) = id.strip_prefix("slash:") {
+                app.set_prompt(format!("{cmd} ").into());
+                set_suggestions(&app, "", Vec::new());
+            } else {
+                app.global::<AttachState>().invoke_pick_suggestion(id);
+            }
+        });
     let weak = app.as_weak();
     app.global::<AttachState>().on_pick_suggestion(move |id| {
         let Some(app) = weak.upgrade() else { return };
@@ -286,7 +351,10 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         if let Some(rest) = id.strip_prefix("slash:") {
             // A command that needs an argument waits for it; the others are sent at once.
             let cmd = rest.to_string();
-            if matches!(cmd.as_str(), "/rename" | "/model" | "/reasoning" | "/speed" | "/goal") {
+            if matches!(
+                cmd.as_str(),
+                "/rename" | "/model" | "/reasoning" | "/speed" | "/goal"
+            ) {
                 app.set_prompt(format!("{cmd} ").into());
             } else {
                 app.set_prompt("".into());
@@ -295,12 +363,20 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
                 }
             }
             set_suggestions(&app, "", Vec::new());
-        } else if let Some(i) = id.strip_prefix("mention:").and_then(|i| i.parse::<usize>().ok()) {
+        } else if let Some(i) = id
+            .strip_prefix("mention:")
+            .and_then(|i| i.parse::<usize>().ok())
+        {
             if let Some((name, path)) = DATA.with(|d| d.borrow().hits.get(i).cloned()) {
                 // Replace the "@query" at the end with "@name ".
                 let cut = text.rfind('@').unwrap_or(text.len());
                 app.set_prompt(format!("{}@{} ", &text[..cut], name).into());
-                add(&app, name.clone(), "file", json!({ "type": "mention", "name": name, "path": path }));
+                add(
+                    &app,
+                    name.clone(),
+                    "file",
+                    json!({ "type": "mention", "name": name, "path": path }),
+                );
             }
             set_suggestions(&app, "", Vec::new());
         }
@@ -324,7 +400,11 @@ fn on_text(app: &AppWindow, text: &str) {
             .iter()
             .chain(crate::chat_cmds::MORE.iter())
             .filter(|(c, _)| c.starts_with(text))
-            .map(|(c, d)| SuggestRow { id: format!("slash:{c}").into(), label: (*c).into(), sub: (*d).into() })
+            .map(|(c, d)| SuggestRow {
+                id: format!("slash:{c}").into(),
+                label: (*c).into(),
+                sub: (*d).into(),
+            })
             .collect();
         set_suggestions(app, "slash", rows);
         return;
@@ -351,13 +431,32 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
     if tag == "attach.skills" {
         if let Ok(v) = result {
             let mut skills = Vec::new();
-            for entry in v.get("data").and_then(Value::as_array).into_iter().flatten() {
-                for s in entry.get("skills").and_then(Value::as_array).into_iter().flatten() {
+            for entry in v
+                .get("data")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                for s in entry
+                    .get("skills")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                {
                     if s.get("enabled").and_then(Value::as_bool).unwrap_or(true) {
                         skills.push((
-                            s.get("name").and_then(Value::as_str).unwrap_or("").to_string(),
-                            s.get("path").and_then(Value::as_str).unwrap_or("").to_string(),
-                            s.get("description").and_then(Value::as_str).unwrap_or("").to_string(),
+                            s.get("name")
+                                .and_then(Value::as_str)
+                                .unwrap_or("")
+                                .to_string(),
+                            s.get("path")
+                                .and_then(Value::as_str)
+                                .unwrap_or("")
+                                .to_string(),
+                            s.get("description")
+                                .and_then(Value::as_str)
+                                .unwrap_or("")
+                                .to_string(),
                         ));
                     }
                 }
@@ -366,7 +465,9 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         }
         return;
     }
-    let Some(query) = tag.strip_prefix("attach.mention|") else { return };
+    let Some(query) = tag.strip_prefix("attach.mention|") else {
+        return;
+    };
     let text = app.get_prompt().to_string();
     let word = text.rsplit(char::is_whitespace).next().unwrap_or("");
     if word.strip_prefix('@') != Some(query) {
@@ -374,7 +475,13 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
     }
     let Ok(v) = result else { return };
     let mut hits = Vec::new();
-    for f in v.get("files").and_then(Value::as_array).into_iter().flatten().take(30) {
+    for f in v
+        .get("files")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .take(30)
+    {
         if f.get("match_type").and_then(Value::as_str) != Some("file") {
             continue;
         }
@@ -383,8 +490,18 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         if rel.starts_with(".git") {
             continue;
         }
-        let abs = std::path::Path::new(root).join(rel).to_string_lossy().to_string();
-        hits.push((f.get("file_name").and_then(Value::as_str).unwrap_or(rel).to_string(), abs, rel.to_string()));
+        let abs = std::path::Path::new(root)
+            .join(rel)
+            .to_string_lossy()
+            .to_string();
+        hits.push((
+            f.get("file_name")
+                .and_then(Value::as_str)
+                .unwrap_or(rel)
+                .to_string(),
+            abs,
+            rel.to_string(),
+        ));
         if hits.len() == 8 {
             break;
         }
@@ -392,7 +509,11 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
     let rows: Vec<SuggestRow> = hits
         .iter()
         .enumerate()
-        .map(|(i, (name, _, rel))| SuggestRow { id: format!("mention:{i}").into(), label: name.as_str().into(), sub: rel.as_str().into() })
+        .map(|(i, (name, _, rel))| SuggestRow {
+            id: format!("mention:{i}").into(),
+            label: name.as_str().into(),
+            sub: rel.as_str().into(),
+        })
         .collect();
     DATA.with(|d| d.borrow_mut().hits = hits.into_iter().map(|(n, p, _)| (n, p)).collect());
     set_suggestions(app, "mention", rows);
@@ -418,12 +539,25 @@ pub(crate) fn demo(app: &AppWindow, picture: &std::path::Path) {
 
 /// The names of the files (not pictures) that go with the next message, for the chat to show too.
 pub(crate) fn peek_files() -> Vec<String> {
-    DATA.with(|d| d.borrow().items.iter().filter(|a| a.thumb.is_none()).map(|a| a.label.clone()).collect())
+    DATA.with(|d| {
+        d.borrow()
+            .items
+            .iter()
+            .filter(|a| a.thumb.is_none())
+            .map(|a| a.label.clone())
+            .collect()
+    })
 }
 
 /// The pictures that go with the next message (what the chips show), for the chat to show too.
 pub(crate) fn peek_images() -> Vec<slint::Image> {
-    DATA.with(|d| d.borrow().items.iter().filter_map(|a| a.thumb.clone()).collect())
+    DATA.with(|d| {
+        d.borrow()
+            .items
+            .iter()
+            .filter_map(|a| a.thumb.clone())
+            .collect()
+    })
 }
 
 /// Attachments to send with the next message (clears the chips).
@@ -466,9 +600,22 @@ fn status_text(st: &State) -> String {
         Perm::Full => "フルアクセス",
         Perm::Server => "カスタム",
     };
-    let model = if st.settings.model.is_some() { st.settings.model.clone().unwrap_or_default() } else { st.applied_model.clone() };
-    let effort = st.settings.effort.clone().unwrap_or_else(|| st.applied_effort.clone());
-    let mut lines = vec![format!("モデル: {model}"), format!("思考量: {effort}"), format!("権限: {perm}"), format!("作業フォルダー: {}", st.active_cwd)];
+    let model = if st.settings.model.is_some() {
+        st.settings.model.clone().unwrap_or_default()
+    } else {
+        st.applied_model.clone()
+    };
+    let effort = st
+        .settings
+        .effort
+        .clone()
+        .unwrap_or_else(|| st.applied_effort.clone());
+    let mut lines = vec![
+        format!("モデル: {model}"),
+        format!("思考量: {effort}"),
+        format!("権限: {perm}"),
+        format!("作業フォルダー: {}", st.active_cwd),
+    ];
     if !st.branch.is_empty() {
         lines.push(format!("ブランチ: {}", st.branch));
     }
@@ -477,18 +624,30 @@ fn status_text(st: &State) -> String {
 
 fn run_slash(app: &AppWindow, h: &client::Handle, cmd: &str, arg: &str) -> bool {
     let tid = STATE.with(|s| Some(s.borrow().active.clone()).filter(|a| !a.is_empty()));
-    let rpc = |tag: String, method: &str, params: Value| h.send(Command::Rpc { tag, method: method.to_string(), params });
+    let rpc = |tag: String, method: &str, params: Value| {
+        h.send(Command::Rpc {
+            tag,
+            method: method.to_string(),
+            params,
+        })
+    };
     match (cmd, tid) {
         // The engine's /review: a turn that reviews the current changes, with an optional focus.
-        ("/review", Some(_)) => h.send(Command::Prompt(if arg.is_empty() { "/review".to_string() } else { format!("/review {arg}") })),
+        ("/review", Some(_)) => h.send(Command::Prompt(if arg.is_empty() {
+            "/review".to_string()
+        } else {
+            format!("/review {arg}")
+        })),
         ("/diff", _) => crate::git_panel::open(app),
         ("/init", Some(_)) => h.send(Command::Prompt(INIT_PROMPT.to_string())),
         ("/status", _) => {
             let mut text = STATE.with(|s| status_text(&s.borrow()));
             let usage = app.global::<AppState>().get_usage_text().to_string();
             if !usage.is_empty() {
-                text.push_str(&format!("
-コンテキスト: {usage}"));
+                text.push_str(&format!(
+                    "
+コンテキスト: {usage}"
+                ));
             }
             say(app, "slash:status", "セッションの状態", &text);
         }
@@ -496,13 +655,20 @@ fn run_slash(app: &AppWindow, h: &client::Handle, cmd: &str, arg: &str) -> bool 
         ("/fork", Some(_)) => {
             let n = app.global::<AppState>().get_messages().row_count();
             if n > 0 {
-                app.global::<MessageActions>().invoke_act("fork".into(), (n - 1) as i32);
+                app.global::<MessageActions>()
+                    .invoke_act("fork".into(), (n - 1) as i32);
             }
         }
         ("/copy", _) => {
             let model = app.global::<AppState>().get_messages();
-            if let Some(i) = (0..model.row_count()).rev().find(|i| model.row_data(*i).map(|m| m.role == "assistant").unwrap_or(false)) {
-                app.global::<MessageActions>().invoke_act("copy".into(), i as i32);
+            if let Some(i) = (0..model.row_count()).rev().find(|i| {
+                model
+                    .row_data(*i)
+                    .map(|m| m.role == "assistant")
+                    .unwrap_or(false)
+            }) {
+                app.global::<MessageActions>()
+                    .invoke_act("copy".into(), i as i32);
             }
         }
         ("/export", _) => {
@@ -514,15 +680,23 @@ fn run_slash(app: &AppWindow, h: &client::Handle, cmd: &str, arg: &str) -> bool 
             if rows.is_empty() {
                 return false;
             }
-            if let Some(path) = rfd::FileDialog::new().set_title("会話をエクスポート").set_file_name("conversation.md").add_filter("Markdown", &["md"]).save_file() {
+            if let Some(path) = rfd::FileDialog::new()
+                .set_title("会話をエクスポート")
+                .set_file_name("conversation.md")
+                .add_filter("Markdown", &["md"])
+                .save_file()
+            {
                 if let Err(e) = std::fs::write(&path, export_markdown(&rows)) {
-                    app.global::<AppState>().set_status(format!("エクスポートできません: {e}").into());
+                    app.global::<AppState>()
+                        .set_status(format!("エクスポートできません: {e}").into());
                 }
             }
         }
         ("/mention", _) => {
             let t = app.get_prompt().to_string();
-            let t = t.trim_end_matches(|c: char| c == '/' || c.is_alphabetic()).to_string();
+            let t = t
+                .trim_end_matches(|c: char| c == '/' || c.is_alphabetic())
+                .to_string();
             app.set_prompt(format!("{t}@").into());
         }
         ("/cd", _) => app.global::<AttachState>().invoke_choose_folder(),
@@ -530,12 +704,26 @@ fn run_slash(app: &AppWindow, h: &client::Handle, cmd: &str, arg: &str) -> bool 
             let cwd = active_cwd();
             say(app, "slash:pwd", "作業フォルダー", &cwd);
         }
-        ("/stop", Some(t)) => rpc("slash.stop".into(), "thread/backgroundTerminals/clean", json!({ "threadId": t })),
-        ("/compact", Some(t)) => rpc("prompt.compact".into(), "thread/compact/start", json!({ "threadId": t })),
-        ("/rename", Some(t)) if !arg.is_empty() => {
-            rpc(format!("chat.rename|{t}|{arg}"), "thread/name/set", json!({ "threadId": t, "name": arg }))
-        }
-        ("/archive", Some(t)) => rpc(format!("chat.archive|{t}"), "thread/archive", json!({ "threadId": t })),
+        ("/stop", Some(t)) => rpc(
+            "slash.stop".into(),
+            "thread/backgroundTerminals/clean",
+            json!({ "threadId": t }),
+        ),
+        ("/compact", Some(t)) => rpc(
+            "prompt.compact".into(),
+            "thread/compact/start",
+            json!({ "threadId": t }),
+        ),
+        ("/rename", Some(t)) if !arg.is_empty() => rpc(
+            format!("chat.rename|{t}|{arg}"),
+            "thread/name/set",
+            json!({ "threadId": t, "name": arg }),
+        ),
+        ("/archive", Some(t)) => rpc(
+            format!("chat.archive|{t}"),
+            "thread/archive",
+            json!({ "threadId": t }),
+        ),
         ("/new", _) => h.send(Command::NewThread),
         _ => return crate::chat_cmds::run(app, h, cmd, arg),
     }
@@ -549,7 +737,11 @@ pub(crate) fn try_slash(app: &AppWindow, h: &client::Handle, text: &str) -> bool
         return false;
     }
     let (cmd, arg) = text.split_once(' ').unwrap_or((text, ""));
-    if !SLASH.iter().chain(crate::chat_cmds::MORE.iter()).any(|(c, _)| *c == cmd) {
+    if !SLASH
+        .iter()
+        .chain(crate::chat_cmds::MORE.iter())
+        .any(|(c, _)| *c == cmd)
+    {
         return false;
     }
     run_slash(app, h, cmd, arg.trim())
@@ -565,7 +757,9 @@ mod tests {
         let png = rgba_to_png(2, 3, &rgba).unwrap();
         assert_eq!(&png[..8], &[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]);
         // and back: the same pixels
-        let mut r = png::Decoder::new(std::io::Cursor::new(&png)).read_info().unwrap();
+        let mut r = png::Decoder::new(std::io::Cursor::new(&png))
+            .read_info()
+            .unwrap();
         let mut buf = vec![0; r.output_buffer_size().unwrap()];
         let info = r.next_frame(&mut buf).unwrap();
         assert_eq!((info.width, info.height), (2, 3));

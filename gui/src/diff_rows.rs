@@ -8,7 +8,13 @@ use crate::*;
 const MAX_ROWS: usize = 600;
 
 fn row(kind: i32, num: &str, text: &str) -> DiffRow {
-    DiffRow { kind, num: num.into(), text: text.into(), added: "".into(), removed: "".into() }
+    DiffRow {
+        kind,
+        num: num.into(),
+        text: text.into(),
+        added: "".into(),
+        removed: "".into(),
+    }
 }
 
 /// The rows of a diff: kind 0 context, 1 added, 2 removed, 3 file heading, 4 gap between hunks,
@@ -32,7 +38,11 @@ pub(crate) fn rows(diff: &str) -> Vec<DiffRow> {
         if let Some(rest) = line.strip_prefix("diff --git ") {
             finish(&mut out, head, added, removed);
             // "a/<path> b/<path>": the name is the b side.
-            let name = rest.rsplit_once(" b/").map(|(_, b)| b).unwrap_or(rest).trim();
+            let name = rest
+                .rsplit_once(" b/")
+                .map(|(_, b)| b)
+                .unwrap_or(rest)
+                .trim();
             out.push(row(3, "", name));
             head = Some(out.len() - 1);
             (added, removed, old, new, hunks) = (0, 0, 0, 0, 0);
@@ -96,7 +106,12 @@ fn hunk_start(h: &str) -> (i64, i64) {
     let mut old = 0;
     let mut new = 0;
     for part in h.split_whitespace() {
-        let num = |p: &str| p.split(',').next().and_then(|n| n.parse::<i64>().ok()).unwrap_or(0);
+        let num = |p: &str| {
+            p.split(',')
+                .next()
+                .and_then(|n| n.parse::<i64>().ok())
+                .unwrap_or(0)
+        };
         if let Some(p) = part.strip_prefix('-') {
             old = num(p);
         } else if let Some(p) = part.strip_prefix('+') {

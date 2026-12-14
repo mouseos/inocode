@@ -46,8 +46,18 @@ impl Default for Prefs {
         Prefs {
             scheme: 0,
             sidebar_open: true,
-            palette: Shortcut { key: "k".into(), ctrl: true, shift: false, alt: false },
-            model: Shortcut { key: "m".into(), ctrl: true, shift: true, alt: false },
+            palette: Shortcut {
+                key: "k".into(),
+                ctrl: true,
+                shift: false,
+                alt: false,
+            },
+            model: Shortcut {
+                key: "m".into(),
+                ctrl: true,
+                shift: true,
+                alt: false,
+            },
             follow_steer: false,
         }
     }
@@ -59,13 +69,24 @@ fn path() -> PathBuf {
     } else if let Some(p) = std::env::var_os("LOCALAPPDATA") {
         PathBuf::from(p).join("inocode-desktop")
     } else {
-        std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default().join(".local").join("share").join("inocode-desktop")
+        std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_default()
+            .join(".local")
+            .join("share")
+            .join("inocode-desktop")
     };
     dir.join("gui.json")
 }
 
 fn shortcut_from(v: &Value, default: Shortcut) -> Shortcut {
-    let Some(key) = v.get("key").and_then(Value::as_str).filter(|k| !k.is_empty()) else { return default };
+    let Some(key) = v
+        .get("key")
+        .and_then(Value::as_str)
+        .filter(|k| !k.is_empty())
+    else {
+        return default;
+    };
     Shortcut {
         key: key.to_string(),
         ctrl: v.get("ctrl").and_then(Value::as_bool).unwrap_or(false),
@@ -76,14 +97,34 @@ fn shortcut_from(v: &Value, default: Shortcut) -> Shortcut {
 
 pub(crate) fn load() -> Prefs {
     let d = Prefs::default();
-    let Ok(text) = std::fs::read_to_string(path()) else { return d };
-    let Ok(v) = serde_json::from_str::<Value>(&text) else { return d };
+    let Ok(text) = std::fs::read_to_string(path()) else {
+        return d;
+    };
+    let Ok(v) = serde_json::from_str::<Value>(&text) else {
+        return d;
+    };
     Prefs {
-        sidebar_open: v.get("sidebarOpen").and_then(Value::as_bool).unwrap_or(true),
-        scheme: v.get("scheme").and_then(Value::as_i64).map(|n| (n as i32).clamp(0, 2)).unwrap_or(0),
-        palette: v.get("palette").map(|s| shortcut_from(s, d.palette.clone())).unwrap_or(d.palette),
-        model: v.get("model").map(|s| shortcut_from(s, d.model.clone())).unwrap_or(d.model),
-        follow_steer: v.get("followSteer").and_then(Value::as_bool).unwrap_or(false),
+        sidebar_open: v
+            .get("sidebarOpen")
+            .and_then(Value::as_bool)
+            .unwrap_or(true),
+        scheme: v
+            .get("scheme")
+            .and_then(Value::as_i64)
+            .map(|n| (n as i32).clamp(0, 2))
+            .unwrap_or(0),
+        palette: v
+            .get("palette")
+            .map(|s| shortcut_from(s, d.palette.clone()))
+            .unwrap_or(d.palette),
+        model: v
+            .get("model")
+            .map(|s| shortcut_from(s, d.model.clone()))
+            .unwrap_or(d.model),
+        follow_steer: v
+            .get("followSteer")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
     }
 }
 
@@ -91,14 +132,26 @@ pub(crate) fn load() -> Prefs {
 pub(crate) fn load_last_model() -> Option<(String, String)> {
     let text = std::fs::read_to_string(path()).ok()?;
     let v = serde_json::from_str::<Value>(&text).ok()?;
-    let id = v.get("lastModel").and_then(Value::as_str).filter(|c| !c.is_empty())?.to_string();
-    let provider = v.get("lastModelProvider").and_then(Value::as_str).filter(|c| !c.is_empty()).unwrap_or("openai").to_string();
+    let id = v
+        .get("lastModel")
+        .and_then(Value::as_str)
+        .filter(|c| !c.is_empty())?
+        .to_string();
+    let provider = v
+        .get("lastModelProvider")
+        .and_then(Value::as_str)
+        .filter(|c| !c.is_empty())
+        .unwrap_or("openai")
+        .to_string();
     Some((id, provider))
 }
 
 pub(crate) fn save_last_model(id: &str, provider: &str) {
     let path = path();
-    let mut v = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).unwrap_or_else(|| json!({}));
+    let mut v = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .unwrap_or_else(|| json!({}));
     v["lastModel"] = json!(id);
     v["lastModelProvider"] = json!(provider);
     if let Some(dir) = path.parent() {
@@ -111,12 +164,18 @@ pub(crate) fn save_last_model(id: &str, provider: &str) {
 pub(crate) fn load_last_cwd() -> Option<String> {
     let text = std::fs::read_to_string(path()).ok()?;
     let v = serde_json::from_str::<Value>(&text).ok()?;
-    v.get("lastCwd").and_then(Value::as_str).filter(|c| !c.is_empty()).map(str::to_string)
+    v.get("lastCwd")
+        .and_then(Value::as_str)
+        .filter(|c| !c.is_empty())
+        .map(str::to_string)
 }
 
 pub(crate) fn save_last_cwd(cwd: &str) {
     let path = path();
-    let mut v = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).unwrap_or_else(|| json!({}));
+    let mut v = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .unwrap_or_else(|| json!({}));
     v["lastCwd"] = json!(cwd);
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);

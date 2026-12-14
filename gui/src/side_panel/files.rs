@@ -32,14 +32,22 @@ fn view_file(app: &AppWindow, host: &Host, path: &str) {
     st.set_viewing(true);
     st.set_viewing_name(name.into());
     st.set_viewing_text("読み込み中…".into());
-    host.rpc(&format!("files.file:{path}"), "fs/readFile", json!({ "path": path }));
+    host.rpc(
+        &format!("files.file:{path}"),
+        "fs/readFile",
+        json!({ "path": path }),
+    );
 }
 
 /// Open a file in the editor: VS Code when it is installed, else the program Windows has for it.
 fn open_external(path: &str) -> Result<(), String> {
     use std::process::Command as Proc;
     let mut cmd = if cfg!(windows) {
-        let has_code = Proc::new("where").arg("code").output().map(|o| o.status.success()).unwrap_or(false);
+        let has_code = Proc::new("where")
+            .arg("code")
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false);
         let mut c = Proc::new("cmd");
         if has_code {
             c.args(["/C", "code", path]);
@@ -57,7 +65,9 @@ fn open_external(path: &str) -> Result<(), String> {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000);
     }
-    cmd.spawn().map(|_| ()).map_err(|e| format!("開けません: {e}"))
+    cmd.spawn()
+        .map(|_| ())
+        .map_err(|e| format!("開けません: {e}"))
 }
 
 thread_local! {
@@ -74,7 +84,11 @@ fn join(dir: &str, name: &str) -> String {
 }
 
 fn read_dir(host: &Host, path: &str) {
-    host.rpc(&format!("files.dir:{path}"), "fs/readDirectory", json!({ "path": path }));
+    host.rpc(
+        &format!("files.dir:{path}"),
+        "fs/readDirectory",
+        json!({ "path": path }),
+    );
 }
 
 pub fn install(app: &AppWindow, host: &Host) {
@@ -88,7 +102,9 @@ pub fn install(app: &AppWindow, host: &Host) {
     let (weak, h) = (app.as_weak(), host.clone());
     state.on_toggle(move |i| {
         let Some(app) = weak.upgrade() else { return };
-        let Some((path, is_dir)) = DATA.with(|d| d.borrow().rows.get(i as usize).cloned()) else { return };
+        let Some((path, is_dir)) = DATA.with(|d| d.borrow().rows.get(i as usize).cloned()) else {
+            return;
+        };
         if is_dir {
             let need = DATA.with(|d| {
                 let mut d = d.borrow_mut();
@@ -113,10 +129,17 @@ pub fn install(app: &AppWindow, host: &Host) {
         let root = DATA.with(|d| d.borrow().root.clone());
         if q.is_empty() || root.is_empty() {
             DATA.with(|d| d.borrow_mut().found.clear());
-            app.global::<FilesState>().set_results(ModelRc::from(Rc::new(VecModel::<slint::SharedString>::default())));
+            app.global::<FilesState>()
+                .set_results(ModelRc::from(Rc::new(
+                    VecModel::<slint::SharedString>::default(),
+                )));
             return;
         }
-        h.rpc(&format!("files.search|{q}"), "fuzzyFileSearch", json!({ "query": q, "roots": [root], "cancellationToken": null }));
+        h.rpc(
+            &format!("files.search|{q}"),
+            "fuzzyFileSearch",
+            json!({ "query": q, "roots": [root], "cancellationToken": null }),
+        );
     });
     let (weak, h) = (app.as_weak(), host.clone());
     state.on_open_result(move |i| {
@@ -153,7 +176,8 @@ pub fn opened(app: &AppWindow, host: &Host) {
 fn opened_force(app: &AppWindow, host: &Host) {
     let cwd = crate::state::STATE.with(|s| s.borrow().active_cwd.clone());
     if cwd.is_empty() {
-        app.global::<FilesState>().set_error("作業フォルダーがありません".into());
+        app.global::<FilesState>()
+            .set_error("作業フォルダーがありません".into());
         return;
     }
     DATA.with(|d| {
@@ -193,13 +217,18 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
                                 .filter_map(|e| {
                                     Some((
                                         e.get("fileName")?.as_str()?.to_string(),
-                                        e.get("isDirectory").and_then(Value::as_bool).unwrap_or(false),
+                                        e.get("isDirectory")
+                                            .and_then(Value::as_bool)
+                                            .unwrap_or(false),
                                     ))
                                 })
                                 .collect()
                         })
                         .unwrap_or_default();
-                    list.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase())));
+                    list.sort_by(|a, b| {
+                        b.1.cmp(&a.1)
+                            .then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase()))
+                    });
                     DATA.with(|d| d.borrow_mut().children.insert(path.to_string(), list));
                     app.global::<FilesState>().set_error("".into());
                     render(app);
@@ -216,7 +245,12 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
             let Ok(v) = result else { return };
             let mut abs = Vec::new();
             let mut rel = Vec::new();
-            for f in v.get("files").and_then(Value::as_array).into_iter().flatten() {
+            for f in v
+                .get("files")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
                 if f.get("match_type").and_then(Value::as_str) != Some("file") {
                     continue;
                 }
@@ -232,13 +266,15 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
                 }
             }
             DATA.with(|d| d.borrow_mut().found = abs);
-            app.global::<FilesState>().set_results(ModelRc::from(Rc::new(VecModel::from(rel))));
+            app.global::<FilesState>()
+                .set_results(ModelRc::from(Rc::new(VecModel::from(rel))));
         }
         Event::Rpc { tag, result } if tag.starts_with("files.file:") => {
             let st = app.global::<FilesState>();
             match result {
                 Ok(v) => {
-                    let bytes = b64::decode(v.get("dataBase64").and_then(Value::as_str).unwrap_or(""));
+                    let bytes =
+                        b64::decode(v.get("dataBase64").and_then(Value::as_str).unwrap_or(""));
                     if bytes.contains(&0) {
                         st.set_viewing_text("バイナリファイルです".into());
                     } else {
@@ -263,7 +299,9 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
 }
 
 fn flatten(d: &Data, dir: &str, depth: i32, out: &mut Vec<(String, bool, i32, String)>) {
-    let Some(list) = d.children.get(dir) else { return };
+    let Some(list) = d.children.get(dir) else {
+        return;
+    };
     for (name, is_dir) in list {
         let path = join(dir, name);
         out.push((path.clone(), *is_dir, depth, name.clone()));
@@ -280,7 +318,10 @@ fn render(app: &AppWindow) {
         let mut flat = Vec::new();
         let root = d.root.clone();
         flatten(&d, &root, 0, &mut flat);
-        d.rows = flat.iter().map(|(p, dir, _, _)| (p.clone(), *dir)).collect();
+        d.rows = flat
+            .iter()
+            .map(|(p, dir, _, _)| (p.clone(), *dir))
+            .collect();
         let rows: Vec<FileEntry> = flat
             .iter()
             .map(|(p, dir, depth, name)| FileEntry {
@@ -291,7 +332,12 @@ fn render(app: &AppWindow) {
             })
             .collect();
         st.set_entries(ModelRc::from(Rc::new(VecModel::from(rows))));
-        st.set_root_name(root.rsplit(['\\', '/']).find(|s| !s.is_empty()).unwrap_or("").into());
+        st.set_root_name(
+            root.rsplit(['\\', '/'])
+                .find(|s| !s.is_empty())
+                .unwrap_or("")
+                .into(),
+        );
     });
 }
 

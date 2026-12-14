@@ -63,12 +63,17 @@ pub(crate) fn use_label(key: &str) -> &'static str {
 
 /// The uses that can be chosen: those with a metric in the use map, and the price.
 pub(crate) fn offered_uses(st: &State) -> Vec<&'static str> {
-    USES.iter().filter(|u| u.0 == "price" || st.use_map.iter().any(|k| k == u.0)).map(|u| u.0).collect()
+    USES.iter()
+        .filter(|u| u.0 == "price" || st.use_map.iter().any(|k| k == u.0))
+        .map(|u| u.0)
+        .collect()
 }
 
 /// The labels of the chips: "すべて", then the uses that can be chosen.
 pub(crate) fn use_labels(st: &State) -> Vec<String> {
-    std::iter::once("すべて".to_string()).chain(offered_uses(st).iter().map(|u| use_label(u).to_string())).collect()
+    std::iter::once("すべて".to_string())
+        .chain(offered_uses(st).iter().map(|u| use_label(u).to_string()))
+        .collect()
 }
 
 fn money(v: f64) -> String {
@@ -87,19 +92,33 @@ fn price_of(price: &Value) -> (String, Option<f64>) {
         if i.is_none() && o.is_none() {
             return None;
         }
-        let parts: Vec<String> = [i, o].iter().flatten().map(|v| format!("${}", money(*v))).collect();
+        let parts: Vec<String> = [i, o]
+            .iter()
+            .flatten()
+            .map(|v| format!("${}", money(*v)))
+            .collect();
         Some((format!("{label} {}{suffix}", parts.join(" / ")), o.or(i)))
     };
-    if let Some(r) = price.get("userOverride").filter(|v| v.is_object()).and_then(|p| line("設定", p, "")) {
+    if let Some(r) = price
+        .get("userOverride")
+        .filter(|v| v.is_object())
+        .and_then(|p| line("設定", p, ""))
+    {
         return r;
     }
     if let Some(m) = price.get("measured").filter(|v| v.is_object()) {
-        let upper = m.get("upperBound").and_then(Value::as_bool).unwrap_or(false);
+        let upper = m
+            .get("upperBound")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         if let Some(r) = line("実測", m, if upper { "(上限)" } else { "" }) {
             return r;
         }
     }
-    if let Some(r) = price.get("reference").filter(|v| v.get("kind").and_then(Value::as_str) == Some("per_token_list")) {
+    if let Some(r) = price
+        .get("reference")
+        .filter(|v| v.get("kind").and_then(Value::as_str) == Some("per_token_list"))
+    {
         if let Some(x) = line("参考", r, "") {
             return x;
         }
@@ -110,10 +129,21 @@ fn price_of(price: &Value) -> (String, Option<f64>) {
 /// The enrich reply as what the picker keeps: per model, and the attributions to show.
 pub(crate) fn parse(v: &Value) -> (HashMap<(String, String), Enrich>, Vec<String>, Vec<String>) {
     let mut out = HashMap::new();
-    for m in v.get("models").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]) {
+    for m in v
+        .get("models")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
+    {
         let key = (
-            m.get("provider").and_then(Value::as_str).unwrap_or("").to_string(),
-            m.get("modelId").and_then(Value::as_str).unwrap_or("").to_string(),
+            m.get("provider")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+            m.get("modelId")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
         );
         let scores = m
             .get("scores")
@@ -124,10 +154,20 @@ pub(crate) fn parse(v: &Value) -> (HashMap<(String, String), Enrich>, Vec<String
                         Some(Score {
                             use_: s.get("use")?.as_str()?.to_string(),
                             value: s.get("value")?.as_f64()?,
-                            unit: s.get("unit").and_then(Value::as_str).unwrap_or("").to_string(),
-                            metric: s.get("metric").and_then(Value::as_str).unwrap_or("").to_string(),
+                            unit: s
+                                .get("unit")
+                                .and_then(Value::as_str)
+                                .unwrap_or("")
+                                .to_string(),
+                            metric: s
+                                .get("metric")
+                                .and_then(Value::as_str)
+                                .unwrap_or("")
+                                .to_string(),
                             rank: s.get("rank").and_then(Value::as_i64).unwrap_or(0),
-                            n: s.get("nModelsInMetric").and_then(Value::as_i64).unwrap_or(0),
+                            n: s.get("nModelsInMetric")
+                                .and_then(Value::as_i64)
+                                .unwrap_or(0),
                         })
                     })
                     .collect()
@@ -136,7 +176,10 @@ pub(crate) fn parse(v: &Value) -> (HashMap<(String, String), Enrich>, Vec<String
         let (mut price_text, mut price_out) = m.get("price").map(price_of).unwrap_or_default();
         // DeepAI (Theos) and free models: only "free" or the Theos a request costs. A list price or a
         // measured $ is for the models that are paid per token, so it is not shown for these.
-        let billing = m.pointer("/price/billing").and_then(Value::as_str).unwrap_or("");
+        let billing = m
+            .pointer("/price/billing")
+            .and_then(Value::as_str)
+            .unwrap_or("");
         if let Some(t) = m.get("theos").filter(|t| t.is_object()) {
             price_text = if t.get("isFree").and_then(Value::as_bool).unwrap_or(false) {
                 "無料".to_string()
@@ -160,23 +203,52 @@ pub(crate) fn parse(v: &Value) -> (HashMap<(String, String), Enrich>, Vec<String
             .unwrap_or(&price_text)
             .trim_end_matches("(上限)")
             .to_string();
-        let ctx = m.get("contextWindow").and_then(Value::as_i64).filter(|c| *c > 0);
+        let ctx = m
+            .get("contextWindow")
+            .and_then(Value::as_i64)
+            .filter(|c| *c > 0);
         let speed = m
             .pointer("/speed/tokensPerSecond")
             .and_then(Value::as_f64)
-            .map(|v| (v, m.pointer("/speed/source").and_then(Value::as_str) == Some("inocode_measured")));
-        out.insert(key, Enrich { scores, price_text, price_out, price_plain, ctx, speed });
+            .map(|v| {
+                (
+                    v,
+                    m.pointer("/speed/source").and_then(Value::as_str) == Some("inocode_measured"),
+                )
+            });
+        out.insert(
+            key,
+            Enrich {
+                scores,
+                price_text,
+                price_out,
+                price_plain,
+                ctx,
+                speed,
+            },
+        );
     }
     let credits = v
         .get("sources")
         .and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(|s| s.get("attribution").and_then(Value::as_str)).filter(|s| !s.is_empty()).map(str::to_string).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|s| s.get("attribution").and_then(Value::as_str))
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .collect()
+        })
         .unwrap_or_default();
     // The uses that have a metric.
     let uses = v
         .get("useMap")
         .and_then(Value::as_object)
-        .map(|m| m.iter().filter(|(_, l)| l.as_array().map(|a| !a.is_empty()).unwrap_or(false)).map(|(k, _)| k.clone()).collect())
+        .map(|m| {
+            m.iter()
+                .filter(|(_, l)| l.as_array().map(|a| !a.is_empty()).unwrap_or(false))
+                .map(|(k, _)| k.clone())
+                .collect()
+        })
         .unwrap_or_default();
     (out, credits, uses)
 }
@@ -195,24 +267,43 @@ pub(crate) fn scores_of<'a>(st: &'a State, m: &ModelInfo) -> &'a [Score] {
         }
     }
     let name = base_name(&m.id);
-    let mut keys: Vec<&(String, String)> = st.enrich.keys().filter(|k| base_name(&k.1) == name).collect();
+    let mut keys: Vec<&(String, String)> = st
+        .enrich
+        .keys()
+        .filter(|k| base_name(&k.1) == name)
+        .collect();
     keys.sort();
-    keys.iter().map(|k| &st.enrich[*k].scores).find(|s| !s.is_empty()).map(Vec::as_slice).unwrap_or(&[])
+    keys.iter()
+        .map(|k| &st.enrich[*k].scores)
+        .find(|s| !s.is_empty())
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
 }
 
 /// The best rank of a model in a use (lower is better), None when it was not measured.
 pub(crate) fn rank_in(e: &Enrich, use_: &str) -> Option<i64> {
-    e.scores.iter().filter(|s| s.use_ == use_ && s.rank > 0).map(|s| s.rank).min()
+    e.scores
+        .iter()
+        .filter(|s| s.use_ == use_ && s.rank > 0)
+        .map(|s| s.rank)
+        .min()
 }
 
 /// The order key of a model for the use that is chosen: the best first, the unknown last.
 pub(crate) fn order_key(st: &State, m: &ModelInfo) -> f64 {
-    let Some(use_) = st.use_filter.as_deref() else { return 0.0 };
+    let Some(use_) = st.use_filter.as_deref() else {
+        return 0.0;
+    };
     let e = st.enrich.get(&(m.provider.clone(), m.id.clone()));
     let key = if use_ == "price" {
         e.and_then(|e| e.price_out)
     } else {
-        scores_of(st, m).iter().filter(|s| s.use_ == use_ && s.rank > 0).map(|s| s.rank).min().map(|r| r as f64)
+        scores_of(st, m)
+            .iter()
+            .filter(|s| s.use_ == use_ && s.rank > 0)
+            .map(|s| s.rank)
+            .min()
+            .map(|r| r as f64)
     };
     key.unwrap_or(f64::MAX)
 }
@@ -227,22 +318,35 @@ fn value_text(s: &Score) -> String {
 
 /// What the picker shows at the right of a model: its price (the ranks are in the table).
 pub(crate) fn describe(st: &State, m: &ModelInfo) -> String {
-    st.enrich.get(&(m.provider.clone(), m.id.clone())).map(|e| e.price_plain.clone()).unwrap_or_default()
+    st.enrich
+        .get(&(m.provider.clone(), m.id.clone()))
+        .map(|e| e.price_plain.clone())
+        .unwrap_or_default()
 }
 
 /// Ask for what is known of the models of the picker (when they changed).
 pub(crate) fn request() {
     let models: Vec<(String, String)> = STATE.with(|s| {
         let st = s.borrow();
-        visible_models(&st).iter().map(|m| (m.provider.clone(), m.id.clone())).collect()
+        visible_models(&st)
+            .iter()
+            .map(|m| (m.provider.clone(), m.id.clone()))
+            .collect()
     });
     if models.is_empty() || ASKED.with(|a| *a.borrow() == models) {
         return;
     }
     ASKED.with(|a| *a.borrow_mut() = models.clone());
     if let Some(h) = HANDLE.with(|c| c.borrow().clone()) {
-        let list: Vec<Value> = models.iter().map(|(p, m)| json!({ "provider": p, "modelId": m })).collect();
-        h.send(Command::Rpc { tag: "model.enrich".into(), method: "inocode/models/enrich".into(), params: json!({ "models": list }) });
+        let list: Vec<Value> = models
+            .iter()
+            .map(|(p, m)| json!({ "provider": p, "modelId": m }))
+            .collect();
+        h.send(Command::Rpc {
+            tag: "model.enrich".into(),
+            method: "inocode/models/enrich".into(),
+            params: json!({ "models": list }),
+        });
     }
 }
 
@@ -253,8 +357,19 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
     // INOCODE_GUI_RPC_LOG=<file>: what the server answered.
     if let Ok(path) = std::env::var("INOCODE_GUI_RPC_LOG") {
         use std::io::Write;
-        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-            let _ = writeln!(f, "enrich reply {}", match result { Ok(v) => v.to_string().chars().take(2500).collect::<String>(), Err(e) => format!("error {e}") });
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
+            let _ = writeln!(
+                f,
+                "enrich reply {}",
+                match result {
+                    Ok(v) => v.to_string().chars().take(2500).collect::<String>(),
+                    Err(e) => format!("error {e}"),
+                }
+            );
         }
     }
     // A server that does not know the call: the picker stays as it is.
@@ -300,9 +415,24 @@ mod tests {
               "price": { "reference": { "kind": "per_token_list", "input": 1.0, "output": 2.0 }, "billing": "free" } } ] });
         let (map, _, _) = parse(&v);
         let get = |p: &str, m: &str| map[&(p.to_string(), m.to_string())].clone();
-        assert_eq!((get("deepai", "a").price_text.as_str(), get("deepai", "a").price_out), ("無料", None));
-        assert_eq!((get("deepai", "b").price_text.as_str(), get("deepai", "b").price_out), ("Theos 3 / 回", None));
-        assert_eq!((get("x", "c").price_text.as_str(), get("x", "c").price_out), ("無料", None));
+        assert_eq!(
+            (
+                get("deepai", "a").price_text.as_str(),
+                get("deepai", "a").price_out
+            ),
+            ("無料", None)
+        );
+        assert_eq!(
+            (
+                get("deepai", "b").price_text.as_str(),
+                get("deepai", "b").price_out
+            ),
+            ("Theos 3 / 回", None)
+        );
+        assert_eq!(
+            (get("x", "c").price_text.as_str(), get("x", "c").price_out),
+            ("無料", None)
+        );
     }
 
     #[test]
@@ -318,7 +448,10 @@ mod tests {
         let (map, credits, uses) = parse(&v);
         let a = &map[&("openai".to_string(), "a".to_string())];
         assert_eq!(rank_in(a, "coding"), Some(2));
-        assert_eq!(rank_in(&map[&("openai".to_string(), "b".to_string())], "coding"), None);
+        assert_eq!(
+            rank_in(&map[&("openai".to_string(), "b".to_string())], "coding"),
+            None
+        );
         assert_eq!(credits, vec!["A".to_string()]);
         assert_eq!(uses, vec!["coding".to_string()]);
     }

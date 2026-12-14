@@ -84,7 +84,12 @@ fn show_nav(app: &AppWindow, filter: &str) {
     let mut head: Option<NavItem> = None;
     for (i, (sec, label)) in all.iter().enumerate() {
         if *sec == S::Head {
-            head = Some(NavItem { label: (*label).into(), heading: true, index: i as i32, glyph: "".into() });
+            head = Some(NavItem {
+                label: (*label).into(),
+                heading: true,
+                index: i as i32,
+                glyph: "".into(),
+            });
             continue;
         }
         if !q.is_empty() && !label.to_lowercase().contains(&q) {
@@ -93,9 +98,15 @@ fn show_nav(app: &AppWindow, filter: &str) {
         if let Some(h) = head.take() {
             items.push(h);
         }
-        items.push(NavItem { label: (*label).into(), heading: false, index: i as i32, glyph: glyph_of(*sec).into() });
+        items.push(NavItem {
+            label: (*label).into(),
+            heading: false,
+            index: i as i32,
+            glyph: glyph_of(*sec).into(),
+        });
     }
-    app.global::<SettingsPageState>().set_sections(ModelRc::from(Rc::new(VecModel::from(items))));
+    app.global::<SettingsPageState>()
+        .set_sections(ModelRc::from(Rc::new(VecModel::from(items))));
 }
 
 fn index_of(s: S) -> i32 {
@@ -108,8 +119,21 @@ const SCHEMES: [&str; 3] = ["システム", "ライト", "ダーク"];
 /// and reasoning.summary (codex-rs client.rs build_responses_request, codex-api wire.rs). They
 /// are on the OpenAI provider's screen, not in the general list.
 pub(crate) const OPENAI_SETTINGS: [(&str, &str, &[(&str, &str)]); 2] = [
-    ("model_verbosity", "出力の詳細度", &[("低", "low"), ("中", "medium"), ("高", "high")]),
-    ("model_reasoning_summary", "推論の概要", &[("自動", "auto"), ("簡潔", "concise"), ("詳細", "detailed"), ("なし", "none")]),
+    (
+        "model_verbosity",
+        "出力の詳細度",
+        &[("低", "low"), ("中", "medium"), ("高", "high")],
+    ),
+    (
+        "model_reasoning_summary",
+        "推論の概要",
+        &[
+            ("自動", "auto"),
+            ("簡潔", "concise"),
+            ("詳細", "detailed"),
+            ("なし", "none"),
+        ],
+    ),
 ];
 
 /// Codex: follow-up behavior (desktop.followUpQueueMode).
@@ -142,7 +166,11 @@ pub(crate) fn send(cmd: Command) {
 
 pub(crate) fn rpc(tag: &str, method: &str, params: Value) {
     if let Some(h) = HANDLE.with(|c| c.borrow().clone()) {
-        h.send(Command::Rpc { tag: tag.to_string(), method: method.to_string(), params });
+        h.send(Command::Rpc {
+            tag: tag.to_string(),
+            method: method.to_string(),
+            params,
+        });
     }
 }
 
@@ -175,7 +203,10 @@ fn choice(id: &str, title: &str, value: &str, opts: Vec<String>) -> SRow {
 
 /// Reads the MCP page again when it is the one that is open.
 pub(crate) fn refresh_mcp(app: &AppWindow) {
-    let (open, section) = (app.global::<SettingsPageState>().get_open(), DATA.with(|d| d.borrow().section));
+    let (open, section) = (
+        app.global::<SettingsPageState>().get_open(),
+        DATA.with(|d| d.borrow().section),
+    );
     if open && nav().get(section).map(|s| s.0) == Some(S::Mcp) {
         crate::settings_mcp::start();
     }
@@ -183,9 +214,16 @@ pub(crate) fn refresh_mcp(app: &AppWindow) {
 
 /// Reads the plugins again when that page is open.
 pub(crate) fn refresh_plugins(app: &AppWindow) {
-    let (open, section) = (app.global::<SettingsPageState>().get_open(), DATA.with(|d| d.borrow().section));
+    let (open, section) = (
+        app.global::<SettingsPageState>().get_open(),
+        DATA.with(|d| d.borrow().section),
+    );
     if open && nav().get(section).map(|s| s.0) == Some(S::Plugins) {
-        rpc("spage.plugins", "plugin/list", crate::settings_plugins::list_params());
+        rpc(
+            "spage.plugins",
+            "plugin/list",
+            crate::settings_plugins::list_params(),
+        );
     }
 }
 
@@ -198,7 +236,10 @@ pub(crate) fn set_rows(app: &AppWindow, rows: Vec<SRow>) {
     for r in rows.iter().cloned() {
         if r.kind == 6 {
             if !cur.is_empty() {
-                groups.push(SGroup { title: title.clone(), rows: ModelRc::from(Rc::new(VecModel::from(std::mem::take(&mut cur)))) });
+                groups.push(SGroup {
+                    title: title.clone(),
+                    rows: ModelRc::from(Rc::new(VecModel::from(std::mem::take(&mut cur)))),
+                });
             }
             title = r.title;
         } else {
@@ -206,7 +247,10 @@ pub(crate) fn set_rows(app: &AppWindow, rows: Vec<SRow>) {
         }
     }
     if !cur.is_empty() {
-        groups.push(SGroup { title, rows: ModelRc::from(Rc::new(VecModel::from(cur))) });
+        groups.push(SGroup {
+            title,
+            rows: ModelRc::from(Rc::new(VecModel::from(cur))),
+        });
     }
     s.set_groups(ModelRc::from(Rc::new(VecModel::from(groups))));
     s.set_rows(ModelRc::from(Rc::new(VecModel::from(rows))));
@@ -214,7 +258,8 @@ pub(crate) fn set_rows(app: &AppWindow, rows: Vec<SRow>) {
 }
 
 fn note(app: &AppWindow, text: &str) {
-    app.global::<SettingsPageState>().set_login_note(text.into());
+    app.global::<SettingsPageState>()
+        .set_login_note(text.into());
 }
 
 /// Called once at start: restore the saved scheme, sidebar state and shortcuts.
@@ -226,7 +271,11 @@ pub(crate) fn init(app: &AppWindow) {
 
 /// Once the server is ready: read the settings the GUI itself honours.
 pub(crate) fn boot() {
-    rpc("spage.boot", "config/read", json!({ "includeLayers": false }));
+    rpc(
+        "spage.boot",
+        "config/read",
+        json!({ "includeLayers": false }),
+    );
 }
 
 pub(crate) fn lookup<'a>(config: &'a Value, key: &str) -> Option<&'a Value> {
@@ -290,7 +339,12 @@ pub(crate) fn show_section(app: &AppWindow, section: i32) {
 fn agents_path() -> Option<std::path::PathBuf> {
     crate::state::STATE.with(|s| {
         let st = s.borrow();
-        let cwd = st.threads.iter().find(|t| t.id == st.active).map(|t| t.cwd.clone()).filter(|c| !c.is_empty())?;
+        let cwd = st
+            .threads
+            .iter()
+            .find(|t| t.id == st.active)
+            .map(|t| t.cwd.clone())
+            .filter(|c| !c.is_empty())?;
         Some(std::path::PathBuf::from(cwd).join("AGENTS.md"))
     })
 }
@@ -298,13 +352,19 @@ fn agents_path() -> Option<std::path::PathBuf> {
 /// Open a URL in the default browser (the sign-in page).
 pub(crate) fn open_url(url: &str) {
     // The mock mode answers with a fake address: do not open it.
-    if std::env::var("INOCODE_GUI_MOCK").map(|v| !v.is_empty() && v != "0").unwrap_or(false) {
+    if std::env::var("INOCODE_GUI_MOCK")
+        .map(|v| !v.is_empty() && v != "0")
+        .unwrap_or(false)
+    {
         return;
     }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        let _ = std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]).creation_flags(0x0800_0000).spawn();
+        let _ = std::process::Command::new("rundll32")
+            .args(["url.dll,FileProtocolHandler", url])
+            .creation_flags(0x0800_0000)
+            .spawn();
     }
     #[cfg(not(windows))]
     {
@@ -313,12 +373,18 @@ pub(crate) fn open_url(url: &str) {
 }
 
 pub(crate) fn provider_name(id: &str) -> String {
-    DATA.with(|d| d.borrow().providers.iter().find(|p| p.0 == id).map(|p| p.1.clone()))
-        .unwrap_or_else(|| match id {
-            "claude" => "Claude".to_string(),
-            "openai" | "" => "OpenAI".to_string(),
-            other => other.to_string(),
-        })
+    DATA.with(|d| {
+        d.borrow()
+            .providers
+            .iter()
+            .find(|p| p.0 == id)
+            .map(|p| p.1.clone())
+    })
+    .unwrap_or_else(|| match id {
+        "claude" => "Claude".to_string(),
+        "openai" | "" => "OpenAI".to_string(),
+        other => other.to_string(),
+    })
 }
 
 fn shortcut_rows() -> Vec<SRow> {
@@ -336,14 +402,35 @@ fn shortcut_rows() -> Vec<SRow> {
 
 fn general_rows() -> Vec<SRow> {
     let scheme = PREFS.with(|p| p.borrow().scheme) as usize;
-    let follow = if PREFS.with(|p| p.borrow().follow_steer) { "steer" } else { "queue" };
-    let shown = FOLLOW_UP.iter().find(|(_, w)| *w == follow).map(|(s, _)| *s).unwrap_or(FOLLOW_UP[0].0);
+    let follow = if PREFS.with(|p| p.borrow().follow_steer) {
+        "steer"
+    } else {
+        "queue"
+    };
+    let shown = FOLLOW_UP
+        .iter()
+        .find(|(_, w)| *w == follow)
+        .map(|(s, _)| *s)
+        .unwrap_or(FOLLOW_UP[0].0);
     vec![
         row("", "外観", "", "", 6, false),
-        described(choice("scheme", "テーマ", SCHEMES[scheme.min(2)], SCHEMES.iter().map(|s| s.to_string()).collect()), "ライト、ダーク、またはシステムの設定に合わせます。"),
+        described(
+            choice(
+                "scheme",
+                "テーマ",
+                SCHEMES[scheme.min(2)],
+                SCHEMES.iter().map(|s| s.to_string()).collect(),
+            ),
+            "ライト、ダーク、またはシステムの設定に合わせます。",
+        ),
         row("", "チャット", "", "", 6, false),
         described(
-            choice("follow", "フォローアップの動作", shown, FOLLOW_UP.iter().map(|(s, _)| s.to_string()).collect()),
+            choice(
+                "follow",
+                "フォローアップの動作",
+                shown,
+                FOLLOW_UP.iter().map(|(s, _)| s.to_string()).collect(),
+            ),
             "実行中に送ったメッセージを、キューに追加するか、すぐ反映するか。",
         ),
     ]
@@ -368,7 +455,14 @@ fn config_rows(config: &Value) -> Vec<SRow> {
 fn personal_rows() -> Vec<SRow> {
     vec![
         row("", "メモリ", "", "", 6, false),
-        row("memory-reset", "InoCode のメモリをすべて削除", "", "削除", 2, false),
+        row(
+            "memory-reset",
+            "InoCode のメモリをすべて削除",
+            "",
+            "削除",
+            2,
+            false,
+        ),
     ]
 }
 
@@ -390,14 +484,26 @@ fn load(app: &AppWindow, section: i32) {
     s.set_loading(true);
     match list[idx].0 {
         S::Head => {}
-        S::General | S::Config => rpc("spage.config", "config/read", json!({ "includeLayers": false })),
+        S::General | S::Config => rpc(
+            "spage.config",
+            "config/read",
+            json!({ "includeLayers": false }),
+        ),
         S::Personal => {
             s.set_layout(4);
             reload_agents(app);
-            rpc("spage.config", "config/read", json!({ "includeLayers": false }));
+            rpc(
+                "spage.config",
+                "config/read",
+                json!({ "includeLayers": false }),
+            );
         }
         S::Shortcuts => set_rows(app, shortcut_rows()),
-        S::Archive => rpc("spage.archive", "thread/list", json!({ "limit": 50, "archived": true, "modelProviders": [] })),
+        S::Archive => rpc(
+            "spage.archive",
+            "thread/list",
+            json!({ "limit": 50, "archived": true, "modelProviders": [] }),
+        ),
         S::Account => {
             s.set_layout(2);
             s.set_loading(false);
@@ -411,7 +517,11 @@ fn load(app: &AppWindow, section: i32) {
             let cwd = STATE.with(|st| st.borrow().active_cwd.clone());
             rpc("spage.skills", "skills/list", json!({ "cwds": [cwd] }));
         }
-        S::Plugins => rpc("spage.plugins", "plugin/list", crate::settings_plugins::list_params()),
+        S::Plugins => rpc(
+            "spage.plugins",
+            "plugin/list",
+            crate::settings_plugins::list_params(),
+        ),
         S::Mcp => crate::settings_mcp::start(),
         S::Inocode => {
             s.set_layout(1);
@@ -451,17 +561,34 @@ fn reload_agents(app: &AppWindow) {
 }
 
 pub(crate) fn write_config(key: &str, value: Value) {
-    rpc("spage.cfg.write", "config/value/write", json!({ "keyPath": key, "value": value, "mergeStrategy": "replace" }));
+    rpc(
+        "spage.cfg.write",
+        "config/value/write",
+        json!({ "keyPath": key, "value": value, "mergeStrategy": "replace" }),
+    );
 }
 
 pub(crate) fn upsert_config(key: &str, value: Value) {
-    rpc("spage.cfg.write", "config/value/write", json!({ "keyPath": key, "value": value, "mergeStrategy": "upsert" }));
+    rpc(
+        "spage.cfg.write",
+        "config/value/write",
+        json!({ "keyPath": key, "value": value, "mergeStrategy": "upsert" }),
+    );
 }
 
 pub(crate) fn slug(name: &str) -> String {
-    let s: String = name.trim().to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    let s: String = name
+        .trim()
+        .to_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
     let s = s.trim_matches('-').to_string();
-    if s.is_empty() { "custom".to_string() } else { s }
+    if s.is_empty() {
+        "custom".to_string()
+    } else {
+        s
+    }
 }
 
 pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
@@ -531,19 +658,36 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
                 rpc("chat.logout", "account/logout", Value::Null);
                 app.global::<SettingsPageState>().set_open(false);
             }
-            a if a.starts_with("unarchive:") => rpc("spage.unarchive", "thread/unarchive", json!({ "threadId": &a[10..] })),
+            a if a.starts_with("unarchive:") => rpc(
+                "spage.unarchive",
+                "thread/unarchive",
+                json!({ "threadId": &a[10..] }),
+            ),
             a if a.starts_with("prov-default:") => write_config("model_provider", json!(&a[13..])),
             _ => {}
         }
     });
     st.on_row_toggle(|id, on| {
-        if crate::settings_mcp::toggle(id.as_str(), on) || crate::settings_plugins::toggle(id.as_str(), on) {
+        if crate::settings_mcp::toggle(id.as_str(), on)
+            || crate::settings_plugins::toggle(id.as_str(), on)
+        {
             return;
         }
         if let Some(path) = id.strip_prefix("skill:") {
-            rpc("spage.skill.write", "skills/config/write", json!({ "path": path, "enabled": on }));
+            rpc(
+                "spage.skill.write",
+                "skills/config/write",
+                json!({ "path": path, "enabled": on }),
+            );
         } else if id == "sandbox" {
-            write_config("sandbox_mode", json!(if on { "workspace-write" } else { "danger-full-access" }));
+            write_config(
+                "sandbox_mode",
+                json!(if on {
+                    "workspace-write"
+                } else {
+                    "danger-full-access"
+                }),
+            );
         }
     });
     let weak = app.as_weak();
@@ -570,12 +714,18 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         }
     });
     st.on_row_text(|id, text| {
-        let _ = crate::settings_mcp::text(id.as_str(), text.as_str()) || crate::settings_plugins::text(id.as_str(), text.as_str());
+        let _ = crate::settings_mcp::text(id.as_str(), text.as_str())
+            || crate::settings_plugins::text(id.as_str(), text.as_str());
     });
     let weak = app.as_weak();
     st.on_record(move |id, key, ctrl, shift, alt| {
         let Some(app) = weak.upgrade() else { return };
-        let sc = Shortcut { key: key.to_string(), ctrl, shift, alt };
+        let sc = Shortcut {
+            key: key.to_string(),
+            ctrl,
+            shift,
+            alt,
+        };
         match id.as_str() {
             "key:palette" => remember(|p| p.palette = sc),
             "key:model" => remember(|p| p.model = sc),
@@ -595,7 +745,13 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         };
         match std::fs::write(&path, s.get_raw_text().as_str()) {
             Ok(()) => s.set_raw_note(format!("{} に保存しました", path.display()).into()),
-            Err(e) => s.set_raw_note(format!("保存できませんでした: {}", crate::errmsg::short(&e.to_string())).into()),
+            Err(e) => s.set_raw_note(
+                format!(
+                    "保存できませんでした: {}",
+                    crate::errmsg::short(&e.to_string())
+                )
+                .into(),
+            ),
         }
     });
     let weak = app.as_weak();
@@ -630,19 +786,42 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 "spage.addkey" => {
                     // The pool is not available: use the plain API-key login.
                     if let Some(key) = DATA.with(|d| d.borrow_mut().pending_key.take()) {
-                        rpc("spage.login.key", "account/login/start", json!({ "type": "apiKey", "apiKey": key }));
+                        rpc(
+                            "spage.login.key",
+                            "account/login/start",
+                            json!({ "type": "apiKey", "apiKey": key }),
+                        );
                     }
                 }
-                "spage.login.key" | "spage.addkey.other" | "spage.claude.start" | "spage.claude.complete" => {
-                    note(app, &format!("できませんでした: {}", crate::errmsg::short(e)))
-                }
+                "spage.login.key"
+                | "spage.addkey.other"
+                | "spage.claude.start"
+                | "spage.claude.complete" => note(
+                    app,
+                    &format!("できませんでした: {}", crate::errmsg::short(e)),
+                ),
                 t if t.ends_with(".write") || t == "spage.memory.reset" => {
-                    app.global::<AppState>().set_status(format!("設定を変更できませんでした: {}", crate::errmsg::short(e)).into());
+                    app.global::<AppState>().set_status(
+                        format!("設定を変更できませんでした: {}", crate::errmsg::short(e)).into(),
+                    );
                     app.global::<AppState>().set_status_level(2);
-                    note(app, &format!("変更できませんでした: {}", crate::errmsg::short(e)));
+                    note(
+                        app,
+                        &format!("変更できませんでした: {}", crate::errmsg::short(e)),
+                    );
                 }
                 "spage.account" | "spage.boot" => {}
-                _ => set_rows(app, vec![row("", "読み込めませんでした", "", &crate::errmsg::short(e), 0, false)]),
+                _ => set_rows(
+                    app,
+                    vec![row(
+                        "",
+                        "読み込めませんでした",
+                        "",
+                        &crate::errmsg::short(e),
+                        0,
+                        false,
+                    )],
+                ),
             }
             return;
         }
@@ -669,7 +848,11 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
             note(app, "");
             crate::accounts_page::reload_endpoints();
             if !matches!(here, Some(S::Account)) {
-                rpc("spage.config", "config/read", json!({ "includeLayers": false }));
+                rpc(
+                    "spage.config",
+                    "config/read",
+                    json!({ "includeLayers": false }),
+                );
             }
         }
         "spage.claude.start" => {
@@ -680,7 +863,14 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
             }
             let entry = v.get("codeEntry").and_then(Value::as_bool).unwrap_or(false);
             app.global::<SettingsPageState>().set_code_open(entry);
-            note(app, if entry { "ブラウザーでログインし、表示されたコードを貼り付けてください" } else { "ブラウザーでログインしてください" });
+            note(
+                app,
+                if entry {
+                    "ブラウザーでログインし、表示されたコードを貼り付けてください"
+                } else {
+                    "ブラウザーでログインしてください"
+                },
+            );
         }
         "spage.claude.complete" => note(app, "確認しました。完了を待っています…"),
         "spage.addkey.other" => note(app, "API キーを追加しました"),
@@ -691,14 +881,28 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         "spage.memory.reset" => load(app, current as i32),
         "spage.hooks" => {
             let mut rows = Vec::new();
-            for entry in v.get("data").and_then(Value::as_array).into_iter().flatten() {
-                for h in entry.get("hooks").and_then(Value::as_array).into_iter().flatten() {
+            for entry in v
+                .get("data")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                for h in entry
+                    .get("hooks")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                {
                     let ev = h.get("eventName").and_then(Value::as_str).unwrap_or("");
                     let what = h
                         .get("command")
                         .and_then(Value::as_str)
                         .map(str::to_string)
-                        .or_else(|| h.get("handlerType").and_then(Value::as_str).map(str::to_string))
+                        .or_else(|| {
+                            h.get("handlerType")
+                                .and_then(Value::as_str)
+                                .map(str::to_string)
+                        })
                         .unwrap_or_default();
                     let trust = h.get("trustStatus").and_then(Value::as_str).unwrap_or("");
                     rows.push(row("", ev, &what, trust, 0, false));
@@ -714,8 +918,18 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         "spage.mcp.reload" => load(app, current as i32),
         "spage.skills" => {
             let mut rows = Vec::new();
-            for entry in v.get("data").and_then(Value::as_array).into_iter().flatten() {
-                for s in entry.get("skills").and_then(Value::as_array).into_iter().flatten() {
+            for entry in v
+                .get("data")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                for s in entry
+                    .get("skills")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                {
                     let path = s.get("path").and_then(Value::as_str).unwrap_or("");
                     rows.push(row(
                         &format!("skill:{path}"),
@@ -733,9 +947,32 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
             let list = client::parse_threads(v);
             let rows: Vec<SRow> = list
                 .iter()
-                .map(|t| row(&format!("unarchive:{}", t.id), &t.title, &t.cwd, "アーカイブを解除", 2, false))
+                .map(|t| {
+                    row(
+                        &format!("unarchive:{}", t.id),
+                        &t.title,
+                        &t.cwd,
+                        "アーカイブを解除",
+                        2,
+                        false,
+                    )
+                })
                 .collect();
-            set_rows(app, if rows.is_empty() { vec![row("", "アーカイブ済みのセッションはありません", "", "", 0, false)] } else { rows });
+            set_rows(
+                app,
+                if rows.is_empty() {
+                    vec![row(
+                        "",
+                        "アーカイブ済みのセッションはありません",
+                        "",
+                        "",
+                        0,
+                        false,
+                    )]
+                } else {
+                    rows
+                },
+            );
         }
         "spage.unarchive" => {
             load(app, current as i32);
@@ -754,4 +991,3 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         _ => {}
     }
 }
-

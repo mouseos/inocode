@@ -38,7 +38,9 @@ thread_local! {
 }
 
 fn estimate(text: &str) -> f64 {
-    text.chars().map(|c| if c.is_ascii() { 0.25 } else { 0.7 }).sum()
+    text.chars()
+        .map(|c| if c.is_ascii() { 0.25 } else { 0.7 })
+        .sum()
 }
 
 fn fmt_int(n: i64) -> String {
@@ -51,7 +53,11 @@ fn fmt_int(n: i64) -> String {
         out.push(c);
     }
     let out: String = out.chars().rev().collect();
-    if n < 0 { format!("-{out}") } else { out }
+    if n < 0 {
+        format!("-{out}")
+    } else {
+        out
+    }
 }
 
 fn paint(app: &AppWindow, m: &M, final_: bool) {
@@ -65,7 +71,11 @@ fn paint(app: &AppWindow, m: &M, final_: bool) {
         return;
     }
     let rate = if final_ {
-        if m.gen_secs > 0.2 { out / m.gen_secs } else { 0.0 }
+        if m.gen_secs > 0.2 {
+            out / m.gen_secs
+        } else {
+            0.0
+        }
     } else {
         match (m.samples.front(), m.samples.back()) {
             (Some(a), Some(b)) if b.0 - a.0 > 0.2 => (b.1 - a.1) / (b.0 - a.0),
@@ -115,13 +125,20 @@ pub(crate) fn chunk(app: &AppWindow, text: &str) {
         }
         m.last_chunk = Some(now);
         m.est_tokens += estimate(text);
-        let out = if m.exact { m.turn_out as f64 } else { m.est_tokens };
+        let out = if m.exact {
+            m.turn_out as f64
+        } else {
+            m.est_tokens
+        };
         let g = m.gen_secs;
         m.samples.push_back((g, out));
         while m.samples.len() > 2 && g - m.samples[1].0 >= WINDOW {
             m.samples.pop_front();
         }
-        let due = m.last_paint.map(|p| now.duration_since(p) > Duration::from_millis(300)).unwrap_or(true);
+        let due = m
+            .last_paint
+            .map(|p| now.duration_since(p) > Duration::from_millis(300))
+            .unwrap_or(true);
         if due {
             m.last_paint = Some(now);
             paint(app, &m, false);
@@ -154,7 +171,11 @@ pub(crate) fn turn_done(app: &AppWindow) {
         m.running = false;
         paint(app, &m, true);
         // the same seconds and tokens go to the thread's sums
-        let out = if m.exact { m.turn_out } else { m.est_tokens.round() as i64 };
+        let out = if m.exact {
+            m.turn_out
+        } else {
+            m.est_tokens.round() as i64
+        };
         crate::thread_stats::turn_finished(app, m.gen_secs, out);
     });
 }

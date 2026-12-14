@@ -7,7 +7,6 @@
 //! flush per frame. If the connection drops it reconnects with a growing delay and
 //! resumes the thread that was open.
 
-
 mod approval;
 mod ino;
 mod ino_rpc;
@@ -20,18 +19,22 @@ mod types;
 
 use mock::mock_rpc;
 use parse::*;
-use session::*;
-use transport::*;
 use serde_json::json;
 use session::supervise;
+use session::*;
 use std::sync::mpsc;
 use std::time::Duration;
+use transport::*;
 
 pub use approval::{approval_info, elicitation_questions};
-pub use parse::{history_from_thread, parse_account, parse_models, parse_threads, rate_limit_text, tool_detail, tool_text, one_line, is_running, clean_title, guardian_event, approve_by_id_params, shell_inner, unescape_command};
+pub(crate) use ino_rpc::{gui_provider, server_provider};
+pub use parse::{
+    approve_by_id_params, clean_title, guardian_event, history_from_thread, is_running, one_line,
+    parse_account, parse_models, parse_threads, rate_limit_text, shell_inner, tool_detail,
+    tool_text, unescape_command,
+};
 pub use transport::{base_client_version, find_inocode, probe_models};
 pub use types::*;
-pub(crate) use ino_rpc::{gui_provider, server_provider};
 
 const FLUSH_INTERVAL: Duration = Duration::from_millis(16);
 const POLL: Duration = Duration::from_millis(8);
@@ -39,14 +42,24 @@ const MODELS_STALE: Duration = Duration::from_secs(300);
 
 /// The other server's protocol is used: only when asked for by INOCODE_WS_URL or INOCODE_STDIO=1.
 pub fn legacy() -> bool {
-    std::env::var("INOCODE_WS_URL").is_ok() || std::env::var("INOCODE_STDIO").is_ok_and(|v| v == "1")
+    std::env::var("INOCODE_WS_URL").is_ok()
+        || std::env::var("INOCODE_STDIO").is_ok_and(|v| v == "1")
 }
 
 pub fn spawn(cfg: Config, on_event: impl Fn(Event) + Send + 'static) -> Handle {
     let (tx, rx) = mpsc::channel();
     let legacy = legacy();
-    let thread = std::thread::spawn(move || if legacy { supervise(cfg, rx, on_event) } else { ino::supervise(rx, on_event) });
-    Handle { tx, thread: std::sync::Mutex::new(Some(thread)) }
+    let thread = std::thread::spawn(move || {
+        if legacy {
+            supervise(cfg, rx, on_event)
+        } else {
+            ino::supervise(rx, on_event)
+        }
+    });
+    Handle {
+        tx,
+        thread: std::sync::Mutex::new(Some(thread)),
+    }
 }
 
 #[cfg(test)]
@@ -61,10 +74,32 @@ mod tests {
         assert_eq!(tool_text(&item).unwrap(), "実行: dir — 完了 (終了コード 2)");
         // InoCode's own tools in the history read as they did live
         let own = |tool: &str, args: Value, out: &str| json!({"type":"dynamicToolCall","tool":tool,"arguments":args,"status":"completed","contentItems":[{"type":"inputText","text":out}]});
-        assert_eq!(tool_text(&own("search_knowledge", json!({"query":"WAL"}), "{\"count\":2}")).unwrap(), "知識を検索しました: WAL — 2 件");
-        assert_eq!(tool_text(&own("search_evidence", json!({}), "{\"count\":0}")).unwrap(), "根拠を検索しました — 0 件");
-        assert_eq!(tool_text(&own("kb_propose", json!({"kind":"failure","title":"copy が失敗"}), "{}")).unwrap(), "失敗を記録しました: copy が失敗");
-        assert_eq!(tool_text(&own("kb_prohibit", json!({"title":"out を消さない"}), "{}")).unwrap(), "禁止事項を登録しました: out を消さない");
+        assert_eq!(
+            tool_text(&own(
+                "search_knowledge",
+                json!({"query":"WAL"}),
+                "{\"count\":2}"
+            ))
+            .unwrap(),
+            "知識を検索しました: WAL — 2 件"
+        );
+        assert_eq!(
+            tool_text(&own("search_evidence", json!({}), "{\"count\":0}")).unwrap(),
+            "根拠を検索しました — 0 件"
+        );
+        assert_eq!(
+            tool_text(&own(
+                "kb_propose",
+                json!({"kind":"failure","title":"copy が失敗"}),
+                "{}"
+            ))
+            .unwrap(),
+            "失敗を記録しました: copy が失敗"
+        );
+        assert_eq!(
+            tool_text(&own("kb_prohibit", json!({"title":"out を消さない"}), "{}")).unwrap(),
+            "禁止事項を登録しました: out を消さない"
+        );
         let thread = json!({"turns":[{"id":"t1","items":[
             own("record_evidence", json!({"claim":"A"}), "{}"),
             {"type":"reasoning","status":"completed"},
@@ -74,16 +109,25 @@ mod tests {
         let h = history_from_thread(&thread);
         assert_eq!(h.len(), 2, "{h:?}");
         assert_eq!(h[0].text, "根拠を 3 件記録しました");
-        assert_eq!(h[0].detail, "- A
+        assert_eq!(
+            h[0].detail,
+            "- A
 - B
-- C");
+- C"
+        );
         // a command of several lines is one line in the row
         let many = json!({"type":"commandExecution","command":"$urls = @{
   'a' = 'x';
   'b' = 'y'
 }","status":"completed"});
-        assert_eq!(tool_text(&many).unwrap(), "実行: $urls = @{ 'a' = 'x'; 'b' = 'y' } — 完了");
-        assert_eq!(tool_text(&json!({"type":"reasoning","status":"completed"})).unwrap(), "思考しました");
+        assert_eq!(
+            tool_text(&many).unwrap(),
+            "実行: $urls = @{ 'a' = 'x'; 'b' = 'y' } — 完了"
+        );
+        assert_eq!(
+            tool_text(&json!({"type":"reasoning","status":"completed"})).unwrap(),
+            "思考しました"
+        );
         assert!(tool_text(&json!({"type":"userMessage"})).is_none());
         let out = json!({"type":"commandExecution","command":"dir","aggregatedOutput":"a\nb"});
         assert_eq!(tool_detail(&out), "$ dir\na\nb");
@@ -97,7 +141,10 @@ mod tests {
         assert_eq!(shell_inner(c), r"Get-ChildItem -LiteralPath C:\x");
         assert_eq!(shell_inner(r#"bash -lc "ls -la""#), "ls -la");
         assert_eq!(shell_inner("cargo build"), "cargo build");
-        assert_eq!(unescape_command(r"\\server\\share a\\b"), r"\\server\share a\b");
+        assert_eq!(
+            unescape_command(r"\\server\\share a\\b"),
+            r"\\server\share a\b"
+        );
     }
 
     #[test]
@@ -107,28 +154,53 @@ mod tests {
             "targetItemId": "c1", "decisionSource": "agent",
             "review": { "status": "denied", "riskLevel": "high", "rationale": "writes outside the folder" },
             "action": { "type": "command", "source": "shell", "command": "del x", "cwd": "C:\\w" } });
-        assert_eq!(approve_by_id_params("t1", &n), json!({ "threadId": "t1", "reviewId": "rev-7" }));
+        assert_eq!(
+            approve_by_id_params("t1", &n),
+            json!({ "threadId": "t1", "reviewId": "rev-7" })
+        );
     }
 
     #[test]
     fn a_title_is_taken_from_fenced_or_wrapped_json() {
-        assert_eq!(clean_title("```json\n{\"title\": \"計算の結果\"}\n```").as_deref(), Some("計算の結果"));
-        assert_eq!(clean_title("タイトルです: {\"title\":\"abc\"} 以上").as_deref(), Some("abc"));
-        assert_eq!(clean_title("```\nplain words\n```").as_deref(), Some("plain words"));
+        assert_eq!(
+            clean_title("```json\n{\"title\": \"計算の結果\"}\n```").as_deref(),
+            Some("計算の結果")
+        );
+        assert_eq!(
+            clean_title("タイトルです: {\"title\":\"abc\"} 以上").as_deref(),
+            Some("abc")
+        );
+        assert_eq!(
+            clean_title("```\nplain words\n```").as_deref(),
+            Some("plain words")
+        );
     }
 
     #[test]
     fn a_made_title_is_cleaned() {
-        assert_eq!(clean_title("{\"title\":\"「V100 の調査」\"}").unwrap(), "V100 の調査");
-        assert_eq!(clean_title("\"Fix the build.\"
-more").unwrap(), "Fix the build.");
+        assert_eq!(
+            clean_title("{\"title\":\"「V100 の調査」\"}").unwrap(),
+            "V100 の調査"
+        );
+        assert_eq!(
+            clean_title(
+                "\"Fix the build.\"
+more"
+            )
+            .unwrap(),
+            "Fix the build."
+        );
         assert!(clean_title("  ").is_none());
     }
 
     #[test]
     fn thinking_and_search_rows_say_what_is_going_on() {
-        let r = |a: i64, b: Option<i64>| json!({"type":"reasoning","startedAtMs":a,"completedAtMs":b});
-        assert_eq!(tool_text(&json!({"type":"reasoning"})).unwrap(), "思考しています…");
+        let r =
+            |a: i64, b: Option<i64>| json!({"type":"reasoning","startedAtMs":a,"completedAtMs":b});
+        assert_eq!(
+            tool_text(&json!({"type":"reasoning"})).unwrap(),
+            "思考しています…"
+        );
         assert_eq!(tool_text(&r(0, Some(300))).unwrap(), "思考しました");
         assert_eq!(tool_text(&r(0, Some(4200))).unwrap(), "4秒間思考しました");
         let begin = json!({"type":"webSearch","id":"w","query":""});
@@ -136,9 +208,12 @@ more").unwrap(), "Fix the build.");
         let end = json!({"type":"webSearch","id":"w","query":"v100","action":{"type":"search","query":"v100"},
             "results":[{"engine":"bing","title":"T","url":"https://x","snippet":"s"}]});
         assert_eq!(tool_text(&end).unwrap(), "ウェブを検索しました: v100");
-        assert_eq!(tool_detail(&end), "T
+        assert_eq!(
+            tool_detail(&end),
+            "T
 https://x
-s");
+s"
+        );
         assert!(is_running("コードを実行しています…") && !is_running("思考しました"));
     }
 
@@ -190,7 +265,11 @@ s");
         assert!(m(&["standard", "daybreakBlue"]).has_daybreak_variant());
         assert_eq!(m(&[]).program_for(true), None);
         let mut p = json!({});
-        let mut s = Settings { model: Some("m".into()), programs: vec![sol], ..Settings::default() };
+        let mut s = Settings {
+            model: Some("m".into()),
+            programs: vec![sol],
+            ..Settings::default()
+        };
         s.daybreak = true;
         turn_overrides(&s, false, &mut p);
         assert_eq!(p["cyberAccessProgram"], "daybreakBlue");
@@ -198,16 +277,32 @@ s");
         s.perm = Some(Perm::Guardian);
         turn_overrides(&s, true, &mut p);
         assert_eq!(p["approvalsReviewer"], "auto_review");
-        assert_eq!(Perm::from_server("never", "dangerFullAccess", "user"), Perm::Full);
-        assert_eq!(Perm::from_server("on-request", "workspaceWrite", "auto_review"), Perm::Guardian);
+        assert_eq!(
+            Perm::from_server("never", "dangerFullAccess", "user"),
+            Perm::Full
+        );
+        assert_eq!(
+            Perm::from_server("on-request", "workspaceWrite", "auto_review"),
+            Perm::Guardian
+        );
     }
 
     #[test]
     fn coding_works_without_choosing_a_permission() {
         // Not chosen: ask for approval, workspace-write, with the folder.
-        let mut s = Settings { cwd: Some("D:/w".into()), ..Settings::default() };
+        let mut s = Settings {
+            cwd: Some("D:/w".into()),
+            ..Settings::default()
+        };
         let p = thread_start_params(&s);
-        assert_eq!((p["approvalPolicy"].as_str(), p["sandbox"].as_str(), p["cwd"].as_str()), (Some("on-request"), Some("workspace-write"), Some("D:/w")));
+        assert_eq!(
+            (
+                p["approvalPolicy"].as_str(),
+                p["sandbox"].as_str(),
+                p["cwd"].as_str()
+            ),
+            (Some("on-request"), Some("workspace-write"), Some("D:/w"))
+        );
         let mut turn = json!({});
         turn_overrides(&s, true, &mut turn);
         assert_eq!(turn["approvalPolicy"], "on-request");
@@ -217,16 +312,26 @@ s");
         s.server_policy = Some("untrusted".into());
         s.server_sandbox = Some("read-only".into());
         let p = thread_start_params(&s);
-        assert_eq!((p["approvalPolicy"].as_str(), p["sandbox"].as_str()), (Some("untrusted"), Some("read-only")));
+        assert_eq!(
+            (p["approvalPolicy"].as_str(), p["sandbox"].as_str()),
+            (Some("untrusted"), Some("read-only"))
+        );
         // Custom: what the configuration says; nothing when it says nothing.
-        let mut c = Settings { perm: Some(Perm::Server), server_sandbox: Some("workspace-write".into()), ..Settings::default() };
+        let mut c = Settings {
+            perm: Some(Perm::Server),
+            server_sandbox: Some("workspace-write".into()),
+            ..Settings::default()
+        };
         let p = thread_start_params(&c);
         assert_eq!(p["sandbox"], "workspace-write");
         assert!(p.get("approvalPolicy").is_none());
         c.server_sandbox = None;
         assert!(thread_start_params(&c).get("sandbox").is_none());
         // Full access is still what the user chose.
-        let full = Settings { perm: Some(Perm::Full), ..Settings::default() };
+        let full = Settings {
+            perm: Some(Perm::Full),
+            ..Settings::default()
+        };
         assert_eq!(thread_start_params(&full)["sandbox"], "danger-full-access");
     }
 
@@ -234,7 +339,10 @@ s");
     fn a_running_turn_is_found_in_a_resumed_thread() {
         let t = json!({ "turns": [{ "id": "a", "status": "completed" }, { "id": "b", "status": "inProgress" }] });
         assert_eq!(running_turn(&t).as_deref(), Some("b"));
-        assert_eq!(running_turn(&json!({ "turns": [{ "id": "a", "status": "completed" }] })), None);
+        assert_eq!(
+            running_turn(&json!({ "turns": [{ "id": "a", "status": "completed" }] })),
+            None
+        );
         assert_eq!(running_turn(&json!({})), None);
     }
 
@@ -254,14 +362,24 @@ s");
 
     #[test]
     fn codex_version_parse() {
-        assert_eq!(parse_codex_version("codex-cli 0.155.0-alpha.16.4
-").as_deref(), Some("0.155.0"));
+        assert_eq!(
+            parse_codex_version(
+                "codex-cli 0.155.0-alpha.16.4
+"
+            )
+            .as_deref(),
+            Some("0.155.0")
+        );
         assert_eq!(parse_codex_version("nothing here"), None);
     }
 
     #[test]
     fn approval_wire() {
-        let r = approval_result("item/commandExecution/requestApproval", &Value::Null, Decision::AcceptForSession);
+        let r = approval_result(
+            "item/commandExecution/requestApproval",
+            &Value::Null,
+            Decision::AcceptForSession,
+        );
         assert_eq!(r["decision"], "acceptForSession");
         assert!(is_auth_error("unexpected status 401 Unauthorized"));
     }
@@ -272,7 +390,8 @@ s");
     #[ignore]
     fn live() {
         let cfg = Config {
-            ws_url: std::env::var("INOCODE_WS_URL").unwrap_or_else(|_| "ws://127.0.0.1:18802".into()),
+            ws_url: std::env::var("INOCODE_WS_URL")
+                .unwrap_or_else(|_| "ws://127.0.0.1:18802".into()),
             stdio_program: std::env::var("INOCODE_BIN").unwrap_or_default(),
             use_stdio: std::env::var("INOCODE_WS_URL").is_err(),
         };
@@ -285,7 +404,9 @@ s");
         let mut text = String::new();
         let deadline = Instant::now() + Duration::from_secs(40);
         while Instant::now() < deadline {
-            let Ok(e) = rx.recv_timeout(Duration::from_millis(200)) else { continue };
+            let Ok(e) = rx.recv_timeout(Duration::from_millis(200)) else {
+                continue;
+            };
             println!("{e:?}");
             match e {
                 Event::Status(s, Level::Ok) if !sent && s == "接続済み" => {

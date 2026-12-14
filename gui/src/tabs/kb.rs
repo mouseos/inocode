@@ -5,7 +5,9 @@
 
 use super::Host;
 use crate::client::Event;
-use crate::{AppWindow, KbAct, KbCheck, KbHist, KbKv, KbPlanStep, KbQuote, KbRow, KbSection, KbState};
+use crate::{
+    AppWindow, KbAct, KbCheck, KbHist, KbKv, KbPlanStep, KbQuote, KbRow, KbSection, KbState,
+};
 use serde_json::{json, Value};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
@@ -97,11 +99,17 @@ fn stamp(t: &str) -> String {
 
 /// 条件(match)を 1 行の文にする: commands などの値を並べる("re:" の印は外す)
 fn match_text(m: &Value) -> String {
-    let Some(obj) = m.as_object() else { return String::new() };
+    let Some(obj) = m.as_object() else {
+        return String::new();
+    };
     let mut parts: Vec<String> = Vec::new();
     for (_, v) in obj {
         match v {
-            Value::Array(a) => parts.extend(a.iter().filter_map(Value::as_str).map(|x| x.strip_prefix("re:").unwrap_or(x).to_string())),
+            Value::Array(a) => parts.extend(
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .map(|x| x.strip_prefix("re:").unwrap_or(x).to_string()),
+            ),
             Value::String(x) => parts.push(x.strip_prefix("re:").unwrap_or(x).to_string()),
             _ => {}
         }
@@ -110,7 +118,12 @@ fn match_text(m: &Value) -> String {
 }
 
 fn relaxed_now(p: &Value) -> bool {
-    p.get("relaxations").and_then(Value::as_array).is_some_and(|a| a.iter().any(|r| r.get("active").and_then(Value::as_bool).unwrap_or(false)))
+    p.get("relaxations")
+        .and_then(Value::as_array)
+        .is_some_and(|a| {
+            a.iter()
+                .any(|r| r.get("active").and_then(Value::as_bool).unwrap_or(false))
+        })
 }
 
 /// A line of a list is one line: breaks and runs of blanks become a single space.
@@ -121,7 +134,11 @@ fn one_line(t: &str) -> String {
 /// "unknown" is written by the model when it does not know the condition: the screen says so.
 fn cond_text(c: &str) -> String {
     let t = c.trim();
-    if t.is_empty() || t.eq_ignore_ascii_case("unknown") || t == "条件不明" { "不明".to_string() } else { t.to_string() }
+    if t.is_empty() || t.eq_ignore_ascii_case("unknown") || t == "条件不明" {
+        "不明".to_string()
+    } else {
+        t.to_string()
+    }
 }
 
 fn cand_kind_label(c: &Value) -> String {
@@ -133,19 +150,38 @@ fn cand_kind_label(c: &Value) -> String {
         "fact" => "事実",
         _ => "",
     };
-    if s(c, "op") == "update" { format!("{base} · 更新の提案") } else { base.to_string() }
+    if s(c, "op") == "update" {
+        format!("{base} · 更新の提案")
+    } else {
+        base.to_string()
+    }
 }
 
 /// 候補(承認待ち)の行
 fn cand_rows(list: &[Value], sel: i32) -> Vec<KbRow> {
-    list.iter().enumerate().map(|(i, c)| row(s(c, "title"), &cand_kind_label(c), "承認待ち", 1, i as i32 == sel)).collect()
+    list.iter()
+        .enumerate()
+        .map(|(i, c)| {
+            row(
+                s(c, "title"),
+                &cand_kind_label(c),
+                "承認待ち",
+                1,
+                i as i32 == sel,
+            )
+        })
+        .collect()
 }
 
 /// 失敗の記録(承認済み・候補)の欄: (見出し, 値)。更新の提案は、前の中身があれば「前 → 後」で出す
 fn failure_fields(rec: &Value, current: Option<&Value>) -> Vec<(&'static str, String)> {
     let get = |v: &Value, k: &str, k2: &str| -> String {
         let t = s(v, k);
-        if t.is_empty() { s(v, k2).to_string() } else { t.to_string() }
+        if t.is_empty() {
+            s(v, k2).to_string()
+        } else {
+            t.to_string()
+        }
     };
     let fields: [(&'static str, &str, &str); 7] = [
         ("条件", "conditions", "conditions"),
@@ -160,7 +196,13 @@ fn failure_fields(rec: &Value, current: Option<&Value>) -> Vec<(&'static str, St
     for (label, k, k2) in fields {
         let new = get(rec, k, k2);
         let old = current.map(|c| get(c, k, k2)).unwrap_or_default();
-        let show = |t: &str| if label == "条件" { cond_text(t) } else { t.to_string() };
+        let show = |t: &str| {
+            if label == "条件" {
+                cond_text(t)
+            } else {
+                t.to_string()
+            }
+        };
         if !new.is_empty() && !old.is_empty() && new != old {
             out.push((label, format!("{}\n→ {}", show(&old), show(&new))));
         } else if !new.is_empty() {
@@ -174,14 +216,24 @@ fn failure_fields(rec: &Value, current: Option<&Value>) -> Vec<(&'static str, St
 }
 
 fn row(title: &str, sub: &str, end: &str, tone: i32, selected: bool) -> KbRow {
-    KbRow { title: one_line(title).into(), sub: one_line(sub).into(), end: end.into(), end_tone: tone, selected }
+    KbRow {
+        title: one_line(title).into(),
+        sub: one_line(sub).into(),
+        end: end.into(),
+        end_tone: tone,
+        selected,
+    }
 }
 
 fn prohib_rows(list: &[Value], sel: i32) -> Vec<KbRow> {
     list.iter()
         .enumerate()
         .map(|(i, p)| {
-            let end = if relaxed_now(p) { "緩和中" } else { strength_label(s(p, "strength")) };
+            let end = if relaxed_now(p) {
+                "緩和中"
+            } else {
+                strength_label(s(p, "strength"))
+            };
             row(s(p, "title"), s(p, "reason"), end, 0, i as i32 == sel)
         })
         .collect()
@@ -196,7 +248,12 @@ fn hist_rows(p: &Value) -> Vec<KbHist> {
                 .rev()
                 .map(|r| {
                     let revoked = r.get("revokedAt").is_some_and(|x| !x.is_null());
-                    let mut meta = format!("{} · {} · {}", stamp(s(r, "at")), scope_label(s(r, "scope")), effect_label(s(r, "effect")));
+                    let mut meta = format!(
+                        "{} · {} · {}",
+                        stamp(s(r, "at")),
+                        scope_label(s(r, "scope")),
+                        effect_label(s(r, "effect"))
+                    );
                     if let Some(allow) = r.get("allow").map(match_text).filter(|t| !t.is_empty()) {
                         meta.push_str(&format!(" · {allow}"));
                     }
@@ -206,7 +263,8 @@ fn hist_rows(p: &Value) -> Vec<KbHist> {
                     KbHist {
                         text: format!("「{}」", s(r, "quote")).into(),
                         meta: meta.into(),
-                        can_revoke: !revoked && r.get("active").and_then(Value::as_bool).unwrap_or(false),
+                        can_revoke: !revoked
+                            && r.get("active").and_then(Value::as_bool).unwrap_or(false),
                     }
                 })
                 .collect()
@@ -242,14 +300,28 @@ fn page_rows(list: &[Value], sel_title: &Option<String>) -> Vec<KbRow> {
         .map(|p| {
             let confirmed = p.get("confirmed").and_then(Value::as_bool).unwrap_or(false);
             let selected = sel_title.as_deref() == Some(s(p, "title"));
-            row(s(p, "title"), s(p, "snippet"), if confirmed { "" } else { "下書き" }, 0, selected)
+            row(
+                s(p, "title"),
+                s(p, "snippet"),
+                if confirmed { "" } else { "下書き" },
+                0,
+                selected,
+            )
         })
         .collect()
 }
 
 /// ページの引用(読んだページから): (ページの題名, 引用)
 fn all_quotes(read: &[(String, Value)]) -> Vec<(String, Value)> {
-    read.iter().flat_map(|(t, v)| v.get("quotes").and_then(Value::as_array).into_iter().flatten().map(move |q| (t.clone(), q.clone()))).collect()
+    read.iter()
+        .flat_map(|(t, v)| {
+            v.get("quotes")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .map(move |q| (t.clone(), q.clone()))
+        })
+        .collect()
 }
 
 /// チェックリストの 1 項目
@@ -259,7 +331,11 @@ fn check_row(it: &Value) -> KbCheck {
     KbCheck {
         text: s(it, "text").into(),
         // 自己申告は、そうだと見える(自己申告の判定はほぼ偶然水準)
-        detail: if check == "self" && done { "自己申告".into() } else { SharedString::default() },
+        detail: if check == "self" && done {
+            "自己申告".into()
+        } else {
+            SharedString::default()
+        },
         done,
         can_toggle: check != "machine",
     }
@@ -316,7 +392,11 @@ fn clear_detail(st: &KbState<'_>) {
 }
 
 fn act(id: &str, label: &str, primary: bool) -> KbAct {
-    KbAct { id: id.into(), label: label.into(), primary }
+    KbAct {
+        id: id.into(),
+        label: label.into(),
+        primary,
+    }
 }
 
 fn render(app: &AppWindow) {
@@ -350,25 +430,60 @@ fn render(app: &AppWindow) {
                     .iter()
                     .enumerate()
                     .map(|(i, f)| {
-                        let confirmed = matches!(s(f, "status"), "confirmed" | "verified" | "registered" | "");
-                        row(s(f, "title"), &cond_text(if s(f, "conditions").is_empty() { "unknown" } else { s(f, "conditions") }), if confirmed { "" } else { "下書き" }, 0, i as i32 == k.sel)
+                        let confirmed =
+                            matches!(s(f, "status"), "confirmed" | "verified" | "registered" | "");
+                        row(
+                            s(f, "title"),
+                            &cond_text(if s(f, "conditions").is_empty() {
+                                "unknown"
+                            } else {
+                                s(f, "conditions")
+                            }),
+                            if confirmed { "" } else { "下書き" },
+                            0,
+                            i as i32 == k.sel,
+                        )
                     })
                     .collect();
                 st.set_rows(model(rows));
-                st.set_extra_heading(if k.cands.is_empty() { "" } else { "承認待ち" }.into());
+                st.set_extra_heading(
+                    if k.cands.is_empty() {
+                        ""
+                    } else {
+                        "承認待ち"
+                    }
+                    .into(),
+                );
                 st.set_extra_rows(model(cand_rows(&k.cands, k.extra_sel)));
-                if let Some(c) = usize::try_from(k.extra_sel).ok().and_then(|i| k.cands.get(i)) {
+                if let Some(c) = usize::try_from(k.extra_sel)
+                    .ok()
+                    .and_then(|i| k.cands.get(i))
+                {
                     detail_candidate(&st, c);
-                } else if let Some(f) = usize::try_from(k.sel).ok().and_then(|i| k.failures.get(i)) {
+                } else if let Some(f) = usize::try_from(k.sel).ok().and_then(|i| k.failures.get(i))
+                {
                     clear_detail(&st);
                     st.set_has_detail(true);
                     st.set_d_title(s(f, "title").into());
-                    let confirmed = matches!(s(f, "status"), "confirmed" | "verified" | "registered" | "");
+                    let confirmed =
+                        matches!(s(f, "status"), "confirmed" | "verified" | "registered" | "");
                     if !confirmed {
                         st.set_d_meta("下書き".into());
                     }
-                    st.set_d_body(strs(if s(f, "body").is_empty() { vec![] } else { vec![s(f, "body").to_string()] }));
-                    st.set_d_kv(model(failure_fields(f, None).into_iter().map(|(a, b)| KbKv { k: a.into(), v: b.into() }).collect()));
+                    st.set_d_body(strs(if s(f, "body").is_empty() {
+                        vec![]
+                    } else {
+                        vec![s(f, "body").to_string()]
+                    }));
+                    st.set_d_kv(model(
+                        failure_fields(f, None)
+                            .into_iter()
+                            .map(|(a, b)| KbKv {
+                                k: a.into(),
+                                v: b.into(),
+                            })
+                            .collect(),
+                    ));
                     st.set_d_acts(model(vec![act("reject", "却下", false)]));
                 } else {
                     clear_detail(&st);
@@ -388,7 +503,10 @@ fn render(app: &AppWindow) {
                 st.set_extra_rows(ModelRc::default());
                 st.set_tags(strs(k.tags.iter().map(|t| format!("#{t}")).collect()));
                 st.set_rows(model(page_rows(&k.pages, &k.sel_title)));
-                let cur = k.sel_title.as_ref().and_then(|t| k.read.iter().find(|(x, _)| x == t));
+                let cur = k
+                    .sel_title
+                    .as_ref()
+                    .and_then(|t| k.read.iter().find(|(x, _)| x == t));
                 match cur {
                     Some((_, p)) => detail_page(&st, p),
                     None => clear_detail(&st),
@@ -400,14 +518,24 @@ fn render(app: &AppWindow) {
                 st.set_tags(ModelRc::default());
                 st.set_extra_rows(ModelRc::default());
                 let quotes = all_quotes(&k.read);
-                let rows: Vec<KbRow> = quotes.iter().enumerate().map(|(i, (_, q))| row(s(q, "text"), s(q, "sourceTitle"), "", 0, i as i32 == k.sel)).collect();
+                let rows: Vec<KbRow> = quotes
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (_, q))| {
+                        row(s(q, "text"), s(q, "sourceTitle"), "", 0, i as i32 == k.sel)
+                    })
+                    .collect();
                 st.set_rows(model(rows));
                 match usize::try_from(k.sel).ok().and_then(|i| quotes.get(i)) {
                     Some((page, q)) => {
                         clear_detail(&st);
                         st.set_has_detail(true);
                         st.set_d_title("".into());
-                        st.set_d_quotes(model(vec![KbQuote { text: s(q, "text").into(), source: s(q, "sourceTitle").into(), broken: !q.get("matches").and_then(Value::as_bool).unwrap_or(true) }]));
+                        st.set_d_quotes(model(vec![KbQuote {
+                            text: s(q, "text").into(),
+                            source: s(q, "sourceTitle").into(),
+                            broken: !q.get("matches").and_then(Value::as_bool).unwrap_or(true),
+                        }]));
                         st.set_d_links_heading("使っているページ".into());
                         st.set_d_links(strs(vec![page.clone()]));
                     }
@@ -440,33 +568,70 @@ fn detail_candidate(st: &KbState<'_>, c: &Value) {
     let mut kv: Vec<KbKv> = Vec::new();
     match s(c, "kind") {
         "failureCase" | "failure" => {
-            if let Some(old) = current.map(|o| s(o, "title")).filter(|t| !t.is_empty() && *t != s(c, "title")) {
-                kv.push(KbKv { k: "タイトル".into(), v: format!("{old}\n→ {}", s(c, "title")).into() });
+            if let Some(old) = current
+                .map(|o| s(o, "title"))
+                .filter(|t| !t.is_empty() && *t != s(c, "title"))
+            {
+                kv.push(KbKv {
+                    k: "タイトル".into(),
+                    v: format!("{old}\n→ {}", s(c, "title")).into(),
+                });
             }
-            kv.extend(failure_fields(&payload, current).into_iter().map(|(a, b)| KbKv { k: a.into(), v: b.into() }));
+            kv.extend(
+                failure_fields(&payload, current)
+                    .into_iter()
+                    .map(|(a, b)| KbKv {
+                        k: a.into(),
+                        v: b.into(),
+                    }),
+            );
         }
         "checklistItem" => {
             if !s(&payload, "role").is_empty() {
-                kv.push(KbKv { k: "担当".into(), v: s(&payload, "role").into() });
+                kv.push(KbKv {
+                    k: "担当".into(),
+                    v: s(&payload, "role").into(),
+                });
             }
-            kv.push(KbKv { k: "項目".into(), v: s(&payload, "text").into() });
+            kv.push(KbKv {
+                k: "項目".into(),
+                v: s(&payload, "text").into(),
+            });
         }
         "overviewAppend" => st.set_d_body(strs(vec![s(&payload, "text").to_string()])),
         _ => {
             // a page or a fact: the new text, and what it replaces when it is an update
-            let old_title = current.map(|o| s(o, "title")).filter(|t| !t.is_empty() && *t != s(c, "title"));
+            let old_title = current
+                .map(|o| s(o, "title"))
+                .filter(|t| !t.is_empty() && *t != s(c, "title"));
             if let Some(old) = old_title {
-                kv.push(KbKv { k: "タイトル".into(), v: format!("{old}
-→ {}", s(c, "title")).into() });
+                kv.push(KbKv {
+                    k: "タイトル".into(),
+                    v: format!(
+                        "{old}
+→ {}",
+                        s(c, "title")
+                    )
+                    .into(),
+                });
             }
-            if let Some(old) = current.map(|o| s(o, "body")).filter(|t| !t.is_empty() && *t != s(&payload, "body")) {
-                kv.push(KbKv { k: "前の本文".into(), v: old.into() });
+            if let Some(old) = current
+                .map(|o| s(o, "body"))
+                .filter(|t| !t.is_empty() && *t != s(&payload, "body"))
+            {
+                kv.push(KbKv {
+                    k: "前の本文".into(),
+                    v: old.into(),
+                });
             }
             st.set_d_body(strs(paragraphs(s(&payload, "body"))));
         }
     }
     st.set_d_kv(model(kv));
-    st.set_d_acts(model(vec![act("cand-approve", "承認", true), act("cand-reject", "却下", false)]));
+    st.set_d_acts(model(vec![
+        act("cand-approve", "承認", true),
+        act("cand-reject", "却下", false),
+    ]));
 }
 
 fn detail_prohib(st: &KbState<'_>, p: &Value) {
@@ -475,31 +640,51 @@ fn detail_prohib(st: &KbState<'_>, p: &Value) {
     st.set_d_title(s(p, "title").into());
     st.set_d_meta(strength_label(s(p, "strength")).into());
     let origin = p.get("origin").cloned().unwrap_or(Value::Null);
-    st.set_d_body(strs(if s(p, "reason").is_empty() { vec![] } else { vec![s(p, "reason").to_string()] }));
+    st.set_d_body(strs(if s(p, "reason").is_empty() {
+        vec![]
+    } else {
+        vec![s(p, "reason").to_string()]
+    }));
     let mut kv = Vec::new();
     let cond = match_text(p.get("match").unwrap_or(&Value::Null));
     if !cond.is_empty() {
-        kv.push(KbKv { k: "条件".into(), v: cond.into() });
+        kv.push(KbKv {
+            k: "条件".into(),
+            v: cond.into(),
+        });
     }
     if !s(&origin, "quote").is_empty() {
-        kv.push(KbKv { k: "原文".into(), v: format!("「{}」", s(&origin, "quote")).into() });
+        kv.push(KbKv {
+            k: "原文".into(),
+            v: format!("「{}」", s(&origin, "quote")).into(),
+        });
     }
     st.set_d_kv(model(kv));
     let hist = hist_rows(p);
     st.set_d_hist_heading("緩和の履歴".into());
     st.set_d_hist(model(hist));
-    st.set_d_acts(model(vec![act("proh-edit", "編集", true), act("proh-retract", "撤回", false)]));
+    st.set_d_acts(model(vec![
+        act("proh-edit", "編集", true),
+        act("proh-retract", "撤回", false),
+    ]));
 }
 
 /// The last change of a page is the model's (a rejection takes it back).
 fn last_change_by_model(p: &Value) -> bool {
-    p.get("revs").and_then(Value::as_array).and_then(|a| a.last()).map(|r| s(r, "by") == "model").unwrap_or(false)
+    p.get("revs")
+        .and_then(Value::as_array)
+        .and_then(|a| a.last())
+        .map(|r| s(r, "by") == "model")
+        .unwrap_or(false)
 }
 
 /// What `inocode/kb/reject` takes out from the open sub-tab: the selected failure record or page.
 fn reject_target(k: &K, sub: i32) -> Option<(&'static str, String)> {
     match sub {
-        SUB_FAIL => usize::try_from(k.sel).ok().and_then(|i| k.failures.get(i)).map(|f| ("failureCase", s(f, "id").to_string())),
+        SUB_FAIL => usize::try_from(k.sel)
+            .ok()
+            .and_then(|i| k.failures.get(i))
+            .map(|f| ("failureCase", s(f, "id").to_string())),
         SUB_PAGES => k.sel_title.clone().map(|t| ("page", t)),
         _ => None,
     }
@@ -509,26 +694,72 @@ fn detail_page(st: &KbState<'_>, p: &Value) {
     clear_detail(st);
     st.set_has_detail(true);
     st.set_d_title(s(p, "title").into());
-    st.set_d_tags(strs(p.get("tags").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default()));
+    st.set_d_tags(strs(
+        p.get("tags")
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default(),
+    ));
     let confirmed = p.get("confirmed").and_then(Value::as_bool).unwrap_or(false);
-    let by = p.get("revs").and_then(Value::as_array).and_then(|a| a.first()).map(|r| s(r, "by")).unwrap_or("");
-    let who = if by == "model" { "AI" } else if by == "user" { "自分" } else { "" };
-    st.set_d_meta(match (who, confirmed) {
-        ("", false) => "下書き".to_string(),
-        (w, false) => format!("{w} · 下書き"),
-        (w, true) => w.to_string(),
-    }.into());
+    let by = p
+        .get("revs")
+        .and_then(Value::as_array)
+        .and_then(|a| a.first())
+        .map(|r| s(r, "by"))
+        .unwrap_or("");
+    let who = if by == "model" {
+        "AI"
+    } else if by == "user" {
+        "自分"
+    } else {
+        ""
+    };
+    st.set_d_meta(
+        match (who, confirmed) {
+            ("", false) => "下書き".to_string(),
+            (w, false) => format!("{w} · 下書き"),
+            (w, true) => w.to_string(),
+        }
+        .into(),
+    );
     st.set_d_body(strs(paragraphs(s(p, "body"))));
     let quotes: Vec<KbQuote> = p
         .get("quotes")
         .and_then(Value::as_array)
-        .map(|a| a.iter().map(|q| KbQuote { text: s(q, "text").into(), source: s(q, "sourceTitle").into(), broken: !q.get("matches").and_then(Value::as_bool).unwrap_or(true) }).collect())
+        .map(|a| {
+            a.iter()
+                .map(|q| KbQuote {
+                    text: s(q, "text").into(),
+                    source: s(q, "sourceTitle").into(),
+                    broken: !q.get("matches").and_then(Value::as_bool).unwrap_or(true),
+                })
+                .collect()
+        })
         .unwrap_or_default();
     st.set_d_quotes(model(quotes));
-    let links: Vec<String> = p.get("links").and_then(Value::as_array).map(|a| a.iter().map(|l| s(l, "title").to_string()).collect()).unwrap_or_default();
+    let links: Vec<String> = p
+        .get("links")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().map(|l| s(l, "title").to_string()).collect())
+        .unwrap_or_default();
     st.set_d_links_heading("リンク".into());
     st.set_d_links(strs(links));
-    st.set_d_backlinks(strs(p.get("backlinks").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default()));
+    st.set_d_backlinks(strs(
+        p.get("backlinks")
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default(),
+    ));
     let mut acts = vec![act("page-edit", "編集", true)];
     if last_change_by_model(p) {
         acts.push(act("reject", "却下", false));
@@ -546,50 +777,140 @@ fn render_overview(app: &AppWindow, k: &K) -> (Vec<&'static str>, Vec<Vec<i32>>)
     let mut kinds: Vec<&'static str> = Vec::new();
     let mut jumps: Vec<Vec<i32>> = Vec::new();
     // タグ
-    let tags: Vec<String> = k.index.get("tags").and_then(Value::as_array).map(|a| a.iter().map(|t| format!("#{} {}", s(t, "tag"), t.get("count").and_then(Value::as_i64).unwrap_or(0))).collect()).unwrap_or_default();
+    let tags: Vec<String> = k
+        .index
+        .get("tags")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .map(|t| {
+                    format!(
+                        "#{} {}",
+                        s(t, "tag"),
+                        t.get("count").and_then(Value::as_i64).unwrap_or(0)
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     if !tags.is_empty() {
-        sections.push(KbSection { heading: "タグ".into(), rows: ModelRc::default(), chips: strs(tags) });
+        sections.push(KbSection {
+            heading: "タグ".into(),
+            rows: ModelRc::default(),
+            chips: strs(tags),
+        });
         kinds.push("tags");
         jumps.push(vec![]);
     }
     // 有効な禁止事項
-    let active: Vec<&Value> = k.index.get("activeProhibitions").and_then(Value::as_array).map(|a| a.iter().collect()).unwrap_or_default();
+    let active: Vec<&Value> = k
+        .index
+        .get("activeProhibitions")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().collect())
+        .unwrap_or_default();
     if !active.is_empty() {
         let rows: Vec<KbRow> = active
             .iter()
-            .map(|p| row(s(p, "title"), "", if p.get("relaxed").and_then(Value::as_bool).unwrap_or(false) { "緩和中" } else { strength_label(s(p, "strength")) }, 0, false))
+            .map(|p| {
+                row(
+                    s(p, "title"),
+                    "",
+                    if p.get("relaxed").and_then(Value::as_bool).unwrap_or(false) {
+                        "緩和中"
+                    } else {
+                        strength_label(s(p, "strength"))
+                    },
+                    0,
+                    false,
+                )
+            })
             .collect();
-        sections.push(KbSection { heading: "禁止事項".into(), rows: model(rows), chips: ModelRc::default() });
+        sections.push(KbSection {
+            heading: "禁止事項".into(),
+            rows: model(rows),
+            chips: ModelRc::default(),
+        });
         kinds.push("prohib");
         jumps.push((0..active.len() as i32).collect());
     }
     // チェックリスト
-    let open: i64 = k.index.get("openChecklist").and_then(Value::as_array).map(|a| a.iter().map(|r| r.get("open").and_then(Value::as_i64).unwrap_or(0)).sum()).unwrap_or(0);
-    let total: i64 = k.index.get("openChecklist").and_then(Value::as_array).map(|a| a.iter().map(|r| r.get("total").and_then(Value::as_i64).unwrap_or(0)).sum()).unwrap_or(0);
+    let open: i64 = k
+        .index
+        .get("openChecklist")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .map(|r| r.get("open").and_then(Value::as_i64).unwrap_or(0))
+                .sum()
+        })
+        .unwrap_or(0);
+    let total: i64 = k
+        .index
+        .get("openChecklist")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .map(|r| r.get("total").and_then(Value::as_i64).unwrap_or(0))
+                .sum()
+        })
+        .unwrap_or(0);
     if total > 0 {
-        sections.push(KbSection { heading: "チェックリスト".into(), rows: model(vec![row(&format!("未了の項目 {open} 件"), "", "", 0, false)]), chips: ModelRc::default() });
+        sections.push(KbSection {
+            heading: "チェックリスト".into(),
+            rows: model(vec![row(
+                &format!("未了の項目 {open} 件"),
+                "",
+                "",
+                0,
+                false,
+            )]),
+            chips: ModelRc::default(),
+        });
         kinds.push("check");
         jumps.push(vec![0]);
     }
     // 未作成のリンク
-    let unresolved: Vec<String> = k.index.get("unresolvedLinks").and_then(Value::as_array).map(|a| a.iter().map(|l| s(l, "title").to_string()).collect()).unwrap_or_default();
+    let unresolved: Vec<String> = k
+        .index
+        .get("unresolvedLinks")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().map(|l| s(l, "title").to_string()).collect())
+        .unwrap_or_default();
     if !unresolved.is_empty() {
-        sections.push(KbSection { heading: "未作成のリンク".into(), rows: ModelRc::default(), chips: strs(unresolved) });
+        sections.push(KbSection {
+            heading: "未作成のリンク".into(),
+            rows: ModelRc::default(),
+            chips: strs(unresolved),
+        });
         kinds.push("unresolved");
         jumps.push(vec![]);
     }
     // 承認待ちの候補
     if !k.cands.is_empty() {
         let n = k.cands.len() as i32;
-        sections.push(KbSection { heading: "承認待ち".into(), rows: model(cand_rows(&k.cands, -1)), chips: ModelRc::default() });
+        sections.push(KbSection {
+            heading: "承認待ち".into(),
+            rows: model(cand_rows(&k.cands, -1)),
+            chips: ModelRc::default(),
+        });
         kinds.push("cand");
         jumps.push((0..n).collect());
     }
     // 最近の失敗の記録
-    let recent: Vec<KbRow> = k.failures.iter().take(2).map(|f| row(s(f, "title"), &cond_text(s(f, "conditions")), "", 0, false)).collect();
+    let recent: Vec<KbRow> = k
+        .failures
+        .iter()
+        .take(2)
+        .map(|f| row(s(f, "title"), &cond_text(s(f, "conditions")), "", 0, false))
+        .collect();
     if !recent.is_empty() {
         let n = recent.len() as i32;
-        sections.push(KbSection { heading: "最近の失敗の記録".into(), rows: model(recent), chips: ModelRc::default() });
+        sections.push(KbSection {
+            heading: "最近の失敗の記録".into(),
+            rows: model(recent),
+            chips: ModelRc::default(),
+        });
         kinds.push("fail");
         jumps.push((0..n).collect());
     }
@@ -618,20 +939,48 @@ fn refresh(app: &AppWindow, host: &Host) {
         render(app);
         return;
     }
-    host.rpc("kb.project", "inocode/kb/project/get", json!({ "cwd": cwd }));
+    host.rpc(
+        "kb.project",
+        "inocode/kb/project/get",
+        json!({ "cwd": cwd }),
+    );
     match sub {
         SUB_OVERVIEW => {
-            host.rpc("kb.overview", "inocode/kb/overview/read", json!({ "cwd": cwd }));
+            host.rpc(
+                "kb.overview",
+                "inocode/kb/overview/read",
+                json!({ "cwd": cwd }),
+            );
             host.rpc("kb.index", "inocode/kb/index/get", json!({ "cwd": cwd }));
-            host.rpc("kb.failures", "inocode/kb/failure/list", json!({ "cwd": cwd, "query": Value::Null, "status": Value::Null }));
-            host.rpc("kb.cands", "inocode/kb/candidate/list", json!({ "cwd": cwd }));
+            host.rpc(
+                "kb.failures",
+                "inocode/kb/failure/list",
+                json!({ "cwd": cwd, "query": Value::Null, "status": Value::Null }),
+            );
+            host.rpc(
+                "kb.cands",
+                "inocode/kb/candidate/list",
+                json!({ "cwd": cwd }),
+            );
         }
         SUB_PROHIB => {
-            host.rpc("kb.prohib", "inocode/kb/prohibition/list", json!({ "cwd": cwd, "status": "active" }));
+            host.rpc(
+                "kb.prohib",
+                "inocode/kb/prohibition/list",
+                json!({ "cwd": cwd, "status": "active" }),
+            );
         }
         SUB_FAIL => {
-            host.rpc("kb.failures", "inocode/kb/failure/list", json!({ "cwd": cwd, "query": Value::Null, "status": Value::Null }));
-            host.rpc("kb.cands", "inocode/kb/candidate/list", json!({ "cwd": cwd }));
+            host.rpc(
+                "kb.failures",
+                "inocode/kb/failure/list",
+                json!({ "cwd": cwd, "query": Value::Null, "status": Value::Null }),
+            );
+            host.rpc(
+                "kb.cands",
+                "inocode/kb/candidate/list",
+                json!({ "cwd": cwd }),
+            );
         }
         SUB_PAGES | SUB_QUOTES => {
             let tag = st.get_tag().to_string();
@@ -641,7 +990,11 @@ fn refresh(app: &AppWindow, host: &Host) {
                 "inocode/kb/page/list",
                 json!({ "cwd": cwd, "query": if st.get_query().is_empty() { Value::Null } else { json!(st.get_query().to_string()) }, "tag": if tag.is_empty() { Value::Null } else { json!(tag) }, "limit": 100, "cursor": Value::Null }),
             );
-            host.rpc("kb.tags", "inocode/kb/tag/list", json!({ "cwd": cwd, "prefix": "" }));
+            host.rpc(
+                "kb.tags",
+                "inocode/kb/tag/list",
+                json!({ "cwd": cwd, "prefix": "" }),
+            );
         }
         _ => {}
     }
@@ -678,10 +1031,22 @@ fn render_checklist(app: &AppWindow) {
 
 fn open_page(app: &AppWindow, host: &Host, title: &str) {
     K.with(|k| k.borrow_mut().sel_title = Some(title.to_string()));
-    host.rpc("kb.page", "inocode/kb/page/read", json!({ "cwd": cwd(app), "title": title }));
+    host.rpc(
+        "kb.page",
+        "inocode/kb/page/read",
+        json!({ "cwd": cwd(app), "title": title }),
+    );
 }
 
-fn begin_edit(app: &AppWindow, kind: i32, new: bool, title: &str, body: &str, reason: &str, strength: i32) {
+fn begin_edit(
+    app: &AppWindow,
+    kind: i32,
+    new: bool,
+    title: &str,
+    body: &str,
+    reason: &str,
+    strength: i32,
+) {
     let st = app.global::<KbState>();
     st.set_note("".into());
     st.set_edit_new(new);
@@ -723,7 +1088,9 @@ fn go_pages(app: &AppWindow, host: &Host, tag: &str, title: Option<&str>) {
 /// Where a registered card or a candidate leads (`target: { tab, sub, ref }` of the server): the tab, its part,
 /// and the record. Used by the cards of the chat.
 pub(crate) fn go_target(app: &AppWindow, tab: &str, sub: &str, reference: &str) {
-    let Some(host) = HOST.with(|h| h.borrow().clone()) else { return };
+    let Some(host) = HOST.with(|h| h.borrow().clone()) else {
+        return;
+    };
     let st = app.global::<KbState>();
     match (tab, sub) {
         ("knowledge", "checklist") => {
@@ -751,10 +1118,20 @@ pub(crate) fn go_target(app: &AppWindow, tab: &str, sub: &str, reference: &str) 
             render(app);
         }
         ("evidence", "pages") | ("evidence", "quotes") => {
-            go_pages(app, &host, "", if reference.is_empty() { None } else { Some(reference) });
+            go_pages(
+                app,
+                &host,
+                "",
+                if reference.is_empty() {
+                    None
+                } else {
+                    Some(reference)
+                },
+            );
         }
         _ => {
-            app.global::<crate::Tabs>().invoke_select(if tab == "knowledge" { 1 } else { 2 });
+            app.global::<crate::Tabs>()
+                .invoke_select(if tab == "knowledge" { 1 } else { 2 });
         }
     }
 }
@@ -817,7 +1194,11 @@ pub fn install(app: &AppWindow, host: &Host) {
             k.extra_sel = -1;
         });
         if sub == SUB_PAGES {
-            let title = K.with(|k| usize::try_from(i).ok().and_then(|i| k.borrow().pages.get(i).map(|p| s(p, "title").to_string())));
+            let title = K.with(|k| {
+                usize::try_from(i)
+                    .ok()
+                    .and_then(|i| k.borrow().pages.get(i).map(|p| s(p, "title").to_string()))
+            });
             if let Some(t) = title {
                 open_page(&app, &h, &t);
             }
@@ -841,7 +1222,13 @@ pub fn install(app: &AppWindow, host: &Host) {
         let Some(app) = weak.upgrade() else { return };
         let (kind, jump) = K.with(|k| {
             let k = k.borrow();
-            (k.section_kinds.get(si as usize).copied().unwrap_or(""), k.section_jumps.get(si as usize).and_then(|j| j.get(ri as usize).copied()).unwrap_or(0))
+            (
+                k.section_kinds.get(si as usize).copied().unwrap_or(""),
+                k.section_jumps
+                    .get(si as usize)
+                    .and_then(|j| j.get(ri as usize).copied())
+                    .unwrap_or(0),
+            )
         });
         let st = app.global::<KbState>();
         match kind {
@@ -851,13 +1238,17 @@ pub fn install(app: &AppWindow, host: &Host) {
                 K.with(|k| {
                     let mut k = k.borrow_mut();
                     k.sel = -1;
-                            k.extra_sel = jump;
+                    k.extra_sel = jump;
                 });
                 refresh(&app, &h);
                 render(&app);
             }
             "prohib" | "fail" => {
-                let sub = if kind == "prohib" { SUB_PROHIB } else { SUB_FAIL };
+                let sub = if kind == "prohib" {
+                    SUB_PROHIB
+                } else {
+                    SUB_FAIL
+                };
                 st.set_know_sub(sub);
                 st.set_sub(sub);
                 K.with(|k| k.borrow_mut().sel = jump);
@@ -958,7 +1349,9 @@ pub fn install(app: &AppWindow, host: &Host) {
         let Some(app) = weak.upgrade() else { return };
         let st = app.global::<KbState>();
         let target = K.with(|k| reject_target(&k.borrow(), st.get_sub()));
-        let Some((kind, id)) = target.filter(|(_, id)| !id.is_empty()) else { return };
+        let Some((kind, id)) = target.filter(|(_, id)| !id.is_empty()) else {
+            return;
+        };
         let mut params = json!({ "cwd": cwd(&app), "kind": kind, "id": id, "by": "user" });
         if !reason.trim().is_empty() {
             params["reason"] = json!(reason.trim());
@@ -976,12 +1369,26 @@ pub fn install(app: &AppWindow, host: &Host) {
     let (weak, h) = (app.as_weak(), host.clone());
     st.on_revoke(move |i| {
         let Some(app) = weak.upgrade() else { return };
-        let cur = K.with(|k| usize::try_from(k.borrow().sel).ok().and_then(|i| k.borrow().prohib.get(i).cloned()));
+        let cur = K.with(|k| {
+            usize::try_from(k.borrow().sel)
+                .ok()
+                .and_then(|i| k.borrow().prohib.get(i).cloned())
+        });
         let Some(p) = cur else { return };
-        let rels: Vec<Value> = p.get("relaxations").and_then(Value::as_array).cloned().unwrap_or_default();
+        let rels: Vec<Value> = p
+            .get("relaxations")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
         // 履歴は新しい順に出している
-        let Some(r) = rels.iter().rev().nth(i as usize) else { return };
-        h.rpc("kb.write", "inocode/kb/relaxation/revoke", json!({ "cwd": cwd(&app), "prohibitionId": s(&p, "id"), "relaxationId": s(r, "id") }));
+        let Some(r) = rels.iter().rev().nth(i as usize) else {
+            return;
+        };
+        h.rpc(
+            "kb.write",
+            "inocode/kb/relaxation/revoke",
+            json!({ "cwd": cwd(&app), "prohibitionId": s(&p, "id"), "relaxationId": s(r, "id") }),
+        );
     });
 
     let (weak, _h) = (app.as_weak(), host.clone());
@@ -1124,7 +1531,11 @@ fn write_items(app: &AppWindow, host: &Host, change: impl FnOnce(&mut Vec<Value>
         return;
     }
     change(&mut items);
-    host.rpc("kb.check.write", "inocode/kb/checklist/write", json!({ "cwd": cwd(app), "role": role, "items": items }));
+    host.rpc(
+        "kb.check.write",
+        "inocode/kb/checklist/write",
+        json!({ "cwd": cwd(app), "role": role, "items": items }),
+    );
 }
 
 /// 知識タブ・根拠タブが開かれたとき
@@ -1157,15 +1568,23 @@ pub(crate) fn render_plan(app: &AppWindow) {
             },
         })
         .collect();
-    app.global::<KbState>().set_plan(ModelRc::new(VecModel::from(rows)));
+    app.global::<KbState>()
+        .set_plan(ModelRc::new(VecModel::from(rows)));
 }
 
 pub fn event(app: &AppWindow, host: &Host, event: &Event) {
     match event {
         Event::Notify { method, params } if method == "gui/plan" => {
-            let tid = params.get("threadId").and_then(Value::as_str).map(str::to_string)
+            let tid = params
+                .get("threadId")
+                .and_then(Value::as_str)
+                .map(str::to_string)
                 .unwrap_or_else(|| crate::state::STATE.with(|s| s.borrow().active.clone()));
-            let steps = params.get("plan").and_then(Value::as_array).cloned().unwrap_or_default();
+            let steps = params
+                .get("plan")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
             PLANS.with(|p| p.borrow_mut().insert(tid, steps));
             render_plan(app);
         }
@@ -1183,7 +1602,13 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
 fn on_rpc(app: &AppWindow, host: &Host, tag: &str, result: &Result<Value, String>) {
     // INOCODE_GUI_KB_LOG=1: what the server answered (for the snapshot runs)
     if std::env::var("INOCODE_GUI_KB_LOG").is_ok() {
-        eprintln!("kb {tag}: {}", match result { Ok(v) => v.to_string().chars().take(160).collect::<String>(), Err(e) => format!("error {e}") });
+        eprintln!(
+            "kb {tag}: {}",
+            match result {
+                Ok(v) => v.to_string().chars().take(160).collect::<String>(),
+                Err(e) => format!("error {e}"),
+            }
+        );
     }
     let st = app.global::<KbState>();
     let v = match result {
@@ -1191,12 +1616,19 @@ fn on_rpc(app: &AppWindow, host: &Host, tag: &str, result: &Result<Value, String
         Err(e) => {
             match tag {
                 // 画面を開いただけの読み取りが失敗しても、何も出さない(サーバーが古いなど)
-                "kb.project" | "kb.index" | "kb.tags" | "kb.check" | "kb.cands" | "kb.failures" => {}
+                "kb.project" | "kb.index" | "kb.tags" | "kb.check" | "kb.cands" | "kb.failures" => {
+                }
                 "kb.overview.saved" | "kb.page.saved" | "kb.prohib.saved" => show_error(app, e),
                 _ => show_error(app, e),
             }
-            if tag == "kb.overview.saved" && (e.contains("-32010") || e.to_lowercase().contains("conflict")) {
-                host.rpc("kb.overview", "inocode/kb/overview/read", json!({ "cwd": cwd(app) }));
+            if tag == "kb.overview.saved"
+                && (e.contains("-32010") || e.to_lowercase().contains("conflict"))
+            {
+                host.rpc(
+                    "kb.overview",
+                    "inocode/kb/overview/read",
+                    json!({ "cwd": cwd(app) }),
+                );
             }
             return;
         }
@@ -1218,9 +1650,17 @@ fn on_rpc(app: &AppWindow, host: &Host, tag: &str, result: &Result<Value, String
         "kb.prohib" => {
             K.with(|k| {
                 let mut k = k.borrow_mut();
-                k.prohib = v.get("prohibitions").and_then(Value::as_array).cloned().unwrap_or_default();
+                k.prohib = v
+                    .get("prohibitions")
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default();
                 if let Some(r) = k.pending_ref.clone() {
-                    if let Some(i) = k.prohib.iter().position(|p| s(p, "id") == r || s(p, "title") == r) {
+                    if let Some(i) = k
+                        .prohib
+                        .iter()
+                        .position(|p| s(p, "id") == r || s(p, "title") == r)
+                    {
                         k.sel = i as i32;
                         k.pending_ref = None;
                     }
@@ -1235,13 +1675,21 @@ fn on_rpc(app: &AppWindow, host: &Host, tag: &str, result: &Result<Value, String
         "kb.cands" => {
             K.with(|k| {
                 let mut k = k.borrow_mut();
-                k.cands = v.get("candidates").and_then(Value::as_array).cloned().unwrap_or_default();
+                k.cands = v
+                    .get("candidates")
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default();
                 if k.extra_sel >= 0 && (k.extra_sel as usize) >= k.cands.len() {
                     k.extra_sel = -1;
                 }
                 // the card named a candidate
                 if let Some(r) = k.pending_ref.clone() {
-                    if let Some(i) = k.cands.iter().position(|c| s(c, "title") == r || s(c, "id") == r) {
+                    if let Some(i) = k
+                        .cands
+                        .iter()
+                        .position(|c| s(c, "title") == r || s(c, "id") == r)
+                    {
                         k.extra_sel = i as i32;
                         k.sel = -1;
                         k.pending_ref = None;
@@ -1253,9 +1701,17 @@ fn on_rpc(app: &AppWindow, host: &Host, tag: &str, result: &Result<Value, String
         "kb.failures" => {
             K.with(|k| {
                 let mut k = k.borrow_mut();
-                k.failures = v.get("failures").and_then(Value::as_array).cloned().unwrap_or_default();
+                k.failures = v
+                    .get("failures")
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default();
                 if let Some(r) = k.pending_ref.clone() {
-                    if let Some(i) = k.failures.iter().position(|f| s(f, "title") == r || s(f, "id") == r) {
+                    if let Some(i) = k
+                        .failures
+                        .iter()
+                        .position(|f| s(f, "title") == r || s(f, "id") == r)
+                    {
                         k.sel = i as i32;
                         k.extra_sel = -1;
                         k.pending_ref = None;
@@ -1268,9 +1724,17 @@ fn on_rpc(app: &AppWindow, host: &Host, tag: &str, result: &Result<Value, String
             render(app);
         }
         "kb.pages" => {
-            let pages = v.get("pages").and_then(Value::as_array).cloned().unwrap_or_default();
+            let pages = v
+                .get("pages")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
             let sub = st.get_sub();
-            let titles: Vec<String> = pages.iter().take(if sub == SUB_QUOTES { QUOTE_PAGES } else { 1 }).map(|p| s(p, "title").to_string()).collect();
+            let titles: Vec<String> = pages
+                .iter()
+                .take(if sub == SUB_QUOTES { QUOTE_PAGES } else { 1 })
+                .map(|p| s(p, "title").to_string())
+                .collect();
             let first = pages.first().map(|p| s(p, "title").to_string());
             let none_open = K.with(|k| k.borrow().sel_title.is_none());
             K.with(|k| k.borrow_mut().pages = pages);
@@ -1282,7 +1746,11 @@ fn on_rpc(app: &AppWindow, host: &Host, tag: &str, result: &Result<Value, String
             // 引用の一覧は、ページを読んで引用を集める
             if sub == SUB_QUOTES {
                 for t in titles {
-                    host.rpc("kb.page", "inocode/kb/page/read", json!({ "cwd": cwd(app), "title": t }));
+                    host.rpc(
+                        "kb.page",
+                        "inocode/kb/page/read",
+                        json!({ "cwd": cwd(app), "title": t }),
+                    );
                 }
             }
             if sub == SUB_QUOTES {
@@ -1296,7 +1764,13 @@ fn on_rpc(app: &AppWindow, host: &Host, tag: &str, result: &Result<Value, String
             render(app);
         }
         "kb.tags" => {
-            K.with(|k| k.borrow_mut().tags = v.get("tags").and_then(Value::as_array).map(|a| a.iter().map(|t| s(t, "tag").to_string()).collect()).unwrap_or_default());
+            K.with(|k| {
+                k.borrow_mut().tags = v
+                    .get("tags")
+                    .and_then(Value::as_array)
+                    .map(|a| a.iter().map(|t| s(t, "tag").to_string()).collect())
+                    .unwrap_or_default()
+            });
             render(app);
         }
         "kb.page" => {
@@ -1313,11 +1787,24 @@ fn on_rpc(app: &AppWindow, host: &Host, tag: &str, result: &Result<Value, String
         "kb.check" => {
             K.with(|k| {
                 let mut k = k.borrow_mut();
-                k.roles = v.get("roles").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default();
+                k.roles = v
+                    .get("roles")
+                    .and_then(Value::as_array)
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(Value::as_str)
+                            .map(str::to_string)
+                            .collect()
+                    })
+                    .unwrap_or_default();
                 if k.role.is_empty() || !k.roles.contains(&k.role) {
                     k.role = k.roles.first().cloned().unwrap_or_default();
                 }
-                k.items = v.get("items").and_then(Value::as_array).cloned().unwrap_or_default();
+                k.items = v
+                    .get("items")
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default();
             });
             render_checklist(app);
         }
@@ -1335,7 +1822,11 @@ fn on_rpc(app: &AppWindow, host: &Host, tag: &str, result: &Result<Value, String
             refresh(app, host);
         }
         "kb.page.saved" => {
-            let errors = v.get("quoteErrors").and_then(Value::as_array).map(|a| a.len()).unwrap_or(0);
+            let errors = v
+                .get("quoteErrors")
+                .and_then(Value::as_array)
+                .map(|a| a.len())
+                .unwrap_or(0);
             st.set_edit_kind(0);
             if errors > 0 {
                 st.set_note(format!("原資料の本文に無い引用が {errors} 件あります").into());
@@ -1359,33 +1850,50 @@ mod tests {
     use super::*;
 
     fn fixture(name: &str) -> Value {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/contract").join(name);
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/contract")
+            .join(name);
         let v: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
         v["response"].clone()
     }
 
     #[test]
     fn prohibitions_show_strength_and_relaxation_without_ids() {
-        let list = fixture("kb-prohibition-list.json").get("prohibitions").and_then(Value::as_array).cloned().unwrap();
+        let list = fixture("kb-prohibition-list.json")
+            .get("prohibitions")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap();
         let rows = prohib_rows(&list, 0);
         assert_eq!(rows[0].title.as_str(), "プロセスを名前で止めない");
         // a relaxation that is active now: the row says so instead of the strength
         assert_eq!(rows[0].end.as_str(), "緩和中");
         assert!(rows[0].selected);
-        assert!(!rows.iter().any(|r| r.title.contains("proh-") || r.sub.contains("proh-")));
+        assert!(!rows
+            .iter()
+            .any(|r| r.title.contains("proh-") || r.sub.contains("proh-")));
         let h = hist_rows(&list[0]);
         assert_eq!(h.len(), 1);
         assert!(h[0].can_revoke);
-        assert!(h[0].text.contains("この app だけは名前で止めていい") || h[0].text.starts_with('「'));
+        assert!(
+            h[0].text.contains("この app だけは名前で止めていい") || h[0].text.starts_with('「')
+        );
         assert!(h[0].meta.contains("この依頼の間"));
         assert!(!h[0].meta.contains("allowOnly") && !h[0].meta.contains("request"));
     }
 
     #[test]
     fn page_bodies_drop_quote_lines_and_split_paragraphs() {
-        let body = "#設計\n[WAL の設定] を参照。\n\n> quote:src_0001: database is locked\n次の段落\n";
+        let body =
+            "#設計\n[WAL の設定] を参照。\n\n> quote:src_0001: database is locked\n次の段落\n";
         let p = paragraphs(body);
-        assert_eq!(p, vec!["#設計\n[WAL の設定] を参照。".to_string(), "次の段落".to_string()]);
+        assert_eq!(
+            p,
+            vec![
+                "#設計\n[WAL の設定] を参照。".to_string(),
+                "次の段落".to_string()
+            ]
+        );
         assert!(paragraphs("").is_empty());
     }
 
@@ -1400,7 +1908,11 @@ mod tests {
 
     #[test]
     fn page_rows_mark_unconfirmed_pages() {
-        let pages = fixture("kb-page-list.json").get("pages").and_then(Value::as_array).cloned().unwrap();
+        let pages = fixture("kb-page-list.json")
+            .get("pages")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap();
         let rows = page_rows(&pages, &None);
         assert_eq!(rows[0].end.as_str(), "下書き");
         assert_eq!(rows[0].end_tone, 0);
@@ -1411,7 +1923,11 @@ mod tests {
 
     #[test]
     fn checklist_rows_say_self_reports_and_lock_machine_items() {
-        let items = fixture("kb-checklist-list.json").get("items").and_then(Value::as_array).cloned().unwrap();
+        let items = fixture("kb-checklist-list.json")
+            .get("items")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap();
         let r = check_row(&items[0]);
         assert!(r.done);
         assert!(!r.can_toggle, "機械が付ける項目は本人が外せない");
@@ -1422,10 +1938,16 @@ mod tests {
 
     #[test]
     fn list_lines_stay_one_line() {
-        let r = row("一行目
-二行目	三行目", "  a   b
+        let r = row(
+            "一行目
+二行目	三行目",
+            "  a   b
 
-c ", "", 0, false);
+c ",
+            "",
+            0,
+            false,
+        );
         assert_eq!(r.title.as_str(), "一行目 二行目 三行目");
         assert_eq!(r.sub.as_str(), "a b c");
     }
@@ -1438,31 +1960,50 @@ c ", "", 0, false);
         let new = json!({ "conditions": "unknown", "attempted": "adb shell", "outcome": "exit 1", "avoid": "使わない" });
         let f = failure_fields(&new, None);
         assert_eq!(f[0], ("条件", "不明".to_string()));
-        assert!(f.iter().any(|(k, v)| *k == "実行したこと" && v == "adb shell"));
+        assert!(f
+            .iter()
+            .any(|(k, v)| *k == "実行したこと" && v == "adb shell"));
         let old = json!({ "conditions": "fastboot の最中", "attempted": "adb shell", "outcome": "exit 2" });
         let d = failure_fields(&new, Some(&old));
-        assert!(d.iter().any(|(k, v)| *k == "条件" && v == "fastboot の最中
+        assert!(d.iter().any(|(k, v)| *k == "条件"
+            && v == "fastboot の最中
 → 不明"));
-        assert!(d.iter().any(|(k, v)| *k == "結果" && v == "exit 2
+        assert!(d.iter().any(|(k, v)| *k == "結果"
+            && v == "exit 2
 → exit 1"));
         // what did not change is shown once
-        assert!(d.iter().any(|(k, v)| *k == "実行したこと" && v == "adb shell"));
+        assert!(d
+            .iter()
+            .any(|(k, v)| *k == "実行したこと" && v == "adb shell"));
         // a record without any condition is not left blank
-        assert_eq!(failure_fields(&json!({}), None)[0], ("条件", "不明".to_string()));
+        assert_eq!(
+            failure_fields(&json!({}), None)[0],
+            ("条件", "不明".to_string())
+        );
     }
 
     #[test]
     fn candidates_are_listed_with_their_kind() {
-        let list = fixture("kb-candidate-list.json").get("candidates").and_then(Value::as_array).cloned().unwrap();
+        let list = fixture("kb-candidate-list.json")
+            .get("candidates")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap();
         let rows = cand_rows(&list, 0);
         assert_eq!(rows[0].sub.as_str(), "チェックリストの項目");
         assert_eq!(rows[0].end.as_str(), "承認待ち");
-        assert_eq!(cand_kind_label(&json!({ "kind": "failureCase", "op": "update" })), "失敗の記録 · 更新の提案");
+        assert_eq!(
+            cand_kind_label(&json!({ "kind": "failureCase", "op": "update" })),
+            "失敗の記録 · 更新の提案"
+        );
     }
 
     #[test]
     fn stamps_and_match_texts_are_short() {
         assert_eq!(stamp("2026-11-12T03:10:00Z"), "2026-11-12 03:10");
-        assert_eq!(match_text(&json!({ "commands": ["re:taskkill", "pkill"] })), "taskkill、pkill");
+        assert_eq!(
+            match_text(&json!({ "commands": ["re:taskkill", "pkill"] })),
+            "taskkill、pkill"
+        );
     }
 }

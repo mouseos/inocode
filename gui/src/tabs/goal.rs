@@ -40,7 +40,11 @@ pub fn install(app: &AppWindow, host: &Host) {
         if request.is_empty() {
             return;
         }
-        h.rpc(TAG_RESOLVE, "inocode/goal/resolveEdit", json!({ "threadId": thread, "requestId": request, "approve": approve }));
+        h.rpc(
+            TAG_RESOLVE,
+            "inocode/goal/resolveEdit",
+            json!({ "threadId": thread, "requestId": request, "approve": approve }),
+        );
     });
     app.global::<GoalState>().on_evidence_close({
         let app = app.as_weak();
@@ -81,8 +85,16 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
                 app.global::<GoalState>().set_evidence_open(false);
             }
             if !id.is_empty() {
-                host.rpc(TAG_PENDING, "inocode/goal/pendingEdit", json!({ "threadId": id }));
-                host.rpc(TAG_EVIDENCE, "inocode/goal/completionEvidence", json!({ "threadId": id }));
+                host.rpc(
+                    TAG_PENDING,
+                    "inocode/goal/pendingEdit",
+                    json!({ "threadId": id }),
+                );
+                host.rpc(
+                    TAG_EVIDENCE,
+                    "inocode/goal/completionEvidence",
+                    json!({ "threadId": id }),
+                );
             }
         }
         Event::Notify { method, params } if method == "inocode/goal/editRequested" => {
@@ -117,7 +129,11 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
                 // the request was replaced by a newer one: ask for the one that waits now
                 let thread = D.with(|d| d.borrow().thread_id.clone());
                 if !thread.is_empty() {
-                    host.rpc(TAG_PENDING, "inocode/goal/pendingEdit", json!({ "threadId": thread }));
+                    host.rpc(
+                        TAG_PENDING,
+                        "inocode/goal/pendingEdit",
+                        json!({ "threadId": thread }),
+                    );
                 }
             }
         }
@@ -141,7 +157,9 @@ fn clear_edit(app: &AppWindow) {
     });
     let gs = app.global::<GoalState>();
     gs.set_edit_open(false);
-    gs.set_edit_diff(ModelRc::from(Rc::new(VecModel::from(Vec::<DiffRow>::new()))));
+    gs.set_edit_diff(ModelRc::from(Rc::new(
+        VecModel::from(Vec::<DiffRow>::new()),
+    )));
 }
 
 fn lines(v: Vec<GoalLine>) -> ModelRc<GoalLine> {
@@ -149,7 +167,10 @@ fn lines(v: Vec<GoalLine>) -> ModelRc<GoalLine> {
 }
 
 fn line(text: impl Into<String>, kind: i32) -> GoalLine {
-    GoalLine { text: text.into().into(), kind }
+    GoalLine {
+        text: text.into().into(),
+        kind,
+    }
 }
 
 fn show_edit(app: &AppWindow, r: &Value) {
@@ -164,7 +185,10 @@ fn show_edit(app: &AppWindow, r: &Value) {
     });
     let gs = app.global::<GoalState>();
     gs.set_edit_reason(format!("理由(モデルの主張): {}", s(r, "reason")).into());
-    let rows = crate::diff_rows::rows(&unified_diff(s(r, "currentObjective"), s(r, "newObjective")));
+    let rows = crate::diff_rows::rows(&unified_diff(
+        s(r, "currentObjective"),
+        s(r, "newObjective"),
+    ));
     gs.set_edit_diff(ModelRc::from(Rc::new(VecModel::from(rows))));
     gs.set_edit_meta(usage_line(r).into());
     gs.set_edit_open(true);
@@ -179,32 +203,50 @@ pub fn unified_diff(current: &str, new: &str) -> String {
     let mut t = vec![vec![0usize; b.len() + 1]; a.len() + 1];
     for i in (0..a.len()).rev() {
         for j in (0..b.len()).rev() {
-            t[i][j] = if a[i] == b[j] { t[i + 1][j + 1] + 1 } else { t[i + 1][j].max(t[i][j + 1]) };
+            t[i][j] = if a[i] == b[j] {
+                t[i + 1][j + 1] + 1
+            } else {
+                t[i + 1][j].max(t[i][j + 1])
+            };
         }
     }
     let (mut i, mut j) = (0, 0);
     let mut body = String::new();
     while i < a.len() || j < b.len() {
         if i < a.len() && j < b.len() && a[i] == b[j] {
-            body.push_str(&format!(" {}
-", a[i]));
+            body.push_str(&format!(
+                " {}
+",
+                a[i]
+            ));
             i += 1;
             j += 1;
         } else if i < a.len() && (j >= b.len() || t[i + 1][j] >= t[i][j + 1]) {
-            body.push_str(&format!("-{}
-", a[i]));
+            body.push_str(&format!(
+                "-{}
+",
+                a[i]
+            ));
             i += 1;
         } else {
-            body.push_str(&format!("+{}
-", b[j]));
+            body.push_str(&format!(
+                "+{}
+",
+                b[j]
+            ));
             j += 1;
         }
     }
-    format!("diff --git a/目標 b/目標
+    format!(
+        "diff --git a/目標 b/目標
 --- a/目標
 +++ b/目標
 @@ -1,{} +1,{} @@
-{}", a.len(), b.len(), body)
+{}",
+        a.len(),
+        b.len(),
+        body
+    )
 }
 
 fn status_label(st: &str) -> &str {
@@ -284,16 +326,33 @@ fn outcome_label(o: &str) -> &str {
 }
 
 fn show_evidence(app: &AppWindow, e: &Value) {
-    let key = format!("{}{}", s(e, "goalId"), e.get("recordedAt").and_then(Value::as_i64).unwrap_or(0));
+    let key = format!(
+        "{}{}",
+        s(e, "goalId"),
+        e.get("recordedAt").and_then(Value::as_i64).unwrap_or(0)
+    );
     if D.with(|d| d.borrow().closed.contains(&key)) {
         return;
     }
     D.with(|d| d.borrow_mut().shown = key);
     // what the model said, in its own words
     let mut claims: Vec<GoalLine> = Vec::new();
-    for r in e.get("requirements").and_then(Value::as_array).into_iter().flatten() {
-        claims.push(line(format!("{} — {}", s(r, "requirement"), claim_label(s(r, "claim"))), 3));
-        for ev in r.get("evidence").and_then(Value::as_array).into_iter().flatten() {
+    for r in e
+        .get("requirements")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        claims.push(line(
+            format!("{} — {}", s(r, "requirement"), claim_label(s(r, "claim"))),
+            3,
+        ));
+        for ev in r
+            .get("evidence")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
             let mut t = format!("{}  {}", kind_label(s(ev, "kind")), s(ev, "detail"));
             if let Some(code) = ev.get("exitCode").and_then(Value::as_i64) {
                 t.push_str(&format!("  終了コード {code}"));
@@ -303,14 +362,24 @@ fn show_evidence(app: &AppWindow, e: &Value) {
     }
     // what the host saw
     let mut facts: Vec<GoalLine> = Vec::new();
-    for f in e.get("hostFacts").and_then(Value::as_array).into_iter().flatten() {
+    for f in e
+        .get("hostFacts")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
         let ok = f.get("success").and_then(Value::as_bool);
         let result = match ok {
             Some(true) => format!("{} · 成功", outcome_label(s(f, "outcome"))),
             Some(false) => format!("{} · 失敗", outcome_label(s(f, "outcome"))),
             None => outcome_label(s(f, "outcome")).to_string(),
         };
-        let mut t = format!("{}  {}  {}", kind_label(s(f, "kind")), s(f, "detail"), result);
+        let mut t = format!(
+            "{}  {}  {}",
+            kind_label(s(f, "kind")),
+            s(f, "detail"),
+            result
+        );
         if let Some(code) = f.get("exitCode").and_then(Value::as_i64) {
             t.push_str(&format!("  終了コード {code}"));
         }

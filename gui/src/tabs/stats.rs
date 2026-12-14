@@ -80,23 +80,34 @@ fn pct_label(p: f64) -> String {
 }
 
 fn pct_of(v: Option<&Value>, k: &str) -> String {
-    v.and_then(|v| num(v, k)).map(pct_label).unwrap_or_else(|| "—".into())
+    v.and_then(|v| num(v, k))
+        .map(pct_label)
+        .unwrap_or_else(|| "—".into())
 }
 
 fn speed_label(v: Option<f64>) -> String {
-    v.map(|s| format!("{}", s.round() as i64)).unwrap_or_else(|| "—".into())
+    v.map(|s| format!("{}", s.round() as i64))
+        .unwrap_or_else(|| "—".into())
 }
 
 /// 100 万トークンあたりの枠の消費。サンプルが少ない(insufficient か null)ときは「データが足りない」。
 fn per_million_label(m: &Value) -> String {
     let q = m.get("quotaPerMillion").filter(|q| q.is_object());
-    if m.get("insufficient").and_then(Value::as_bool).unwrap_or(false) || q.is_none() {
+    if m.get("insufficient")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+        || q.is_none()
+    {
         return "100万トークンあたり: データ不足".into();
     }
     let q = q.unwrap();
     let one = |k: &str| {
         let w = q.get(k);
-        format!("{} / {}", pct_of(w, "primaryPercent"), pct_of(w, "secondaryPercent"))
+        format!(
+            "{} / {}",
+            pct_of(w, "primaryPercent"),
+            pct_of(w, "secondaryPercent")
+        )
     };
     format!(
         "100万トークンあたり(5時間 / 週)  入力 {}  キャッシュ {}  出力 {}",
@@ -107,17 +118,27 @@ fn per_million_label(m: &Value) -> String {
 }
 
 fn model_names(summary: &Value) -> Vec<String> {
-    summary.get("models").and_then(Value::as_array).map(|a| a.iter().map(|m| str_of(m, "model").to_string()).collect()).unwrap_or_default()
+    summary
+        .get("models")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().map(|m| str_of(m, "model").to_string()).collect())
+        .unwrap_or_default()
 }
 
 /// summary -> 表の行
 fn model_rows(summary: &Value, selected: &str) -> Vec<StatsModel> {
-    let Some(models) = summary.get("models").and_then(Value::as_array) else { return vec![] };
+    let Some(models) = summary.get("models").and_then(Value::as_array) else {
+        return vec![];
+    };
     models
         .iter()
         .map(|m| {
             let t = m.get("tokens");
-            let tok = |k: &str| t.and_then(|t| num(t, k)).map(tokens_label).unwrap_or_else(|| "—".into());
+            let tok = |k: &str| {
+                t.and_then(|t| num(t, k))
+                    .map(tokens_label)
+                    .unwrap_or_else(|| "—".into())
+            };
             let q = m.get("quotaUsed");
             let name = str_of(m, "model");
             StatsModel {
@@ -146,7 +167,10 @@ fn hour_bars(hourly: &Value, model: &str) -> Vec<StatsBar> {
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
-    let max = hours.iter().filter_map(|h| num(h, "avgTokensPerSecond")).fold(0.0_f64, f64::max);
+    let max = hours
+        .iter()
+        .filter_map(|h| num(h, "avgTokensPerSecond"))
+        .fold(0.0_f64, f64::max);
     hours
         .iter()
         .map(|h| {
@@ -154,8 +178,16 @@ fn hour_bars(hourly: &Value, model: &str) -> Vec<StatsBar> {
             let samples = h.get("samples").and_then(Value::as_i64).unwrap_or(0);
             let avg = num(h, "avgTokensPerSecond");
             StatsBar {
-                top: avg.map(|a| format!("{}", a.round() as i64)).unwrap_or_default().into(),
-                label: if hour % 6 == 0 { format!("{hour}時") } else { String::new() }.into(),
+                top: avg
+                    .map(|a| format!("{}", a.round() as i64))
+                    .unwrap_or_default()
+                    .into(),
+                label: if hour % 6 == 0 {
+                    format!("{hour}時")
+                } else {
+                    String::new()
+                }
+                .into(),
                 sub: "".into(),
                 ratio: match avg {
                     Some(a) if max > 0.0 && samples > 0 => (a / max) as f32,
@@ -170,11 +202,22 @@ fn hour_bars(hourly: &Value, model: &str) -> Vec<StatsBar> {
 /// daily(各日の models[])から、そのモデルの日ごとの棒(5時間枠の消費)。下に日付と、そのモデルの tok/s。
 /// そのモデルを使わなかった日は棒なし。
 fn day_bars(daily: &Value, model: &str) -> Vec<StatsBar> {
-    let days = daily.get("days").and_then(Value::as_array).cloned().unwrap_or_default();
+    let days = daily
+        .get("days")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
     let entry = |d: &Value| -> Option<Value> {
-        d.get("models").and_then(Value::as_array).and_then(|a| a.iter().find(|m| str_of(m, "model") == model)).cloned()
+        d.get("models")
+            .and_then(Value::as_array)
+            .and_then(|a| a.iter().find(|m| str_of(m, "model") == model))
+            .cloned()
     };
-    let max = days.iter().filter_map(|d| entry(d)).filter_map(|m| num(&m, "quotaPrimaryPercent")).fold(0.0_f64, f64::max);
+    let max = days
+        .iter()
+        .filter_map(|d| entry(d))
+        .filter_map(|m| num(&m, "quotaPrimaryPercent"))
+        .fold(0.0_f64, f64::max);
     days.iter()
         .map(|d| {
             let date = str_of(d, "date");
@@ -183,7 +226,12 @@ fn day_bars(daily: &Value, model: &str) -> Vec<StatsBar> {
             StatsBar {
                 top: q.map(pct_label).unwrap_or_default().into(),
                 label: date.get(5..).unwrap_or(date).into(),
-                sub: m.as_ref().and_then(|m| num(m, "avgTokensPerSecond")).map(|s| format!("{} tok/s", s.round() as i64)).unwrap_or_default().into(),
+                sub: m
+                    .as_ref()
+                    .and_then(|m| num(m, "avgTokensPerSecond"))
+                    .map(|s| format!("{} tok/s", s.round() as i64))
+                    .unwrap_or_default()
+                    .into(),
                 ratio: match q {
                     Some(q) if max > 0.0 => (q / max) as f32,
                     _ => 0.0,
@@ -196,23 +244,41 @@ fn day_bars(daily: &Value, model: &str) -> Vec<StatsBar> {
 
 /// 入力欄の数 ("1,200" "" など) -> トークン数。空は 0。
 fn parse_count(text: &str) -> Result<i64, String> {
-    let t: String = text.chars().filter(|c| !c.is_whitespace() && *c != ',').collect();
+    let t: String = text
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != ',')
+        .collect();
     if t.is_empty() {
         return Ok(0);
     }
-    t.parse::<i64>().ok().filter(|n| *n >= 0).ok_or_else(|| format!("「{text}」は数値として認識できません"))
+    t.parse::<i64>()
+        .ok()
+        .filter(|n| *n >= 0)
+        .ok_or_else(|| format!("「{text}」は数値として認識できません"))
 }
 
 /// 見積もりの入力 -> estimate のパラメータ
-fn estimate_params(model: &str, days: i64, uncached: &str, cached: &str, output: &str) -> Result<Value, String> {
+fn estimate_params(
+    model: &str,
+    days: i64,
+    uncached: &str,
+    cached: &str,
+    output: &str,
+) -> Result<Value, String> {
     if model.is_empty() {
         return Err("モデルを選んでください".into());
     }
-    let (u, c, o) = (parse_count(uncached)?, parse_count(cached)?, parse_count(output)?);
+    let (u, c, o) = (
+        parse_count(uncached)?,
+        parse_count(cached)?,
+        parse_count(output)?,
+    );
     if u + c + o == 0 {
         return Err("トークン数を入力してください".into());
     }
-    Ok(json!({ "model": model, "days": days, "tokens": { "uncachedInput": u, "cachedInput": c, "output": o } }))
+    Ok(
+        json!({ "model": model, "days": days, "tokens": { "uncachedInput": u, "cachedInput": c, "output": o } }),
+    )
 }
 
 fn seconds_label(secs: f64) -> String {
@@ -228,23 +294,41 @@ fn seconds_label(secs: f64) -> String {
 /// What rose in the windows without tokens of this device: "他の端末の使用 5時間枠 +1.5% · 週枠 +0.2%".
 /// Empty when it is nothing or the server does not say.
 fn elsewhere_label(summary: &Value) -> String {
-    let Some(e) = summary.get("usedElsewhere").filter(|e| e.is_object()) else { return String::new() };
+    let Some(e) = summary.get("usedElsewhere").filter(|e| e.is_object()) else {
+        return String::new();
+    };
     let p = num(e, "primaryPercent").unwrap_or(0.0);
     let w = num(e, "secondaryPercent").unwrap_or(0.0);
     if p <= 0.0 && w <= 0.0 {
         return String::new();
     }
-    format!("他のデバイスでの使用 5時間枠 +{} · 週枠 +{}", pct_label(p), pct_label(w))
+    format!(
+        "他のデバイスでの使用 5時間枠 +{} · 週枠 +{}",
+        pct_label(p),
+        pct_label(w)
+    )
 }
 
 pub(crate) fn estimate_label(v: &Value) -> String {
-    if v.get("insufficient").and_then(Value::as_bool).unwrap_or(false) {
+    if v.get("insufficient")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+    {
         return "データ不足".into();
     }
-    let p = num(v, "primaryPercent").map(pct_label).unwrap_or_else(|| "—".into());
-    let w = num(v, "secondaryPercent").map(pct_label).unwrap_or_else(|| "—".into());
-    let t = num(v, "seconds").map(seconds_label).unwrap_or_else(|| "—".into());
-    if v.get("upperBound").and_then(Value::as_bool).unwrap_or(false) {
+    let p = num(v, "primaryPercent")
+        .map(pct_label)
+        .unwrap_or_else(|| "—".into());
+    let w = num(v, "secondaryPercent")
+        .map(pct_label)
+        .unwrap_or_else(|| "—".into());
+    let t = num(v, "seconds")
+        .map(seconds_label)
+        .unwrap_or_else(|| "—".into());
+    if v.get("upperBound")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+    {
         // other devices may be in it: it is at most this
         return format!("5時間枠 約 {p} まで、週枠 約 {w} まで、{t}");
     }
@@ -260,8 +344,16 @@ fn seed_progress(p: &Value) -> (f32, String, bool) {
     if done {
         return (1.0, format!("インポート完了 · {added} 件"), true);
     }
-    let ratio = if total > 0 { (finished as f32 / total as f32).clamp(0.0, 1.0) } else { 0.0 };
-    (ratio, format!("{finished} / {total} ファイル · {added} 件"), false)
+    let ratio = if total > 0 {
+        (finished as f32 / total as f32).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    (
+        ratio,
+        format!("{finished} / {total} ファイル · {added} 件"),
+        false,
+    )
 }
 
 // ------------------------------------------------------------------ screen
@@ -271,16 +363,32 @@ fn days_of(app: &AppWindow) -> i64 {
 }
 
 fn refresh(app: &AppWindow, host: &Host) {
-    host.rpc(TAG_SUMMARY, "inocode/stats/summary", json!({ "days": days_of(app), "model": Value::Null, "provider": Value::Null }));
-    host.rpc(TAG_HOURLY, "inocode/stats/hourly", json!({ "days": days_of(app), "model": Value::Null }));
-    host.rpc(TAG_DAILY, "inocode/stats/daily", json!({ "days": DAILY_DAYS }));
+    host.rpc(
+        TAG_SUMMARY,
+        "inocode/stats/summary",
+        json!({ "days": days_of(app), "model": Value::Null, "provider": Value::Null }),
+    );
+    host.rpc(
+        TAG_HOURLY,
+        "inocode/stats/hourly",
+        json!({ "days": days_of(app), "model": Value::Null }),
+    );
+    host.rpc(
+        TAG_DAILY,
+        "inocode/stats/daily",
+        json!({ "days": DAILY_DAYS }),
+    );
     // The speed of the turns of the open thread (the past ones too).
     let thread = crate::state::STATE.with(|s| s.borrow().active.clone());
     if thread.is_empty() {
         S.with(|s| s.borrow_mut().turns.clear());
         render_turns(app);
     } else {
-        host.rpc(TAG_TURNS, "inocode/stats/turns", json!({ "threadId": thread, "limit": TURNS_SHOWN }));
+        host.rpc(
+            TAG_TURNS,
+            "inocode/stats/turns",
+            json!({ "threadId": thread, "limit": TURNS_SHOWN }),
+        );
     }
 }
 
@@ -298,8 +406,16 @@ fn turn_bars(turns: &[Value]) -> Vec<StatsBar> {
         .enumerate()
         .skip(first)
         .map(|(i, v)| StatsBar {
-            top: v.map(|a| format!("{}", a.round() as i64)).unwrap_or_default().into(),
-            label: if (i + 1) % 5 == 0 || i == first { format!("{}", i + 1) } else { String::new() }.into(),
+            top: v
+                .map(|a| format!("{}", a.round() as i64))
+                .unwrap_or_default()
+                .into(),
+            label: if (i + 1) % 5 == 0 || i == first {
+                format!("{}", i + 1)
+            } else {
+                String::new()
+            }
+            .into(),
             sub: "".into(),
             ratio: match v {
                 Some(a) if max > 0.0 => (*a / max) as f32,
@@ -341,10 +457,22 @@ fn catalog() -> Vec<(String, String)> {
     crate::state::STATE.with(|st| {
         let st = st.borrow();
         let mut v: Vec<(String, String)> = Vec::new();
-        let all = st.provider_models.values().flatten().chain(st.models.iter()).chain(st.extra.iter());
+        let all = st
+            .provider_models
+            .values()
+            .flatten()
+            .chain(st.models.iter())
+            .chain(st.extra.iter());
         for m in all {
             if !v.iter().any(|(id, _)| *id == m.id) {
-                v.push((m.id.clone(), if m.name.is_empty() { m.id.clone() } else { m.name.clone() }));
+                v.push((
+                    m.id.clone(),
+                    if m.name.is_empty() {
+                        m.id.clone()
+                    } else {
+                        m.name.clone()
+                    },
+                ));
             }
         }
         v
@@ -377,7 +505,10 @@ fn render_models(app: &AppWindow) {
             {
                 let mut rows = model_rows(&known, &selected);
                 for r in rows.iter_mut() {
-                    if let Some((_, n)) = catalog.iter().find(|(id, _)| id.as_str() == r.name.as_str()) {
+                    if let Some((_, n)) = catalog
+                        .iter()
+                        .find(|(id, _)| id.as_str() == r.name.as_str())
+                    {
                         r.label = n.as_str().into();
                     }
                 }
@@ -385,7 +516,10 @@ fn render_models(app: &AppWindow) {
             },
             selected,
             names,
-            s.summary.get("quotaIsUpperBound").and_then(Value::as_bool).unwrap_or(false),
+            s.summary
+                .get("quotaIsUpperBound")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
             elsewhere_label(&s.summary),
         )
     });
@@ -429,7 +563,13 @@ pub fn install(app: &AppWindow, host: &Host) {
     st.on_estimate(move || {
         let Some(app) = weak.upgrade() else { return };
         let st = app.global::<StatsState>();
-        match estimate_params(&st.get_est_model(), days_of(&app), &st.get_est_uncached(), &st.get_est_cached(), &st.get_est_output()) {
+        match estimate_params(
+            &st.get_est_model(),
+            days_of(&app),
+            &st.get_est_uncached(),
+            &st.get_est_cached(),
+            &st.get_est_output(),
+        ) {
             Ok(p) => h.rpc(TAG_ESTIMATE, "inocode/stats/estimate", p),
             Err(e) => st.set_est_result(e.into()),
         }
@@ -442,7 +582,11 @@ pub fn install(app: &AppWindow, host: &Host) {
         st.set_seeding(true);
         st.set_seed_ratio(0.0);
         st.set_seed_text("".into());
-        h.rpc(TAG_SEED, "inocode/stats/seedFromCodexHistory", json!({ "path": Value::Null }));
+        h.rpc(
+            TAG_SEED,
+            "inocode/stats/seedFromCodexHistory",
+            json!({ "path": Value::Null }),
+        );
     });
 }
 
@@ -464,7 +608,13 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
                 render_charts(app);
             }
             (TAG_TURNS, Ok(v)) => {
-                S.with(|s| s.borrow_mut().turns = payload(v).get("turns").and_then(Value::as_array).cloned().unwrap_or_default());
+                S.with(|s| {
+                    s.borrow_mut().turns = payload(v)
+                        .get("turns")
+                        .and_then(Value::as_array)
+                        .cloned()
+                        .unwrap_or_default()
+                });
                 render_turns(app);
             }
             (TAG_TURNS, Err(_)) => {
@@ -480,7 +630,9 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
                 st.set_seeding(false);
                 st.set_seed_text(e.as_str().into());
             }
-            (TAG_SUMMARY, Err(e)) | (TAG_HOURLY, Err(e)) | (TAG_DAILY, Err(e)) => st.set_note(e.as_str().into()),
+            (TAG_SUMMARY, Err(e)) | (TAG_HOURLY, Err(e)) | (TAG_DAILY, Err(e)) => {
+                st.set_note(e.as_str().into())
+            }
             _ => {}
         },
         Event::Notify { method, params } if method == "inocode/stats/seedProgress" => {
@@ -501,7 +653,9 @@ mod tests {
     use super::*;
 
     fn fixture(name: &str) -> Value {
-        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/contract").join(name);
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/contract")
+            .join(name);
         let v: Value = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
         v["response"].clone()
     }
@@ -523,8 +677,18 @@ mod tests {
         let rows = model_rows(&fixture("stats-summary.json"), "gpt-5.6-sol");
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].name, "gpt-5.6-luna");
-        assert_eq!((rows[0].uncached.as_str(), rows[0].output.as_str()), ("1.2M", "80K"));
-        assert_eq!((rows[0].q5.as_str(), rows[0].qw.as_str(), rows[0].speed.as_str()), ("12.0%", "3.0%", "62"));
+        assert_eq!(
+            (rows[0].uncached.as_str(), rows[0].output.as_str()),
+            ("1.2M", "80K")
+        );
+        assert_eq!(
+            (
+                rows[0].q5.as_str(),
+                rows[0].qw.as_str(),
+                rows[0].speed.as_str()
+            ),
+            ("12.0%", "3.0%", "62")
+        );
         assert!(rows[0].per_million.contains("22.0% / 5.5%"));
         assert!(!rows[0].selected);
         assert!(rows[1].selected);
@@ -560,7 +724,11 @@ mod tests {
     #[test]
     fn turn_bars_leave_unmeasured_turns_blank() {
         let turns = fixture("stats-turns.json");
-        let list = payload(&turns).get("turns").and_then(Value::as_array).cloned().unwrap();
+        let list = payload(&turns)
+            .get("turns")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap();
         let bars = turn_bars(&list);
         assert_eq!(bars.len(), 2);
         assert_eq!((bars[0].top.as_str(), bars[0].ratio), ("52", 1.0));
@@ -585,7 +753,10 @@ mod tests {
             { "date": "2026-11-11", "models": [ { "model": "b", "avgTokensPerSecond": 30.0, "quotaPrimaryPercent": 1.0 } ] }
         ] });
         let a = day_bars(&two, "a");
-        assert_eq!((a[1].ratio, a[1].sub.as_str(), a[1].top.as_str()), (0.0, "", ""));
+        assert_eq!(
+            (a[1].ratio, a[1].sub.as_str(), a[1].top.as_str()),
+            (0.0, "", "")
+        );
         assert_eq!(a[0].sub, "50 tok/s");
     }
 
@@ -601,19 +772,30 @@ mod tests {
     #[test]
     fn estimate_input_and_result() {
         let p = estimate_params("gpt-5.6-luna", 3, "200,000", " 800000", "").unwrap();
-        assert_eq!(p["tokens"], json!({ "uncachedInput": 200000, "cachedInput": 800000, "output": 0 }));
+        assert_eq!(
+            p["tokens"],
+            json!({ "uncachedInput": 200000, "cachedInput": 800000, "output": 0 })
+        );
         assert_eq!(p["days"], 3);
         assert!(estimate_params("", 3, "1", "", "").is_err());
         assert!(estimate_params("m", 3, "", "", "").is_err());
         assert!(estimate_params("m", 3, "abc", "", "").is_err());
         assert!(estimate_params("m", 3, "-5", "", "").is_err());
         // the fixture is an upper bound (other devices may be in it)
-        assert_eq!(estimate_label(&fixture("stats-estimate.json")), "5時間枠 約 1.4% まで、週枠 約 0.30% まで、約 45 秒");
         assert_eq!(
-            estimate_label(&json!({ "primaryPercent": 1.4, "secondaryPercent": 0.3, "seconds": 45.0, "upperBound": false })),
+            estimate_label(&fixture("stats-estimate.json")),
+            "5時間枠 約 1.4% まで、週枠 約 0.30% まで、約 45 秒"
+        );
+        assert_eq!(
+            estimate_label(
+                &json!({ "primaryPercent": 1.4, "secondaryPercent": 0.3, "seconds": 45.0, "upperBound": false })
+            ),
             "5時間枠 約 1.4%、週枠 約 0.30%、約 45 秒"
         );
-        assert_eq!(estimate_label(&json!({ "insufficient": true, "primaryPercent": null })), "データ不足");
+        assert_eq!(
+            estimate_label(&json!({ "insufficient": true, "primaryPercent": null })),
+            "データ不足"
+        );
         assert_eq!(seconds_label(45.0), "約 45 秒");
     }
 
@@ -623,7 +805,12 @@ mod tests {
         assert!((r - 120.0 / 340.0).abs() < 1e-6);
         assert_eq!(t, "120 / 340 ファイル · 2210 件");
         assert!(!done);
-        let (r, t, done) = seed_progress(&json!({ "done": true, "samplesAdded": 5000, "filesDone": 340, "filesTotal": 340 }));
-        assert_eq!((r, t.as_str(), done), (1.0, "インポート完了 · 5000 件", true));
+        let (r, t, done) = seed_progress(
+            &json!({ "done": true, "samplesAdded": 5000, "filesDone": 340, "filesTotal": 340 }),
+        );
+        assert_eq!(
+            (r, t.as_str(), done),
+            (1.0, "インポート完了 · 5000 件", true)
+        );
     }
 }

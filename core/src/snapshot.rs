@@ -268,13 +268,18 @@ mod tests {
 
     #[tokio::test]
     async fn a_lock_left_by_a_stopped_git_does_not_stop_the_next_copy() {
-        let (project, store) = (folder("locked-project"), folder("locked-store").join("copies"));
+        let (project, store) = (
+            folder("locked-project"),
+            folder("locked-store").join("copies"),
+        );
         std::fs::create_dir_all(&project).expect("project");
         std::fs::write(project.join("a.txt"), "one").expect("write");
         take(&store, &project).await.expect("first copy");
         std::fs::write(store.join("index.lock"), "").expect("lock");
         std::fs::write(project.join("a.txt"), "two").expect("write");
-        take(&store, &project).await.expect("copy after a left lock");
+        take(&store, &project)
+            .await
+            .expect("copy after a left lock");
         assert!(!store.join("index.lock").exists());
     }
 

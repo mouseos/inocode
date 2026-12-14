@@ -14,7 +14,8 @@ pub(crate) fn method_of(e: &str) -> Option<String> {
     Some(e[a..b].to_string())
 }
 
-pub(crate) const OLD_SERVER: &str = "サーバーが対応していません。inocode.exe を新しいビルドに更新してください";
+pub(crate) const OLD_SERVER: &str =
+    "サーバーが対応していません。inocode.exe を新しいビルドに更新してください";
 
 /// One line: the first sentence of the error, at most 120 characters.
 pub(crate) fn short(e: &str) -> String {
@@ -45,7 +46,8 @@ fn port_of(e: &str) -> Option<String> {
             runs.push(std::mem::take(&mut run));
         }
     }
-    runs.into_iter().find(|r| (4..=5).contains(&r.len()) && r != "10048")
+    runs.into_iter()
+        .find(|r| (4..=5).contains(&r.len()) && r != "10048")
 }
 
 /// The callback port of the sign-in is taken (another sign-in still listens).

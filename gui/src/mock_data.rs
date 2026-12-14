@@ -4,19 +4,39 @@
 //! Only the mock mode (INOCODE_GUI_MOCK=1) puts sample data in them; INOCODE_GUI_DEMO shows a
 //! sample debate or refused turn there.
 
-use crate::{AppState, AppWindow, Debate, DebateDesign, DebateState, DebateTurn, Message, MockData, MockItem, MockMember, MockMsg, MockStep};
+use crate::{
+    AppState, AppWindow, Debate, DebateDesign, DebateState, DebateTurn, Message, MockData,
+    MockItem, MockMember, MockMsg, MockStep,
+};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::rc::Rc;
 
 fn item(title: &str, detail: &str, done: bool) -> MockItem {
-    MockItem { title: title.into(), detail: detail.into(), done }
+    MockItem {
+        title: title.into(),
+        detail: detail.into(),
+        done,
+    }
 }
 
 fn step(verb: &str, target: &str, note: &str, running: bool) -> MockStep {
-    MockStep { verb: verb.into(), target: target.into(), note: note.into(), running }
+    MockStep {
+        verb: verb.into(),
+        target: target.into(),
+        note: note.into(),
+        running,
+    }
 }
 
-fn member(name: &str, model: &str, role: &str, state: &str, label: &str, task: &str, steps: Vec<MockStep>) -> MockMember {
+fn member(
+    name: &str,
+    model: &str,
+    role: &str,
+    state: &str,
+    label: &str,
+    task: &str,
+    steps: Vec<MockStep>,
+) -> MockMember {
     MockMember {
         name: name.into(),
         model: model.into(),
@@ -28,7 +48,14 @@ fn member(name: &str, model: &str, role: &str, state: &str, label: &str, task: &
     }
 }
 
-fn turn(number: i32, speaker: &str, verdict: i32, said: &str, asked: &str, design: &str) -> DebateTurn {
+fn turn(
+    number: i32,
+    speaker: &str,
+    verdict: i32,
+    said: &str,
+    asked: &str,
+    design: &str,
+) -> DebateTurn {
     DebateTurn {
         number,
         speaker: speaker.into(),
@@ -109,34 +136,69 @@ fn samples() -> bool {
 /// `members/list` and `thread/promises` of inocode-server, as the client passes them on.
 pub(crate) fn on_notify(app: &AppWindow, method: &str, params: &serde_json::Value) {
     let d = app.global::<MockData>();
-    let text = |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let text = |v: &serde_json::Value, k: &str| {
+        v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string()
+    };
     match method {
         "rpc/delta" if params.get("tag").and_then(|t| t.as_str()) == Some(TAG_SIDE) => {
             let piece = text(params, "text");
-            side_answer(app, |shown| if shown == "…" { piece } else { format!("{shown}{piece}") });
+            side_answer(app, |shown| {
+                if shown == "…" {
+                    piece
+                } else {
+                    format!("{shown}{piece}")
+                }
+            });
         }
         "members/list" => {
-            let list = params.get("members").and_then(|m| m.as_array()).cloned().unwrap_or_default();
+            let list = params
+                .get("members")
+                .and_then(|m| m.as_array())
+                .cloned()
+                .unwrap_or_default();
             d.set_members(model(
                 list.iter()
-                    .map(|m| member(&text(m, "name"), &text(m, "model"), &text(m, "role"), "idle", "待機", "", vec![]))
+                    .map(|m| {
+                        member(
+                            &text(m, "name"),
+                            &text(m, "model"),
+                            &text(m, "role"),
+                            "idle",
+                            "待機",
+                            "",
+                            vec![],
+                        )
+                    })
                     .collect(),
             ));
             show_work(&d);
         }
         "thread/promises" => {
-            let items = params.get("promises").map(|p| p.get("items").unwrap_or(p)).and_then(|p| p.as_array()).cloned().unwrap_or_default();
+            let items = params
+                .get("promises")
+                .map(|p| p.get("items").unwrap_or(p))
+                .and_then(|p| p.as_array())
+                .cloned()
+                .unwrap_or_default();
             d.set_promises(model(
-                items.iter()
+                items
+                    .iter()
                     .map(|p| {
-                        let t = p.as_str().map(str::to_string).unwrap_or_else(|| text(p, "quote"));
+                        let t = p
+                            .as_str()
+                            .map(str::to_string)
+                            .unwrap_or_else(|| text(p, "quote"));
                         item(&t, "", false)
                     })
                     .collect(),
             ));
         }
         "notes" => {
-            let notes = params.get("notes").and_then(|n| n.as_array()).cloned().unwrap_or_default();
+            let notes = params
+                .get("notes")
+                .and_then(|n| n.as_array())
+                .cloned()
+                .unwrap_or_default();
             d.set_notes(model(
                 notes
                     .iter()
@@ -153,7 +215,11 @@ pub(crate) fn on_notify(app: &AppWindow, method: &str, params: &serde_json::Valu
             ));
         }
         "issues" => {
-            let issues = params.get("issues").and_then(|n| n.as_array()).cloned().unwrap_or_default();
+            let issues = params
+                .get("issues")
+                .and_then(|n| n.as_array())
+                .cloned()
+                .unwrap_or_default();
             d.set_issues(model(
                 issues
                     .iter()
@@ -174,7 +240,11 @@ pub(crate) fn on_notify(app: &AppWindow, method: &str, params: &serde_json::Valu
             ));
         }
         "team/status" => {
-            let agents = params.get("agents").and_then(|a| a.as_array()).cloned().unwrap_or_default();
+            let agents = params
+                .get("agents")
+                .and_then(|a| a.as_array())
+                .cloned()
+                .unwrap_or_default();
             AGENTS.with(|a| *a.borrow_mut() = agents);
             show_work(&d);
         }
@@ -196,7 +266,11 @@ pub(crate) fn fill_inbox(app: &AppWindow, threads: &[crate::client::ThreadInfo])
             (0, true) => ("ターンが終わりました（未読）", true),
             _ => continue,
         };
-        let title = if t.title.trim().is_empty() { "（名前のない会話）" } else { t.title.as_str() };
+        let title = if t.title.trim().is_empty() {
+            "（名前のない会話）"
+        } else {
+            t.title.as_str()
+        };
         ids.push(t.id.clone());
         items.push(item(title, detail, done));
     }
@@ -209,14 +283,21 @@ const TAG_MEMBERS: &str = "member.list";
 /// The models the server listed, as (provider, model id, name), for a new member.
 fn member_models() -> Vec<(String, String, String)> {
     crate::state::STATE.with(|s| {
-        s.borrow().models.iter().filter(|m| !m.hidden).map(|m| (m.provider.clone(), m.id.clone(), m.name.clone())).collect()
+        s.borrow()
+            .models
+            .iter()
+            .filter(|m| !m.hidden)
+            .map(|m| (m.provider.clone(), m.id.clone(), m.name.clone()))
+            .collect()
     })
 }
 
 /// Sets the side chat's last answer, the one still being written.
 fn side_answer(app: &AppWindow, f: impl FnOnce(&str) -> String) {
     let side = app.global::<MockData>().get_side();
-    let Some(v) = side.as_any().downcast_ref::<VecModel<MockMsg>>() else { return };
+    let Some(v) = side.as_any().downcast_ref::<VecModel<MockMsg>>() else {
+        return;
+    };
     let last = v.row_count().saturating_sub(1);
     if let Some(mut m) = v.row_data(last).filter(|m| !m.user) {
         m.text = f(m.text.as_str()).into();
@@ -227,16 +308,23 @@ fn side_answer(app: &AppWindow, f: impl FnOnce(&str) -> String) {
 pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<serde_json::Value, String>) {
     match tag {
         TAG_SIDE => side_answer(app, |_| match result {
-            Ok(r) => r.get("text").and_then(|t| t.as_str()).unwrap_or("").to_string(),
+            Ok(r) => r
+                .get("text")
+                .and_then(|t| t.as_str())
+                .unwrap_or("")
+                .to_string(),
             Err(e) => format!("答えられませんでした: {e}"),
         }),
         TAG_MEMBER => match result {
             Ok(_) => {
                 crate::settings_page::rpc(TAG_MEMBERS, "members/list", serde_json::json!({}));
                 app.global::<MockData>().set_adding(false);
-                app.global::<AppState>().set_status("メンバーを追加しました".into());
+                app.global::<AppState>()
+                    .set_status("メンバーを追加しました".into());
             }
-            Err(e) => app.global::<MockData>().set_add_error(format!("追加できませんでした: {e}").into()),
+            Err(e) => app
+                .global::<MockData>()
+                .set_add_error(format!("追加できませんでした: {e}").into()),
         },
         TAG_MEMBERS => {
             if let Ok(r) = result {
@@ -250,57 +338,111 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<serde_json::Val
 /// Marks each member with what the open thread's delegations to it are doing (`team/status`),
 /// whichever of the two answers came first.
 fn show_work(d: &MockData) {
-    let text = |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let text = |v: &serde_json::Value, k: &str| {
+        v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string()
+    };
     AGENTS.with(|agents| {
         let agents = agents.borrow();
         let members = d.get_members();
-            for i in 0..members.row_count() {
-                let Some(mut m) = members.row_data(i) else { continue };
-                let mine: Vec<&serde_json::Value> = agents.iter().filter(|a| text(a, "nickname") == m.name.as_str()).collect();
-                let running = mine.iter().find(|a| text(a, "state") == "running");
-                (m.state, m.state_label, m.task) = match (running, mine.last()) {
-                    (Some(a), _) => ("running".into(), "作業中".into(), text(a, "name").into()),
-                    (None, Some(a)) => ("idle".into(), "待機".into(), format!("最後: {}", text(a, "name")).into()),
-                    (None, None) => ("idle".into(), "待機".into(), "".into()),
-                };
-                members.set_row_data(i, m);
-            }
+        for i in 0..members.row_count() {
+            let Some(mut m) = members.row_data(i) else {
+                continue;
+            };
+            let mine: Vec<&serde_json::Value> = agents
+                .iter()
+                .filter(|a| text(a, "nickname") == m.name.as_str())
+                .collect();
+            let running = mine.iter().find(|a| text(a, "state") == "running");
+            (m.state, m.state_label, m.task) = match (running, mine.last()) {
+                (Some(a), _) => ("running".into(), "作業中".into(), text(a, "name").into()),
+                (None, Some(a)) => (
+                    "idle".into(),
+                    "待機".into(),
+                    format!("最後: {}", text(a, "name")).into(),
+                ),
+                (None, None) => ("idle".into(), "待機".into(), "".into()),
+            };
+            members.set_row_data(i, m);
+        }
     });
 }
 
 pub(crate) fn install(app: &AppWindow) {
     let d = app.global::<MockData>();
     if samples() {
-    d.set_notes(model(vec![
-        item("ビルドは -j 1 で回す", "", false),
-        item("GUI の書体は Segoe UI", "", false),
-    ]));
-    d.set_issues(model(vec![
-        item("巻き戻しでファイルが戻らないことがある", "未対応", false),
-        item("長い出力で入力欄が隠れる", "対応済み", true),
-    ]));
-    d.set_promises(model(vec![
-        item("テストを弱めない", "", true),
-        item("main に直接コミットしない", "", true),
-        item("変更のたびに clippy を通す", "", false),
-    ]));
-    d.set_inbox(model(vec![
-        item("GUI のモックを作る", "承認を待っています", false),
-        item("README の手直し", "質問に答えてください", false),
-        item("ベンチマークの集計", "ターンが終わりました", true),
-    ]));
-    d.set_members(model(vec![
-        member("設計担当", "Claude Opus 5.5", "議論・レビュー", "debating", "議論中", "認証の設計を 別の目 と議論しています（3 番目）",
-            vec![step("read", "core/src/auth.rs", "", false), step("find", "token の失効", "考え中…", true)]),
-        member("実装担当", "Claude Sonnet 5.5", "委任", "running", "作業中", "ログイン画面の入力欄が隠れるのを直す",
-            vec![step("read", "gui/ui/login.slint", "", false), step("edit", "gui/ui/login.slint", "+12 −3", false), step("run", "cargo test -p gui", "実行中…", true)]),
-        member("下調べ", "Claude Haiku 5.5", "探索", "waiting", "承認待ち", "依存の版を上げてよいか、あなたの承認を待っています",
-            vec![step("run", "cargo update -p slint", "承認待ち", true)]),
-        member("別の目", "GPT luna", "レビュー", "debating", "議論中", "認証の設計を 設計担当 と議論しています（3 番目）",
-            vec![step("read", "core/src/auth.rs", "", false)]),
-        member("記録係", "DeepAI（無料）", "メモ", "idle", "待機", "最後: 変更点をメモにまとめた（5 分前）", vec![]),
-    ]));
-    d.set_side(model(vec![
+        d.set_notes(model(vec![
+            item("ビルドは -j 1 で回す", "", false),
+            item("GUI の書体は Segoe UI", "", false),
+        ]));
+        d.set_issues(model(vec![
+            item("巻き戻しでファイルが戻らないことがある", "未対応", false),
+            item("長い出力で入力欄が隠れる", "対応済み", true),
+        ]));
+        d.set_promises(model(vec![
+            item("テストを弱めない", "", true),
+            item("main に直接コミットしない", "", true),
+            item("変更のたびに clippy を通す", "", false),
+        ]));
+        d.set_inbox(model(vec![
+            item("GUI のモックを作る", "承認を待っています", false),
+            item("README の手直し", "質問に答えてください", false),
+            item("ベンチマークの集計", "ターンが終わりました", true),
+        ]));
+        d.set_members(model(vec![
+            member(
+                "設計担当",
+                "Claude Opus 5.5",
+                "議論・レビュー",
+                "debating",
+                "議論中",
+                "認証の設計を 別の目 と議論しています（3 番目）",
+                vec![
+                    step("read", "core/src/auth.rs", "", false),
+                    step("find", "token の失効", "考え中…", true),
+                ],
+            ),
+            member(
+                "実装担当",
+                "Claude Sonnet 5.5",
+                "委任",
+                "running",
+                "作業中",
+                "ログイン画面の入力欄が隠れるのを直す",
+                vec![
+                    step("read", "gui/ui/login.slint", "", false),
+                    step("edit", "gui/ui/login.slint", "+12 −3", false),
+                    step("run", "cargo test -p gui", "実行中…", true),
+                ],
+            ),
+            member(
+                "下調べ",
+                "Claude Haiku 5.5",
+                "探索",
+                "waiting",
+                "承認待ち",
+                "依存の版を上げてよいか、あなたの承認を待っています",
+                vec![step("run", "cargo update -p slint", "承認待ち", true)],
+            ),
+            member(
+                "別の目",
+                "GPT luna",
+                "レビュー",
+                "debating",
+                "議論中",
+                "認証の設計を 設計担当 と議論しています（3 番目）",
+                vec![step("read", "core/src/auth.rs", "", false)],
+            ),
+            member(
+                "記録係",
+                "DeepAI（無料）",
+                "メモ",
+                "idle",
+                "待機",
+                "最後: 変更点をメモにまとめた（5 分前）",
+                vec![],
+            ),
+        ]));
+        d.set_side(model(vec![
         MockMsg { user: true, text: "今の変更で壊れそうなところは？".into() },
         MockMsg { user: false, text: "設定の読み込みです。新しい項目が無い古い設定ファイルでも起動できるか、確かめてください。".into() },
     ]));
@@ -326,7 +468,9 @@ pub(crate) fn install(app: &AppWindow) {
         crate::settings_page::rpc(TAG_SIDE, "thread/btw", serde_json::json!({ "threadId": thread, "question": text.as_str() }));
     });
     d.on_inbox_pick(move |i| {
-        let Some(id) = INBOX.with(|ids| ids.borrow().get(i.max(0) as usize).cloned()) else { return };
+        let Some(id) = INBOX.with(|ids| ids.borrow().get(i.max(0) as usize).cloned()) else {
+            return;
+        };
         crate::settings_page::send(crate::Command::OpenThread(id));
     });
     let weak = app.as_weak();
@@ -334,7 +478,12 @@ pub(crate) fn install(app: &AppWindow) {
         let Some(app) = weak.upgrade() else { return };
         let models = member_models();
         let d = app.global::<MockData>();
-        d.set_member_models(model(models.iter().map(|(p, m, name)| format!("{name}（{p} / {m}）").into()).collect()));
+        d.set_member_models(model(
+            models
+                .iter()
+                .map(|(p, m, name)| format!("{name}（{p} / {m}）").into())
+                .collect(),
+        ));
         d.set_add_error("".into());
         d.set_adding(true);
     });

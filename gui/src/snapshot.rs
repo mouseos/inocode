@@ -11,7 +11,10 @@ thread_local! {
 }
 
 fn env_num(name: &str, default: u64) -> u64 {
-    std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(default)
+    std::env::var(name)
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(default)
 }
 
 /// One step of INOCODE_GUI_PROMPT: "@decide:<answer>" answers the first approval card, "@run-plan"
@@ -23,8 +26,19 @@ fn run_step(app: &AppWindow, step: String) {
         let first = app.global::<AppState>().get_approvals().row_data(0);
         if let Ok(path) = std::env::var("INOCODE_GUI_STEP_LOG") {
             use std::io::Write;
-            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-                let _ = writeln!(f, "decide {d}: {}", first.as_ref().map(|a| a.key.to_string()).unwrap_or_else(|| "(no approval)".into()));
+            if let Ok(mut f) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(path)
+            {
+                let _ = writeln!(
+                    f,
+                    "decide {d}: {}",
+                    first
+                        .as_ref()
+                        .map(|a| a.key.to_string())
+                        .unwrap_or_else(|| "(no approval)".into())
+                );
             }
         }
         if let Some(a) = first {
@@ -32,10 +46,17 @@ fn run_step(app: &AppWindow, step: String) {
         }
     } else if let Some(id) = step.strip_prefix("@open-id:") {
         // "@open-id:<thread id>": that session (a click on it in the list).
-        app.global::<AppState>().invoke_open_thread(id.trim().into());
+        app.global::<AppState>()
+            .invoke_open_thread(id.trim().into());
     } else if let Some(word) = step.strip_prefix("@open:") {
         // "@open:<words>": the first session whose title has the words (a click on it in the list).
-        let id = STATE.with(|s| s.borrow().threads.iter().find(|t| t.title.contains(word)).map(|t| t.id.clone()));
+        let id = STATE.with(|s| {
+            s.borrow()
+                .threads
+                .iter()
+                .find(|t| t.title.contains(word))
+                .map(|t| t.id.clone())
+        });
         if let Some(id) = id {
             app.global::<AppState>().invoke_open_thread(id.into());
         }
@@ -55,7 +76,8 @@ fn run_step(app: &AppWindow, step: String) {
         // "@act:<kind>:<row>": a hover action under a message (regenerate, rewind, edit, fork, copy),
         // as a click on its button.
         let (kind, row) = spec.split_once(':').unwrap_or((spec, "0"));
-        app.global::<MessageActions>().invoke_act(kind.into(), row.parse().unwrap_or(0));
+        app.global::<MessageActions>()
+            .invoke_act(kind.into(), row.parse().unwrap_or(0));
     } else if let Some(q) = step.strip_prefix("@side:") {
         // "@side:<question>": the question sent from the side chat.
         app.global::<crate::MockData>().invoke_side_send(q.into());
@@ -69,9 +91,14 @@ fn run_step(app: &AppWindow, step: String) {
 }
 
 pub(crate) fn install(app: &AppWindow) {
-    let Ok(path) = std::env::var("INOCODE_GUI_SNAPSHOT") else { return };
+    let Ok(path) = std::env::var("INOCODE_GUI_SNAPSHOT") else {
+        return;
+    };
     // INOCODE_GUI_SIZE=<width>x<height> (logical pixels): a window as tall as the screen to look at.
-    if let Some((w, h)) = std::env::var("INOCODE_GUI_SIZE").ok().and_then(|v| v.split_once('x').map(|(a, b)| (a.to_string(), b.to_string()))) {
+    if let Some((w, h)) = std::env::var("INOCODE_GUI_SIZE").ok().and_then(|v| {
+        v.split_once('x')
+            .map(|(a, b)| (a.to_string(), b.to_string()))
+    }) {
         if let (Ok(w), Ok(h)) = (w.parse::<f32>(), h.parse::<f32>()) {
             app.window().set_size(slint::LogicalSize::new(w, h));
         }
@@ -80,40 +107,56 @@ pub(crate) fn install(app: &AppWindow) {
     let delay = env_num("INOCODE_GUI_SNAPSHOT_DELAY", 8);
     let weak = app.as_weak();
     let open = slint::Timer::default();
-    open.start(slint::TimerMode::SingleShot, Duration::from_secs(delay), move || {
-        if let Some(app) = weak.upgrade() {
-            app.global::<Tabs>().invoke_select(tab);
-        }
-    });
+    open.start(
+        slint::TimerMode::SingleShot,
+        Duration::from_secs(delay),
+        move || {
+            if let Some(app) = weak.upgrade() {
+                app.global::<Tabs>().invoke_select(tab);
+            }
+        },
+    );
     // INOCODE_GUI_ATTACH=<picture>: a sent message with the picture, and chips in the composer.
     let mut extra: Vec<slint::Timer> = Vec::new();
     if let Ok(file) = std::env::var("INOCODE_GUI_ATTACH") {
         let weak = app.as_weak();
         let t = slint::Timer::default();
-        t.start(slint::TimerMode::SingleShot, Duration::from_secs(delay + 1), move || {
-            if let Some(app) = weak.upgrade() {
-                crate::attach::demo(&app, std::path::Path::new(&file));
-            }
-        });
+        t.start(
+            slint::TimerMode::SingleShot,
+            Duration::from_secs(delay + 1),
+            move || {
+                if let Some(app) = weak.upgrade() {
+                    crate::attach::demo(&app, std::path::Path::new(&file));
+                }
+            },
+        );
         extra.push(t);
     }
     // INOCODE_GUI_SEND=1: messages sent while a turn runs: taken, not taken (with a retry), sent again.
     if std::env::var("INOCODE_GUI_SEND").is_ok() {
         let weak = app.as_weak();
         let t = slint::Timer::default();
-        t.start(slint::TimerMode::SingleShot, Duration::from_secs(delay + 1), move || {
-            if let Some(app) = weak.upgrade() {
-                crate::prompts::demo(&app);
-            }
-        });
+        t.start(
+            slint::TimerMode::SingleShot,
+            Duration::from_secs(delay + 1),
+            move || {
+                if let Some(app) = weak.upgrade() {
+                    crate::prompts::demo(&app);
+                }
+            },
+        );
         extra.push(t);
     }
     // INOCODE_GUI_THREAD=<id>: that thread is opened (to look at a stored conversation).
     if let Ok(id) = std::env::var("INOCODE_GUI_THREAD") {
         let t = slint::Timer::default();
-        t.start(slint::TimerMode::SingleShot, Duration::from_secs(delay.saturating_sub(4).max(2)), move || {
-            crate::settings_page::send(client::Command::OpenThread(id.clone()));
-        });
+        t.start(
+            slint::TimerMode::SingleShot,
+            Duration::from_secs(delay.saturating_sub(4).max(2)),
+            move || {
+                crate::settings_page::send(client::Command::OpenThread(id.clone()));
+            },
+        );
         extra.push(t);
     }
     // INOCODE_GUI_TYPE=<text>: the text in the composer as if typed (the slash menu shows for "/..");
@@ -121,27 +164,39 @@ pub(crate) fn install(app: &AppWindow) {
     if let Ok(text) = std::env::var("INOCODE_GUI_TYPE") {
         let weak = app.as_weak();
         let t = slint::Timer::default();
-        t.start(slint::TimerMode::SingleShot, Duration::from_secs(delay + 1), move || {
-            if let Some(app) = weak.upgrade() {
-                app.set_prompt(text.clone().into());
-                app.global::<AttachState>().invoke_text_changed(text.clone().into());
-            }
-        });
+        t.start(
+            slint::TimerMode::SingleShot,
+            Duration::from_secs(delay + 1),
+            move || {
+                if let Some(app) = weak.upgrade() {
+                    app.set_prompt(text.clone().into());
+                    app.global::<AttachState>()
+                        .invoke_text_changed(text.clone().into());
+                }
+            },
+        );
         extra.push(t);
     }
     if let Ok(text) = std::env::var("INOCODE_GUI_SUBMIT") {
         let weak = app.as_weak();
         let t = slint::Timer::default();
-        t.start(slint::TimerMode::SingleShot, Duration::from_secs(delay + 1), move || {
-            if let Some(app) = weak.upgrade() {
-                app.invoke_submit(text.clone().into());
-            }
-        });
+        t.start(
+            slint::TimerMode::SingleShot,
+            Duration::from_secs(delay + 1),
+            move || {
+                if let Some(app) = weak.upgrade() {
+                    app.invoke_submit(text.clone().into());
+                }
+            },
+        );
         extra.push(t);
     }
     // INOCODE_GUI_LONG=<turns>: a long conversation (long answers with a table, code, lists, many
     // command rows) put in as the history of a thread, to look for rows that overlap or are cut off.
-    if let Some(n) = std::env::var("INOCODE_GUI_LONG").ok().and_then(|v| v.parse::<usize>().ok()) {
+    if let Some(n) = std::env::var("INOCODE_GUI_LONG")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+    {
         let weak = app.as_weak();
         let t = slint::Timer::default();
         t.start(slint::TimerMode::SingleShot, Duration::from_secs(delay + 1), move || {
@@ -226,38 +281,57 @@ pub(crate) fn install(app: &AppWindow) {
     // through the events a turn's deltas become.
     if let Ok(text) = std::env::var("INOCODE_GUI_STREAM") {
         let weak = app.as_weak();
-        let pieces: Vec<String> = text.replace("\\n", "\n").chars().collect::<Vec<_>>().chunks(4).map(|c| c.iter().collect()).collect();
+        let pieces: Vec<String> = text
+            .replace("\\n", "\n")
+            .chars()
+            .collect::<Vec<_>>()
+            .chunks(4)
+            .map(|c| c.iter().collect())
+            .collect();
         let next = std::rc::Rc::new(std::cell::Cell::new(0usize));
         let t = slint::Timer::default();
-        t.start(slint::TimerMode::Repeated, Duration::from_millis(40), move || {
-            let Some(app) = weak.upgrade() else { return };
-            let i = next.get();
-            if i > pieces.len() {
-                return;
-            }
-            next.set(i + 1);
-            STATE.with(|s| {
-                let event = match i {
-                    0 => client::Event::AssistantStart,
-                    _ => client::Event::Delta(pieces[i - 1].clone()),
-                };
-                crate::events::apply(&app, s, event);
-            });
-        });
+        t.start(
+            slint::TimerMode::Repeated,
+            Duration::from_millis(40),
+            move || {
+                let Some(app) = weak.upgrade() else { return };
+                let i = next.get();
+                if i > pieces.len() {
+                    return;
+                }
+                next.set(i + 1);
+                STATE.with(|s| {
+                    let event = match i {
+                        0 => client::Event::AssistantStart,
+                        _ => client::Event::Delta(pieces[i - 1].clone()),
+                    };
+                    crate::events::apply(&app, s, event);
+                });
+            },
+        );
         extra.push(t);
     }
     // INOCODE_GUI_DIFF=1: the edits of a turn as the chat shows them, open.
     if std::env::var("INOCODE_GUI_DIFF").is_ok() {
         let weak = app.as_weak();
         let t = slint::Timer::default();
-        t.start(slint::TimerMode::SingleShot, Duration::from_secs(delay + 1), move || {
-            let Some(app) = weak.upgrade() else { return };
-            app.global::<AppState>().set_tools_open(true);
-            crate::view::messages_with(&app, |m| {
-                crate::view::push(m, "", "user", "src/main.rs を直して、NOTES.md を足して");
-                crate::view::upsert_tool(m, "turn-diff", "2 件のファイルを編集しました", Some(DEMO_DIFF));
-            });
-        });
+        t.start(
+            slint::TimerMode::SingleShot,
+            Duration::from_secs(delay + 1),
+            move || {
+                let Some(app) = weak.upgrade() else { return };
+                app.global::<AppState>().set_tools_open(true);
+                crate::view::messages_with(&app, |m| {
+                    crate::view::push(m, "", "user", "src/main.rs を直して、NOTES.md を足して");
+                    crate::view::upsert_tool(
+                        m,
+                        "turn-diff",
+                        "2 件のファイルを編集しました",
+                        Some(DEMO_DIFF),
+                    );
+                });
+            },
+        );
         extra.push(t);
     }
     // INOCODE_GUI_ENRICH=<file>: an inocode/models/enrich reply (the `response`) for the picker;
@@ -265,20 +339,31 @@ pub(crate) fn install(app: &AppWindow) {
     if let Ok(file) = std::env::var("INOCODE_GUI_ENRICH") {
         let weak = app.as_weak();
         let t = slint::Timer::default();
-        t.start(slint::TimerMode::SingleShot, Duration::from_secs(delay + 2), move || {
-            let Some(app) = weak.upgrade() else { return };
-            let Ok(text) = std::fs::read_to_string(&file) else { return };
-            let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else { return };
-            let (map, credits, uses) = crate::models_enrich::parse(v.get("response").unwrap_or(&v));
-            STATE.with(|s| {
-                let mut st = s.borrow_mut();
-                st.enrich = map;
-                st.enrich_credits = credits;
-                st.use_map = uses;
-                st.use_filter = std::env::var("INOCODE_GUI_USE").ok().filter(|u| !u.is_empty());
-                crate::view::refresh_pickers(&app, &st);
-            });
-        });
+        t.start(
+            slint::TimerMode::SingleShot,
+            Duration::from_secs(delay + 2),
+            move || {
+                let Some(app) = weak.upgrade() else { return };
+                let Ok(text) = std::fs::read_to_string(&file) else {
+                    return;
+                };
+                let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else {
+                    return;
+                };
+                let (map, credits, uses) =
+                    crate::models_enrich::parse(v.get("response").unwrap_or(&v));
+                STATE.with(|s| {
+                    let mut st = s.borrow_mut();
+                    st.enrich = map;
+                    st.enrich_credits = credits;
+                    st.use_map = uses;
+                    st.use_filter = std::env::var("INOCODE_GUI_USE")
+                        .ok()
+                        .filter(|u| !u.is_empty());
+                    crate::view::refresh_pickers(&app, &st);
+                });
+            },
+        );
         extra.push(t);
     }
     // INOCODE_GUI_MODELS=<file>: a model/list reply (the `result`) that is shown as the list of
@@ -287,64 +372,103 @@ pub(crate) fn install(app: &AppWindow) {
         let weak = app.as_weak();
         let t = slint::Timer::default();
         // After the real server's own list, so that this one stays.
-        t.start(slint::TimerMode::SingleShot, Duration::from_secs(delay + 2), move || {
-            let Some(app) = weak.upgrade() else { return };
-            let Ok(text) = std::fs::read_to_string(&file) else { return };
-            let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else { return };
-            let list = crate::client::parse_models(v.get("response").unwrap_or(&v));
-            STATE.with(|s| {
-                let mut st = s.borrow_mut();
-                st.settings.programs = list.clone();
-                st.models = list;
-                st.models_loaded = true;
-            });
-            crate::model_init::on_models(&app);
-            STATE.with(|s| crate::view::refresh_pickers(&app, &s.borrow()));
-        });
+        t.start(
+            slint::TimerMode::SingleShot,
+            Duration::from_secs(delay + 2),
+            move || {
+                let Some(app) = weak.upgrade() else { return };
+                let Ok(text) = std::fs::read_to_string(&file) else {
+                    return;
+                };
+                let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else {
+                    return;
+                };
+                let list = crate::client::parse_models(v.get("response").unwrap_or(&v));
+                STATE.with(|s| {
+                    let mut st = s.borrow_mut();
+                    st.settings.programs = list.clone();
+                    st.models = list;
+                    st.models_loaded = true;
+                });
+                crate::model_init::on_models(&app);
+                STATE.with(|s| crate::view::refresh_pickers(&app, &s.borrow()));
+            },
+        );
         extra.push(t);
     }
     if std::env::var("INOCODE_GUI_OPEN").as_deref() == Ok("picker") {
         let weak = app.as_weak();
         let t = slint::Timer::default();
-        t.start(slint::TimerMode::SingleShot, Duration::from_secs(delay.saturating_sub(4).max(2)), move || {
-            if let Some(app) = weak.upgrade() {
-                app.global::<PickerDemo>().set_open(true);
-            }
-        });
+        t.start(
+            slint::TimerMode::SingleShot,
+            Duration::from_secs(delay.saturating_sub(4).max(2)),
+            move || {
+                if let Some(app) = weak.upgrade() {
+                    app.global::<PickerDemo>().set_open(true);
+                }
+            },
+        );
         extra.push(t);
     }
     // INOCODE_GUI_OPEN opens a screen of the settings first: settings:<section> | provider:<id> |
     // account:<provider>:<account id> | history:<provider>:<account id> | add
-    if let Ok(what) = std::env::var("INOCODE_GUI_OPEN").map(|w| if w == "picker" || w == "compare" { String::new() } else { w }).and_then(|w| if w.is_empty() { Err(std::env::VarError::NotPresent) } else { Ok(w) }) {
+    if let Ok(what) = std::env::var("INOCODE_GUI_OPEN")
+        .map(|w| {
+            if w == "picker" || w == "compare" {
+                String::new()
+            } else {
+                w
+            }
+        })
+        .and_then(|w| {
+            if w.is_empty() {
+                Err(std::env::VarError::NotPresent)
+            } else {
+                Ok(w)
+            }
+        })
+    {
         let weak = app.as_weak();
         let first = slint::Timer::default();
         let w1 = what.clone();
-        first.start(slint::TimerMode::SingleShot, Duration::from_secs(delay), move || {
-            let Some(app) = weak.upgrade() else { return };
-            match w1.split(':').next().unwrap_or("") {
-                "settings" => {
-                    let n = w1.split(':').nth(1).and_then(|v| v.parse().ok()).unwrap_or(0);
-                    app.global::<SettingsPageState>().invoke_open_section(n);
+        first.start(
+            slint::TimerMode::SingleShot,
+            Duration::from_secs(delay),
+            move || {
+                let Some(app) = weak.upgrade() else { return };
+                match w1.split(':').next().unwrap_or("") {
+                    "settings" => {
+                        let n = w1
+                            .split(':')
+                            .nth(1)
+                            .and_then(|v| v.parse().ok())
+                            .unwrap_or(0);
+                        app.global::<SettingsPageState>().invoke_open_section(n);
+                    }
+                    _ => crate::settings_page::open_usage(&app),
                 }
-                _ => crate::settings_page::open_usage(&app),
-            }
-        });
+            },
+        );
         let weak = app.as_weak();
         let second = slint::Timer::default();
-        second.start(slint::TimerMode::SingleShot, Duration::from_secs(delay + 2), move || {
-            let Some(app) = weak.upgrade() else { return };
-            let parts: Vec<&str> = what.split(':').collect();
-            match parts.as_slice() {
-                ["provider", p] => crate::accounts_page::show_at(&app, p, ""),
-                ["account", p, a] => crate::accounts_page::show_at(&app, p, a),
-                ["history", p, a] => {
-                    crate::accounts_page::show_at(&app, p, a);
-                    crate::accounts_page::open_history_modal(&app, a);
+        second.start(
+            slint::TimerMode::SingleShot,
+            Duration::from_secs(delay + 2),
+            move || {
+                let Some(app) = weak.upgrade() else { return };
+                let parts: Vec<&str> = what.split(':').collect();
+                match parts.as_slice() {
+                    ["provider", p] => crate::accounts_page::show_at(&app, p, ""),
+                    ["account", p, a] => crate::accounts_page::show_at(&app, p, a),
+                    ["history", p, a] => {
+                        crate::accounts_page::show_at(&app, p, a);
+                        crate::accounts_page::open_history_modal(&app, a);
+                    }
+                    ["add"] => app.global::<AccountsState>().invoke_begin("".into()),
+                    _ => {}
                 }
-                ["add"] => app.global::<AccountsState>().invoke_begin("".into()),
-                _ => {}
-            }
-        });
+            },
+        );
         extra.extend([first, second]);
     }
     // INOCODE_GUI_ACT=<step>;<step>...: what a hand would do on the open settings page, one step every
@@ -352,33 +476,43 @@ pub(crate) fn install(app: &AppWindow) {
     // choose:<row id>=<index>. The rows are the ones of src/settings_page.rs (row-text, row-action,
     // row-toggle, row-choose): the same callbacks the page's own controls call.
     if let Ok(steps) = std::env::var("INOCODE_GUI_ACT") {
-        for (i, step) in steps.split(';').map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).enumerate() {
+        for (i, step) in steps
+            .split(';')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .enumerate()
+        {
             let weak = app.as_weak();
             let t = slint::Timer::default();
-            t.start(slint::TimerMode::SingleShot, Duration::from_secs(delay + 3 + i as u64), move || {
-                let Some(app) = weak.upgrade() else { return };
-                let st = app.global::<SettingsPageState>();
-                let (kind, rest) = step.split_once(':').unwrap_or((step.as_str(), ""));
-                match kind {
-                    "text" => {
-                        if let Some((id, v)) = rest.split_once('=') {
-                            st.invoke_row_text(id.into(), v.into());
+            t.start(
+                slint::TimerMode::SingleShot,
+                Duration::from_secs(delay + 3 + i as u64),
+                move || {
+                    let Some(app) = weak.upgrade() else { return };
+                    let st = app.global::<SettingsPageState>();
+                    let (kind, rest) = step.split_once(':').unwrap_or((step.as_str(), ""));
+                    match kind {
+                        "text" => {
+                            if let Some((id, v)) = rest.split_once('=') {
+                                st.invoke_row_text(id.into(), v.into());
+                            }
                         }
-                    }
-                    "action" => st.invoke_row_action(rest.into()),
-                    "toggle" => {
-                        if let Some((id, v)) = rest.split_once('=') {
-                            st.invoke_row_toggle(id.into(), v == "on");
+                        "action" => st.invoke_row_action(rest.into()),
+                        "toggle" => {
+                            if let Some((id, v)) = rest.split_once('=') {
+                                st.invoke_row_toggle(id.into(), v == "on");
+                            }
                         }
-                    }
-                    "choose" => {
-                        if let Some((id, v)) = rest.split_once('=') {
-                            st.invoke_row_choose(id.into(), v.parse().unwrap_or(0));
+                        "choose" => {
+                            if let Some((id, v)) = rest.split_once('=') {
+                                st.invoke_row_choose(id.into(), v.parse().unwrap_or(0));
+                            }
                         }
+                        _ => {}
                     }
-                    _ => {}
-                }
-            });
+                },
+            );
             extra.push(t);
         }
     }
@@ -387,22 +521,37 @@ pub(crate) fn install(app: &AppWindow) {
     if let Ok(file) = std::env::var("INOCODE_GUI_ELICIT") {
         let weak = app.as_weak();
         let t = slint::Timer::default();
-        t.start(slint::TimerMode::SingleShot, Duration::from_secs(delay + 1), move || {
-            let Some(app) = weak.upgrade() else { return };
-            let Ok(text) = std::fs::read_to_string(&file) else { return };
-            let Ok(params) = serde_json::from_str::<serde_json::Value>(&text) else { return };
-            let event = match crate::client::elicitation_questions(&params) {
-                Some(items) => Event::Questions { key: "elicit-demo".into(), items },
-                None => match crate::client::approval_info("mcpServer/elicitation/request", &params, None) {
-                    Some(mut info) => {
-                        info.key = "elicit-demo".into();
-                        Event::Approval(info)
-                    }
-                    None => return,
-                },
-            };
-            STATE.with(|s| crate::events::apply(&app, s, event));
-        });
+        t.start(
+            slint::TimerMode::SingleShot,
+            Duration::from_secs(delay + 1),
+            move || {
+                let Some(app) = weak.upgrade() else { return };
+                let Ok(text) = std::fs::read_to_string(&file) else {
+                    return;
+                };
+                let Ok(params) = serde_json::from_str::<serde_json::Value>(&text) else {
+                    return;
+                };
+                let event = match crate::client::elicitation_questions(&params) {
+                    Some(items) => Event::Questions {
+                        key: "elicit-demo".into(),
+                        items,
+                    },
+                    None => match crate::client::approval_info(
+                        "mcpServer/elicitation/request",
+                        &params,
+                        None,
+                    ) {
+                        Some(mut info) => {
+                            info.key = "elicit-demo".into();
+                            Event::Approval(info)
+                        }
+                        None => return,
+                    },
+                };
+                STATE.with(|s| crate::events::apply(&app, s, event));
+            },
+        );
         extra.push(t);
     }
     // INOCODE_GUI_COLLAB=<file>: a JSON array of collabAgentToolCall items, as the chat gets them
@@ -410,21 +559,34 @@ pub(crate) fn install(app: &AppWindow) {
     if let Ok(file) = std::env::var("INOCODE_GUI_COLLAB") {
         let weak = app.as_weak();
         let t = slint::Timer::default();
-        t.start(slint::TimerMode::SingleShot, Duration::from_secs(delay + 1), move || {
-            let Some(app) = weak.upgrade() else { return };
-            let Ok(text) = std::fs::read_to_string(&file) else { return };
-            // "MAIN" in the file is this thread
-            let active = STATE.with(|st| st.borrow().active.clone());
-            let Ok(items) = serde_json::from_str::<Vec<serde_json::Value>>(&text.replace("MAIN", &active)) else { return };
-            for item in items {
-                let event = Event::Notify { method: "gui/collabItem".into(), params: item };
-                TAB_HOST.with(|h| {
-                    if let Some(host) = h.borrow().as_ref() {
-                        crate::tabs::event(&app, host, &event);
-                    }
-                });
-            }
-        });
+        t.start(
+            slint::TimerMode::SingleShot,
+            Duration::from_secs(delay + 1),
+            move || {
+                let Some(app) = weak.upgrade() else { return };
+                let Ok(text) = std::fs::read_to_string(&file) else {
+                    return;
+                };
+                // "MAIN" in the file is this thread
+                let active = STATE.with(|st| st.borrow().active.clone());
+                let Ok(items) =
+                    serde_json::from_str::<Vec<serde_json::Value>>(&text.replace("MAIN", &active))
+                else {
+                    return;
+                };
+                for item in items {
+                    let event = Event::Notify {
+                        method: "gui/collabItem".into(),
+                        params: item,
+                    };
+                    TAB_HOST.with(|h| {
+                        if let Some(host) = h.borrow().as_ref() {
+                            crate::tabs::event(&app, host, &event);
+                        }
+                    });
+                }
+            },
+        );
         extra.push(t);
     }
     // INOCODE_GUI_PROMPT=<text>: a real turn. Once the app is connected (and INOCODE_GUI_MODEL=<id or
@@ -432,13 +594,17 @@ pub(crate) fn install(app: &AppWindow) {
     // submit: the same turn/start, with summary). INOCODE_GUI_SNAPSHOT_EVERY=<seconds> also writes
     // <file>-1.png, <file>-2.png ... on the way. The last picture is written INOCODE_GUI_SNAPSHOT_DELAY
     // seconds after the start.
-    let live = std::env::var("INOCODE_GUI_PROMPT").ok().filter(|p| !p.is_empty());
+    let live = std::env::var("INOCODE_GUI_PROMPT")
+        .ok()
+        .filter(|p| !p.is_empty());
     // The model the composer will send with is `wanted` (any, when none is asked for).
     fn model_is(wanted: &Option<String>) -> bool {
         STATE.with(|s| {
             let st = s.borrow();
             let v = visible_models(&st);
-            selected_model(&st, &v).map_or(false, |m| wanted.as_deref().map_or(true, |w| m.id == w || m.name == w)) && !st.active.is_empty()
+            selected_model(&st, &v).map_or(false, |m| {
+                wanted.as_deref().map_or(true, |w| m.id == w || m.name == w)
+            }) && !st.active.is_empty()
         })
     }
     // INOCODE_GUI_TOOLS_OPEN=1: the rows of tools and thinking open (to read what they hold).
@@ -448,88 +614,114 @@ pub(crate) fn install(app: &AppWindow) {
     if let Some(text) = live.clone() {
         // Several steps: INOCODE_GUI_PROMPT="/plan on ;; the request ;; /plan off ;; go on". Each is sent
         // the way a typed message is, the next one when no turn is running.
-        let mut steps: std::collections::VecDeque<String> = text.split(" ;; ").map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+        let mut steps: std::collections::VecDeque<String> = text
+            .split(" ;; ")
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect();
         let mut since_send = 0u32;
         let weak = app.as_weak();
-        let model = std::env::var("INOCODE_GUI_MODEL").ok().filter(|m| !m.is_empty());
+        let model = std::env::var("INOCODE_GUI_MODEL")
+            .ok()
+            .filter(|m| !m.is_empty());
         let started = std::time::Instant::now();
         let mut stage = 0u8;
         let mut waited = 0u32;
         let t = slint::Timer::default();
-        t.start(slint::TimerMode::Repeated, Duration::from_millis(500), move || {
-            let Some(app) = weak.upgrade() else { return };
-            if stage >= 2 {
-                // The next step, once the turn of the last one is over (not at once: the turn
-                // needs a moment to start).
-                since_send += 1;
-                // "@decide:accept|session|always|decline" answers the first approval card (even while
-                // the turn waits for it); "@run-plan" is what the button under a plan does.
-                let decide = steps.front().map(|s| s.starts_with("@decide:")).unwrap_or(false);
-                let ready_for_next = if decide { app.global::<AppState>().get_approvals().row_count() > 0 } else { !app.global::<AppState>().get_busy() };
-                if since_send >= 6 && !steps.is_empty() && ready_for_next && !app.global::<PromptState>().get_question_open() {
-                    // The model is checked again right before each message: opening a thread shows
-                    // that thread's model, which may be another provider's.
-                    if !decide && !model_is(&model) {
-                        if let Some(m) = &model {
-                            app.invoke_submit(format!("/model {m}").into());
+        t.start(
+            slint::TimerMode::Repeated,
+            Duration::from_millis(500),
+            move || {
+                let Some(app) = weak.upgrade() else { return };
+                if stage >= 2 {
+                    // The next step, once the turn of the last one is over (not at once: the turn
+                    // needs a moment to start).
+                    since_send += 1;
+                    // "@decide:accept|session|always|decline" answers the first approval card (even while
+                    // the turn waits for it); "@run-plan" is what the button under a plan does.
+                    let decide = steps
+                        .front()
+                        .map(|s| s.starts_with("@decide:"))
+                        .unwrap_or(false);
+                    let ready_for_next = if decide {
+                        app.global::<AppState>().get_approvals().row_count() > 0
+                    } else {
+                        !app.global::<AppState>().get_busy()
+                    };
+                    if since_send >= 6
+                        && !steps.is_empty()
+                        && ready_for_next
+                        && !app.global::<PromptState>().get_question_open()
+                    {
+                        // The model is checked again right before each message: opening a thread shows
+                        // that thread's model, which may be another provider's.
+                        if !decide && !model_is(&model) {
+                            if let Some(m) = &model {
+                                app.invoke_submit(format!("/model {m}").into());
+                            }
+                            stage = 1;
+                            waited = 0;
+                            return;
                         }
-                        stage = 1;
-                        waited = 0;
-                        return;
+                        if let Some(next) = steps.pop_front() {
+                            run_step(&app, next);
+                            since_send = 0;
+                        }
                     }
-                    if let Some(next) = steps.pop_front() {
-                        run_step(&app, next);
-                        since_send = 0;
+                    return;
+                }
+                if started.elapsed() < Duration::from_secs(2) {
+                    return;
+                }
+                // With INOCODE_GUI_MODEL the run waits until that model is on the list (a list of another
+                // provider arrives later) and never sends anything under another model.
+                let ready = STATE.with(|s| {
+                    let st = s.borrow();
+                    let v = visible_models(&st);
+                    !st.active.is_empty()
+                        && !v.is_empty()
+                        && model
+                            .as_deref()
+                            .map_or(true, |m| v.iter().any(|x| x.id == m || x.name == m))
+                });
+                if !ready {
+                    return;
+                }
+                if stage == 0 {
+                    match &model {
+                        Some(m) => app.invoke_submit(format!("/model {m}").into()),
+                        None => {}
                     }
+                    stage = 1;
+                    waited = 0;
+                    return;
                 }
-                return;
-            }
-            if started.elapsed() < Duration::from_secs(2) {
-                return;
-            }
-            // With INOCODE_GUI_MODEL the run waits until that model is on the list (a list of another
-            // provider arrives later) and never sends anything under another model.
-            let ready = STATE.with(|s| {
-                let st = s.borrow();
-                let v = visible_models(&st);
-                !st.active.is_empty() && !v.is_empty() && model.as_deref().map_or(true, |m| v.iter().any(|x| x.id == m || x.name == m))
-            });
-            if !ready {
-                return;
-            }
-            if stage == 0 {
-                match &model {
-                    Some(m) => app.invoke_submit(format!("/model {m}").into()),
-                    None => {}
-                }
-                stage = 1;
-                waited = 0;
-                return;
-            }
-            // Stage 1: wait for the model (and a new thread when the provider changed).
-            waited += 1;
-            let chosen = model_is(&model);
-            if chosen && waited >= 4 {
-                // Sent only if the model is still the one asked for at this moment.
-                if model_is(&model) {
-                    if let Some(first) = steps.pop_front() {
-                        run_step(&app, first);
+                // Stage 1: wait for the model (and a new thread when the provider changed).
+                waited += 1;
+                let chosen = model_is(&model);
+                if chosen && waited >= 4 {
+                    // Sent only if the model is still the one asked for at this moment.
+                    if model_is(&model) {
+                        if let Some(first) = steps.pop_front() {
+                            run_step(&app, first);
+                        }
                     }
+                    stage = 2;
+                    since_send = 0;
+                } else if waited > 40 {
+                    // The model asked for never came: nothing is sent under another one.
+                    stage = 2;
+                    steps.clear();
                 }
-                stage = 2;
-                since_send = 0;
-            } else if waited > 40 {
-                // The model asked for never came: nothing is sent under another one.
-                stage = 2;
-                steps.clear();
-            }
-        });
+            },
+        );
         extra.push(t);
     }
     let write = |app: &AppWindow, path: &std::path::Path| {
         if let Ok(buf) = app.window().take_snapshot() {
             if let Ok(file) = std::fs::File::create(path) {
-                let mut enc = png::Encoder::new(std::io::BufWriter::new(file), buf.width(), buf.height());
+                let mut enc =
+                    png::Encoder::new(std::io::BufWriter::new(file), buf.width(), buf.height());
                 enc.set_color(png::ColorType::Rgba);
                 enc.set_depth(png::BitDepth::Eight);
                 if let Ok(mut w) = enc.write_header() {
@@ -549,31 +741,56 @@ pub(crate) fn install(app: &AppWindow) {
             let rows = env_num("INOCODE_GUI_SCROLL_ROWS", 0);
             let mut at = 0u64;
             let t = slint::Timer::default();
-            t.start(slint::TimerMode::Repeated, Duration::from_secs(every), move || {
-                if let Some(app) = weak.upgrade() {
-                    n += 1;
-                    let stem = base.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-                    write(&app, &base.with_file_name(format!("{stem}-{n}.png")));
-                    let count = app.global::<AppState>().get_messages().row_count() as u64;
-                    if rows > 0 && count > 0 && at < count {
-                        app.invoke_scroll_to(at as i32);
-                        at += rows;
+            t.start(
+                slint::TimerMode::Repeated,
+                Duration::from_secs(every),
+                move || {
+                    if let Some(app) = weak.upgrade() {
+                        n += 1;
+                        let stem = base
+                            .file_stem()
+                            .map(|s| s.to_string_lossy().to_string())
+                            .unwrap_or_default();
+                        write(&app, &base.with_file_name(format!("{stem}-{n}.png")));
+                        let count = app.global::<AppState>().get_messages().row_count() as u64;
+                        if rows > 0 && count > 0 && at < count {
+                            app.invoke_scroll_to(at as i32);
+                            at += rows;
+                        }
                     }
-                }
-            });
+                },
+            );
             extra.push(t);
         }
     }
     let weak = app.as_weak();
     let shot = slint::Timer::default();
-    let act_steps = std::env::var("INOCODE_GUI_ACT").map(|s| s.split(';').filter(|x| !x.trim().is_empty()).count() as u64).unwrap_or(0);
-    let shot_at = if live.is_some() { if std::env::var("INOCODE_GUI_TAB").is_ok() { delay + 3 } else { delay } } else { (delay + 6).max(if act_steps > 0 { delay + 3 + act_steps + 3 } else { 0 }) };
-    shot.start(slint::TimerMode::SingleShot, Duration::from_secs(shot_at), move || {
-        if let Some(app) = weak.upgrade() {
-            write(&app, std::path::Path::new(&path));
+    let act_steps = std::env::var("INOCODE_GUI_ACT")
+        .map(|s| s.split(';').filter(|x| !x.trim().is_empty()).count() as u64)
+        .unwrap_or(0);
+    let shot_at = if live.is_some() {
+        if std::env::var("INOCODE_GUI_TAB").is_ok() {
+            delay + 3
+        } else {
+            delay
         }
-        let _ = slint::quit_event_loop();
-    });
+    } else {
+        (delay + 6).max(if act_steps > 0 {
+            delay + 3 + act_steps + 3
+        } else {
+            0
+        })
+    };
+    shot.start(
+        slint::TimerMode::SingleShot,
+        Duration::from_secs(shot_at),
+        move || {
+            if let Some(app) = weak.upgrade() {
+                write(&app, std::path::Path::new(&path));
+            }
+            let _ = slint::quit_event_loop();
+        },
+    );
     TIMERS.with(|t| t.borrow_mut().extend([open, shot]));
     TIMERS.with(|t| t.borrow_mut().extend(extra));
 }

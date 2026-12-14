@@ -84,7 +84,10 @@ static ENDPOINTS: LazyLock<Mutex<HashMap<String, Endpoint>>> =
 /// The id a plugin's provider has in `providers`.
 fn provider_id(plugin: &str, provider: &str) -> String {
     let name = plugin.split('@').next().unwrap_or(plugin);
-    format!("plugin.{name}.{provider}").chars().take(64).collect()
+    format!("plugin.{name}.{provider}")
+        .chars()
+        .take(64)
+        .collect()
 }
 
 /// The port and token of `id`, given out the first time it is asked for.
@@ -100,7 +103,13 @@ fn endpoint(id: &str) -> Result<(u16, String), String> {
     let mut bytes = [0u8; 16];
     getrandom::getrandom(&mut bytes).expect("OS random numbers");
     let token: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
-    endpoints.insert(id.to_string(), Endpoint { port, token: token.clone() });
+    endpoints.insert(
+        id.to_string(),
+        Endpoint {
+            port,
+            token: token.clone(),
+        },
+    );
     Ok((port, token))
 }
 
@@ -156,10 +165,14 @@ pub(crate) fn check_providers(manifest: &Value) -> Result<(), String> {
         }
         let server = entry.get("server").and_then(Value::as_str).unwrap_or("");
         if manifest.pointer(&format!("/mcpServers/{server}")).is_none() {
-            return Err(format!("the provider {id} names no MCP server of the plugin"));
+            return Err(format!(
+                "the provider {id} names no MCP server of the plugin"
+            ));
         }
         if servers.contains(&server) {
-            return Err(format!("the MCP server {server} serves more than one provider"));
+            return Err(format!(
+                "the MCP server {server} serves more than one provider"
+            ));
         }
         servers.push(server);
     }
@@ -220,8 +233,18 @@ pub(crate) const SECRET_WARNING: &str = "This plugin asks for what may be a pass
 /// title or description names one.
 pub(crate) fn asks_for_secret(schema: &Value) -> bool {
     const WORDS: [&str; 12] = [
-        "password", "passwd", "passphrase", "secret", "token", "api key", "apikey", "api_key",
-        "credential", "private key", "パスワード", "秘密",
+        "password",
+        "passwd",
+        "passphrase",
+        "secret",
+        "token",
+        "api key",
+        "apikey",
+        "api_key",
+        "credential",
+        "private key",
+        "パスワード",
+        "秘密",
     ];
     let Some(Value::Object(properties)) = schema.get("properties") else {
         return false;
@@ -230,7 +253,10 @@ pub(crate) fn asks_for_secret(schema: &Value) -> bool {
         let text = [
             name.as_str(),
             field.get("title").and_then(Value::as_str).unwrap_or(""),
-            field.get("description").and_then(Value::as_str).unwrap_or(""),
+            field
+                .get("description")
+                .and_then(Value::as_str)
+                .unwrap_or(""),
         ]
         .join(" ")
         .to_lowercase();
@@ -1297,12 +1323,18 @@ mod tests {
     #[test]
     fn a_form_that_names_a_secret_is_told_apart() {
         let form = |field: Value| json!({"type": "object", "properties": {"field": field}});
-        assert!(asks_for_secret(&json!({"properties": {"apiKey": {"type": "string"}}})));
-        assert!(asks_for_secret(&form(json!({"type": "string", "title": "Your password"}))));
+        assert!(asks_for_secret(
+            &json!({"properties": {"apiKey": {"type": "string"}}})
+        ));
+        assert!(asks_for_secret(&form(
+            json!({"type": "string", "title": "Your password"})
+        )));
         assert!(asks_for_secret(&form(
             json!({"type": "string", "description": "GitHub のトークンを入れてください (token)"})
         )));
-        assert!(!asks_for_secret(&form(json!({"type": "string", "title": "Your name"}))));
+        assert!(!asks_for_secret(&form(
+            json!({"type": "string", "title": "Your name"})
+        )));
         assert!(!asks_for_secret(&json!({"type": "object"})));
     }
 

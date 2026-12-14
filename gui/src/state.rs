@@ -67,7 +67,15 @@ pub(crate) fn strings(items: impl IntoIterator<Item = String>) -> ModelRc<Shared
 }
 
 pub(crate) fn row(label: &str, desc: &str, selected: bool, disabled: bool) -> MenuRow {
-    MenuRow { label: label.into(), desc: desc.into(), selected, disabled, locked: false, heading: false, expanded: false }
+    MenuRow {
+        label: label.into(),
+        desc: desc.into(),
+        selected,
+        disabled,
+        locked: false,
+        heading: false,
+        expanded: false,
+    }
 }
 
 pub(crate) fn rows(items: Vec<MenuRow>) -> ModelRc<MenuRow> {
@@ -93,7 +101,10 @@ pub(crate) fn effort_label(e: &str) -> String {
 
 /// Models offered in the picker: the ones the server lists as visible (not hidden).
 pub(crate) fn visible_models(st: &State) -> Vec<&ModelInfo> {
-    let extra = st.extra.iter().filter(|e| !st.models.iter().any(|m| m.id == e.id));
+    let extra = st
+        .extra
+        .iter()
+        .filter(|e| !st.models.iter().any(|m| m.id == e.id));
     let mut all: Vec<&ModelInfo> = Vec::new();
     // The lists asked per provider first, then what the server lists on its own (the default
     // provider's); a model is in once.
@@ -134,9 +145,15 @@ pub(crate) enum Item<'a> {
 
 /// The model the picker shows as chosen. Only what was chosen, or what the thread recorded;
 /// never a default of the server and never another model when that one is gone.
-pub(crate) fn selected_model<'a>(st: &'a State, visible: &[&'a ModelInfo]) -> Option<&'a ModelInfo> {
+pub(crate) fn selected_model<'a>(
+    st: &'a State,
+    visible: &[&'a ModelInfo],
+) -> Option<&'a ModelInfo> {
     let find = |id: &str, provider: Option<&str>| {
-        visible.iter().copied().find(|m| m.id == id && provider.map(|p| m.provider == p).unwrap_or(true))
+        visible
+            .iter()
+            .copied()
+            .find(|m| m.id == id && provider.map(|p| m.provider == p).unwrap_or(true))
     };
     if let Some(id) = st.settings.model.as_deref() {
         return find(id, st.settings.model_provider.as_deref());
@@ -164,9 +181,17 @@ pub(crate) fn shown_models(st: &State) -> Vec<Item<'_>> {
     if st.use_filter.as_deref() == Some("general") {
         let mut hits: Vec<&&ModelInfo> = visible
             .iter()
-            .filter(|m| q.is_empty() || m.name.to_lowercase().contains(&q) || m.id.to_lowercase().contains(&q))
+            .filter(|m| {
+                q.is_empty()
+                    || m.name.to_lowercase().contains(&q)
+                    || m.id.to_lowercase().contains(&q)
+            })
             .collect();
-        hits.sort_by(|a, b| crate::models_enrich::order_key(st, a).partial_cmp(&crate::models_enrich::order_key(st, b)).unwrap_or(std::cmp::Ordering::Equal));
+        hits.sort_by(|a, b| {
+            crate::models_enrich::order_key(st, a)
+                .partial_cmp(&crate::models_enrich::order_key(st, b))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
         for m in hits {
             rows.push(Item::Model(m, Kind::Normal));
             if m.fast_tier().is_some() {
@@ -182,16 +207,31 @@ pub(crate) fn shown_models(st: &State) -> Vec<Item<'_>> {
         let mut hits: Vec<&&ModelInfo> = visible
             .iter()
             .filter(|m| m.provider == p)
-            .filter(|m| q.is_empty() || m.name.to_lowercase().contains(&q) || m.id.to_lowercase().contains(&q))
+            .filter(|m| {
+                q.is_empty()
+                    || m.name.to_lowercase().contains(&q)
+                    || m.id.to_lowercase().contains(&q)
+            })
             .collect();
         // For a use that is chosen: the best first, the ones that were not measured last.
         if st.use_filter.is_some() {
-            hits.sort_by(|a, b| crate::models_enrich::order_key(st, a).partial_cmp(&crate::models_enrich::order_key(st, b)).unwrap_or(std::cmp::Ordering::Equal));
+            hits.sort_by(|a, b| {
+                crate::models_enrich::order_key(st, a)
+                    .partial_cmp(&crate::models_enrich::order_key(st, b))
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
         }
         if hits.is_empty() {
             continue;
         }
-        let open = if !q.is_empty() { true } else { st.provider_open.get(&p).copied().unwrap_or(chosen.as_deref() == Some(p.as_str())) };
+        let open = if !q.is_empty() {
+            true
+        } else {
+            st.provider_open
+                .get(&p)
+                .copied()
+                .unwrap_or(chosen.as_deref() == Some(p.as_str()))
+        };
         rows.push(Item::Heading(p.clone(), open));
         if !open {
             continue;
@@ -213,7 +253,12 @@ pub(crate) fn shown_models(st: &State) -> Vec<Item<'_>> {
 /// chosen last, then the config.toml's `model`; none when neither is on the list.
 pub(crate) fn initial_model(st: &State) -> Option<(String, String)> {
     let visible = visible_models(st);
-    let has = |id: &str, p: Option<&str>| visible.iter().find(|m| m.id == id && p.map(|p| m.provider == p).unwrap_or(true)).map(|m| (m.id.clone(), m.provider.clone()));
+    let has = |id: &str, p: Option<&str>| {
+        visible
+            .iter()
+            .find(|m| m.id == id && p.map(|p| m.provider == p).unwrap_or(true))
+            .map(|m| (m.id.clone(), m.provider.clone()))
+    };
     if let Some((id, p)) = crate::gui_prefs::load_last_model() {
         if let Some(found) = has(&id, Some(&p)) {
             return Some(found);
@@ -228,10 +273,18 @@ pub(crate) fn current_perm(st: &State) -> Perm {
 }
 
 pub(crate) fn perm_allowed(st: &State, perm: Perm) -> bool {
-    let ok = |list: &Option<Vec<String>>, v: &str| list.as_ref().map(|l| l.iter().any(|x| x == v)).unwrap_or(true);
+    let ok = |list: &Option<Vec<String>>, v: &str| {
+        list.as_ref()
+            .map(|l| l.iter().any(|x| x == v))
+            .unwrap_or(true)
+    };
     match perm {
-        Perm::Ask | Perm::Guardian => ok(&st.allowed_policies, "on-request") && ok(&st.allowed_sandboxes, "workspace-write"),
-        Perm::Full => ok(&st.allowed_policies, "never") && ok(&st.allowed_sandboxes, "danger-full-access"),
+        Perm::Ask | Perm::Guardian => {
+            ok(&st.allowed_policies, "on-request") && ok(&st.allowed_sandboxes, "workspace-write")
+        }
+        Perm::Full => {
+            ok(&st.allowed_policies, "never") && ok(&st.allowed_sandboxes, "danger-full-access")
+        }
         Perm::Server => true,
     }
 }
@@ -250,4 +303,3 @@ pub(crate) fn change(app: &AppWindow, h: &client::Handle, f: impl FnOnce(&mut St
         refresh_pickers(app, &st);
     });
 }
-

@@ -46,7 +46,11 @@ thread_local! {
 
 fn rpc(tag: &str, method: &str, params: Value) {
     if let Some(h) = HANDLE.with(|c| c.borrow().clone()) {
-        h.send(Command::Rpc { tag: tag.to_string(), method: method.to_string(), params });
+        h.send(Command::Rpc {
+            tag: tag.to_string(),
+            method: method.to_string(),
+            params,
+        });
     }
 }
 
@@ -94,9 +98,17 @@ fn start_poll() {
         d.poll_ticks = 0;
     });
     let t = slint::Timer::default();
-    t.start(slint::TimerMode::Repeated, std::time::Duration::from_secs(3), || {
-        rpc("acct.poll", "inocode/accounts/list", json!({ "refresh": false }));
-    });
+    t.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_secs(3),
+        || {
+            rpc(
+                "acct.poll",
+                "inocode/accounts/list",
+                json!({ "refresh": false }),
+            );
+        },
+    );
     POLL.with(|p| *p.borrow_mut() = Some(t));
 }
 
@@ -108,7 +120,11 @@ fn stop_poll() {
 fn cancel_login_now(app: &AppWindow) {
     stop_poll();
     if let Some(id) = DATA.with(|d| d.borrow_mut().login_id.take()) {
-        rpc("acct.login.cancel", "inocode/accounts/login/cancel", json!({ "loginId": id }));
+        rpc(
+            "acct.login.cancel",
+            "inocode/accounts/login/cancel",
+            json!({ "loginId": id }),
+        );
     }
     let st = app.global::<AccountsState>();
     st.set_waiting(false);
@@ -142,7 +158,11 @@ pub(crate) fn reload_endpoints() {
 }
 
 fn refresh(force: bool) {
-    rpc("acct.list", "inocode/accounts/list", json!({ "refresh": force }));
+    rpc(
+        "acct.list",
+        "inocode/accounts/list",
+        json!({ "refresh": force }),
+    );
 }
 
 /// A sign-in entry (ChatGPT, Claude, API key): the same call from the empty page, the add dialog,
@@ -151,7 +171,10 @@ pub(crate) fn begin(app: &AppWindow, kind: &str) {
     app.global::<SettingsPageState>().set_open(true);
     let (pid, aid) = {
         let st = app.global::<AccountsState>();
-        (st.get_provider_id().to_string(), st.get_account_id().to_string())
+        (
+            st.get_provider_id().to_string(),
+            st.get_account_id().to_string(),
+        )
     };
     crate::settings_page::show_accounts(app);
     // Showing the page starts at the top; an entry used inside a provider stays there.
@@ -210,11 +233,17 @@ pub(crate) fn begin(app: &AppWindow, kind: &str) {
         }
         k if k.starts_with("key:") => {
             st.set_add_kind(k.into());
-            st.set_add_title(format!("{} API キー", crate::settings_page::provider_name(&k[4..])).into());
+            st.set_add_title(
+                format!("{} API キー", crate::settings_page::provider_name(&k[4..])).into(),
+            );
             st.set_add_step(2);
         }
         other => {
-            st.set_search(if other == "key" { "API キー".into() } else { "".into() });
+            st.set_search(if other == "key" {
+                "API キー".into()
+            } else {
+                "".into()
+            });
             st.set_add_step(1);
             set_rows(app);
         }
@@ -228,7 +257,11 @@ pub(crate) fn open_history_modal(app: &AppWindow, id: &str) {
     st.set_history_error("".into());
     st.set_history_loading(true);
     st.set_history_open(true);
-    rpc("acct.history", "inocode/accounts/resetCredit/history", json!({ "id": id }));
+    rpc(
+        "acct.history",
+        "inocode/accounts/resetCredit/history",
+        json!({ "id": id }),
+    );
 }
 
 pub(crate) fn close_history_modal(app: &AppWindow) {
@@ -237,7 +270,13 @@ pub(crate) fn close_history_modal(app: &AppWindow) {
 
 fn visit(app: &AppWindow) {
     let st = app.global::<AccountsState>();
-    crate::nav::dialog_visit(app, crate::nav::Entry::Account(st.get_provider_id().to_string(), st.get_account_id().to_string()));
+    crate::nav::dialog_visit(
+        app,
+        crate::nav::Entry::Account(
+            st.get_provider_id().to_string(),
+            st.get_account_id().to_string(),
+        ),
+    );
 }
 
 /// Open a provider's screen.
@@ -257,8 +296,14 @@ fn enter_provider(app: &AppWindow, id: &str, record: bool) {
         d.policy_provider = id.to_string();
         d.policy = Value::Null;
     });
-    rpc("acct.policy", "inocode/accounts/policy/read", json!({ "provider": id }));
-    st.set_settings(ModelRc::from(Rc::new(VecModel::from(Vec::<ProvSetting>::new()))));
+    rpc(
+        "acct.policy",
+        "inocode/accounts/policy/read",
+        json!({ "provider": id }),
+    );
+    st.set_settings(ModelRc::from(Rc::new(VecModel::from(
+        Vec::<ProvSetting>::new(),
+    ))));
     if id == "openai" {
         rpc("acct.cfg", "config/read", json!({ "includeLayers": false }));
     }
@@ -295,7 +340,11 @@ pub(crate) fn show_at(app: &AppWindow, provider: &str, account: &str) {
 /// The dialog's list: one row per sign-in method of each provider, filtered by the search text.
 fn set_rows(app: &AppWindow) {
     let pid = app.global::<AccountsState>().get_provider_id().to_string();
-    let q = if pid.is_empty() { app.global::<AccountsState>().get_search().to_lowercase() } else { String::new() };
+    let q = if pid.is_empty() {
+        app.global::<AccountsState>().get_search().to_lowercase()
+    } else {
+        String::new()
+    };
     let mut providers = DATA.with(|d| d.borrow().providers.clone());
     // The ways to sign in that each known provider always has, whatever the server lists.
     for (id, name, kinds) in [
@@ -310,7 +359,11 @@ fn set_rows(app: &AppWindow) {
                     }
                 }
             }
-            None => providers.push((id.to_string(), name.to_string(), kinds.iter().map(|k| k.to_string()).collect())),
+            None => providers.push((
+                id.to_string(),
+                name.to_string(),
+                kinds.iter().map(|k| k.to_string()).collect(),
+            )),
         }
     }
     let mut rows = Vec::new();
@@ -318,23 +371,52 @@ fn set_rows(app: &AppWindow) {
         for k in kinds {
             let (rid, title, kind) = match k.as_str() {
                 "chatgpt" => ("chatgpt".to_string(), "ChatGPT".to_string(), "ログイン"),
-                "claudeOauth" => ("claude".to_string(), "Claude(サブスクリプション)".to_string(), "ログイン"),
+                "claudeOauth" => (
+                    "claude".to_string(),
+                    "Claude(サブスクリプション)".to_string(),
+                    "ログイン",
+                ),
                 "apiKey" => (format!("key:{id}"), format!("{name} API キー"), "API キー"),
                 _ => continue,
             };
-            if q.is_empty() || title.to_lowercase().contains(&q) || kind.to_lowercase().contains(&q) || name.to_lowercase().contains(&q) {
-                rows.push(AddRow { id: rid.into(), title: title.into(), kind: kind.into(), provider: id.as_str().into() });
+            if q.is_empty()
+                || title.to_lowercase().contains(&q)
+                || kind.to_lowercase().contains(&q)
+                || name.to_lowercase().contains(&q)
+            {
+                rows.push(AddRow {
+                    id: rid.into(),
+                    title: title.into(),
+                    kind: kind.into(),
+                    provider: id.as_str().into(),
+                });
             }
         }
     }
     // DeepAI signs in through the browser as well as with a pasted key (its authKinds list the key only).
-    if let Some((id, name, _)) = providers.iter().find(|p| p.0 == "deepai" && (pid.is_empty() || p.0 == pid)) {
+    if let Some((id, name, _)) = providers
+        .iter()
+        .find(|p| p.0 == "deepai" && (pid.is_empty() || p.0 == pid))
+    {
         let title = format!("{name} でログイン");
-        if q.is_empty() || title.to_lowercase().contains(&q) || "ログイン".contains(&q) || name.to_lowercase().contains(&q) {
-            rows.insert(0, AddRow { id: "deepai".into(), title: title.into(), kind: "ログイン".into(), provider: id.as_str().into() });
+        if q.is_empty()
+            || title.to_lowercase().contains(&q)
+            || "ログイン".contains(&q)
+            || name.to_lowercase().contains(&q)
+        {
+            rows.insert(
+                0,
+                AddRow {
+                    id: "deepai".into(),
+                    title: title.into(),
+                    kind: "ログイン".into(),
+                    provider: id.as_str().into(),
+                },
+            );
         }
     }
-    app.global::<AccountsState>().set_add_rows(ModelRc::from(Rc::new(VecModel::from(rows))));
+    app.global::<AccountsState>()
+        .set_add_rows(ModelRc::from(Rc::new(VecModel::from(rows))));
 }
 
 /// How a provider writes its usage: OpenAI as what is left (Codex Desktop), Claude as what is used
@@ -345,7 +427,12 @@ fn shows_remaining(provider: &str) -> bool {
 
 fn bar(label: &str, w: &Value, remaining: bool) -> Option<AcctBar> {
     let pct = w.get("usedPercent").and_then(Value::as_f64)?;
-    Some(AcctBar { label: label.into(), pct: pct as f32, remaining, reset: reset_text(w.get("resetsAt").and_then(Value::as_i64)).into() })
+    Some(AcctBar {
+        label: label.into(),
+        pct: pct as f32,
+        remaining,
+        reset: reset_text(w.get("resetsAt").and_then(Value::as_i64)).into(),
+    })
 }
 
 /// "1時間20分", "4日8時間", "5分".
@@ -362,7 +449,10 @@ fn span_jp(secs: i64) -> String {
 }
 
 fn now_secs() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 /// (year, month, day, hour, minute) in this computer's time zone, from seconds since 1970.
@@ -397,7 +487,11 @@ fn when_text(at: i64) -> String {
 /// "18:20にリセット · あと2時間11分"; empty when the time is past or unknown.
 fn reset_text(at: Option<i64>) -> String {
     match at.filter(|t| *t > now_secs()) {
-        Some(t) => format!("{}にリセット · あと{}", when_text(t), span_jp(t - now_secs())),
+        Some(t) => format!(
+            "{}にリセット · あと{}",
+            when_text(t),
+            span_jp(t - now_secs())
+        ),
         None => String::new(),
     }
 }
@@ -413,7 +507,13 @@ fn ordered(accounts: &[Value]) -> Vec<Value> {
 fn mean(accounts: &[Value], key: &str) -> Option<i64> {
     let vals: Vec<f64> = accounts
         .iter()
-        .filter_map(|a| a.get("usage").filter(|u| u.is_object()).and_then(|u| u.get(key)).and_then(|w| w.get("usedPercent")).and_then(Value::as_f64))
+        .filter_map(|a| {
+            a.get("usage")
+                .filter(|u| u.is_object())
+                .and_then(|u| u.get(key))
+                .and_then(|w| w.get("usedPercent"))
+                .and_then(Value::as_f64)
+        })
         .collect();
     if vals.is_empty() {
         None
@@ -436,11 +536,19 @@ fn mean_bars(accounts: &[Value], provider: &str) -> Vec<RowBar> {
     for (key, label) in [("fiveHour", "5時間"), ("weekly", "週")] {
         if let Some(n) = mean(accounts, key) {
             let (fill, text) = if shows_remaining(provider) {
-                ((100 - n).clamp(0, 100) as f32, format!("残り {}%", (100 - n).clamp(0, 100)))
+                (
+                    (100 - n).clamp(0, 100) as f32,
+                    format!("残り {}%", (100 - n).clamp(0, 100)),
+                )
             } else {
                 (n as f32, format!("{n}% 使用"))
             };
-            bars.push(RowBar { label: label.into(), pct: fill, used: n as f32, text: text.into() });
+            bars.push(RowBar {
+                label: label.into(),
+                pct: fill,
+                used: n as f32,
+                text: text.into(),
+            });
         }
     }
     bars
@@ -448,7 +556,13 @@ fn mean_bars(accounts: &[Value], provider: &str) -> Vec<RowBar> {
 
 /// The rows of the top level: the providers of the server plus any provider an account names.
 fn render_providers(app: &AppWindow, all: &[Value]) {
-    let mut list: Vec<(String, String)> = DATA.with(|d| d.borrow().providers.iter().map(|p| (p.0.clone(), p.1.clone())).collect());
+    let mut list: Vec<(String, String)> = DATA.with(|d| {
+        d.borrow()
+            .providers
+            .iter()
+            .map(|p| (p.0.clone(), p.1.clone()))
+            .collect()
+    });
     // OpenAI and Claude are always there, even when the server does not list them.
     for (id, name) in [("openai", "OpenAI"), ("claude", "Claude")] {
         if !list.iter().any(|p| p.0 == id) {
@@ -464,7 +578,11 @@ fn render_providers(app: &AppWindow, all: &[Value]) {
     let rows: Vec<ProvRow> = list
         .iter()
         .map(|(id, name)| {
-            let mine: Vec<Value> = all.iter().filter(|a| provider_of(a) == id).cloned().collect();
+            let mine: Vec<Value> = all
+                .iter()
+                .filter(|a| provider_of(a) == id)
+                .cloned()
+                .collect();
             let tone = if mine.is_empty() {
                 "off"
             } else if mine.iter().any(|a| s(a, "state") == "active") {
@@ -487,16 +605,28 @@ fn render_providers(app: &AppWindow, all: &[Value]) {
     let ends = DATA.with(|d| d.borrow().endpoints.clone());
     for (id, name, url) in ends {
         if !rows.iter().any(|r| r.id.as_str() == id) {
-            rows.push(ProvRow { id: id.as_str().into(), name: name.as_str().into(), count: -1, bars: ModelRc::default(), summary: url.as_str().into(), tone: "ok".into() });
+            rows.push(ProvRow {
+                id: id.as_str().into(),
+                name: name.as_str().into(),
+                count: -1,
+                bars: ModelRc::default(),
+                summary: url.as_str().into(),
+                tone: "ok".into(),
+            });
         }
     }
-    app.global::<AccountsState>().set_provs(ModelRc::from(Rc::new(VecModel::from(rows))));
+    app.global::<AccountsState>()
+        .set_provs(ModelRc::from(Rc::new(VecModel::from(rows))));
 }
 
 /// The reset-credit block of an account (usage.resetCredit): whether to show it, how many credits
 /// can be used, a line when there is something to say instead of credits, and the credits.
 pub(crate) fn credit_view(a: &Value) -> (bool, i32, String, Vec<GrantRow>) {
-    let Some(c) = a.get("usage").and_then(|u| u.get("resetCredit")).filter(|c| c.is_object()) else {
+    let Some(c) = a
+        .get("usage")
+        .and_then(|u| u.get("resetCredit"))
+        .filter(|c| c.is_object())
+    else {
         return (false, 0, String::new(), Vec::new());
     };
     let now = now_secs();
@@ -505,7 +635,14 @@ pub(crate) fn credit_view(a: &Value) -> (bool, i32, String, Vec<GrantRow>) {
         // Not a thing of this account or plan: nothing to show.
         "none" | "unavailable" => return (false, 0, String::new(), Vec::new()),
         // Not read, and no earlier values to keep showing.
-        "error" if left.is_none() => return (true, 0, "利用量リセットの情報を取得できていません".to_string(), Vec::new()),
+        "error" if left.is_none() => {
+            return (
+                true,
+                0,
+                "利用量リセットの情報を取得できていません".to_string(),
+                Vec::new(),
+            )
+        }
         _ => {}
     }
     let left = left.unwrap_or(0);
@@ -521,21 +658,48 @@ pub(crate) fn credit_view(a: &Value) -> (bool, i32, String, Vec<GrantRow>) {
     };
     let title = |v: &Value| -> String {
         let t = s(v, "label").trim();
-        if t.is_empty() { "利用量リセット".to_string() } else { t.to_string() }
+        if t.is_empty() {
+            "利用量リセット".to_string()
+        } else {
+            t.to_string()
+        }
     };
     let mut grants = Vec::new();
-    for g in c.get("grants").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]) {
+    for g in c
+        .get("grants")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
+    {
         if g.get("resetsLeft").and_then(Value::as_i64).unwrap_or(1) <= 0 {
             continue;
         }
-        let usable = g.get("usableNow").and_then(Value::as_bool).unwrap_or(usable_all) && !g.get("paused").and_then(Value::as_bool).unwrap_or(false);
-        grants.push(GrantRow { id: s(g, "id").into(), title: title(g).into(), expires: expires(g.get("endsAt").and_then(Value::as_i64)).into(), usable });
+        let usable = g
+            .get("usableNow")
+            .and_then(Value::as_bool)
+            .unwrap_or(usable_all)
+            && !g.get("paused").and_then(Value::as_bool).unwrap_or(false);
+        grants.push(GrantRow {
+            id: s(g, "id").into(),
+            title: title(g).into(),
+            expires: expires(g.get("endsAt").and_then(Value::as_i64)).into(),
+            usable,
+        });
     }
     // The server told only how many there are: one line for them.
     if grants.is_empty() && left > 0 {
-        grants.push(GrantRow { id: "".into(), title: "利用量リセット".into(), expires: expires(c.get("endsAt").and_then(Value::as_i64)).into(), usable: usable_all });
+        grants.push(GrantRow {
+            id: "".into(),
+            title: "利用量リセット".into(),
+            expires: expires(c.get("endsAt").and_then(Value::as_i64)).into(),
+            usable: usable_all,
+        });
     }
-    let line = if left <= 0 { "利用可能なリセットはありません".to_string() } else { String::new() };
+    let line = if left <= 0 {
+        "利用可能なリセットはありません".to_string()
+    } else {
+        String::new()
+    };
     (true, left as i32, line, grants)
 }
 
@@ -557,7 +721,15 @@ fn local_offset_minutes() -> i64 {
         extern "system" {
             fn GetTimeZoneInformation(info: *mut Tzi) -> u32;
         }
-        let mut t = Tzi { bias: 0, std_name: [0; 32], std_date: [0; 8], std_bias: 0, dst_name: [0; 32], dst_date: [0; 8], dst_bias: 0 };
+        let mut t = Tzi {
+            bias: 0,
+            std_name: [0; 32],
+            std_date: [0; 8],
+            std_bias: 0,
+            dst_name: [0; 32],
+            dst_date: [0; 8],
+            dst_bias: 0,
+        };
         // 1 standard time, 2 daylight time
         let r = unsafe { GetTimeZoneInformation(&mut t) };
         if r == 0xFFFF_FFFF {
@@ -604,10 +776,21 @@ fn history_rows(v: &Value) -> Vec<HistRow> {
             };
             // A use whose result was never confirmed says so.
             let unknown = s(e, "kind") == "used"
-                && (matches!(s(e, "result"), "unknown" | "pending") || e.get("ok").is_some_and(Value::is_null) || e.get("confirmed").and_then(Value::as_bool) == Some(false));
-            let detail = if unknown && s(e, "detail").is_empty() { "結果を確認できていません".to_string() } else { s(e, "detail").to_string() };
+                && (matches!(s(e, "result"), "unknown" | "pending")
+                    || e.get("ok").is_some_and(Value::is_null)
+                    || e.get("confirmed").and_then(Value::as_bool) == Some(false));
+            let detail = if unknown && s(e, "detail").is_empty() {
+                "結果を確認できていません".to_string()
+            } else {
+                s(e, "detail").to_string()
+            };
             HistRow {
-                when: e.get("ts").and_then(Value::as_i64).map(local_stamp).unwrap_or_default().into(),
+                when: e
+                    .get("ts")
+                    .and_then(Value::as_i64)
+                    .map(local_stamp)
+                    .unwrap_or_default()
+                    .into(),
                 kind: kind.into(),
                 title: s(e, "label").into(),
                 detail: detail.into(),
@@ -623,7 +806,14 @@ fn iso_secs(t: &str) -> Option<i64> {
         return None;
     }
     let n = |r: std::ops::Range<usize>| t.get(r)?.parse::<i64>().ok();
-    let (y, m, d, hh, mm, ss) = (n(0..4)?, n(5..7)?, n(8..10)?, n(11..13)?, n(14..16)?, n(17..19)?);
+    let (y, m, d, hh, mm, ss) = (
+        n(0..4)?,
+        n(5..7)?,
+        n(8..10)?,
+        n(11..13)?,
+        n(14..16)?,
+        n(17..19)?,
+    );
     // days from civil (Howard Hinnant)
     let y = if m <= 2 { y - 1 } else { y };
     let era = y.div_euclid(400);
@@ -640,7 +830,11 @@ fn card(a: &Value, now: i64) -> AcctCard {
     let mut bars = Vec::new();
     if let Some(u) = a.get("usage").filter(|u| u.is_object()) {
         for (key, name) in [("fiveHour", "5時間"), ("weekly", "週")] {
-            if let Some(b) = u.get(key).filter(|w| !w.is_null()).and_then(|w| bar(name, w, shows_remaining(provider))) {
+            if let Some(b) = u
+                .get(key)
+                .filter(|w| !w.is_null())
+                .and_then(|w| bar(name, w, shows_remaining(provider)))
+            {
                 bars.push(b);
             }
         }
@@ -658,11 +852,26 @@ fn card(a: &Value, now: i64) -> AcctCard {
                         Some(g) if g > 0.0 => ((g - b) / g * 100.0).clamp(0.0, 100.0) as f32,
                         _ => 0.0,
                     };
-                    let label = if granted.is_empty() { format!("Theos 残高 {bal}") } else { format!("Theos 残高 {bal} / {granted}") };
-                    bars.push(AcctBar { label: label.into(), pct: used, remaining: true, reset: reset_text(iso_secs(s(d, "refreshAt"))).into() });
+                    let label = if granted.is_empty() {
+                        format!("Theos 残高 {bal}")
+                    } else {
+                        format!("Theos 残高 {bal} / {granted}")
+                    };
+                    bars.push(AcctBar {
+                        label: label.into(),
+                        pct: used,
+                        remaining: true,
+                        reset: reset_text(iso_secs(s(d, "refreshAt"))).into(),
+                    });
                 }
             }
-            "error" => balance_error = if s(d, "error").is_empty() { "残高を読めませんでした".to_string() } else { crate::errmsg::short(s(d, "error")) },
+            "error" => {
+                balance_error = if s(d, "error").is_empty() {
+                    "残高を読めませんでした".to_string()
+                } else {
+                    crate::errmsg::short(s(d, "error"))
+                }
+            }
             _ => {}
         }
     }
@@ -701,10 +910,21 @@ fn card(a: &Value, now: i64) -> AcctCard {
         tone: tone.into(),
         in_use,
         enabled: s(a, "state") != "disabled",
-        can_reauth: kind != "apiKey" && !a.get("isDefault").and_then(Value::as_bool).unwrap_or(false),
+        can_reauth: kind != "apiKey"
+            && !a.get("isDefault").and_then(Value::as_bool).unwrap_or(false),
         bars: ModelRc::from(Rc::new(VecModel::from(bars))),
-        credit_usable: a.get("usage").and_then(|u| u.get("resetCredit")).and_then(|c| c.get("usableNow")).and_then(Value::as_bool).unwrap_or(false),
-        credit_left: a.get("usage").and_then(|u| u.get("resetCredit")).and_then(|c| c.get("resetsLeft")).and_then(Value::as_i64).unwrap_or(0) as i32,
+        credit_usable: a
+            .get("usage")
+            .and_then(|u| u.get("resetCredit"))
+            .and_then(|c| c.get("usableNow"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        credit_left: a
+            .get("usage")
+            .and_then(|u| u.get("resetCredit"))
+            .and_then(|c| c.get("resetsLeft"))
+            .and_then(Value::as_i64)
+            .unwrap_or(0) as i32,
         credit_shown: credit.0,
         credit_count: credit.1,
         credit_line: credit.2.into(),
@@ -728,9 +948,16 @@ fn render(app: &AppWindow) {
         st.set_endpoint_url(url.into());
         st.set_has_endpoint(found);
         st.set_is_default(def);
-        st.set_pooled(pid.is_empty() || matches!(pid.as_str(), "openai" | "claude") || DATA.with(|d| d.borrow().providers.iter().any(|p| p.0 == pid)));
+        st.set_pooled(
+            pid.is_empty()
+                || matches!(pid.as_str(), "openai" | "claude")
+                || DATA.with(|d| d.borrow().providers.iter().any(|p| p.0 == pid)),
+        );
     }
-    let mine: Vec<Value> = everything.into_iter().filter(|a| pid.is_empty() || provider_of(a) == pid).collect();
+    let mine: Vec<Value> = everything
+        .into_iter()
+        .filter(|a| pid.is_empty() || provider_of(a) == pid)
+        .collect();
     let now = now_secs();
     let cards: Vec<AcctCard> = ordered(&mine).iter().map(|a| card(a, now)).collect();
     let aid = st.get_account_id().to_string();
@@ -743,13 +970,20 @@ fn render(app: &AppWindow) {
     }
     st.set_cards(ModelRc::from(Rc::new(VecModel::from(cards))));
     st.set_loading(false);
-    st.set_total(ModelRc::from(Rc::new(VecModel::from(mean_bars(&mine, &pid)))));
+    st.set_total(ModelRc::from(Rc::new(VecModel::from(mean_bars(
+        &mine, &pid,
+    )))));
 }
 
 fn show_policy(app: &AppWindow) {
     let p = DATA.with(|d| d.borrow().policy.clone());
-    app.global::<AccountsState>()
-        .set_threshold(p.get("thresholdPercent").and_then(Value::as_f64).map(|n| (n.round() as i64).to_string()).unwrap_or_default().into());
+    app.global::<AccountsState>().set_threshold(
+        p.get("thresholdPercent")
+            .and_then(Value::as_f64)
+            .map(|n| (n.round() as i64).to_string())
+            .unwrap_or_default()
+            .into(),
+    );
 }
 
 fn write_policy(change: impl FnOnce(&mut Value)) {
@@ -759,7 +993,11 @@ fn write_policy(change: impl FnOnce(&mut Value)) {
     }
     change(&mut p);
     let provider = DATA.with(|d| d.borrow().policy_provider.clone());
-    rpc("acct.policy.write", "inocode/accounts/policy/write", json!({ "provider": provider, "policy": p }));
+    rpc(
+        "acct.policy.write",
+        "inocode/accounts/policy/write",
+        json!({ "provider": provider, "policy": p }),
+    );
 }
 
 pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
@@ -808,9 +1046,17 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             _ => "openai",
         };
         let alias = st.get_add_alias().trim().to_string();
-        let alias = if alias.is_empty() { crate::settings_page::provider_name(provider) } else { alias };
+        let alias = if alias.is_empty() {
+            crate::settings_page::provider_name(provider)
+        } else {
+            alias
+        };
         if let Some(id) = DATA.with(|d| d.borrow().reauth_id.clone()) {
-            rpc("acct.login.start", "inocode/accounts/reauth", json!({ "id": id, "method": method.as_str() }));
+            rpc(
+                "acct.login.start",
+                "inocode/accounts/reauth",
+                json!({ "id": id, "method": method.as_str() }),
+            );
         } else {
             rpc(
                 "acct.login.start",
@@ -840,12 +1086,18 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         let Some(app) = weak.upgrade() else { return };
         let st = app.global::<AccountsState>();
         let code = st.get_code_value().trim().to_string();
-        let Some(login_id) = DATA.with(|d| d.borrow().login_id.clone()) else { return };
+        let Some(login_id) = DATA.with(|d| d.borrow().login_id.clone()) else {
+            return;
+        };
         if code.is_empty() {
             return;
         }
         st.set_code_value("".into());
-        rpc("acct.login.complete", "inocode/accounts/login/complete", json!({ "loginId": login_id, "code": code }));
+        rpc(
+            "acct.login.complete",
+            "inocode/accounts/login/complete",
+            json!({ "loginId": login_id, "code": code }),
+        );
         login_note(&app, "確認しています…");
     });
     let weak = app.as_weak();
@@ -860,12 +1112,20 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         let kind = st.get_add_kind().to_string();
         let provider = kind.strip_prefix("key:").unwrap_or("openai").to_string();
         let alias = st.get_add_alias().trim().to_string();
-        let alias = if alias.is_empty() { crate::settings_page::provider_name(&provider) } else { alias };
+        let alias = if alias.is_empty() {
+            crate::settings_page::provider_name(&provider)
+        } else {
+            alias
+        };
         // The key leaves the field at once.
         st.set_add_key("".into());
         // A key that replaces the one of an account: the account is updated, not added.
         if let Some(id) = DATA.with(|d| d.borrow().replace_id.clone()) {
-            rpc("acct.update", "inocode/accounts/update", json!({ "id": id, "apiKey": key }));
+            rpc(
+                "acct.update",
+                "inocode/accounts/update",
+                json!({ "id": id, "apiKey": key }),
+            );
             login_note(&app, "変更しています…");
             return;
         }
@@ -887,20 +1147,45 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         }
         rpc("acct.act", "inocode/accounts/use", p);
     });
-    st.on_toggle(|id, enabled| rpc("acct.act", "inocode/accounts/setEnabled", json!({ "id": id.to_string(), "enabled": enabled })));
+    st.on_toggle(|id, enabled| {
+        rpc(
+            "acct.act",
+            "inocode/accounts/setEnabled",
+            json!({ "id": id.to_string(), "enabled": enabled }),
+        )
+    });
     st.on_rename(|id, alias| {
         let alias = alias.trim().to_string();
         if !alias.is_empty() {
-            rpc("acct.act", "inocode/accounts/rename", json!({ "id": id.to_string(), "alias": alias }));
+            rpc(
+                "acct.act",
+                "inocode/accounts/rename",
+                json!({ "id": id.to_string(), "alias": alias }),
+            );
         }
     });
     let weak = app.as_weak();
-    let weak_pid = move || weak.upgrade().map(|a| a.global::<AccountsState>().get_provider_id().to_string()).unwrap_or_default();
+    let weak_pid = move || {
+        weak.upgrade()
+            .map(|a| a.global::<AccountsState>().get_provider_id().to_string())
+            .unwrap_or_default()
+    };
     st.on_move_account(move |id, delta| {
         let pid = weak_pid();
-        let list = DATA.with(|d| ordered(&d.borrow().accounts.iter().filter(|a| pid.is_empty() || provider_of(a) == pid).cloned().collect::<Vec<_>>()));
+        let list = DATA.with(|d| {
+            ordered(
+                &d.borrow()
+                    .accounts
+                    .iter()
+                    .filter(|a| pid.is_empty() || provider_of(a) == pid)
+                    .cloned()
+                    .collect::<Vec<_>>(),
+            )
+        });
         let ids: Vec<String> = list.iter().map(|a| s(a, "id").to_string()).collect();
-        let Some(i) = ids.iter().position(|x| x == id.as_str()) else { return };
+        let Some(i) = ids.iter().position(|x| x == id.as_str()) else {
+            return;
+        };
         let j = i as i64 + delta as i64;
         if j < 0 || j as usize >= ids.len() {
             return;
@@ -911,17 +1196,40 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         let n = ids.len() as i64;
         for (k, aid) in ids.iter().enumerate() {
             let prio = (n - k as i64) * 10;
-            let old = list.iter().find(|a| s(a, "id") == aid).and_then(|a| a.get("priority").and_then(Value::as_i64)).unwrap_or(0);
+            let old = list
+                .iter()
+                .find(|a| s(a, "id") == aid)
+                .and_then(|a| a.get("priority").and_then(Value::as_i64))
+                .unwrap_or(0);
             if old != prio {
-                rpc("acct.act", "inocode/accounts/setPriority", json!({ "id": aid, "priority": prio }));
+                rpc(
+                    "acct.act",
+                    "inocode/accounts/setPriority",
+                    json!({ "id": aid, "priority": prio }),
+                );
             }
         }
     });
     let weak = app.as_weak();
     st.on_reauth(move |id| {
         let Some(app) = weak.upgrade() else { return };
-        let kind = DATA.with(|d| d.borrow().accounts.iter().find(|a| s(a, "id") == id.as_str()).map(|a| s(a, "kind").to_string())).unwrap_or_default();
-        begin(&app, if kind == "claudeOauth" { "claude" } else { "chatgpt" });
+        let kind = DATA
+            .with(|d| {
+                d.borrow()
+                    .accounts
+                    .iter()
+                    .find(|a| s(a, "id") == id.as_str())
+                    .map(|a| s(a, "kind").to_string())
+            })
+            .unwrap_or_default();
+        begin(
+            &app,
+            if kind == "claudeOauth" {
+                "claude"
+            } else {
+                "chatgpt"
+            },
+        );
         let st = app.global::<AccountsState>();
         st.set_add_title("再ログイン".into());
         DATA.with(|d| d.borrow_mut().reauth_id = Some(id.to_string()));
@@ -933,7 +1241,11 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             st.set_confirm_id("".into());
             st.set_account_id("".into());
         }
-        rpc("acct.act", "inocode/accounts/remove", json!({ "id": id.to_string() }));
+        rpc(
+            "acct.act",
+            "inocode/accounts/remove",
+            json!({ "id": id.to_string() }),
+        );
     });
     let weak = app.as_weak();
     st.on_commit_threshold(move |t| match t.trim().parse::<i64>() {
@@ -947,8 +1259,15 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     let weak = app.as_weak();
     st.on_choose_setting(move |key, index| {
         let Some(app) = weak.upgrade() else { return };
-        let Some((_, label, opts)) = crate::settings_page::OPENAI_SETTINGS.iter().find(|(k, _, _)| *k == key.as_str()) else { return };
-        let Some((shown, wire)) = opts.get(index as usize) else { return };
+        let Some((_, label, opts)) = crate::settings_page::OPENAI_SETTINGS
+            .iter()
+            .find(|(k, _, _)| *k == key.as_str())
+        else {
+            return;
+        };
+        let Some((shown, wire)) = opts.get(index as usize) else {
+            return;
+        };
         crate::settings_page::write_config(&key, json!(wire));
         let st = app.global::<AccountsState>();
         let rows: Vec<ProvSetting> = st
@@ -1010,7 +1329,13 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         if let Some(app) = weak.upgrade() {
             open_history_modal(&app, &id);
             let st = app.global::<AccountsState>();
-            crate::nav::dialog_visit(&app, crate::nav::Entry::Modal(st.get_provider_id().to_string(), st.get_account_id().to_string()));
+            crate::nav::dialog_visit(
+                &app,
+                crate::nav::Entry::Modal(
+                    st.get_provider_id().to_string(),
+                    st.get_account_id().to_string(),
+                ),
+            );
         }
     });
     let weak = app.as_weak();
@@ -1037,14 +1362,26 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         let Some(app) = weak.upgrade() else { return };
         // The server reads the list again, without its cache; then the lists of the picker follow.
         let pid = app.global::<AccountsState>().get_provider_id().to_string();
-        let params = if pid.is_empty() { json!({}) } else { json!({ "modelProvider": pid }) };
+        let params = if pid.is_empty() {
+            json!({})
+        } else {
+            json!({ "modelProvider": pid })
+        };
         rpc("acct.mrefresh", "inocode/models/refresh", params);
         note(&app, "モデルを再読み込みしています…");
     });
     let weak = app.as_weak();
     st.on_replace_key(move |id| {
         let Some(app) = weak.upgrade() else { return };
-        let provider = DATA.with(|d| d.borrow().accounts.iter().find(|a| s(a, "id") == id.as_str()).map(|a| provider_of(a).to_string())).unwrap_or_else(|| "openai".into());
+        let provider = DATA
+            .with(|d| {
+                d.borrow()
+                    .accounts
+                    .iter()
+                    .find(|a| s(a, "id") == id.as_str())
+                    .map(|a| provider_of(a).to_string())
+            })
+            .unwrap_or_else(|| "openai".into());
         begin(&app, &format!("key:{provider}"));
         let st = app.global::<AccountsState>();
         DATA.with(|d| d.borrow_mut().replace_id = Some(id.to_string()));
@@ -1055,7 +1392,14 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         let Some(app) = weak.upgrade() else { return };
         let st = app.global::<AccountsState>();
         let pid = st.get_provider_id().to_string();
-        let (name, url) = DATA.with(|d| d.borrow().endpoints.iter().find(|e| e.0 == pid).map(|e| (e.1.clone(), e.2.clone())).unwrap_or_default());
+        let (name, url) = DATA.with(|d| {
+            d.borrow()
+                .endpoints
+                .iter()
+                .find(|e| e.0 == pid)
+                .map(|e| (e.1.clone(), e.2.clone()))
+                .unwrap_or_default()
+        });
         st.set_edit_id(pid.into());
         st.set_np_name(name.into());
         st.set_np_url(url.into());
@@ -1134,32 +1478,70 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                         st.set_unsupported(true);
                         st.set_cards(ModelRc::default());
                     } else {
-                        detailed(app, &format!("アカウントを読み込めませんでした: {}", crate::errmsg::short(e)), e);
+                        detailed(
+                            app,
+                            &format!(
+                                "アカウントを読み込めませんでした: {}",
+                                crate::errmsg::short(e)
+                            ),
+                            e,
+                        );
                     }
                 }
                 "acct.addkey" => {
                     // The pool is not available: the plain API-key login of the main account.
                     if let Some(key) = DATA.with(|d| d.borrow_mut().pending_key.take()) {
-                        rpc("acct.login.key", "account/login/start", json!({ "type": "apiKey", "apiKey": key }));
+                        rpc(
+                            "acct.login.key",
+                            "account/login/start",
+                            json!({ "type": "apiKey", "apiKey": key }),
+                        );
                     } else {
-                        login_note(app, &format!("追加できませんでした: {}", crate::errmsg::short(e)));
+                        login_note(
+                            app,
+                            &format!("追加できませんでした: {}", crate::errmsg::short(e)),
+                        );
                     }
                 }
                 "acct.login.start" | "acct.login.complete" => login_error(app, e),
-                "acct.login.key" => login_note(app, &format!("できませんでした: {}", crate::errmsg::short(e))),
+                "acct.login.key" => login_note(
+                    app,
+                    &format!("できませんでした: {}", crate::errmsg::short(e)),
+                ),
                 // The key was refused (or the account is gone): nothing changed.
-                "acct.update" => login_note(app, &format!("変更できませんでした: {}", crate::errmsg::short(e))),
-                "acct.mrefresh" => note(app, &format!("モデルを再読み込みできませんでした: {}", crate::errmsg::short(e))),
+                "acct.update" => login_note(
+                    app,
+                    &format!("変更できませんでした: {}", crate::errmsg::short(e)),
+                ),
+                "acct.mrefresh" => note(
+                    app,
+                    &format!(
+                        "モデルを再読み込みできませんでした: {}",
+                        crate::errmsg::short(e)
+                    ),
+                ),
                 "acct.poll" => {}
                 "acct.history" => {
                     st.set_history_loading(false);
-                    st.set_history_error(format!("履歴を取得できませんでした: {}", crate::errmsg::short(e)).into());
+                    st.set_history_error(
+                        format!("履歴を取得できませんでした: {}", crate::errmsg::short(e)).into(),
+                    );
                 }
                 "acct.credit" => {
-                    st.set_credit_result(format!("使用量をリセットできませんでした: {}", crate::errmsg::short(e)).into());
+                    st.set_credit_result(
+                        format!(
+                            "使用量をリセットできませんでした: {}",
+                            crate::errmsg::short(e)
+                        )
+                        .into(),
+                    );
                 }
                 "acct.providers" | "acct.policy" => {}
-                _ => detailed(app, &format!("できませんでした: {}", crate::errmsg::short(e)), e),
+                _ => detailed(
+                    app,
+                    &format!("できませんでした: {}", crate::errmsg::short(e)),
+                    e,
+                ),
             }
             return;
         }
@@ -1167,7 +1549,13 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
     match tag {
         "acct.list" => {
             st.set_unsupported(false);
-            DATA.with(|d| d.borrow_mut().accounts = v.get("accounts").and_then(Value::as_array).cloned().unwrap_or_default());
+            DATA.with(|d| {
+                d.borrow_mut().accounts = v
+                    .get("accounts")
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default()
+            });
             render(app);
         }
         "acct.providers" => {
@@ -1180,7 +1568,13 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                     (
                         s(p, "id").to_string(),
                         s(p, "name").to_string(),
-                        p.get("authKinds").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect(),
+                        p.get("authKinds")
+                            .and_then(Value::as_array)
+                            .into_iter()
+                            .flatten()
+                            .filter_map(Value::as_str)
+                            .map(str::to_string)
+                            .collect(),
                     )
                 })
                 .collect();
@@ -1202,7 +1596,9 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
             let rows: Vec<ProvSetting> = crate::settings_page::OPENAI_SETTINGS
                 .iter()
                 .map(|(key, label, opts)| {
-                    let wire = crate::settings_page::lookup(&config, key).and_then(Value::as_str).unwrap_or("");
+                    let wire = crate::settings_page::lookup(&config, key)
+                        .and_then(Value::as_str)
+                        .unwrap_or("");
                     let cur = opts.iter().position(|(_, w)| *w == wire);
                     let desc = match *key {
                         "model_verbosity" => "応答の長さの目安(Responses API の text.verbosity)。",
@@ -1213,7 +1609,11 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                         title: (*label).into(),
                         desc: desc.into(),
                         value: cur.map(|i| opts[i].0).unwrap_or("").into(),
-                        opts: ModelRc::from(Rc::new(VecModel::from(opts.iter().map(|o| SharedString::from(o.0)).collect::<Vec<_>>()))),
+                        opts: ModelRc::from(Rc::new(VecModel::from(
+                            opts.iter()
+                                .map(|o| SharedString::from(o.0))
+                                .collect::<Vec<_>>(),
+                        ))),
                     }
                 })
                 .collect();
@@ -1222,7 +1622,11 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
             }
         }
         "acct.mp" => {
-            let default = v.get("defaultProviderId").and_then(Value::as_str).unwrap_or("").to_string();
+            let default = v
+                .get("defaultProviderId")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
             let list: Vec<(String, String, String)> = v
                 .get("data")
                 .and_then(Value::as_array)
@@ -1230,7 +1634,15 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 .flatten()
                 .map(|p| {
                     let id = s(p, "id");
-                    (id.to_string(), if s(p, "name").is_empty() { id.to_string() } else { s(p, "name").to_string() }, s(p, "baseUrl").to_string())
+                    (
+                        id.to_string(),
+                        if s(p, "name").is_empty() {
+                            id.to_string()
+                        } else {
+                            s(p, "name").to_string()
+                        },
+                        s(p, "baseUrl").to_string(),
+                    )
                 })
                 .collect();
             DATA.with(|d| {
@@ -1256,7 +1668,15 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
             } else {
                 let f = v.get("failure").cloned().unwrap_or(Value::Null);
                 let retry = f.get("retryable").and_then(Value::as_bool).unwrap_or(false);
-                DATA.with(|d| d.borrow_mut().credit_op = if retry { v.get("operationId").and_then(Value::as_str).map(str::to_string) } else { None });
+                DATA.with(|d| {
+                    d.borrow_mut().credit_op = if retry {
+                        v.get("operationId")
+                            .and_then(Value::as_str)
+                            .map(str::to_string)
+                    } else {
+                        None
+                    }
+                });
                 let why = match s(&f, "reason") {
                     "notUsable" => "いまは使えません".to_string(),
                     "expired" => "期限が切れています".to_string(),
@@ -1275,11 +1695,17 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
             }
         }
         "acct.poll" => {
-            let list = v.get("accounts").and_then(Value::as_array).cloned().unwrap_or_default();
+            let list = v
+                .get("accounts")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
             let (new_one, ticks) = DATA.with(|d| {
                 let mut d = d.borrow_mut();
                 d.poll_ticks += 1;
-                let new_one = list.iter().any(|a| !d.ids_at_start.iter().any(|i| i == s(a, "id")));
+                let new_one = list
+                    .iter()
+                    .any(|a| !d.ids_at_start.iter().any(|i| i == s(a, "id")));
                 (new_one, d.poll_ticks)
             });
             if st.get_waiting() && new_one {
@@ -1307,7 +1733,11 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 d.login_id = v.get("loginId").and_then(Value::as_str).map(str::to_string);
                 d.auth_url = s(v, "authUrl").to_string();
             });
-            let url = if s(v, "authUrl").is_empty() { s(v, "verificationUrl") } else { s(v, "authUrl") };
+            let url = if s(v, "authUrl").is_empty() {
+                s(v, "verificationUrl")
+            } else {
+                s(v, "authUrl")
+            };
             if !st.get_no_browser() && !url.is_empty() {
                 crate::settings_page::open_url(url);
             }
@@ -1318,7 +1748,14 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
             st.set_waiting(true);
             let entry = v.get("codeEntry").and_then(Value::as_bool).unwrap_or(false);
             st.set_code_open(entry);
-            login_note(app, if entry { "ブラウザーでログインし、表示されたコードを貼り付けてください" } else { "" });
+            login_note(
+                app,
+                if entry {
+                    "ブラウザーでログインし、表示されたコードを貼り付けてください"
+                } else {
+                    ""
+                },
+            );
         }
         "acct.login.complete" => login_note(app, "確認しました。完了を待っています…"),
         "acct.update" => {
@@ -1326,13 +1763,28 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
             st.set_add_step(0);
             // The id follows the key: the account has a new one, so back to the provider's screen.
             st.set_account_id("".into());
-            let unverified = v.get("verification").and_then(|x| x.get("status")).and_then(Value::as_str) == Some("unverified");
-            note(app, if unverified { "API キーを変更しました(検証できませんでした)" } else { "API キーを変更しました" });
+            let unverified = v
+                .get("verification")
+                .and_then(|x| x.get("status"))
+                .and_then(Value::as_str)
+                == Some("unverified");
+            note(
+                app,
+                if unverified {
+                    "API キーを変更しました(検証できませんでした)"
+                } else {
+                    "API キーを変更しました"
+                },
+            );
             refresh(false);
             crate::model_init::refresh_providers();
         }
         "acct.mrefresh" => {
-            let n = v.get("models").and_then(Value::as_array).map(Vec::len).unwrap_or(0);
+            let n = v
+                .get("models")
+                .and_then(Value::as_array)
+                .map(Vec::len)
+                .unwrap_or(0);
             note(app, &format!("モデルを再読み込みしました({n} 件)"));
             crate::model_init::refresh_providers();
         }
@@ -1340,8 +1792,19 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
             DATA.with(|d| d.borrow_mut().pending_key = None);
             st.set_add_step(0);
             // The server could not check the key (no connection): it is kept, and says so.
-            let unverified = v.get("verification").and_then(|x| x.get("status")).and_then(Value::as_str) == Some("unverified");
-            note(app, if unverified { "API キーを追加しました(検証できませんでした)" } else { "API キーを追加しました" });
+            let unverified = v
+                .get("verification")
+                .and_then(|x| x.get("status"))
+                .and_then(Value::as_str)
+                == Some("unverified");
+            note(
+                app,
+                if unverified {
+                    "API キーを追加しました(検証できませんでした)"
+                } else {
+                    "API キーを追加しました"
+                },
+            );
             refresh(false);
             crate::model_init::refresh_providers();
         }
@@ -1368,7 +1831,11 @@ pub(crate) fn on_notify(app: &AppWindow, method: &str, params: &Value) {
             st.set_waiting(false);
             st.set_code_open(false);
             st.set_device_code("".into());
-            if params.get("success").and_then(Value::as_bool).unwrap_or(false) {
+            if params
+                .get("success")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+            {
                 st.set_add_step(0);
                 note(app, "ログインしました");
                 refresh(false);

@@ -7,7 +7,8 @@ use crate::*;
 pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
     match event {
         Event::Status(text, level) => {
-            app.global::<AppState>().set_disconnected(level == Level::Error && text.starts_with("未接続"));
+            app.global::<AppState>()
+                .set_disconnected(level == Level::Error && text.starts_with("未接続"));
             app.global::<AppState>().set_status(text.into());
             app.global::<AppState>().set_status_level(match level {
                 Level::Info => 0,
@@ -39,7 +40,10 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
                 start_discovery(app, false);
             }
         }
-        Event::Requirements { policies, sandboxes } => {
+        Event::Requirements {
+            policies,
+            sandboxes,
+        } => {
             let mut st = state.borrow_mut();
             st.allowed_policies = policies;
             st.allowed_sandboxes = sandboxes;
@@ -50,7 +54,14 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             st.settings.daybreak = on;
             refresh_pickers(app, &st);
         }
-        Event::Applied { model, effort, approval, sandbox, reviewer, cwd } => {
+        Event::Applied {
+            model,
+            effort,
+            approval,
+            sandbox,
+            reviewer,
+            cwd,
+        } => {
             let mut st = state.borrow_mut();
             st.applied_model = model;
             st.applied_effort = effort;
@@ -58,7 +69,10 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             // on the list nothing is chosen (no other model is put in its place).
             if st.sync_model && !st.applied_model.is_empty() {
                 st.sync_model = false;
-                let found = visible_models(&st).iter().find(|m| m.id == st.applied_model).map(|m| (m.id.clone(), m.provider.clone()));
+                let found = visible_models(&st)
+                    .iter()
+                    .find(|m| m.id == st.applied_model)
+                    .map(|m| (m.id.clone(), m.provider.clone()));
                 st.thread_provider = found.as_ref().map(|f| f.1.clone());
                 match found {
                     Some((id, provider)) => {
@@ -89,8 +103,13 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
         Event::Account { logged_in, label } => {
             app.global::<AppState>().set_logged_in(logged_in);
             // The avatar shows the first letter of the label (never the e-mail address).
-            let initial: String = label.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default();
-            app.global::<SidebarState>().set_account_initial(initial.into());
+            let initial: String = label
+                .chars()
+                .next()
+                .map(|c| c.to_uppercase().collect())
+                .unwrap_or_default();
+            app.global::<SidebarState>()
+                .set_account_initial(initial.into());
             app.global::<AppState>().set_account_label(label.into());
             if !logged_in {
                 app.global::<AppState>().set_status("未ログイン".into());
@@ -127,7 +146,12 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             app.global::<AppState>().set_busy(false);
             // Each thread has its own approvals: show the ones of this thread.
             crate::coding::render_approvals(app, &st);
-            app.global::<AppState>().set_session_title(if title.is_empty() { "新しいセッション".into() } else { SharedString::from(title) });
+            app.global::<AppState>()
+                .set_session_title(if title.is_empty() {
+                    "新しいセッション".into()
+                } else {
+                    SharedString::from(title)
+                });
             rebuild_projects(app, &st);
             drop(st);
             // The checklist panel shows the working checklist of this thread.
@@ -138,15 +162,38 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             crate::stream::reset();
             let rows: Vec<Message> = list
                 .into_iter()
-                .map(|Msg { id, role, text, detail, turn_id, item_index }| {
-                    let blocks = if role == "assistant" { crate::chat_md::blocks_of(&text) } else { Default::default() };
-                    let mut m = Message { id: id.into(), role: role.into(), text: text.into(), detail: clip_detail(&detail).into(), blocks, turn_id: turn_id.into(), item_index, ..Default::default() };
-                    crate::reply::decorate(&mut m);
-                    m
-                })
+                .map(
+                    |Msg {
+                         id,
+                         role,
+                         text,
+                         detail,
+                         turn_id,
+                         item_index,
+                     }| {
+                        let blocks = if role == "assistant" {
+                            crate::chat_md::blocks_of(&text)
+                        } else {
+                            Default::default()
+                        };
+                        let mut m = Message {
+                            id: id.into(),
+                            role: role.into(),
+                            text: text.into(),
+                            detail: clip_detail(&detail).into(),
+                            blocks,
+                            turn_id: turn_id.into(),
+                            item_index,
+                            ..Default::default()
+                        };
+                        crate::reply::decorate(&mut m);
+                        m
+                    },
+                )
                 .collect();
             crate::chat_md::reset();
-            app.global::<AppState>().set_messages(ModelRc::from(Rc::new(VecModel::from(rows))));
+            app.global::<AppState>()
+                .set_messages(ModelRc::from(Rc::new(VecModel::from(rows))));
             app.invoke_scroll_bottom(true);
             crate::chat_actions::after_history(app);
             crate::reply::number_all(app);
@@ -159,8 +206,17 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             crate::chat_md::reset();
             messages_with(app, |m| push(m, "", "assistant", ""));
         }
-        Event::TokenTotals { total, last_total, last_output } => crate::metrics::totals(app, total, last_total, last_output),
-        Event::TokenSplit { input, cached, output, total } => crate::thread_stats::usage(app, input, cached, output, total),
+        Event::TokenTotals {
+            total,
+            last_total,
+            last_output,
+        } => crate::metrics::totals(app, total, last_total, last_output),
+        Event::TokenSplit {
+            input,
+            cached,
+            output,
+            total,
+        } => crate::thread_stats::usage(app, input, cached, output, total),
         Event::Delta(delta) => {
             crate::metrics::chunk(app, &delta);
             // Written to the screen at a fixed interval (src/stream.rs): one layout per tick, not
@@ -177,7 +233,16 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
                 if text.starts_with("ファイル変更") && has_tool(model, "turn-diff") {
                     return;
                 }
-                upsert_tool(model, &id, &text, if detail.is_empty() { None } else { Some(&detail) });
+                upsert_tool(
+                    model,
+                    &id,
+                    &text,
+                    if detail.is_empty() {
+                        None
+                    } else {
+                        Some(&detail)
+                    },
+                );
             });
             app.invoke_scroll_bottom(true);
         }
@@ -192,7 +257,11 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
                 // The edits of the turn are one row: the rows of the single changes go.
                 if id == "turn-diff" {
                     for i in (0..model.row_count()).rev() {
-                        if model.row_data(i).map(|r| r.role == "tool" && r.text.starts_with("ファイル変更")).unwrap_or(false) {
+                        if model
+                            .row_data(i)
+                            .map(|r| r.role == "tool" && r.text.starts_with("ファイル変更"))
+                            .unwrap_or(false)
+                        {
                             model.remove(i);
                         }
                     }
@@ -221,12 +290,23 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             crate::panel_data::refresh_terminals(&st.active.clone());
             crate::prompts::on_turn_done(app, &st.active.clone(), interrupted);
             if !interrupted {
-                crate::os_notify::notify("InoCode", &format!("{} が完了しました", app.global::<AppState>().get_session_title()));
+                crate::os_notify::notify(
+                    "InoCode",
+                    &format!(
+                        "{} が完了しました",
+                        app.global::<AppState>().get_session_title()
+                    ),
+                );
             }
             // The turn's plan and file changes end up at the bottom, and the next turn starts new rows.
             messages_with(app, |model| {
                 for key in ["turn-diff", "turn-plan"] {
-                    if let Some(i) = (0..model.row_count()).find(|i| model.row_data(*i).map(|r| r.role == "tool" && r.id == key).unwrap_or(false)) {
+                    if let Some(i) = (0..model.row_count()).find(|i| {
+                        model
+                            .row_data(*i)
+                            .map(|r| r.role == "tool" && r.id == key)
+                            .unwrap_or(false)
+                    }) {
                         if let Some(mut row) = model.row_data(i) {
                             model.remove(i);
                             row.id = format!("{key}-done").into();
@@ -243,7 +323,11 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
         Event::Approval(info) => {
             crate::os_notify::notify("InoCode", "承認が必要です");
             let mut st = state.borrow_mut();
-            crate::coding::push_pending(&mut st.pending, &info.thread, crate::coding::to_approval(&info));
+            crate::coding::push_pending(
+                &mut st.pending,
+                &info.thread,
+                crate::coding::to_approval(&info),
+            );
             crate::coding::render_approvals(app, &st);
         }
         Event::Questions { key, items } => crate::prompts::on_questions(app, key, items),
@@ -281,10 +365,17 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             crate::accounts_page::on_notify(app, &method, &params);
             // The name of the open thread changed (a title was made, or it was renamed).
             if method == "thread/name/updated" {
-                let name = params.get("threadName").or_else(|| params.get("name")).and_then(|v| v.as_str()).unwrap_or("").trim();
-                let mine = params.get("threadId").and_then(|v| v.as_str()) == Some(state.borrow().active.as_str());
+                let name = params
+                    .get("threadName")
+                    .or_else(|| params.get("name"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim();
+                let mine = params.get("threadId").and_then(|v| v.as_str())
+                    == Some(state.borrow().active.as_str());
                 if mine && !name.is_empty() {
-                    app.global::<AppState>().set_session_title(SharedString::from(name));
+                    app.global::<AppState>()
+                        .set_session_title(SharedString::from(name));
                 }
             }
             if method == "inocode/accounts/switched" {
@@ -296,8 +387,15 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
                     Some("manual") => "手動の切り替え",
                     _ => "",
                 };
-                let text = if why.is_empty() { format!("アカウントを切り替えました: {to}") } else { format!("アカウントを切り替えました: {to} ({why})") };
-                let id = format!("switch:{}", messages_with(app, |m| m.row_count()).unwrap_or(0));
+                let text = if why.is_empty() {
+                    format!("アカウントを切り替えました: {to}")
+                } else {
+                    format!("アカウントを切り替えました: {to} ({why})")
+                };
+                let id = format!(
+                    "switch:{}",
+                    messages_with(app, |m| m.row_count()).unwrap_or(0)
+                );
                 messages_with(app, |m| upsert_tool(m, &id, &text, None));
                 app.invoke_scroll_bottom(true);
             }
@@ -328,4 +426,3 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
         }
     }
 }
-

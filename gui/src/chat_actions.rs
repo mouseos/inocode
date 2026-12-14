@@ -27,13 +27,20 @@ thread_local! {
 
 /// The text of the user message that starts the turn of the message at `index`.
 fn user_text_before(model: &ModelRc<Message>, index: usize) -> Option<String> {
-    (0..=index).rev().find_map(|i| model.row_data(i).filter(|m| m.role == "user").map(|m| m.text.to_string()))
+    (0..=index).rev().find_map(|i| {
+        model
+            .row_data(i)
+            .filter(|m| m.role == "user")
+            .map(|m| m.text.to_string())
+    })
 }
 
 /// Called when the history of the thread was put on the screen: sends what is waiting to be
 /// sent again.
 pub(crate) fn after_history(app: &AppWindow) {
-    let Some(text) = RESEND.with(|r| r.borrow_mut().take()) else { return };
+    let Some(text) = RESEND.with(|r| r.borrow_mut().take()) else {
+        return;
+    };
     // The way the composer sends it: the message is shown in the chat, then sent.
     app.invoke_submit(text.into());
 }
@@ -50,12 +57,18 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     app.global::<MessageActions>().on_act(move |kind, index| {
         let Some(app) = weak.upgrade() else { return };
         let model = app.global::<AppState>().get_messages();
-        let Some(msg) = model.row_data(index as usize) else { return };
+        let Some(msg) = model.row_data(index as usize) else {
+            return;
+        };
         if crate::reply::act(&app, &kind, index as usize) {
             return;
         }
         if kind == "copy" || kind == "copy-detail" {
-            let text = if kind == "copy" { msg.text.to_string() } else { msg.detail.to_string() };
+            let text = if kind == "copy" {
+                msg.text.to_string()
+            } else {
+                msg.detail.to_string()
+            };
             match arboard::Clipboard::new().and_then(|mut c| c.set_text(text)) {
                 Ok(()) => {}
                 Err(e) => status(&app, &format!("コピーできませんでした: {e}"), 2),
@@ -76,13 +89,27 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         if users == 0 {
             return;
         }
-        let Some(thread) = STATE.with(|s| Some(s.borrow().active.clone()).filter(|a| !a.is_empty())) else { return };
+        let Some(thread) =
+            STATE.with(|s| Some(s.borrow().active.clone()).filter(|a| !a.is_empty()))
+        else {
+            return;
+        };
         // Regenerate: the question of this answer is asked again once the turn is taken out.
-        let text = if kind == "regenerate" { user_text_before(&model, index as usize).unwrap_or_default() } else { msg.text.to_string() };
+        let text = if kind == "regenerate" {
+            user_text_before(&model, index as usize).unwrap_or_default()
+        } else {
+            msg.text.to_string()
+        };
         if kind == "regenerate" && text.is_empty() {
             return;
         }
-        PENDING.with(|p| *p.borrow_mut() = Some(Pending { kind: kind.to_string(), ordinal: users - 1, text }));
+        PENDING.with(|p| {
+            *p.borrow_mut() = Some(Pending {
+                kind: kind.to_string(),
+                ordinal: users - 1,
+                text,
+            })
+        });
         h.send(Command::Rpc {
             tag: "chat.turns".into(),
             method: "thread/read".into(),
@@ -93,14 +120,22 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
 
 /// The n-th turn id out of a thread/read result.
 fn turn_id(result: &Value, ordinal: usize) -> Option<String> {
-    result.pointer("/thread/turns")?.as_array()?.get(ordinal)?.get("id")?.as_str().map(str::to_string)
+    result
+        .pointer("/thread/turns")?
+        .as_array()?
+        .get(ordinal)?
+        .get("id")?
+        .as_str()
+        .map(str::to_string)
 }
 
 pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>) {
     if !matches!(tag, "chat.turns" | "chat.fork" | "chat.revert") {
         return;
     }
-    let Some(h) = HANDLE.with(|c| c.borrow().clone()) else { return };
+    let Some(h) = HANDLE.with(|c| c.borrow().clone()) else {
+        return;
+    };
     let value = match result {
         Ok(v) => v,
         Err(e) => {
@@ -112,7 +147,9 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
     let active = STATE.with(|s| s.borrow().active.clone());
     match tag {
         "chat.turns" => {
-            let Some(p) = PENDING.with(|p| p.borrow().clone()) else { return };
+            let Some(p) = PENDING.with(|p| p.borrow().clone()) else {
+                return;
+            };
             let Some(turn) = turn_id(value, p.ordinal) else {
                 status(app, "対象のターンが見つかりません", 2);
                 return;

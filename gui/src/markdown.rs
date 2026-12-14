@@ -43,7 +43,17 @@ pub struct Row {
 
 impl Row {
     fn new(kind: Kind) -> Row {
-        Row { kind, level: 0, depth: 0, quote: 0, marker: String::new(), md: String::new(), lang: String::new(), code: String::new(), cells: Vec::new() }
+        Row {
+            kind,
+            level: 0,
+            depth: 0,
+            quote: 0,
+            marker: String::new(),
+            md: String::new(),
+            lang: String::new(),
+            code: String::new(),
+            cells: Vec::new(),
+        }
     }
 }
 
@@ -101,7 +111,13 @@ pub fn parse_rows(src: &str) -> Vec<Row> {
                 let text = slice(r);
                 if !text.is_empty() {
                     let in_item = ctx.contains(&Ctx::Item);
-                    let heading = ctx.iter().rev().find_map(|c| if let Ctx::Heading(l) = c { Some(*l) } else { None });
+                    let heading = ctx.iter().rev().find_map(|c| {
+                        if let Ctx::Heading(l) = c {
+                            Some(*l)
+                        } else {
+                            None
+                        }
+                    });
                     let mut row = Row::new(if let Some(_) = heading {
                         Kind::Heading
                     } else if in_item {
@@ -146,7 +162,9 @@ pub fn parse_rows(src: &str) -> Vec<Row> {
                 Tag::CodeBlock(kind) => {
                     flush!();
                     let lang = match kind {
-                        CodeBlockKind::Fenced(info) => info.split_whitespace().next().unwrap_or("").to_string(),
+                        CodeBlockKind::Fenced(info) => {
+                            info.split_whitespace().next().unwrap_or("").to_string()
+                        }
                         CodeBlockKind::Indented => String::new(),
                     };
                     code = Some((lang, String::new()));
@@ -242,7 +260,14 @@ pub fn parse_rows(src: &str) -> Vec<Row> {
                     extend(&mut inline, range);
                 }
             }
-            Event::Code(_) | Event::SoftBreak | Event::HardBreak | Event::InlineHtml(_) | Event::Html(_) | Event::InlineMath(_) | Event::DisplayMath(_) | Event::FootnoteReference(_) => {
+            Event::Code(_)
+            | Event::SoftBreak
+            | Event::HardBreak
+            | Event::InlineHtml(_)
+            | Event::Html(_)
+            | Event::InlineMath(_)
+            | Event::DisplayMath(_)
+            | Event::FootnoteReference(_) => {
                 if let Some((_, text)) = code.as_mut() {
                     if let Event::Html(h) = &ev {
                         text.push_str(h);
@@ -287,7 +312,11 @@ pub fn stable_end(text: &str) -> usize {
         let indent = trimmed.len() - t.len();
         if let Some((c, n)) = fence {
             // a closing fence: the same character, at least as long, nothing else
-            if indent <= 3 && t.starts_with(c) && t.chars().take_while(|x| *x == c).count() >= n && t.trim_matches(c).trim().is_empty() {
+            if indent <= 3
+                && t.starts_with(c)
+                && t.chars().take_while(|x| *x == c).count() >= n
+                && t.trim_matches(c).trim().is_empty()
+            {
                 fence = None;
             }
             blank_before = false;
@@ -296,7 +325,9 @@ pub fn stable_end(text: &str) -> usize {
         } else {
             let first = t.chars().next().unwrap_or(' ');
             let opens_fence = indent <= 3 && (t.starts_with("```") || t.starts_with("~~~"));
-            let list_like = matches!(first, '-' | '+' | '*' | '>' | '|') || t.chars().take_while(|c| c.is_ascii_digit()).count() > 0 && t.contains(['.', ')']);
+            let list_like = matches!(first, '-' | '+' | '*' | '>' | '|')
+                || t.chars().take_while(|c| c.is_ascii_digit()).count() > 0
+                    && t.contains(['.', ')']);
             if blank_before && indent == 0 && (!list_like || !prev_listish) {
                 best = pos;
             }
@@ -365,8 +396,14 @@ pub fn est_lines(cells: &[String]) -> i32 {
     cells
         .iter()
         .map(|c| {
-            let plain: String = c.chars().filter(|ch| !matches!(ch, '*' | '`' | '~' | '[' | ']')).collect();
-            let units: usize = plain.chars().map(|ch| if ch.is_ascii() { 1 } else { 2 }).sum();
+            let plain: String = c
+                .chars()
+                .filter(|ch| !matches!(ch, '*' | '`' | '~' | '[' | ']'))
+                .collect();
+            let units: usize = plain
+                .chars()
+                .map(|ch| if ch.is_ascii() { 1 } else { 2 })
+                .sum();
             units.div_ceil(share).max(1) as i32
         })
         .max()
@@ -428,7 +465,10 @@ pub fn code_line_md(tokens: &[(String, Tok)]) -> String {
 #[cfg(test)]
 /// The lines of a code block as inline markdown, coloured for `lang`.
 pub fn code_lines(lang: &str, code: &str) -> Vec<String> {
-    crate::highlight::highlight(lang, code).iter().map(|l| code_line_md(l)).collect()
+    crate::highlight::highlight(lang, code)
+        .iter()
+        .map(|l| code_line_md(l))
+        .collect()
 }
 
 #[cfg(test)]
@@ -442,7 +482,10 @@ mod tests {
     #[test]
     fn headings_paragraphs_and_rules() {
         let rows = parse_rows("# Title\n\nSome **bold** and *it* text.\n\n---\n\n## Sub\n");
-        assert_eq!(kinds(&rows), vec![Kind::Heading, Kind::Paragraph, Kind::Rule, Kind::Heading]);
+        assert_eq!(
+            kinds(&rows),
+            vec![Kind::Heading, Kind::Paragraph, Kind::Rule, Kind::Heading]
+        );
         assert_eq!((rows[0].level, rows[0].md.as_str()), (1, "Title"));
         assert_eq!(rows[1].md, "Some **bold** and *it* text.");
         assert_eq!(rows[3].level, 2);
@@ -451,20 +494,45 @@ mod tests {
     #[test]
     fn nested_and_numbered_lists() {
         let rows = parse_rows("- a\n  - b\n  - c\n- d\n\n1. one\n2. two\n");
-        let items: Vec<(&str, i32, &str)> = rows.iter().map(|r| (r.marker.as_str(), r.depth, r.md.as_str())).collect();
-        assert_eq!(items, vec![("•", 1, "a"), ("◦", 2, "b"), ("◦", 2, "c"), ("•", 1, "d"), ("1.", 1, "one"), ("2.", 1, "two")]);
+        let items: Vec<(&str, i32, &str)> = rows
+            .iter()
+            .map(|r| (r.marker.as_str(), r.depth, r.md.as_str()))
+            .collect();
+        assert_eq!(
+            items,
+            vec![
+                ("•", 1, "a"),
+                ("◦", 2, "b"),
+                ("◦", 2, "c"),
+                ("•", 1, "d"),
+                ("1.", 1, "one"),
+                ("2.", 1, "two")
+            ]
+        );
         assert!(rows.iter().all(|r| r.kind == Kind::Item));
         let tasks = parse_rows("- [x] done\n- [ ] todo\n");
-        assert_eq!((tasks[0].marker.as_str(), tasks[1].marker.as_str()), ("☑", "☐"));
+        assert_eq!(
+            (tasks[0].marker.as_str(), tasks[1].marker.as_str()),
+            ("☑", "☐")
+        );
     }
 
     #[test]
     fn quotes_code_and_tables() {
         let rows = parse_rows("> quoted *text*\n\n```rust\nfn main() {}\n```\n\n| a | b |\n|---|---|\n| 1 | **2** |\n");
-        assert_eq!(kinds(&rows), vec![Kind::Paragraph, Kind::Code, Kind::Table, Kind::Table]);
+        assert_eq!(
+            kinds(&rows),
+            vec![Kind::Paragraph, Kind::Code, Kind::Table, Kind::Table]
+        );
         assert_eq!(rows[0].quote, 1);
-        assert_eq!((rows[1].lang.as_str(), rows[1].code.as_str()), ("rust", "fn main() {}"));
-        assert_eq!((rows[2].level, rows[2].cells.clone()), (1, vec!["a".to_string(), "b".to_string()]));
+        assert_eq!(
+            (rows[1].lang.as_str(), rows[1].code.as_str()),
+            ("rust", "fn main() {}")
+        );
+        assert_eq!(
+            (rows[2].level, rows[2].cells.clone()),
+            (1, vec!["a".to_string(), "b".to_string()])
+        );
         assert_eq!(rows[3].cells, vec!["1".to_string(), "**2**".to_string()]);
     }
 
@@ -531,7 +599,9 @@ mod tests {
         let mut cache = Cache::default();
         let mut last = Vec::new();
         // streamed in pieces, also cut in the middle of lines
-        let cuts: Vec<usize> = (1..full.len()).filter(|i| full.is_char_boundary(*i)).collect();
+        let cuts: Vec<usize> = (1..full.len())
+            .filter(|i| full.is_char_boundary(*i))
+            .collect();
         for c in cuts {
             last = cache.update(&full[..c]);
             assert_eq!(last, parse_rows(&full[..c]), "cut at {c}");
@@ -594,6 +664,9 @@ end
         assert!(lines[1].contains("\\*x\\*"));
         assert_eq!(code_lines("", "\n")[0], "\u{a0}");
         // plain text with markdown characters is only escaped
-        assert_eq!(code_line_md(&[("# a_b".to_string(), Tok::Plain)]), "\\#\u{a0}a\\_b");
+        assert_eq!(
+            code_line_md(&[("# a_b".to_string(), Tok::Plain)]),
+            "\\#\u{a0}a\\_b"
+        );
     }
 }

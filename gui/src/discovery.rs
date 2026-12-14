@@ -32,7 +32,10 @@ pub struct Prefs {
 
 impl Default for Prefs {
     fn default() -> Self {
-        Prefs { enabled: true, headroom: DEFAULT_HEADROOM }
+        Prefs {
+            enabled: true,
+            headroom: DEFAULT_HEADROOM,
+        }
     }
 }
 
@@ -64,7 +67,11 @@ impl Outcome {
 
     /// One line per probed version: "0.164.0: 11 件".
     pub fn summary(&self) -> String {
-        self.steps.iter().map(|(v, ids)| format!("{v}: {} 件", ids.len())).collect::<Vec<_>>().join(" / ")
+        self.steps
+            .iter()
+            .map(|(v, ids)| format!("{v}: {} 件", ids.len()))
+            .collect::<Vec<_>>()
+            .join(" / ")
     }
 }
 
@@ -82,7 +89,9 @@ fn minor_version(base: (u32, u32, u32), minor: u32) -> String {
 /// Versions to probe, base first. Up to the newest known release in strides, then one minor
 /// at a time for `headroom` minors above it.
 pub fn plan_steps(base: &str, headroom: u32) -> Vec<String> {
-    let Some(b) = parse_version(base) else { return vec![base.to_string()] };
+    let Some(b) = parse_version(base) else {
+        return vec![base.to_string()];
+    };
     let floor = b.1.max(KNOWN_REAL_MINOR);
     let mut steps = vec![base.to_string()];
     let mut m = b.1 + STRIDE;
@@ -111,7 +120,12 @@ pub fn limit_version(base: &str, headroom: u32) -> String {
 
 fn ids_of(list: &[Value]) -> Vec<String> {
     list.iter()
-        .filter_map(|m| m.get("model").or_else(|| m.get("id")).and_then(Value::as_str).map(str::to_string))
+        .filter_map(|m| {
+            m.get("model")
+                .or_else(|| m.get("id"))
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        })
         .collect()
 }
 
@@ -124,14 +138,19 @@ fn set(ids: &[String]) -> BTreeSet<&str> {
 pub fn run(program: &str, base: &str, headroom: u32) -> Result<Outcome, String> {
     let plan = plan_steps(base, headroom);
     let b = parse_version(base);
-    let floor = b.map(|b| b.1.max(KNOWN_REAL_MINOR)).unwrap_or(KNOWN_REAL_MINOR);
+    let floor = b
+        .map(|b| b.1.max(KNOWN_REAL_MINOR))
+        .unwrap_or(KNOWN_REAL_MINOR);
 
     let mut probed: Vec<(String, Vec<Value>)> = Vec::new();
     for (i, version) in plan.iter().enumerate() {
         match client::probe_models(program, version) {
             Ok(list) => {
                 let minor = parse_version(version).map(|v| v.1).unwrap_or(0);
-                let unchanged = probed.last().map(|(_, prev)| set(&ids_of(prev)) == set(&ids_of(&list))).unwrap_or(false);
+                let unchanged = probed
+                    .last()
+                    .map(|(_, prev)| set(&ids_of(prev)) == set(&ids_of(&list)))
+                    .unwrap_or(false);
                 probed.push((version.clone(), list));
                 // Above the newest known release an unchanged set means nothing more is coming.
                 if i > 0 && minor > floor && unchanged {
@@ -150,14 +169,19 @@ pub fn run(program: &str, base: &str, headroom: u32) -> Result<Outcome, String> 
     for idx in 1..probed.len() {
         let prev_ids = ids_of(&probed[idx - 1].1);
         let ids = ids_of(&probed[idx].1);
-        let new: Vec<&String> = ids.iter().filter(|id| !base_ids.contains(id) && !prev_ids.contains(id)).collect();
+        let new: Vec<&String> = ids
+            .iter()
+            .filter(|id| !base_ids.contains(id) && !prev_ids.contains(id))
+            .collect();
         if new.is_empty() {
             continue;
         }
         let mut found_at = probed[idx].0.clone();
-        if let (Some(lo), Some(hi), Some(bv)) =
-            (parse_version(&probed[idx - 1].0), parse_version(&probed[idx].0), b)
-        {
+        if let (Some(lo), Some(hi), Some(bv)) = (
+            parse_version(&probed[idx - 1].0),
+            parse_version(&probed[idx].0),
+            b,
+        ) {
             for m in (lo.1 + 1)..hi.1 {
                 let v = minor_version(bv, m);
                 if let Ok(list) = client::probe_models(program, &v) {
@@ -180,7 +204,10 @@ pub fn run(program: &str, base: &str, headroom: u32) -> Result<Outcome, String> 
         let raw = probed
             .iter()
             .rev()
-            .find_map(|(_, list)| list.iter().find(|m| ids_of(std::slice::from_ref(m)).contains(&id)))
+            .find_map(|(_, list)| {
+                list.iter()
+                    .find(|m| ids_of(std::slice::from_ref(m)).contains(&id))
+            })
             .cloned();
         if let Some(raw) = raw {
             extra.push((raw, version));
@@ -197,7 +224,12 @@ pub fn run(program: &str, base: &str, headroom: u32) -> Result<Outcome, String> 
 }
 
 /// Run discovery on a background thread and hand the result to `done`.
-pub fn start(program: String, base: String, headroom: u32, done: impl FnOnce(Result<Outcome, String>) + Send + 'static) {
+pub fn start(
+    program: String,
+    base: String,
+    headroom: u32,
+    done: impl FnOnce(Result<Outcome, String>) + Send + 'static,
+) {
     std::thread::spawn(move || {
         let result = run(&program, &base, headroom);
         if let Ok(outcome) = &result {
@@ -210,7 +242,10 @@ pub fn start(program: String, base: String, headroom: u32, done: impl FnOnce(Res
 // ------------------------------------------------------------------ storage
 
 pub fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 fn data_dir() -> PathBuf {
@@ -220,15 +255,22 @@ fn data_dir() -> PathBuf {
     if let Some(p) = std::env::var_os("LOCALAPPDATA") {
         return PathBuf::from(p).join("inocode-desktop");
     }
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_default();
     home.join(".local").join("share").join("inocode-desktop")
 }
 
 pub fn load_prefs() -> Prefs {
     let read = || -> Option<Prefs> {
-        let v: Value = serde_json::from_str(&std::fs::read_to_string(data_dir().join("settings.json")).ok()?).ok()?;
+        let v: Value =
+            serde_json::from_str(&std::fs::read_to_string(data_dir().join("settings.json")).ok()?)
+                .ok()?;
         Some(Prefs {
-            enabled: v.get("discoveryEnabled").and_then(Value::as_bool).unwrap_or(true),
+            enabled: v
+                .get("discoveryEnabled")
+                .and_then(Value::as_bool)
+                .unwrap_or(true),
             headroom: v
                 .get("discoveryHeadroom")
                 .and_then(Value::as_u64)
@@ -260,7 +302,9 @@ fn save_cache(o: &Outcome) -> std::io::Result<()> {
 }
 
 pub fn load_cache() -> Option<Outcome> {
-    let v: Value = serde_json::from_str(&std::fs::read_to_string(data_dir().join("discovery.json")).ok()?).ok()?;
+    let v: Value =
+        serde_json::from_str(&std::fs::read_to_string(data_dir().join("discovery.json")).ok()?)
+            .ok()?;
     Some(Outcome {
         base: v.get("base")?.as_str()?.to_string(),
         headroom: v.get("headroom")?.as_u64()? as u32,
@@ -271,7 +315,13 @@ pub fn load_cache() -> Option<Outcome> {
             .iter()
             .filter_map(|s| {
                 let a = s.as_array()?;
-                let ids = a.get(1)?.as_array()?.iter().filter_map(Value::as_str).map(str::to_string).collect();
+                let ids = a
+                    .get(1)?
+                    .as_array()?
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect();
                 Some((a.first()?.as_str()?.to_string(), ids))
             })
             .collect(),
@@ -279,7 +329,12 @@ pub fn load_cache() -> Option<Outcome> {
             .get("extra")?
             .as_array()?
             .iter()
-            .filter_map(|e| Some((e.get("model")?.clone(), e.get("minVersion")?.as_str()?.to_string())))
+            .filter_map(|e| {
+                Some((
+                    e.get("model")?.clone(),
+                    e.get("minVersion")?.as_str()?.to_string(),
+                ))
+            })
             .collect(),
     })
 }
@@ -304,7 +359,11 @@ pub fn format_time(secs: u64) -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = if m <= 2 { y + 1 } else { y };
-    format!("{y:04}-{m:02}-{d:02} {:02}:{:02} UTC", rem / 3600, (rem % 3600) / 60)
+    format!(
+        "{y:04}-{m:02}-{d:02} {:02}:{:02} UTC",
+        rem / 3600,
+        (rem % 3600) / 60
+    )
 }
 
 #[cfg(test)]
@@ -316,7 +375,10 @@ mod tests {
         let s = plan_steps("0.155.0", 4);
         assert_eq!(
             s,
-            ["0.155.0", "0.158.0", "0.161.0", "0.164.0", "0.165.0", "0.166.0", "0.167.0", "0.168.0"]
+            [
+                "0.155.0", "0.158.0", "0.161.0", "0.164.0", "0.165.0", "0.166.0", "0.167.0",
+                "0.168.0"
+            ]
         );
         // A base at or above the floor only gets headroom above itself.
         assert_eq!(plan_steps("0.170.0", 2), ["0.170.0", "0.171.0", "0.172.0"]);
@@ -334,7 +396,10 @@ mod tests {
         println!("took {:?}", started.elapsed());
         println!("steps: {}", o.summary());
         for (m, v) in &o.extra {
-            println!("extra: {} needs {v}", m.get("model").and_then(Value::as_str).unwrap_or("?"));
+            println!(
+                "extra: {} needs {v}",
+                m.get("model").and_then(Value::as_str).unwrap_or("?")
+            );
         }
     }
 

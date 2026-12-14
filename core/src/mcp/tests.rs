@@ -3860,10 +3860,7 @@ async fn a_browser_plugins_results_are_marked_as_text_from_web_pages() {
         .and_then(|rest| rest.split('"').next())
         .expect("an opening mark");
     assert_eq!(id.len(), 16, "{answer}");
-    assert!(
-        answer.contains("source=\"web@catalog\""),
-        "{answer}"
-    );
+    assert!(answer.contains("source=\"web@catalog\""), "{answer}");
     assert!(
         answer.ends_with(&format!("</untrusted-content id=\"{id}\">")),
         "{answer}"

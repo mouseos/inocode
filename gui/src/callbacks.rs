@@ -33,7 +33,9 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         });
         if missing {
             // Not silent: the text stays in the composer, and the chat says why nothing was sent.
-            crate::view::messages_with(&app, |m| crate::view::upsert_tool(m, "no-model", "モデルを選んでください", None));
+            crate::view::messages_with(&app, |m| {
+                crate::view::upsert_tool(m, "no-model", "モデルを選んでください", None)
+            });
             app.invoke_scroll_bottom(true);
             return;
         }
@@ -50,7 +52,12 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
                 if !files.is_empty() {
                     let n = m.row_count() - 1;
                     if let Some(mut row) = m.row_data(n) {
-                        row.files = ModelRc::from(Rc::new(VecModel::from(files.into_iter().map(SharedString::from).collect::<Vec<_>>())));
+                        row.files = ModelRc::from(Rc::new(VecModel::from(
+                            files
+                                .into_iter()
+                                .map(SharedString::from)
+                                .collect::<Vec<_>>(),
+                        )));
                         m.set_row_data(n, row);
                     }
                 }
@@ -70,14 +77,20 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         app.invoke_scroll_bottom(true);
     });
     let h = handle.clone();
-    app.global::<AppState>().on_new_chat(move || h.send(Command::NewThread));
+    app.global::<AppState>()
+        .on_new_chat(move || h.send(Command::NewThread));
     let h = handle.clone();
-    app.global::<AppState>().on_open_thread(move |id| h.send(Command::OpenThread(id.to_string())));
+    app.global::<AppState>()
+        .on_open_thread(move |id| h.send(Command::OpenThread(id.to_string())));
     let h = handle.clone();
-    app.global::<AppState>().on_interrupt(move || h.send(Command::Interrupt));
+    app.global::<AppState>()
+        .on_interrupt(move || h.send(Command::Interrupt));
     let h = handle.clone();
     app.global::<AppState>().on_decide(move |key, decision| {
-        h.send(Command::Approve { key: key.to_string(), decision: Decision::parse(&decision) })
+        h.send(Command::Approve {
+            key: key.to_string(),
+            decision: Decision::parse(&decision),
+        })
     });
 
     // ---- composer pickers (model, effort, speed, Daybreak, permissions, project)
@@ -107,7 +120,9 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             let Some((m, kind)) = shown_models(st).get(i as usize).and_then(|it| match it {
                 Item::Model(m, k) => Some(((*m).clone(), *k)),
                 Item::Heading(..) => None,
-            }) else { return };
+            }) else {
+                return;
+            };
             // A thread keeps its provider: the model of another one is for a new thread.
             if crate::model_init::provider_changed(st, &m.provider) {
                 switch_thread = true;
@@ -123,7 +138,13 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
                 _ if matches!(st.settings.service_tier, Some(Some(_))) => Some(None),
                 _ => st.settings.service_tier.clone(),
             };
-            if !st.settings.effort.as_ref().map(|e| m.efforts.contains(e)).unwrap_or(false) {
+            if !st
+                .settings
+                .effort
+                .as_ref()
+                .map(|e| m.efforts.contains(e))
+                .unwrap_or(false)
+            {
                 st.settings.effort = Some(m.default_effort.clone()).filter(|e| !e.is_empty());
             }
         });
@@ -136,7 +157,11 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             // chosen model (the history is the fork's own). An empty chat just starts a new thread.
             let (active, model, provider) = STATE.with(|s| {
                 let st = s.borrow();
-                (st.active.clone(), st.settings.model.clone(), st.settings.model_provider.clone())
+                (
+                    st.active.clone(),
+                    st.settings.model.clone(),
+                    st.settings.model_provider.clone(),
+                )
             });
             let has_chat = crate::view::messages_with(&app, |m| m.row_count()).unwrap_or(0) > 0;
             if has_chat && !active.is_empty() {
@@ -147,7 +172,11 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
                 if let Some(pr) = provider {
                     p["modelProvider"] = serde_json::json!(pr);
                 }
-                h.send(Command::Rpc { tag: "model.fork".into(), method: "thread/fork".into(), params: p });
+                h.send(Command::Rpc {
+                    tag: "model.fork".into(),
+                    method: "thread/fork".into(),
+                    params: p,
+                });
             } else {
                 h.send(Command::NewThread);
             }
@@ -159,7 +188,11 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         STATE.with(|s| {
             let mut st = s.borrow_mut();
             let uses = crate::models_enrich::offered_uses(&st);
-            st.use_filter = if i <= 0 { None } else { uses.get(i as usize - 1).map(|u| u.to_string()) };
+            st.use_filter = if i <= 0 {
+                None
+            } else {
+                uses.get(i as usize - 1).map(|u| u.to_string())
+            };
             refresh_pickers(&app, &st);
         });
     });
@@ -188,7 +221,9 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         let Some(app) = weak.upgrade() else { return };
         change(&app, &h, |st| {
             let visible = visible_models(st);
-            let efforts = selected_model(st, &visible).map(efforts_of).unwrap_or_default();
+            let efforts = selected_model(st, &visible)
+                .map(efforts_of)
+                .unwrap_or_default();
             if let Some(e) = efforts.get(i as usize) {
                 st.settings.effort = Some(e.clone());
             }
@@ -198,7 +233,9 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     let h = handle.clone();
     app.global::<AppState>().on_pick_perm(move |i| {
         let Some(app) = weak.upgrade() else { return };
-        let Some(perm) = PERM_ORDER.get(i as usize).copied() else { return };
+        let Some(perm) = PERM_ORDER.get(i as usize).copied() else {
+            return;
+        };
         if perm == Perm::Full {
             // Full access asks for confirmation first.
             app.global::<AppState>().set_full_confirm_open(true);
@@ -247,7 +284,11 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             STATE.with(|s| {
                 let mut st = s.borrow_mut();
                 let h = st.prefs.headroom;
-                st.prefs.headroom = if up { (h + 1).min(discovery::MAX_HEADROOM) } else { h.saturating_sub(1) };
+                st.prefs.headroom = if up {
+                    (h + 1).min(discovery::MAX_HEADROOM)
+                } else {
+                    h.saturating_sub(1)
+                };
                 let _ = discovery::save_prefs(&st.prefs);
             });
             start_discovery(&app, false);
@@ -266,11 +307,14 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     });
 
     let h = handle.clone();
-    app.global::<AppState>().on_login(move || h.send(Command::Login));
+    app.global::<AppState>()
+        .on_login(move || h.send(Command::Login));
     let h = handle.clone();
-    app.global::<AppState>().on_new_chat_in(move |cwd| h.send(Command::NewThreadIn(cwd.to_string())));
+    app.global::<AppState>()
+        .on_new_chat_in(move |cwd| h.send(Command::NewThreadIn(cwd.to_string())));
     let h = handle.clone();
-    app.global::<AppState>().on_switch_transport(move || h.send(Command::SwitchTransport));
+    app.global::<AppState>()
+        .on_switch_transport(move || h.send(Command::SwitchTransport));
     crate::projects::register(handle);
     crate::cards::register(app, handle);
     crate::coding::register(app, handle);

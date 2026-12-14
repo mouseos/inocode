@@ -126,15 +126,26 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
     };
     match method {
         "thread/list" => {
-            let archived = params.get("archived").and_then(Value::as_bool).unwrap_or(false);
-            Send("thread/list", json!({ "archived": archived }), Conv::Threads)
+            let archived = params
+                .get("archived")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            Send(
+                "thread/list",
+                json!({ "archived": archived }),
+                Conv::Threads,
+            )
         }
         "project/list" => Send("thread/list", json!({}), Conv::Projects),
         "project/create" => {
             let roots = params.get("roots").cloned().unwrap_or_else(|| json!([]));
             Local(Ok(json!({ "project": { "roots": roots } })))
         }
-        "thread/name/set" => with_thread("thread/rename", json!({ "title": params.get("name").cloned().unwrap_or(Value::Null) }), Conv::Done),
+        "thread/name/set" => with_thread(
+            "thread/rename",
+            json!({ "title": params.get("name").cloned().unwrap_or(Value::Null) }),
+            Conv::Done,
+        ),
         "thread/archive" => with_thread("thread/archive", json!({}), Conv::Done),
         "thread/unarchive" => with_thread("thread/unarchive", json!({}), Conv::Done),
         "thread/delete" => with_thread("thread/delete", json!({}), Conv::Done),
@@ -142,7 +153,11 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
             Some(seq) => with_thread("thread/fork", json!({ "before": seq }), Conv::Fork),
             None => with_thread("thread/fork", json!({}), Conv::Fork),
         },
-        "thread/btw" => with_thread("thread/btw", json!({ "question": params.get("question").cloned().unwrap_or(Value::Null) }), Conv::Raw),
+        "thread/btw" => with_thread(
+            "thread/btw",
+            json!({ "question": params.get("question").cloned().unwrap_or(Value::Null) }),
+            Conv::Raw,
+        ),
         "debate/say" => with_thread(
             "debate/say",
             json!({ "prompt": params.get("text").cloned().unwrap_or(Value::Null), "reply_to": params.get("replyTo").cloned().unwrap_or(Value::Null) }),
@@ -156,11 +171,21 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
             Send("members/add", p, Conv::Raw)
         }
         "members/list" => Send("members/list", json!({}), Conv::Raw),
-        "thread/compact/start" => with_thread("command/run", json!({ "text": "/compact" }), Conv::Done),
+        "thread/compact/start" => {
+            with_thread("command/run", json!({ "text": "/compact" }), Conv::Done)
+        }
         "thread/search" => match text(params, "searchTerm").filter(|q| !q.trim().is_empty()) {
             Some(q) => {
-                let limit = params.get("limit").and_then(Value::as_u64).unwrap_or(20).clamp(1, 100);
-                Send("thread/search", json!({ "query": q, "limit": limit }), Conv::Search)
+                let limit = params
+                    .get("limit")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(20)
+                    .clamp(1, 100);
+                Send(
+                    "thread/search",
+                    json!({ "query": q, "limit": limit }),
+                    Conv::Search,
+                )
             }
             None => Local(Ok(json!({ "data": [] }))),
         },
@@ -185,23 +210,33 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
             }
             with_thread("thread/queue/add", json!({ "prompt": prompt }), Conv::Done)
         }
-        "thread/queue/delete" => match text(params, "queuedSubmissionId").and_then(|s| s.parse::<i64>().ok()) {
-            Some(q) => with_thread("thread/queue/delete", json!({ "queue_id": q }), Conv::Done),
-            None => missing("キューの項目"),
-        },
+        "thread/queue/delete" => {
+            match text(params, "queuedSubmissionId").and_then(|s| s.parse::<i64>().ok()) {
+                Some(q) => with_thread("thread/queue/delete", json!({ "queue_id": q }), Conv::Done),
+                None => missing("キューの項目"),
+            }
+        }
         "thread/queue/start" => with_thread("thread/queue/start", json!({}), Conv::Raw),
-        "thread/backgroundTerminals/list" => with_thread("thread/jobs/list", json!({}), Conv::Terminals),
-        "thread/backgroundTerminals/terminate" => match text(params, "processId").and_then(|s| s.parse::<u64>().ok()) {
-            Some(job) => with_thread("thread/jobs/stop", json!({ "job_id": job }), Conv::Done),
-            None => missing("ジョブ"),
-        },
-        "thread/backgroundTerminals/clean" => with_thread("thread/jobs/list", json!({}), Conv::StopJobs),
+        "thread/backgroundTerminals/list" => {
+            with_thread("thread/jobs/list", json!({}), Conv::Terminals)
+        }
+        "thread/backgroundTerminals/terminate" => {
+            match text(params, "processId").and_then(|s| s.parse::<u64>().ok()) {
+                Some(job) => with_thread("thread/jobs/stop", json!({ "job_id": job }), Conv::Done),
+                None => missing("ジョブ"),
+            }
+        }
+        "thread/backgroundTerminals/clean" => {
+            with_thread("thread/jobs/list", json!({}), Conv::StopJobs)
+        }
         "thread/goal/get" => with_thread("goal/read", json!({}), Conv::Goal),
         "thread/goal/clear" => with_thread("goal/stop", json!({}), Conv::Goal),
         "thread/goal/set" => match text(params, "objective").filter(|o| !o.trim().is_empty()) {
             Some(o) => with_thread("goal/set", json!({ "objective": o }), Conv::Goal),
             None => match text(params, "status").as_deref() {
-                Some("paused" | "active") => Send("thread/goal/set", with_thread_number(params), Conv::Raw),
+                Some("paused" | "active") => {
+                    Send("thread/goal/set", with_thread_number(params), Conv::Raw)
+                }
                 _ => missing("目標"),
             },
         },
@@ -210,19 +245,31 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
             None => missing("フォルダー"),
         },
         "fs/readFile" => match text(params, "path") {
-            Some(p) => Send("fs/readFile", json!({ "path": p, "encoding": "base64" }), Conv::File),
+            Some(p) => Send(
+                "fs/readFile",
+                json!({ "path": p, "encoding": "base64" }),
+                Conv::File,
+            ),
             None => missing("ファイル"),
         },
         "plugin/list" => Send("plugin/list", json!({}), Conv::Raw),
         "plugin/install" => {
             let name = text(params, "pluginName").unwrap_or_default();
-            let catalog = text(params, "remoteMarketplaceName").or_else(|| text(params, "marketplaceName")).or_else(|| {
-                text(params, "marketplacePath").and_then(|p| {
-                    std::path::Path::new(&p).file_name().map(|n| n.to_string_lossy().to_string())
-                })
-            });
+            let catalog = text(params, "remoteMarketplaceName")
+                .or_else(|| text(params, "marketplaceName"))
+                .or_else(|| {
+                    text(params, "marketplacePath").and_then(|p| {
+                        std::path::Path::new(&p)
+                            .file_name()
+                            .map(|n| n.to_string_lossy().to_string())
+                    })
+                });
             match catalog {
-                Some(c) if !name.is_empty() => Send("plugins/install", json!({ "plugin": format!("{name}@{c}") }), Conv::Done),
+                Some(c) if !name.is_empty() => Send(
+                    "plugins/install",
+                    json!({ "plugin": format!("{name}@{c}") }),
+                    Conv::Done,
+                ),
                 _ => missing("プラグイン"),
             }
         }
@@ -230,36 +277,60 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
             Some(p) => Send("plugins/remove", json!({ "plugin": p }), Conv::Done),
             None => missing("プラグイン"),
         },
-        "mcpServerStatus/list" => Send("mcp/list", match ctx_thread(params) {
-            Some(t) => json!({ "thread_id": t }),
-            None => json!({}),
-        }, Conv::Mcp),
+        "mcpServerStatus/list" => Send(
+            "mcp/list",
+            match ctx_thread(params) {
+                Some(t) => json!({ "thread_id": t }),
+                None => json!({}),
+            },
+            Conv::Mcp,
+        ),
         "config/mcpServer/reload" => Send("mcp/restart", json!({}), Conv::Done),
         "mcpServer/oauth/login" => match text(params, "name") {
             Some(n) => Send("mcp/login/start", json!({ "server": n }), Conv::McpLogin),
             None => missing("MCP サーバー"),
         },
-        "hooks/list" => Send("hooks/list", match ctx_thread(params) {
-            Some(t) => json!({ "thread_id": t }),
-            None => json!({}),
-        }, Conv::Hooks),
-        "skills/list" => Send("commands/list", match ctx_thread(params) {
-            Some(t) => json!({ "thread_id": t }),
-            None => json!({}),
-        }, Conv::Skills),
+        "hooks/list" => Send(
+            "hooks/list",
+            match ctx_thread(params) {
+                Some(t) => json!({ "thread_id": t }),
+                None => json!({}),
+            },
+            Conv::Hooks,
+        ),
+        "skills/list" => Send(
+            "commands/list",
+            match ctx_thread(params) {
+                Some(t) => json!({ "thread_id": t }),
+                None => json!({}),
+            },
+            Conv::Skills,
+        ),
         "config/read" => Send("settings/get", json!({}), Conv::Config),
         "config/value/write" => config_write(params),
         "modelProvider/list" | "inocode/providers/list" => Send(
             "providers/list",
             json!({}),
-            if method == "modelProvider/list" { Conv::ModelProviders } else { Conv::ProviderList },
+            if method == "modelProvider/list" {
+                Conv::ModelProviders
+            } else {
+                Conv::ProviderList
+            },
         ),
         "model/list" => match text(params, "modelProvider") {
-            Some(p) => Send("models/list", json!({ "provider": server_provider(&p) }), Conv::Models),
+            Some(p) => Send(
+                "models/list",
+                json!({ "provider": server_provider(&p) }),
+                Conv::Models,
+            ),
             None => Local(Ok(json!({ "data": [] }))),
         },
         "inocode/models/refresh" => match text(params, "modelProvider") {
-            Some(p) => Send("models/list", json!({ "provider": server_provider(&p) }), Conv::ModelCount),
+            Some(p) => Send(
+                "models/list",
+                json!({ "provider": server_provider(&p) }),
+                Conv::ModelCount,
+            ),
             None => match &ctx.default_model {
                 Some((p, _)) => Send("models/list", json!({ "provider": p }), Conv::ModelCount),
                 None => missing("プロバイダー"),
@@ -289,16 +360,28 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
             Send("accounts/login/start", p, Conv::Login)
         }
         "inocode/accounts/login/cancel" => match text(params, "loginId") {
-            Some(l) => Send("accounts/login/cancel", json!({ "login_id": l }), Conv::Done),
+            Some(l) => Send(
+                "accounts/login/cancel",
+                json!({ "login_id": l }),
+                Conv::Done,
+            ),
             None => missing("ログイン"),
         },
-        "inocode/accounts/login/complete" => match (text(params, "loginId"), text(params, "code")) {
-            (Some(l), Some(c)) => Send("accounts/login/code", json!({ "login_id": l, "code": c }), Conv::LoginCode),
-            _ => missing("ログインのコード"),
-        },
+        "inocode/accounts/login/complete" => {
+            match (text(params, "loginId"), text(params, "code")) {
+                (Some(l), Some(c)) => Send(
+                    "accounts/login/code",
+                    json!({ "login_id": l, "code": c }),
+                    Conv::LoginCode,
+                ),
+                _ => missing("ログインのコード"),
+            }
+        }
         "inocode/accounts/addApiKey" | "account/login/start" => {
             let key = text(params, "apiKey").unwrap_or_default();
-            let provider = text(params, "provider").map(|p| server_provider(&p)).unwrap_or_else(|| "openai".into());
+            let provider = text(params, "provider")
+                .map(|p| server_provider(&p))
+                .unwrap_or_else(|| "openai".into());
             let mut p = json!({ "provider": provider, "key": key });
             if let Some(a) = text(params, "alias").filter(|a| !a.trim().is_empty()) {
                 p["alias"] = json!(a);
@@ -319,7 +402,10 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
         },
         "inocode/accounts/setEnabled" => match account(params, ctx) {
             Some(mut a) => {
-                a["paused"] = json!(!params.get("enabled").and_then(Value::as_bool).unwrap_or(true));
+                a["paused"] = json!(!params
+                    .get("enabled")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true));
                 Send("accounts/pause", a, Conv::Done)
             }
             None => missing("アカウント"),
@@ -333,7 +419,11 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
         },
         "inocode/accounts/setPriority" => match account(params, ctx) {
             Some(mut a) => {
-                let p = params.get("priority").and_then(Value::as_i64).unwrap_or(0).clamp(-100, 100);
+                let p = params
+                    .get("priority")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(0)
+                    .clamp(-100, 100);
                 a["priority"] = json!(p);
                 Send("accounts/priority", a, Conv::Done)
             }
@@ -344,15 +434,21 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
             None => missing("アカウント"),
         },
         "inocode/accounts/policy/read" => {
-            let provider = text(params, "provider").map(|p| server_provider(&p)).or_else(|| ctx.default_model.as_ref().map(|d| d.0.clone()));
+            let provider = text(params, "provider")
+                .map(|p| server_provider(&p))
+                .or_else(|| ctx.default_model.as_ref().map(|d| d.0.clone()));
             match provider {
                 Some(p) => Send("pool/get", json!({ "provider": p }), Conv::Policy),
                 None => missing("プロバイダー"),
             }
         }
         "inocode/accounts/policy/write" => {
-            let provider = text(params, "provider").map(|p| server_provider(&p)).or_else(|| ctx.default_model.as_ref().map(|d| d.0.clone()));
-            let Some(provider) = provider else { return missing("プロバイダー") };
+            let provider = text(params, "provider")
+                .map(|p| server_provider(&p))
+                .or_else(|| ctx.default_model.as_ref().map(|d| d.0.clone()));
+            let Some(provider) = provider else {
+                return missing("プロバイダー");
+            };
             let policy = params.get("policy").cloned().unwrap_or(Value::Null);
             let mut p = json!({ "provider": provider });
             if let Some(t) = policy.get("thresholdPercent").and_then(Value::as_f64) {
@@ -372,23 +468,39 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
         "inocode/import/run" => {
             let path = text(params, "path").unwrap_or_default();
             match path.split_once(':') {
-                Some((harness, id)) => Send("import/history", json!({ "conversations": [{ "harness": harness, "id": id }] }), Conv::ImportRun),
+                Some((harness, id)) => Send(
+                    "import/history",
+                    json!({ "conversations": [{ "harness": harness, "id": id }] }),
+                    Conv::ImportRun,
+                ),
                 None => missing("インポートする会話"),
             }
         }
-        "inocode/import/state" => with_thread("thread/read", json!({ "limit": 1 }), Conv::ImportState),
+        "inocode/import/state" => {
+            with_thread("thread/read", json!({ "limit": 1 }), Conv::ImportState)
+        }
         "inocode/import/decide" => match text(params, "decision").as_deref() {
-            Some("started") => with_thread("thread/extract", json!({ "extract": true }), Conv::Done),
-            Some("declined") => with_thread("thread/extract", json!({ "extract": false }), Conv::Done),
+            Some("started") => {
+                with_thread("thread/extract", json!({ "extract": true }), Conv::Done)
+            }
+            Some("declined") => {
+                with_thread("thread/extract", json!({ "extract": false }), Conv::Done)
+            }
             _ => Local(Ok(json!({}))),
         },
         // The working model cannot change a goal here, so no change waits for approval.
         "inocode/goal/pendingEdit" => Local(Ok(json!({ "request": null }))),
-        "inocode/goal/completionEvidence" => with_thread("goal/read", json!({}), Conv::GoalEvidence),
+        "inocode/goal/completionEvidence" => {
+            with_thread("goal/read", json!({}), Conv::GoalEvidence)
+        }
         _ => match method.strip_prefix("inocode/") {
             // The methods built for these screens carry the screens' own names and shapes.
-            Some(rest) if SAME_SHAPE.contains(&rest) => Send(static_name(rest), with_thread_number(params), Conv::Raw),
-            _ if SAME_SHAPE.contains(&method) => Send(static_name(method), with_thread_number(params), Conv::Raw),
+            Some(rest) if SAME_SHAPE.contains(&rest) => {
+                Send(static_name(rest), with_thread_number(params), Conv::Raw)
+            }
+            _ if SAME_SHAPE.contains(&method) => {
+                Send(static_name(method), with_thread_number(params), Conv::Raw)
+            }
             _ => not_here(method),
         },
     }
@@ -473,16 +585,27 @@ pub(super) const NOTICES: &[(&str, &str)] = &[
     ("process_exited", "process/exited"),
     ("thread_readState_changed", "thread/readState/changed"),
     ("thread_section_changed", "thread/section/changed"),
-    ("item_autoApprovalReview_completed", "item/autoApprovalReview/completed"),
+    (
+        "item_autoApprovalReview_completed",
+        "item/autoApprovalReview/completed",
+    ),
 ];
 
 fn static_name(name: &str) -> &'static str {
-    SAME_SHAPE.iter().find(|n| **n == name).copied().unwrap_or("")
+    SAME_SHAPE
+        .iter()
+        .find(|n| **n == name)
+        .copied()
+        .unwrap_or("")
 }
 
 /// `params` with `thread_id` as a number when the screen sent `threadId`.
 fn with_thread_number(params: &Value) -> Value {
-    let mut p = if params.is_object() { params.clone() } else { json!({}) };
+    let mut p = if params.is_object() {
+        params.clone()
+    } else {
+        json!({})
+    };
     if let Some(t) = thread_id(params) {
         p["thread_id"] = json!(t);
     }
@@ -500,29 +623,65 @@ fn config_write(params: &Value) -> Translation {
     let value = params.get("value").cloned().unwrap_or(Value::Null);
     let unquote = |s: &str| s.trim_matches('"').to_string();
     if key == "model_provider" {
-        let v = value.as_str().map(server_provider).map(Value::from).unwrap_or(Value::Null);
-        return Send("settings/set", json!({ "default": { "provider": v } }), Conv::Done);
+        let v = value
+            .as_str()
+            .map(server_provider)
+            .map(Value::from)
+            .unwrap_or(Value::Null);
+        return Send(
+            "settings/set",
+            json!({ "default": { "provider": v } }),
+            Conv::Done,
+        );
     }
     if key == "model" {
-        return Send("settings/set", json!({ "default": { "model": value } }), Conv::Done);
+        return Send(
+            "settings/set",
+            json!({ "default": { "model": value } }),
+            Conv::Done,
+        );
     }
     if key == "model_reasoning_summary" {
-        return Send("settings/set", json!({ "default": { "summary": value } }), Conv::Done);
+        return Send(
+            "settings/set",
+            json!({ "default": { "summary": value } }),
+            Conv::Done,
+        );
     }
     if key == "sandbox_mode" {
-        let on = value.as_str().map(|m| m != "danger-full-access").map(Value::from).unwrap_or(Value::Null);
-        return Send("settings/set", json!({ "server": { "sandbox": on } }), Conv::Done);
+        let on = value
+            .as_str()
+            .map(|m| m != "danger-full-access")
+            .map(Value::from)
+            .unwrap_or(Value::Null);
+        return Send(
+            "settings/set",
+            json!({ "server": { "sandbox": on } }),
+            Conv::Done,
+        );
     }
     if let Some(rest) = key.strip_prefix("plugins.") {
         if let Some(id) = rest.strip_suffix(".enabled") {
             let on = value.as_bool().unwrap_or(true);
-            return Send(if on { "plugins/enable" } else { "plugins/disable" }, json!({ "plugin": unquote(id) }), Conv::Done);
+            return Send(
+                if on {
+                    "plugins/enable"
+                } else {
+                    "plugins/disable"
+                },
+                json!({ "plugin": unquote(id) }),
+                Conv::Done,
+            );
         }
     }
     if let Some(rest) = key.strip_prefix("projects.") {
         if let Some(folder) = rest.strip_suffix(".trust_level") {
             let trusted = value.as_str() == Some("trusted");
-            return Send("folders/trust", json!({ "folder": unquote(folder), "trusted": trusted }), Conv::Done);
+            return Send(
+                "folders/trust",
+                json!({ "folder": unquote(folder), "trusted": trusted }),
+                Conv::Done,
+            );
         }
     }
     if let Some(id) = key.strip_prefix("model_providers.") {
@@ -540,7 +699,10 @@ fn config_write(params: &Value) -> Translation {
         }
         return Send("providers/add", p, Conv::Done);
     }
-    match SETTING_KEYS.iter().find(|k| key == **k || key.starts_with(&format!("{k}."))) {
+    match SETTING_KEYS
+        .iter()
+        .find(|k| key == **k || key.starts_with(&format!("{k}.")))
+    {
         Some(_) => Send("config/value/write", params.clone(), Conv::Done),
         None => not_here(&format!("config/value/write {key}")),
     }
@@ -550,7 +712,11 @@ fn config_write(params: &Value) -> Translation {
 pub(super) const SETTING_KEYS: &[&str] = &["mcp_servers"];
 
 fn threads_of(result: &Value) -> Vec<&Value> {
-    result.get("threads").and_then(Value::as_array).map(|a| a.iter().collect()).unwrap_or_default()
+    result
+        .get("threads")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().collect())
+        .unwrap_or_default()
 }
 
 fn s<'a>(v: &'a Value, key: &str) -> &'a str {
@@ -558,7 +724,9 @@ fn s<'a>(v: &'a Value, key: &str) -> &'a str {
 }
 
 fn ms_to_s(v: Option<&Value>) -> Value {
-    v.and_then(Value::as_i64).map(|ms| json!(ms / 1000)).unwrap_or(Value::Null)
+    v.and_then(Value::as_i64)
+        .map(|ms| json!(ms / 1000))
+        .unwrap_or(Value::Null)
 }
 
 /// The answers of a translated request (one, or each of a `Gather`) in the screens' shape.
@@ -918,7 +1086,11 @@ pub(super) fn convert(conv: Conv, mut results: Vec<Value>, ctx: &mut Ctx) -> Res
 fn iso_seconds(text: &str) -> Option<i64> {
     let n = |range: std::ops::Range<usize>| text.get(range)?.parse::<i64>().ok();
     let (y, m, d) = (n(0..4)?, n(5..7)?, n(8..10)?);
-    let (hh, mm, ss) = (n(11..13).unwrap_or(0), n(14..16).unwrap_or(0), n(17..19).unwrap_or(0));
+    let (hh, mm, ss) = (
+        n(11..13).unwrap_or(0),
+        n(14..16).unwrap_or(0),
+        n(17..19).unwrap_or(0),
+    );
     let y = if m <= 2 { y - 1 } else { y };
     let era = y.div_euclid(400);
     let yoe = y - era * 400;
@@ -931,9 +1103,19 @@ fn iso_seconds(text: &str) -> Option<i64> {
 
 fn accounts(list: &Value, pool: &Value, ctx: &mut Ctx) -> Value {
     let mut usage: HashMap<(String, String), Value> = HashMap::new();
-    for p in pool.get("providers").and_then(Value::as_array).into_iter().flatten() {
+    for p in pool
+        .get("providers")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
         let provider = s(p, "provider").to_string();
-        for a in p.get("accounts").and_then(Value::as_array).into_iter().flatten() {
+        for a in p
+            .get("accounts")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
             usage.insert((provider.clone(), s(a, "id").to_string()), a.clone());
         }
     }
@@ -946,11 +1128,21 @@ fn accounts(list: &Value, pool: &Value, ctx: &mut Ctx) -> Value {
         .map(|a| {
             let id = s(a, "id").to_string();
             let kind = s(a, "kind");
-            let server = a.get("provider").and_then(Value::as_str).unwrap_or(kind).to_string();
+            let server = a
+                .get("provider")
+                .and_then(Value::as_str)
+                .unwrap_or(kind)
+                .to_string();
             ctx.accounts.insert(id.clone(), server.clone());
             let pooled = usage.get(&(server.clone(), id.clone()));
-            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
-            let cooldown = pooled.and_then(|p| p.get("cooldown_until")).and_then(Value::as_i64).filter(|t| *t > now);
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or(0);
+            let cooldown = pooled
+                .and_then(|p| p.get("cooldown_until"))
+                .and_then(Value::as_i64)
+                .filter(|t| *t > now);
             let paused = a.get("paused").and_then(Value::as_bool).unwrap_or(false);
             let state = if paused {
                 "disabled"
@@ -959,11 +1151,13 @@ fn accounts(list: &Value, pool: &Value, ctx: &mut Ctx) -> Value {
             } else {
                 "active"
             };
-            let u = pooled.and_then(|p| p.get("usage")).filter(|u| u.is_object());
+            let u = pooled
+                .and_then(|p| p.get("usage"))
+                .filter(|u| u.is_object());
             let window = |pct: &str, at: &str| {
-                u.and_then(|u| u.get(pct)).and_then(Value::as_f64).map(|p| {
-                    json!({ "usedPercent": p, "resetsAt": ms_to_s(u.and_then(|u| u.get(at))) })
-                })
+                u.and_then(|u| u.get(pct)).and_then(Value::as_f64).map(
+                    |p| json!({ "usedPercent": p, "resetsAt": ms_to_s(u.and_then(|u| u.get(at))) }),
+                )
             };
             let mut usage = Map::new();
             if let Some(w) = window("short_percent", "short_resets_at") {
@@ -1007,9 +1201,24 @@ fn accounts(list: &Value, pool: &Value, ctx: &mut Ctx) -> Value {
 }
 
 fn mcp(result: &Value) -> Value {
-    let started = result.get("started").and_then(Value::as_bool).unwrap_or(false);
-    let tools: Vec<&str> = result.get("tools").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
-    let problems: Vec<&str> = result.get("problems").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
+    let started = result
+        .get("started")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let tools: Vec<&str> = result
+        .get("tools")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let problems: Vec<&str> = result
+        .get("problems")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
     let data: Vec<Value> = result
         .get("servers")
         .and_then(Value::as_array)
@@ -1023,7 +1232,10 @@ fn mcp(result: &Value) -> Value {
                 .filter_map(|t| t.strip_prefix(&prefix))
                 .map(|t| (t.to_string(), json!({ "name": t })))
                 .collect();
-            let problem = problems.iter().find(|p| p.contains(name)).map(|p| p.to_string());
+            let problem = problems
+                .iter()
+                .find(|p| p.contains(name))
+                .map(|p| p.to_string());
             let sign_in = s(sv, "sign_in");
             let enabled = sv.get("enabled").and_then(Value::as_bool).unwrap_or(true);
             let status = if !enabled {
@@ -1062,7 +1274,12 @@ fn hooks(result: &Value) -> Value {
     let mut add = |hooks: &Value, trust: &str| {
         for (event, groups) in hooks.as_object().into_iter().flatten() {
             for g in groups.as_array().into_iter().flatten() {
-                for h in g.get("hooks").and_then(Value::as_array).into_iter().flatten() {
+                for h in g
+                    .get("hooks")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                {
                     rows.push(json!({
                         "eventName": event,
                         "command": h.get("command").cloned().unwrap_or(Value::Null),
@@ -1077,7 +1294,11 @@ fn hooks(result: &Value) -> Value {
         add(h, "trusted");
     }
     if let Some(p) = result.get("project").filter(|p| p.is_object()) {
-        let trust = if p.get("trusted").and_then(Value::as_bool).unwrap_or(false) { "trusted" } else { "untrusted" };
+        let trust = if p.get("trusted").and_then(Value::as_bool).unwrap_or(false) {
+            "trusted"
+        } else {
+            "untrusted"
+        };
         if let Some(h) = p.get("hooks") {
             add(h, trust);
         }
@@ -1085,7 +1306,10 @@ fn hooks(result: &Value) -> Value {
     json!({ "data": [{ "hooks": rows }] })
 }
 
-pub(super) fn models_in_codex_shape(result: &Value, default_model: Option<&(String, String)>) -> Value {
+pub(super) fn models_in_codex_shape(
+    result: &Value,
+    default_model: Option<&(String, String)>,
+) -> Value {
     let data: Vec<Value> = result
         .get("models")
         .and_then(Value::as_array)
@@ -1145,29 +1369,60 @@ mod tests {
         assert_eq!(a["usage"]["fiveHour"]["usedPercent"], 40.0);
         assert_eq!(a["usage"]["fiveHour"]["resetsAt"], 7000);
         assert_eq!(shaped["accounts"][1]["state"], "disabled");
-        let (name, p, _) = sent(translate("inocode/accounts/rename", &json!({"id": "a1", "alias": "家"}), &ctx));
+        let (name, p, _) = sent(translate(
+            "inocode/accounts/rename",
+            &json!({"id": "a1", "alias": "家"}),
+            &ctx,
+        ));
         assert_eq!(name, "accounts/rename");
-        assert_eq!(p, json!({"provider": "claude-oauth", "account": "a1", "alias": "家"}));
-        let (_, p, _) = sent(translate("inocode/accounts/setEnabled", &json!({"id": "d1", "enabled": true}), &ctx));
+        assert_eq!(
+            p,
+            json!({"provider": "claude-oauth", "account": "a1", "alias": "家"})
+        );
+        let (_, p, _) = sent(translate(
+            "inocode/accounts/setEnabled",
+            &json!({"id": "d1", "enabled": true}),
+            &ctx,
+        ));
         assert_eq!(p["paused"], false);
     }
 
     #[test]
     fn the_screens_provider_names_map_both_ways() {
-        for (gui, server) in [("openai", "gpt-oauth"), ("claude", "claude-oauth"), ("deepai", "deepai"), ("mine", "mine")] {
+        for (gui, server) in [
+            ("openai", "gpt-oauth"),
+            ("claude", "claude-oauth"),
+            ("deepai", "deepai"),
+            ("mine", "mine"),
+        ] {
             assert_eq!(server_provider(gui), server);
             assert_eq!(gui_provider(server), gui);
         }
         let ctx = Ctx::default();
-        let (name, p, _) = sent(translate("model/list", &json!({"modelProvider": "claude"}), &ctx));
-        assert_eq!((name, p), ("models/list", json!({"provider": "claude-oauth"})));
+        let (name, p, _) = sent(translate(
+            "model/list",
+            &json!({"modelProvider": "claude"}),
+            &ctx,
+        ));
+        assert_eq!(
+            (name, p),
+            ("models/list", json!({"provider": "claude-oauth"}))
+        );
     }
 
     #[test]
     fn queue_turns_and_files_are_given_in_the_screens_shape() {
         let mut ctx = Ctx::default();
-        let q = convert(Conv::Queue, vec![json!({"queue": [{"queue_id": 4, "prompt": "次に", "created": 1}]})], &mut ctx).unwrap();
-        assert_eq!(q, json!({"data": [{"id": "4", "input": [{"type": "text", "text": "次に"}]}]}));
+        let q = convert(
+            Conv::Queue,
+            vec![json!({"queue": [{"queue_id": 4, "prompt": "次に", "created": 1}]})],
+            &mut ctx,
+        )
+        .unwrap();
+        assert_eq!(
+            q,
+            json!({"data": [{"id": "4", "input": [{"type": "text", "text": "次に"}]}]})
+        );
         let read = json!({"messages": [
             {"seq": 1, "message": {"body": {"role": "user", "from": "person", "parts": ["a"]}}},
             {"seq": 2, "message": {"body": {"role": "assistant", "parts": []}}},
@@ -1176,10 +1431,25 @@ mod tests {
         ]});
         let turns = convert(Conv::Turns, vec![read], &mut ctx).unwrap();
         assert_eq!(turns["thread"]["turns"][1]["id"], "5");
-        let (name, p, _) = sent(translate("thread/revert", &json!({"threadId": "7", "beforeTurnId": "5"}), &ctx));
-        assert_eq!((name, p), ("thread/rewind", json!({"thread_id": 7, "seq": 5})));
-        let dir = convert(Conv::Directory, vec![json!({"entries": [{"name": "src", "kind": "directory"}]})], &mut ctx).unwrap();
-        assert_eq!(dir["entries"][0], json!({"fileName": "src", "isDirectory": true}));
+        let (name, p, _) = sent(translate(
+            "thread/revert",
+            &json!({"threadId": "7", "beforeTurnId": "5"}),
+            &ctx,
+        ));
+        assert_eq!(
+            (name, p),
+            ("thread/rewind", json!({"thread_id": 7, "seq": 5}))
+        );
+        let dir = convert(
+            Conv::Directory,
+            vec![json!({"entries": [{"name": "src", "kind": "directory"}]})],
+            &mut ctx,
+        )
+        .unwrap();
+        assert_eq!(
+            dir["entries"][0],
+            json!({"fileName": "src", "isDirectory": true})
+        );
     }
 
     #[test]

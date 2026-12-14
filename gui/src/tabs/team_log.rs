@@ -55,7 +55,11 @@ fn s<'a>(v: &'a Value, k: &str) -> &'a str {
 fn first_line(t: &str, max: usize) -> String {
     let line = t.lines().next().unwrap_or("");
     let cut: String = line.chars().take(max).collect();
-    if line.chars().count() > max { format!("{cut}…") } else { cut }
+    if line.chars().count() > max {
+        format!("{cut}…")
+    } else {
+        cut
+    }
 }
 
 fn trigger_label(t: &str) -> &str {
@@ -70,28 +74,57 @@ fn trigger_label(t: &str) -> &str {
 
 /// 停滞と相談の 1 件 -> 行 (head, meta, detail, tone, action)
 fn advisor_row(e: &Value, thread: &str) -> (String, String, String, i32, String) {
-    let meta = format!("{} · {}", time_label(e.get("tsMs").and_then(Value::as_i64).unwrap_or(0)), thread);
+    let meta = format!(
+        "{} · {}",
+        time_label(e.get("tsMs").and_then(Value::as_i64).unwrap_or(0)),
+        thread
+    );
     match s(e, "kind") {
         "stall" => {
             let mut detail = String::new();
             if !s(e, "signature").is_empty() {
                 detail.push_str(&format!("署名: {}\n", s(e, "signature")));
             }
-            let recent: Vec<&str> =
-                e.get("recentActions").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+            let recent: Vec<&str> = e
+                .get("recentActions")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().filter_map(Value::as_str).collect())
+                .unwrap_or_default();
             if !recent.is_empty() {
                 detail.push_str("直近の操作:\n");
                 for r in recent {
                     detail.push_str(&format!("- {r}\n"));
                 }
             }
-            (format!("停滞を検出: {}", trigger_label(s(e, "trigger"))), meta, detail.trim_end().to_string(), 1, "誤検知として記録".into())
+            (
+                format!("停滞を検出: {}", trigger_label(s(e, "trigger"))),
+                meta,
+                detail.trim_end().to_string(),
+                1,
+                "誤検知として記録".into(),
+            )
         }
         "advice" => {
-            let model = if s(e, "model").is_empty() { String::new() } else { format!(" · {}", s(e, "model")) };
-            (format!("アドバイザーの助言: {}", first_line(s(e, "text"), 60)), format!("{meta}{model}"), s(e, "text").to_string(), 0, String::new())
+            let model = if s(e, "model").is_empty() {
+                String::new()
+            } else {
+                format!(" · {}", s(e, "model"))
+            };
+            (
+                format!("アドバイザーの助言: {}", first_line(s(e, "text"), 60)),
+                format!("{meta}{model}"),
+                s(e, "text").to_string(),
+                0,
+                String::new(),
+            )
         }
-        _ => (format!("アドバイザーの失敗: {}", first_line(s(e, "text"), 60)), meta, s(e, "text").to_string(), 2, String::new()),
+        _ => (
+            format!("アドバイザーの失敗: {}", first_line(s(e, "text"), 60)),
+            meta,
+            s(e, "text").to_string(),
+            2,
+            String::new(),
+        ),
     }
 }
 
@@ -142,7 +175,11 @@ fn reply_order(messages: &[Value]) -> Vec<(usize, usize)> {
             return None;
         }
         let thread = s(m, "replyThread");
-        (0..n).find(|&j| j != i && s(&messages[j], "id") == to && (thread.is_empty() || s(&messages[j], "toThread") == thread))
+        (0..n).find(|&j| {
+            j != i
+                && s(&messages[j], "id") == to
+                && (thread.is_empty() || s(&messages[j], "toThread") == thread)
+        })
     };
     let mut children: Vec<Vec<usize>> = vec![Vec::new(); n];
     let mut roots: Vec<usize> = Vec::new();
@@ -184,7 +221,10 @@ fn same_message(a: &Value, b: &Value) -> bool {
     if !ia.is_empty() && ia == ib && s(a, "toThread") == s(b, "toThread") {
         return true;
     }
-    a.get("tsMs") == b.get("tsMs") && s(a, "from") == s(b, "from") && s(a, "to") == s(b, "to") && s(a, "text") == s(b, "text")
+    a.get("tsMs") == b.get("tsMs")
+        && s(a, "from") == s(b, "from")
+        && s(a, "to") == s(b, "to")
+        && s(a, "text") == s(b, "text")
 }
 
 fn short_path(p: &str) -> &str {
@@ -193,7 +233,11 @@ fn short_path(p: &str) -> &str {
 
 fn is_conflict(text: &str) -> bool {
     let t = text.to_lowercase();
-    ["refus", "reject", "declin", "disagree", "conflict", "拒否", "反対", "衝突"].iter().any(|w| t.contains(w))
+    [
+        "refus", "reject", "declin", "disagree", "conflict", "拒否", "反対", "衝突",
+    ]
+    .iter()
+    .any(|w| t.contains(w))
 }
 
 /// メッセージ 1 件 -> 行 (head, meta, detail, tone)。人間向けは見出し + 分解。逐語は開いたときの末尾。
@@ -208,13 +252,34 @@ fn message_row(m: &Value, depth: usize) -> (String, String, String, i32) {
         .unwrap_or_default();
     let heading = ["q", "a", "reason", "summary", "task"]
         .iter()
-        .find_map(|k| fields.iter().find(|(key, v)| key == k && !v.is_empty()).map(|(_, v)| *v))
+        .find_map(|k| {
+            fields
+                .iter()
+                .find(|(key, v)| key == k && !v.is_empty())
+                .map(|(_, v)| *v)
+        })
         .unwrap_or("");
     // 電文として読めないものは、サーバーが付けた 1 行の概要
-    let heading = if heading.is_empty() { s(m, "summary") } else { heading };
-    let label = if kind.is_empty() { "メッセージ" } else { message_kind_label(kind) };
-    let indent = if depth == 0 { String::new() } else { format!("{}└ ", "    ".repeat(depth - 1)) };
-    let head = if heading.is_empty() { format!("{indent}{label}") } else { format!("{indent}{label}: {heading}") };
+    let heading = if heading.is_empty() {
+        s(m, "summary")
+    } else {
+        heading
+    };
+    let label = if kind.is_empty() {
+        "メッセージ"
+    } else {
+        message_kind_label(kind)
+    };
+    let indent = if depth == 0 {
+        String::new()
+    } else {
+        format!("{}└ ", "    ".repeat(depth - 1))
+    };
+    let head = if heading.is_empty() {
+        format!("{indent}{label}")
+    } else {
+        format!("{indent}{label}: {heading}")
+    };
     let wake = match s(m, "delivery") {
         "followup_task" => "起こす",
         "send_message" => "起こさない",
@@ -243,7 +308,11 @@ fn message_row(m: &Value, depth: usize) -> (String, String, String, i32) {
     }
     detail.push_str("逐語:\n");
     detail.push_str(s(m, "text"));
-    let tone = if kind == "BLOCKED" || is_conflict(s(m, "text")) { 2 } else { 0 };
+    let tone = if kind == "BLOCKED" || is_conflict(s(m, "text")) {
+        2
+    } else {
+        0
+    };
     (head, meta, detail, tone)
 }
 
@@ -272,9 +341,20 @@ fn bytes_label(n: i64) -> String {
 
 fn compaction_rows(v: &Value) -> (Vec<(String, String)>, bool) {
     let n = |k: &str| v.get(k).and_then(Value::as_i64);
-    let tripped = v.get("breakerTripped").and_then(Value::as_bool).unwrap_or(false);
+    let tripped = v
+        .get("breakerTripped")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     let mut rows = Vec::new();
-    rows.push(("自動圧縮".to_string(), if tripped { "停止中(/compact で再開)" } else { "有効" }.to_string()));
+    rows.push((
+        "自動圧縮".to_string(),
+        if tripped {
+            "停止中(/compact で再開)"
+        } else {
+            "有効"
+        }
+        .to_string(),
+    ));
     if let (Some(c), Some(m)) = (n("consecutiveFailures"), n("maxFailures")) {
         rows.push(("連続失敗".to_string(), format!("{c} / {m}")));
     }
@@ -285,10 +365,25 @@ fn compaction_rows(v: &Value) -> (Vec<(String, String)>, bool) {
             "breakerTripped" => "遮断",
             other => other,
         };
-        let auto = if e.get("auto").and_then(Value::as_bool).unwrap_or(false) { "自動" } else { "手動" };
-        rows.push(("直近の圧縮".to_string(), format!("{kind}({auto}) · {}", s(e, "reason"))));
-        let files = e.get("reattachedFiles").and_then(Value::as_array).map(|a| a.len()).unwrap_or(0);
-        let rules = e.get("pinnedRuleIds").and_then(Value::as_array).map(|a| a.len()).unwrap_or(0);
+        let auto = if e.get("auto").and_then(Value::as_bool).unwrap_or(false) {
+            "自動"
+        } else {
+            "手動"
+        };
+        rows.push((
+            "直近の圧縮".to_string(),
+            format!("{kind}({auto}) · {}", s(e, "reason")),
+        ));
+        let files = e
+            .get("reattachedFiles")
+            .and_then(Value::as_array)
+            .map(|a| a.len())
+            .unwrap_or(0);
+        let rules = e
+            .get("pinnedRuleIds")
+            .and_then(Value::as_array)
+            .map(|a| a.len())
+            .unwrap_or(0);
         rows.push(("再添付したファイル".to_string(), format!("{files} 件")));
         rows.push(("再注入した禁止リスト".to_string(), format!("{rules} 件")));
     }
@@ -307,8 +402,14 @@ fn render_advisor(app: &AppWindow) {
         let mut rows = Vec::new();
         let mut keys = Vec::new();
         for (i, e) in l.advisor.iter().enumerate() {
-            let (head, meta, detail, tone, action) = advisor_row(e, &super::team::thread_name(s(e, "threadId")));
-            let key = format!("a{}{}{}", e.get("tsMs").and_then(Value::as_i64).unwrap_or(0), s(e, "kind"), s(e, "threadId"));
+            let (head, meta, detail, tone, action) =
+                advisor_row(e, &super::team::thread_name(s(e, "threadId")));
+            let key = format!(
+                "a{}{}{}",
+                e.get("tsMs").and_then(Value::as_i64).unwrap_or(0),
+                s(e, "kind"),
+                s(e, "threadId")
+            );
             rows.push(LogRow {
                 head: head.into(),
                 meta: meta.into(),
@@ -326,14 +427,23 @@ fn render_advisor(app: &AppWindow) {
 }
 
 fn msg_key(m: &Value) -> String {
-    format!("m{}{}{}", m.get("tsMs").and_then(Value::as_i64).unwrap_or(0), s(m, "from"), s(m, "to"))
+    format!(
+        "m{}{}{}",
+        m.get("tsMs").and_then(Value::as_i64).unwrap_or(0),
+        s(m, "from"),
+        s(m, "to")
+    )
 }
 
 fn render_messages(app: &AppWindow) {
     L.with(|l| {
         let mut l = l.borrow_mut();
         let agents = message_agents(&l.messages);
-        let filter = if l.filter <= agents.len() { l.filter } else { 0 };
+        let filter = if l.filter <= agents.len() {
+            l.filter
+        } else {
+            0
+        };
         let mut labels = vec!["すべて".to_string()];
         labels.extend(agents.iter().map(|a| short_path(a).to_string()));
         let mut rows = Vec::new();
@@ -349,7 +459,15 @@ fn render_messages(app: &AppWindow) {
             let (head, meta, detail, tone) = message_row(m, depth);
             // 受け取り側の履歴に載っているメッセージ(id がある)には、返信ができる
             let action = if s(m, "id").is_empty() { "" } else { "返信" };
-            rows.push(LogRow { head: head.into(), meta: meta.into(), detail: detail.into(), tone, open: l.open.contains(&msg_key(m)), action_label: action.into(), action2_label: "".into() });
+            rows.push(LogRow {
+                head: head.into(),
+                meta: meta.into(),
+                detail: detail.into(),
+                tone,
+                open: l.open.contains(&msg_key(m)),
+                action_label: action.into(),
+                action2_label: "".into(),
+            });
             keys.push(i);
         }
         l.message_keys = keys;
@@ -369,12 +487,28 @@ fn render_outputs(app: &AppWindow) {
             let id = s(o, "id").to_string();
             let bytes = o.get("bytes").and_then(Value::as_i64).unwrap_or(0);
             let tokens = o.get("approxTokens").and_then(Value::as_i64).unwrap_or(0);
-            let tool = if s(o, "tool").is_empty() { "出力" } else { s(o, "tool") };
-            let thread = if s(o, "threadId").is_empty() { String::new() } else { format!(" · {}", super::team::thread_name(s(o, "threadId"))) };
-            let text = l.output_text.iter().find(|(i, _)| *i == id).map(|(_, t)| t.clone());
+            let tool = if s(o, "tool").is_empty() {
+                "出力"
+            } else {
+                s(o, "tool")
+            };
+            let thread = if s(o, "threadId").is_empty() {
+                String::new()
+            } else {
+                format!(" · {}", super::team::thread_name(s(o, "threadId")))
+            };
+            let text = l
+                .output_text
+                .iter()
+                .find(|(i, _)| *i == id)
+                .map(|(_, t)| t.clone());
             rows.push(LogRow {
                 head: format!("{tool} · {} (約 {tokens} トークン)", bytes_label(bytes)).into(),
-                meta: format!("{}{thread}", time_label(o.get("tsMs").and_then(Value::as_i64).unwrap_or(0))).into(),
+                meta: format!(
+                    "{}{thread}",
+                    time_label(o.get("tsMs").and_then(Value::as_i64).unwrap_or(0))
+                )
+                .into(),
                 detail: text.unwrap_or_else(|| "読み込み中…".into()).into(),
                 tone: 0,
                 open: l.open.contains(&format!("o{id}")),
@@ -391,7 +525,14 @@ fn render_outputs(app: &AppWindow) {
 fn render_compaction(app: &AppWindow, v: &Value) {
     let (rows, tripped) = compaction_rows(v);
     let st = app.global::<TeamState>();
-    st.set_compaction(model(rows.into_iter().map(|(label, value)| MetricRow { label: label.into(), value: value.into() }).collect()));
+    st.set_compaction(model(
+        rows.into_iter()
+            .map(|(label, value)| MetricRow {
+                label: label.into(),
+                value: value.into(),
+            })
+            .collect(),
+    ));
     st.set_breaker_tripped(tripped);
 }
 
@@ -403,25 +544,47 @@ pub fn install(app: &AppWindow, host: &Host) {
     let weak = app.as_weak();
     st.on_advisor_toggled(move |i| {
         let Some(app) = weak.upgrade() else { return };
-        toggle(|l| l.advisor_keys.get(i as usize).and_then(|&k| l.advisor.get(k)).map(|e| {
-            format!("a{}{}{}", e.get("tsMs").and_then(Value::as_i64).unwrap_or(0), s(e, "kind"), s(e, "threadId"))
-        }));
+        toggle(|l| {
+            l.advisor_keys
+                .get(i as usize)
+                .and_then(|&k| l.advisor.get(k))
+                .map(|e| {
+                    format!(
+                        "a{}{}{}",
+                        e.get("tsMs").and_then(Value::as_i64).unwrap_or(0),
+                        s(e, "kind"),
+                        s(e, "threadId")
+                    )
+                })
+        });
         render_advisor(&app);
     });
     let h = host.clone();
     st.on_advisor_action(move |i| {
         let target = L.with(|l| {
             let l = l.borrow();
-            l.advisor_keys.get(i as usize).and_then(|&k| l.advisor.get(k)).map(|e| s(e, "threadId").to_string())
+            l.advisor_keys
+                .get(i as usize)
+                .and_then(|&k| l.advisor.get(k))
+                .map(|e| s(e, "threadId").to_string())
         });
         if let Some(thread) = target {
-            h.rpc(TAG_FALSE_POSITIVE, "inocode/metrics/markFalsePositive", json!({ "threadId": thread, "source": "advisor" }));
+            h.rpc(
+                TAG_FALSE_POSITIVE,
+                "inocode/metrics/markFalsePositive",
+                json!({ "threadId": thread, "source": "advisor" }),
+            );
         }
     });
     let weak = app.as_weak();
     st.on_message_toggled(move |i| {
         let Some(app) = weak.upgrade() else { return };
-        toggle(|l| l.message_keys.get(i as usize).and_then(|&k| l.messages.get(k)).map(msg_key));
+        toggle(|l| {
+            l.message_keys
+                .get(i as usize)
+                .and_then(|&k| l.messages.get(k))
+                .map(msg_key)
+        });
         render_messages(&app);
     });
     let weak = app.as_weak();
@@ -429,15 +592,27 @@ pub fn install(app: &AppWindow, host: &Host) {
         let Some(app) = weak.upgrade() else { return };
         let target = L.with(|l| {
             let l = l.borrow();
-            l.message_keys.get(i as usize).and_then(|&k| l.messages.get(k)).map(|m| {
-                let text = if s(m, "summary").is_empty() { s(m, "text") } else { s(m, "summary") };
-                // 番号は受け取り側の履歴のもの: その履歴のスレッドを添える
-                (s(m, "id").to_string(), crate::reply::hint_of(text), s(m, "toThread").to_string())
-            })
+            l.message_keys
+                .get(i as usize)
+                .and_then(|&k| l.messages.get(k))
+                .map(|m| {
+                    let text = if s(m, "summary").is_empty() {
+                        s(m, "text")
+                    } else {
+                        s(m, "summary")
+                    };
+                    // 番号は受け取り側の履歴のもの: その履歴のスレッドを添える
+                    (
+                        s(m, "id").to_string(),
+                        crate::reply::hint_of(text),
+                        s(m, "toThread").to_string(),
+                    )
+                })
         });
         if let Some((id, hint, thread)) = target.filter(|(id, _, _)| !id.is_empty()) {
             crate::reply::add_chip(&app, &id, &hint, &thread);
-            app.global::<crate::AppState>().set_status("返信に追加しました (チャットで送信)".into());
+            app.global::<crate::AppState>()
+                .set_status("返信に追加しました (チャットで送信)".into());
         }
     });
     let weak = app.as_weak();
@@ -454,11 +629,19 @@ pub fn install(app: &AppWindow, host: &Host) {
         let (opened, loaded) = L.with(|l| {
             let mut l = l.borrow_mut();
             let key = format!("o{id}");
-            let opened = if l.open.remove(&key) { false } else { l.open.insert(key) };
+            let opened = if l.open.remove(&key) {
+                false
+            } else {
+                l.open.insert(key)
+            };
             (opened, l.output_text.iter().any(|(i, _)| *i == id))
         });
         if opened && !loaded {
-            h.rpc(TAG_OUTPUT_READ, "inocode/toolOutput/read", json!({ "id": id, "limit": 20000 }));
+            h.rpc(
+                TAG_OUTPUT_READ,
+                "inocode/toolOutput/read",
+                json!({ "id": id, "limit": 20000 }),
+            );
         }
         render_outputs(&app);
     });
@@ -477,11 +660,27 @@ fn toggle(key_of: impl Fn(&L) -> Option<String>) {
 
 pub fn request(host: &Host, thread_id: &str) {
     L.with(|l| l.borrow_mut().thread_id = thread_id.to_string());
-    host.rpc(TAG_ADVISOR, "inocode/advisor/events", json!({ "limit": 50 }));
-    host.rpc(TAG_OUTPUTS, "inocode/toolOutput/list", json!({ "limit": 50 }));
+    host.rpc(
+        TAG_ADVISOR,
+        "inocode/advisor/events",
+        json!({ "limit": 50 }),
+    );
+    host.rpc(
+        TAG_OUTPUTS,
+        "inocode/toolOutput/list",
+        json!({ "limit": 50 }),
+    );
     if !thread_id.is_empty() {
-        host.rpc(TAG_MESSAGES, "inocode/messages/list", json!({ "threadId": thread_id, "limit": 200 }));
-        host.rpc(TAG_COMPACTION, "inocode/compaction/state", json!({ "threadId": thread_id }));
+        host.rpc(
+            TAG_MESSAGES,
+            "inocode/messages/list",
+            json!({ "threadId": thread_id, "limit": 200 }),
+        );
+        host.rpc(
+            TAG_COMPACTION,
+            "inocode/compaction/state",
+            json!({ "threadId": thread_id }),
+        );
     }
 }
 
@@ -490,7 +689,11 @@ fn payload(v: &Value) -> &Value {
 }
 
 fn items<'a>(v: &'a Value, key: &str) -> Vec<Value> {
-    payload(v).get(key).and_then(Value::as_array).cloned().unwrap_or_default()
+    payload(v)
+        .get(key)
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default()
 }
 
 pub fn event(app: &AppWindow, host: &Host, event: &Event) {
@@ -508,7 +711,9 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
         Event::Rpc { tag, result } if tag == TAG_ADVISOR => {
             if let Ok(v) = result {
                 let mut list = items(v, "events");
-                list.sort_by_key(|e| std::cmp::Reverse(e.get("tsMs").and_then(Value::as_i64).unwrap_or(0)));
+                list.sort_by_key(|e| {
+                    std::cmp::Reverse(e.get("tsMs").and_then(Value::as_i64).unwrap_or(0))
+                });
                 L.with(|l| l.borrow_mut().advisor = list);
                 render_advisor(app);
             }
@@ -519,7 +724,7 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
                 list.sort_by_key(|m| m.get("tsMs").and_then(Value::as_i64).unwrap_or(0));
                 L.with(|l| l.borrow_mut().messages = list);
                 render_messages(app);
-                }
+            }
         }
         Event::Rpc { tag, result } if tag == TAG_COMPACTION => {
             if let Ok(v) = result {
@@ -529,7 +734,9 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
         Event::Rpc { tag, result } if tag == TAG_OUTPUTS => {
             if let Ok(v) = result {
                 let mut list = items(v, "items");
-                list.sort_by_key(|o| std::cmp::Reverse(o.get("tsMs").and_then(Value::as_i64).unwrap_or(0)));
+                list.sort_by_key(|o| {
+                    std::cmp::Reverse(o.get("tsMs").and_then(Value::as_i64).unwrap_or(0))
+                });
                 L.with(|l| l.borrow_mut().outputs = list);
                 render_outputs(app);
             }
@@ -541,7 +748,11 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
                 if p.get("truncated").and_then(Value::as_bool).unwrap_or(false) {
                     text.push_str("\n…(続きがあります)");
                 }
-                L.with(|l| l.borrow_mut().output_text.push((s(p, "id").to_string(), text)));
+                L.with(|l| {
+                    l.borrow_mut()
+                        .output_text
+                        .push((s(p, "id").to_string(), text))
+                });
                 render_outputs(app);
             } else if let Err(e) = result {
                 app.global::<TeamState>().set_error(e.as_str().into());
@@ -571,8 +782,12 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
                         }
                     });
                     render_messages(app);
-                            // 通知の id は、まだ無いことが多い: 一覧を読み直すと付く
-                    host.rpc(TAG_MESSAGES, "inocode/messages/list", json!({ "threadId": tid, "limit": 200 }));
+                    // 通知の id は、まだ無いことが多い: 一覧を読み直すと付く
+                    host.rpc(
+                        TAG_MESSAGES,
+                        "inocode/messages/list",
+                        json!({ "threadId": tid, "limit": 200 }),
+                    );
                 }
             }
         }
@@ -582,7 +797,11 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
                 (l.thread_id.clone(), l.thread_id == s(params, "threadId"))
             });
             if mine {
-                host.rpc(TAG_COMPACTION, "inocode/compaction/state", json!({ "threadId": tid }));
+                host.rpc(
+                    TAG_COMPACTION,
+                    "inocode/compaction/state",
+                    json!({ "threadId": tid }),
+                );
             }
         }
         _ => {}
@@ -594,7 +813,9 @@ mod tests {
     use super::*;
 
     fn fixture(name: &str) -> Value {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/contract").join(name);
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/contract")
+            .join(name);
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
     }
 
@@ -624,8 +845,14 @@ mod tests {
         // 電文として読めないものは、サーバーの概要が見出し。返信は字下げして「└」
         let plain = message_row(&list[3], 0);
         assert_eq!(plain.0, "メッセージ: free text without a kind");
-        assert_eq!(message_row(&list[3], 1).0, "└ メッセージ: free text without a kind");
-        assert_eq!(message_row(&list[3], 2).0, "    └ メッセージ: free text without a kind");
+        assert_eq!(
+            message_row(&list[3], 1).0,
+            "└ メッセージ: free text without a kind"
+        );
+        assert_eq!(
+            message_row(&list[3], 2).0,
+            "    └ メッセージ: free text without a kind"
+        );
         assert!(plain.2.starts_with("逐語:"));
         assert_eq!(message_agents(&list).len(), 4);
     }
@@ -637,19 +864,25 @@ mod tests {
                     "replyTo": if reply_to.is_empty() { Value::Null } else { json!(reply_to) }, "replyThread": reply_thread, "toThread": to_thread })
         };
         let list = vec![
-            m(10, "#1.@1", "", "", "thr-a"),            // 0: a root
-            m(20, "#2.@1", "#1.@1", "thr-a", "thr-b"),   // 1: answers 0
-            m(30, "#3.@1", "#2.@1", "thr-b", "thr-a"),   // 2: answers 1
-            m(25, "", "#1.@1", "thr-a", "thr-b"),        // 3: answers 0, later than 1? no: earlier than 2
-            m(40, "#4.@1", "", "", "thr-a"),             // 4: a newer root
-            m(50, "", "#9.@9", "thr-x", ""),             // 5: its original is not there: a root
+            m(10, "#1.@1", "", "", "thr-a"),               // 0: a root
+            m(20, "#2.@1", "#1.@1", "thr-a", "thr-b"),     // 1: answers 0
+            m(30, "#3.@1", "#2.@1", "thr-b", "thr-a"),     // 2: answers 1
+            m(25, "", "#1.@1", "thr-a", "thr-b"), // 3: answers 0, later than 1? no: earlier than 2
+            m(40, "#4.@1", "", "", "thr-a"),      // 4: a newer root
+            m(50, "", "#9.@9", "thr-x", ""),      // 5: its original is not there: a root
             m(15, "#1.@2", "#1.@1", "thr-other", "thr-b"), // 6: same number, another thread: not a reply to 0
         ];
         let order = reply_order(&list);
         // roots: newest first (5, 4, 6, 0); under 0 in time order: 1 (20) with its answer 2, then 3 (25)
-        assert_eq!(order, vec![(5, 0), (4, 0), (6, 0), (0, 0), (1, 1), (2, 2), (3, 1)]);
+        assert_eq!(
+            order,
+            vec![(5, 0), (4, 0), (6, 0), (0, 0), (1, 1), (2, 2), (3, 1)]
+        );
         // every message once, also with a circle
-        let circle = vec![m(1, "#1.@1", "#2.@1", "t", "t"), m(2, "#2.@1", "#1.@1", "t", "t")];
+        let circle = vec![
+            m(1, "#1.@1", "#2.@1", "t", "t"),
+            m(2, "#2.@1", "#1.@1", "t", "t"),
+        ];
         assert_eq!(reply_order(&circle).len(), 2);
         assert!(reply_order(&[]).is_empty());
     }
@@ -670,7 +903,9 @@ mod tests {
         let (rows, tripped) = compaction_rows(payload(&fixture("compaction-state.json")));
         assert!(!tripped);
         assert!(rows.iter().any(|(k, v)| k == "連続失敗" && v == "1 / 3"));
-        let (rows, tripped) = compaction_rows(&json!({ "consecutiveFailures": 3, "maxFailures": 3, "breakerTripped": true }));
+        let (rows, tripped) = compaction_rows(
+            &json!({ "consecutiveFailures": 3, "maxFailures": 3, "breakerTripped": true }),
+        );
         assert!(tripped && rows[0].1.contains("停止中"));
     }
 

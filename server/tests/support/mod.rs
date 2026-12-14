@@ -549,7 +549,8 @@ pub fn live_provider(kind: Option<inocode_core::settings::Kind>) -> LiveProvider
 /// The model the live provider runs.
 pub fn live_model(kind: Option<inocode_core::settings::Kind>) -> String {
     let live = live_provider(kind);
-    live.model.expect("the live tests name their model (INOCODE_TEST_MODEL)")
+    live.model
+        .expect("the live tests name their model (INOCODE_TEST_MODEL)")
 }
 
 /// A core whose settings, beside `database`, name the live provider as the

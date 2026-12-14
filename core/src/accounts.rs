@@ -733,7 +733,11 @@ impl Core {
                 .filter(|account| !configured.kind.uses_api_key() || account.has_key)
                 .collect();
             let members: Vec<pool::Member> = accounts.iter().map(pool::Member::of).collect();
-            let ctx = route.ctx(&members, configured.default_model().unwrap_or(""), pool::now_ms());
+            let ctx = route.ctx(
+                &members,
+                configured.default_model().unwrap_or(""),
+                pool::now_ms(),
+            );
             providers.push(self.pool.status(&ctx, &accounts, &route.host).await);
         }
         Ok(json!({ "providers": providers }))

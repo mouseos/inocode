@@ -1,10 +1,10 @@
 //! The supervisor (reconnect loop) and the session state machine.
 
+use super::*;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
-use super::*;
 
 // --------------------------------------------------------------- supervisor
 
@@ -24,7 +24,11 @@ pub(super) fn supervise(mut cfg: Config, rx: Receiver<Command>, on_event: impl F
     let mut attempt: u32 = 0;
     loop {
         on_event(Event::Transport(transport_name(&cfg)));
-        let status = if attempt == 0 { "接続中…".to_string() } else { format!("再接続中 ({attempt})…") };
+        let status = if attempt == 0 {
+            "接続中…".to_string()
+        } else {
+            format!("再接続中 ({attempt})…")
+        };
         on_event(Event::Status(status, Level::Info));
 
         let end = match Conn::open(&cfg) {
@@ -65,10 +69,19 @@ pub(super) fn supervise(mut cfg: Config, rx: Receiver<Command>, on_event: impl F
                             attempt = 0;
                             break;
                         }
-                        Ok(Command::Prompt(_)) => on_event(Event::Error("未接続のため送信できません".into())),
-                        Ok(Command::Rpc { tag, method, params }) => {
+                        Ok(Command::Prompt(_)) => {
+                            on_event(Event::Error("未接続のため送信できません".into()))
+                        }
+                        Ok(Command::Rpc {
+                            tag,
+                            method,
+                            params,
+                        }) => {
                             if !mock_rpc(&on_event, &tag, &method, &params) {
-                                on_event(Event::Rpc { tag, result: Err("未接続です".into()) });
+                                on_event(Event::Rpc {
+                                    tag,
+                                    result: Err("未接続です".into()),
+                                });
                             }
                         }
                         Ok(_) => {}
@@ -186,11 +199,22 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
         }
     }
 
-    pub(super) fn request(&mut self, method: &str, params: Value, kind: Pending) -> Result<(), String> {
+    pub(super) fn request(
+        &mut self,
+        method: &str,
+        params: Value,
+        kind: Pending,
+    ) -> Result<(), String> {
         // The one place every turn passes: without a chosen model the server's own default (the
         // costly one) would be used, so no turn starts.
         // (The turn that makes a title runs in a thread of its own model.)
-        if method == "turn/start" && kind != Pending::TitleTurn && params.get("model").and_then(Value::as_str).map_or(true, str::is_empty) {
+        if method == "turn/start"
+            && kind != Pending::TitleTurn
+            && params
+                .get("model")
+                .and_then(Value::as_str)
+                .map_or(true, str::is_empty)
+        {
             (self.on_event)(Event::Error("モデルを選んでください".into()));
             return Ok(());
         }
@@ -200,15 +224,24 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
         // INOCODE_GUI_RPC_LOG=<file>: what is asked of the server, to read what a run sent.
         if let Ok(path) = std::env::var("INOCODE_GUI_RPC_LOG") {
             use std::io::Write;
-            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-                let _ = writeln!(f, "{method} {}", params.to_string().chars().take(1500).collect::<String>());
+            if let Ok(mut f) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(path)
+            {
+                let _ = writeln!(
+                    f,
+                    "{method} {}",
+                    params.to_string().chars().take(1500).collect::<String>()
+                );
             }
         }
         // Like the desktop client, leave "params" out when there are none.
         if params.is_null() {
             self.conn.send(json!({ "id": id, "method": method }))
         } else {
-            self.conn.send(json!({ "id": id, "method": method, "params": params }))
+            self.conn
+                .send(json!({ "id": id, "method": method, "params": params }))
         }
     }
 
@@ -226,7 +259,11 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
         }
     }
 
-    pub(super) fn run_inner(&mut self, rx: &Receiver<Command>, cfg: &mut Config) -> Result<End, String> {
+    pub(super) fn run_inner(
+        &mut self,
+        rx: &Receiver<Command>,
+        cfg: &mut Config,
+    ) -> Result<End, String> {
         self.request(
             "initialize",
             json!({ "clientInfo": {
@@ -267,14 +304,22 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
         }
     }
 
-    pub(super) fn command(&mut self, cmd: Command, cfg: &mut Config) -> Result<Option<End>, String> {
+    pub(super) fn command(
+        &mut self,
+        cmd: Command,
+        cfg: &mut Config,
+    ) -> Result<Option<End>, String> {
         match cmd {
             Command::SwitchTransport => {
                 cfg.use_stdio = !cfg.use_stdio;
                 return Ok(Some(End::Switch));
             }
             Command::Quit => return Ok(Some(End::Quit)),
-            Command::Rpc { tag, method, params } => {
+            Command::Rpc {
+                tag,
+                method,
+                params,
+            } => {
                 if mock_rpc(self.on_event, &tag, &method, &params) {
                     return Ok(None);
                 }
@@ -349,15 +394,28 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 // One ChatGPT login at a time, as in the desktop client.
                 if !self.login_pending {
                     self.login_pending = true;
-                    self.request("account/login/start", json!({ "type": "chatgpt" }), Pending::Login)?;
+                    self.request(
+                        "account/login/start",
+                        json!({ "type": "chatgpt" }),
+                        Pending::Login,
+                    )?;
                 }
             }
             Command::OpenThread(id) => {
-                self.request("thread/resume", json!({ "threadId": id }), Pending::ThreadResume)?;
+                self.request(
+                    "thread/resume",
+                    json!({ "threadId": id }),
+                    Pending::ThreadResume,
+                )?;
             }
             Command::Interrupt => {
-                if let (Some(tid), Some(turn)) = (self.active_thread.clone(), self.turn_id.clone()) {
-                    self.request("turn/interrupt", json!({ "threadId": tid, "turnId": turn }), Pending::Other)?;
+                if let (Some(tid), Some(turn)) = (self.active_thread.clone(), self.turn_id.clone())
+                {
+                    self.request(
+                        "turn/interrupt",
+                        json!({ "threadId": tid, "turnId": turn }),
+                        Pending::Other,
+                    )?;
                 }
             }
             Command::Steer { key, text } => {
@@ -375,7 +433,10 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                             Pending::Other,
                         )?;
                     }
-                    _ => (self.on_event)(Event::Rpc { tag, result: Err("実行中のターンがありません".into()) }),
+                    _ => (self.on_event)(Event::Rpc {
+                        tag,
+                        result: Err("実行中のターンがありません".into()),
+                    }),
                 }
             }
             Command::ApproveDenied => {
@@ -385,10 +446,17 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                         let id = self.next_id;
                         self.rpc_tags.insert(id, tag);
                         // By the review's id: the server kept the refused event (a server without this call answers
-        // "method not found" and the error is shown).
-                        self.request("thread/approveGuardianDeniedActionById", approve_by_id_params(&tid, &p), Pending::Other)?;
+                        // "method not found" and the error is shown).
+                        self.request(
+                            "thread/approveGuardianDeniedActionById",
+                            approve_by_id_params(&tid, &p),
+                            Pending::Other,
+                        )?;
                     }
-                    _ => (self.on_event)(Event::Rpc { tag, result: Err("承認できる拒否はありません".into()) }),
+                    _ => (self.on_event)(Event::Rpc {
+                        tag,
+                        result: Err("承認できる拒否はありません".into()),
+                    }),
                 }
             }
             Command::Answer { key, answers } => {
@@ -403,15 +471,25 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     for (qid, list) in answers {
                         map.insert(qid, json!({ "answers": list }));
                     }
-                    self.conn.send(json!({ "id": id, "result": { "answers": map } }))?;
+                    self.conn
+                        .send(json!({ "id": id, "result": { "answers": map } }))?;
                     (self.on_event)(Event::ApprovalResolved(key));
                 }
             }
             Command::Approve { key, decision } => {
                 if let Ok(path) = std::env::var("INOCODE_GUI_RPC_LOG") {
                     use std::io::Write;
-                    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-                        let _ = writeln!(f, "approve key={key} decision={decision:?} known={} pending={:?}", self.approvals.contains_key(&key), self.approvals.keys().collect::<Vec<_>>());
+                    if let Ok(mut f) = std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(path)
+                    {
+                        let _ = writeln!(
+                            f,
+                            "approve key={key} decision={decision:?} known={} pending={:?}",
+                            self.approvals.contains_key(&key),
+                            self.approvals.keys().collect::<Vec<_>>()
+                        );
                     }
                 }
                 if let Some((id, method, params)) = self.approvals.remove(&key) {
@@ -435,7 +513,9 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
 
     /// Push changed choices to the thread (thread/settings/update), as the desktop client does.
     pub(super) fn push_settings(&mut self) -> Result<(), String> {
-        let Some(tid) = self.active_thread.clone() else { return Ok(()) };
+        let Some(tid) = self.active_thread.clone() else {
+            return Ok(());
+        };
         if self.settings_update_unsupported {
             return Ok(());
         }
@@ -496,7 +576,11 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
     }
 
     pub(super) fn list_threads(&mut self) -> Result<(), String> {
-        self.request("thread/list", json!({ "limit": 50, "modelProviders": [] }), Pending::ThreadList)
+        self.request(
+            "thread/list",
+            json!({ "limit": 50, "modelProviders": [] }),
+            Pending::ThreadList,
+        )
     }
 
     pub(super) fn handle(&mut self, value: &Value) -> Result<(), String> {
@@ -505,14 +589,22 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
 
         // Request from the server.
         if let (Some(id), Some(method)) = (id, method) {
-            return self.server_request(id.clone(), method, value.get("params").cloned().unwrap_or(Value::Null));
+            return self.server_request(
+                id.clone(),
+                method,
+                value.get("params").cloned().unwrap_or(Value::Null),
+            );
         }
         // Response to one of ours.
         if let Some(id) = id.and_then(Value::as_u64) {
             if let Some(tag) = self.rpc_tags.remove(&id) {
                 self.pending.remove(&id);
                 let result = match value.get("error") {
-                    Some(err) => Err(err.get("message").and_then(Value::as_str).unwrap_or("error").to_string()),
+                    Some(err) => Err(err
+                        .get("message")
+                        .and_then(Value::as_str)
+                        .unwrap_or("error")
+                        .to_string()),
                     None => Ok(value.get("result").cloned().unwrap_or(Value::Null)),
                 };
                 (self.on_event)(Event::Rpc { tag, result });
@@ -529,10 +621,18 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
 
     pub(super) fn response(&mut self, kind: Pending, value: &Value) -> Result<(), String> {
         if let Some(err) = value.get("error") {
-            let message = err.get("message").and_then(Value::as_str).unwrap_or("error").to_string();
+            let message = err
+                .get("message")
+                .and_then(Value::as_str)
+                .unwrap_or("error")
+                .to_string();
             match kind {
                 // Listing is optional; an older server may not know the method.
-                Pending::ThreadList | Pending::Other | Pending::Models | Pending::RateLimits | Pending::Account => {}
+                Pending::ThreadList
+                | Pending::Other
+                | Pending::Models
+                | Pending::RateLimits
+                | Pending::Account => {}
                 Pending::Init => return Err(format!("initialize が失敗しました: {message}")),
                 Pending::Login => {
                     self.login_pending = false;
@@ -542,19 +642,31 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     // Like the desktop client: remember that the server lacks the method and
                     // send the choices with every turn instead.
                     let m = message.to_ascii_lowercase();
-                    if m.contains("method not found") || m.contains("unknown variant") || m.contains("unsupported") {
+                    if m.contains("method not found")
+                        || m.contains("unknown variant")
+                        || m.contains("unsupported")
+                    {
                         self.settings_update_unsupported = true;
                     } else {
                         self.report_error(&message);
                     }
                 }
                 // Not available on this server: go on without it.
-                Pending::Requirements => return self.request("config/read", json!({ "includeLayers": false }), Pending::Config),
+                Pending::Requirements => {
+                    return self.request(
+                        "config/read",
+                        json!({ "includeLayers": false }),
+                        Pending::Config,
+                    )
+                }
                 Pending::Config => return self.begin_thread(),
                 Pending::Daybreak => {}
                 // A new session that never got a message is not saved: after the server restarted
                 // it is gone. Start a new one instead of showing the error.
-                Pending::ThreadResume if message.contains("no rollout found") || message.contains("thread not loaded") => {
+                Pending::ThreadResume
+                    if message.contains("no rollout found")
+                        || message.contains("thread not loaded") =>
+                {
                     *self.active_thread = None;
                     self.untitled = None;
                     self.turn_id = None;
@@ -576,9 +688,17 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 self.conn.send(json!({ "method": "initialized" }))?;
                 self.ready = true;
                 self.refresh_models()?;
-                self.request("account/read", json!({ "refreshToken": false }), Pending::Account)?;
+                self.request(
+                    "account/read",
+                    json!({ "refreshToken": false }),
+                    Pending::Account,
+                )?;
                 self.request("account/rateLimits/read", Value::Null, Pending::RateLimits)?;
-                self.request("configRequirements/read", Value::Null, Pending::Requirements)?;
+                self.request(
+                    "configRequirements/read",
+                    Value::Null,
+                    Pending::Requirements,
+                )?;
                 self.list_threads()?;
                 // Requirements, then the configuration, then the thread: its permissions and
                 // folder are sent explicitly, so they have to be known first.
@@ -592,8 +712,15 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 *self.active_thread = Some(tid.to_string());
                 self.untitled = Some(tid.to_string());
                 self.turn_id = None;
-                self.thread_cwd = result.get("cwd").and_then(Value::as_str).filter(|c| !c.is_empty()).map(str::to_string);
-                (self.on_event)(Event::ThreadActive { id: tid.to_string(), title: String::new() });
+                self.thread_cwd = result
+                    .get("cwd")
+                    .and_then(Value::as_str)
+                    .filter(|c| !c.is_empty())
+                    .map(str::to_string);
+                (self.on_event)(Event::ThreadActive {
+                    id: tid.to_string(),
+                    title: String::new(),
+                });
                 (self.on_event)(applied(result));
                 (self.on_event)(Event::History(Vec::new()));
                 (self.on_event)(Event::Status("接続済み".into(), Level::Ok));
@@ -611,9 +738,16 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                         .is_none()
                         .then(|| tid.to_string());
                     self.turn_id = None;
-                    (self.on_event)(Event::ThreadActive { id: tid.to_string(), title: thread_title(thread) });
+                    (self.on_event)(Event::ThreadActive {
+                        id: tid.to_string(),
+                        title: thread_title(thread),
+                    });
                 }
-                self.thread_cwd = result.get("cwd").and_then(Value::as_str).filter(|c| !c.is_empty()).map(str::to_string);
+                self.thread_cwd = result
+                    .get("cwd")
+                    .and_then(Value::as_str)
+                    .filter(|c| !c.is_empty())
+                    .map(str::to_string);
                 (self.on_event)(applied(result));
                 (self.on_event)(Event::History(history_from_thread(thread)));
                 (self.on_event)(Event::Status("接続済み".into(), Level::Ok));
@@ -633,7 +767,9 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 (self.on_event)(Event::Account { logged_in, label });
             }
             Pending::RateLimits => {
-                if let Some(text) = rate_limit_text(result.get("rateLimits").unwrap_or(&Value::Null)) {
+                if let Some(text) =
+                    rate_limit_text(result.get("rateLimits").unwrap_or(&Value::Null))
+                {
                     (self.on_event)(Event::RateLimits(text));
                 }
             }
@@ -641,7 +777,10 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 let req = result.get("requirements").unwrap_or(&Value::Null);
                 let list = |key: &str| {
                     req.get(key).and_then(Value::as_array).map(|a| {
-                        a.iter().filter_map(Value::as_str).map(str::to_string).collect::<Vec<_>>()
+                        a.iter()
+                            .filter_map(Value::as_str)
+                            .map(str::to_string)
+                            .collect::<Vec<_>>()
                     })
                 };
                 self.settings.allowed_policies = list("allowedApprovalPolicies");
@@ -650,7 +789,11 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     policies: list("allowedApprovalPolicies"),
                     sandboxes: list("allowedSandboxModes"),
                 });
-                self.request("config/read", json!({ "includeLayers": false }), Pending::Config)?;
+                self.request(
+                    "config/read",
+                    json!({ "includeLayers": false }),
+                    Pending::Config,
+                )?;
             }
             Pending::Config => {
                 let cfg = result.get("config").unwrap_or(&Value::Null);
@@ -662,7 +805,10 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             }
             Pending::SettingsUpdate => {}
             Pending::Daybreak => {
-                if let Some(on) = result.pointer("/thread/daybreakEnabled").and_then(Value::as_bool) {
+                if let Some(on) = result
+                    .pointer("/thread/daybreakEnabled")
+                    .and_then(Value::as_bool)
+                {
                     self.settings.daybreak = on;
                     (self.on_event)(Event::Daybreak(on));
                 }
@@ -670,7 +816,10 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             Pending::Login => {
                 if let Some(url) = result.get("authUrl").and_then(Value::as_str) {
                     open_url(url);
-                    (self.on_event)(Event::Status("ブラウザーでログインしてください".into(), Level::Warn));
+                    (self.on_event)(Event::Status(
+                        "ブラウザーでログインしてください".into(),
+                        Level::Warn,
+                    ));
                 }
             }
             Pending::TurnStart => {
@@ -680,7 +829,11 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     // The answer names the turn that was already running: the message was added to it
                     // (steer), and the mode of that turn stays.
                     if self.turn_at_send.take().as_deref() == Some(turn) {
-                        (self.on_event)(Event::Note { id: format!("steered:{turn}"), text: "前のターンが実行中のため、そのターンに追加されました".into(), detail: String::new() });
+                        (self.on_event)(Event::Note {
+                            id: format!("steered:{turn}"),
+                            text: "前のターンが実行中のため、そのターンに追加されました".into(),
+                            detail: String::new(),
+                        });
                     }
                     if self.turn_id.is_none() {
                         self.turn_id = Some(turn.to_string());
@@ -688,7 +841,10 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 }
             }
             Pending::TitleThread => {
-                let thread = result.pointer("/thread/id").and_then(Value::as_str).map(str::to_string);
+                let thread = result
+                    .pointer("/thread/id")
+                    .and_then(Value::as_str)
+                    .map(str::to_string);
                 let text = self.title.as_ref().map(|j| j.text.clone());
                 match (thread, text) {
                     (Some(t), Some(text)) => {
@@ -722,7 +878,11 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
     /// Open the thread that was active (after a reconnect) or start a new one.
     pub(super) fn begin_thread(&mut self) -> Result<(), String> {
         match self.active_thread.clone() {
-            Some(tid) => self.request("thread/resume", json!({ "threadId": tid }), Pending::ThreadResume),
+            Some(tid) => self.request(
+                "thread/resume",
+                json!({ "threadId": tid }),
+                Pending::ThreadResume,
+            ),
             None => {
                 let params = thread_start_params(self.settings);
                 self.request("thread/start", params, Pending::ThreadStart)
@@ -736,6 +896,4 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
         }
         (self.on_event)(Event::Error(message.to_string()));
     }
-
 }
-

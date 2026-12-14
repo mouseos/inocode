@@ -16,7 +16,16 @@ struct Cell {
     tail: bool,
 }
 
-const BLANK: Cell = Cell { ch: ' ', style: Style { fg: None, bg: None, bold: false, inverse: false }, tail: false };
+const BLANK: Cell = Cell {
+    ch: ' ',
+    style: Style {
+        fg: None,
+        bg: None,
+        bold: false,
+        inverse: false,
+    },
+    tail: false,
+};
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct Run {
@@ -58,8 +67,8 @@ pub struct Screen {
 const SCROLLBACK: usize = 3000;
 
 const PALETTE: [u32; 16] = [
-    0x000000, 0xcd3131, 0x0dbc79, 0xe5e510, 0x2472c8, 0xbc3fbc, 0x11a8cd, 0xe5e5e5, 0x666666, 0xf14c4c, 0x23d18b,
-    0xf5f543, 0x3b8eea, 0xd670d6, 0x29b8db, 0xffffff,
+    0x000000, 0xcd3131, 0x0dbc79, 0xe5e510, 0x2472c8, 0xbc3fbc, 0x11a8cd, 0xe5e5e5, 0x666666,
+    0xf14c4c, 0x23d18b, 0xf5f543, 0x3b8eea, 0xd670d6, 0x29b8db, 0xffffff,
 ];
 
 fn color256(n: u32) -> u32 {
@@ -245,9 +254,17 @@ impl Screen {
         }
         self.wrap_pending = false;
         let style = self.style;
-        self.grid[self.cy][self.cx] = Cell { ch, style, tail: false };
+        self.grid[self.cy][self.cx] = Cell {
+            ch,
+            style,
+            tail: false,
+        };
         if w == 2 && self.cx + 1 < self.cols {
-            self.grid[self.cy][self.cx + 1] = Cell { ch: ' ', style, tail: true };
+            self.grid[self.cy][self.cx + 1] = Cell {
+                ch: ' ',
+                style,
+                tail: true,
+            };
         }
         self.cx += w;
         if self.cx >= self.cols {
@@ -295,7 +312,13 @@ impl Screen {
 
     fn erase(&mut self, y: usize, from: usize, to: usize) {
         let cols = self.cols;
-        let blank = Cell { style: Style { bg: self.style.bg, ..Style::default() }, ..BLANK };
+        let blank = Cell {
+            style: Style {
+                bg: self.style.bg,
+                ..Style::default()
+            },
+            ..BLANK
+        };
         for x in from..to.min(cols) {
             self.grid[y][x] = blank;
         }
@@ -304,14 +327,28 @@ impl Screen {
     fn csi(&mut self, raw: &str, fin: char) {
         let private = raw.starts_with(['?', '>', '<', '=']);
         let body = raw.trim_start_matches(['?', '>', '<', '=']);
-        let args: Vec<u32> = body.split(';').map(|p| p.split(':').next().unwrap_or("").parse().unwrap_or(0)).collect();
+        let args: Vec<u32> = body
+            .split(';')
+            .map(|p| p.split(':').next().unwrap_or("").parse().unwrap_or(0))
+            .collect();
         let arg = |i: usize, default: u32| match args.get(i) {
             Some(&v) if v > 0 => v as usize,
             _ => default as usize,
         };
         match fin {
-            'A' => self.cy = self.cy.saturating_sub(arg(0, 1)).max(if self.cy >= self.top { self.top } else { 0 }),
-            'B' => self.cy = (self.cy + arg(0, 1)).min(if self.cy <= self.bottom { self.bottom } else { self.rows - 1 }),
+            'A' => {
+                self.cy = self
+                    .cy
+                    .saturating_sub(arg(0, 1))
+                    .max(if self.cy >= self.top { self.top } else { 0 })
+            }
+            'B' => {
+                self.cy = (self.cy + arg(0, 1)).min(if self.cy <= self.bottom {
+                    self.bottom
+                } else {
+                    self.rows - 1
+                })
+            }
             'C' => self.cx = (self.cx + arg(0, 1)).min(self.cols - 1),
             'D' => self.cx = self.cx.saturating_sub(arg(0, 1)),
             'E' => {
@@ -387,7 +424,11 @@ impl Screen {
             'T' => self.scroll_down(arg(0, 1)),
             'r' => {
                 let top = arg(0, 1) - 1;
-                let bottom = (if args.get(1).copied().unwrap_or(0) == 0 { self.rows } else { arg(1, 1) }) - 1;
+                let bottom = (if args.get(1).copied().unwrap_or(0) == 0 {
+                    self.rows
+                } else {
+                    arg(1, 1)
+                }) - 1;
                 if top < bottom && bottom < self.rows {
                     self.top = top;
                     self.bottom = bottom;
@@ -406,7 +447,8 @@ impl Screen {
             'm' if !private => self.sgr(&args),
             'n' if !private => {
                 if args.first() == Some(&6) {
-                    self.replies.extend(format!("\x1b[{};{}R", self.cy + 1, self.cx + 1).bytes());
+                    self.replies
+                        .extend(format!("\x1b[{};{}R", self.cy + 1, self.cx + 1).bytes());
                 } else if args.first() == Some(&5) {
                     self.replies.extend(b"\x1b[0n");
                 }
@@ -483,7 +525,12 @@ impl Screen {
         let all = self.scrollback.len() + self.grid.len();
         let offset = offset.min(self.scrollback.len());
         let start = all - self.rows - offset;
-        self.scrollback.iter().chain(self.grid.iter()).skip(start).take(self.rows).collect()
+        self.scrollback
+            .iter()
+            .chain(self.grid.iter())
+            .skip(start)
+            .take(self.rows)
+            .collect()
     }
 
     /// The same, as lines of runs; the cursor shows only on the live screen.
@@ -491,7 +538,9 @@ impl Screen {
         let live = offset == 0;
         let mut out = Vec::with_capacity(self.rows);
         for (y, row) in self.view_rows(offset).into_iter().enumerate() {
-            let last = row.iter().rposition(|c| c.ch != ' ' || c.style.bg.is_some() || c.style.inverse);
+            let last = row
+                .iter()
+                .rposition(|c| c.ch != ' ' || c.style.bg.is_some() || c.style.inverse);
             let mut end = last.map(|l| l + 1).unwrap_or(0);
             let show_cursor = live && self.cursor_visible && y == self.cy;
             if show_cursor {
@@ -505,12 +554,18 @@ impl Screen {
                 let mut style = cell.style;
                 if show_cursor && x == self.cx {
                     style.inverse = !style.inverse;
-                    runs.push(Run { text: cell.ch.to_string(), style });
+                    runs.push(Run {
+                        text: cell.ch.to_string(),
+                        style,
+                    });
                     continue;
                 }
                 match runs.last_mut() {
                     Some(r) if r.style == style => r.text.push(cell.ch),
-                    _ => runs.push(Run { text: cell.ch.to_string(), style }),
+                    _ => runs.push(Run {
+                        text: cell.ch.to_string(),
+                        style,
+                    }),
                 }
             }
             out.push(runs);
@@ -522,13 +577,30 @@ impl Screen {
     pub fn text_at(&self, offset: usize) -> Vec<String> {
         self.view_rows(offset)
             .into_iter()
-            .map(|r| r.iter().filter(|c| !c.tail).map(|c| c.ch).collect::<String>().trim_end().to_string())
+            .map(|r| {
+                r.iter()
+                    .filter(|c| !c.tail)
+                    .map(|c| c.ch)
+                    .collect::<String>()
+                    .trim_end()
+                    .to_string()
+            })
             .collect()
     }
 
     #[cfg(test)]
     pub fn text(&self) -> Vec<String> {
-        self.grid.iter().map(|r| r.iter().filter(|c| !c.tail).map(|c| c.ch).collect::<String>().trim_end().to_string()).collect()
+        self.grid
+            .iter()
+            .map(|r| {
+                r.iter()
+                    .filter(|c| !c.tail)
+                    .map(|c| c.ch)
+                    .collect::<String>()
+                    .trim_end()
+                    .to_string()
+            })
+            .collect()
     }
 }
 

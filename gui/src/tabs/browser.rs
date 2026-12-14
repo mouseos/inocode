@@ -39,25 +39,49 @@ thread_local! {
 
 /// INOCODE_BROWSER, next to this exe, on PATH, or the build output of the repository.
 fn find_exe() -> Option<PathBuf> {
-    let name = if cfg!(windows) { "inocode-browser.exe" } else { "inocode-browser" };
+    let name = if cfg!(windows) {
+        "inocode-browser.exe"
+    } else {
+        "inocode-browser"
+    };
     if let Some(p) = std::env::var_os("INOCODE_BROWSER").map(PathBuf::from) {
         return p.is_file().then_some(p);
     }
-    let exe_dir = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf));
-    if let Some(p) = exe_dir.as_ref().map(|d| d.join(name)).filter(|p| p.is_file()) {
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(Path::to_path_buf));
+    if let Some(p) = exe_dir
+        .as_ref()
+        .map(|d| d.join(name))
+        .filter(|p| p.is_file())
+    {
         return Some(p);
     }
     if let Some(paths) = std::env::var_os("PATH") {
-        if let Some(p) = std::env::split_paths(&paths).map(|d| d.join(name)).find(|p| p.is_file()) {
+        if let Some(p) = std::env::split_paths(&paths)
+            .map(|d| d.join(name))
+            .find(|p| p.is_file())
+        {
             return Some(p);
         }
     }
-    let dev = Path::new("cli").join("inocode").join(".build").join("browser-target").join("release").join(name);
-    let mut bases: Vec<PathBuf> = exe_dir.iter().flat_map(|d| d.ancestors().map(Path::to_path_buf)).collect();
+    let dev = Path::new("cli")
+        .join("inocode")
+        .join(".build")
+        .join("browser-target")
+        .join("release")
+        .join(name);
+    let mut bases: Vec<PathBuf> = exe_dir
+        .iter()
+        .flat_map(|d| d.ancestors().map(Path::to_path_buf))
+        .collect();
     if let Ok(cwd) = std::env::current_dir() {
         bases.extend(cwd.ancestors().map(Path::to_path_buf));
     }
-    bases.into_iter().map(|b| b.join(&dev)).find(|p| p.is_file())
+    bases
+        .into_iter()
+        .map(|b| b.join(&dev))
+        .find(|p| p.is_file())
 }
 
 fn url_of(text: &str) -> String {
@@ -96,10 +120,11 @@ fn no_window(cmd: &mut Command) {
 fn gui_window(app: &AppWindow) -> Option<isize> {
     use slint::winit_030::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use slint::winit_030::WinitWindowAccessor;
-    app.window().with_winit_window(|w| match w.window_handle().ok()?.as_raw() {
-        RawWindowHandle::Win32(h) => Some(h.hwnd.get()),
-        _ => None,
-    })?
+    app.window()
+        .with_winit_window(|w| match w.window_handle().ok()?.as_raw() {
+            RawWindowHandle::Win32(h) => Some(h.hwnd.get()),
+            _ => None,
+        })?
 }
 
 /// Start the browser in the tab, or open the URL in the one that is up.
@@ -118,7 +143,10 @@ fn open(app: &AppWindow) {
     if st.get_phase() == SHOWN {
         // The running one: navigate it, and wait in a thread so the UI does not.
         let mut cmd = Command::new(&exe);
-        cmd.arg(format!("--url={url}")).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+        cmd.arg(format!("--url={url}"))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped());
         no_window(&mut cmd);
         std::thread::spawn(move || {
             if let Ok(out) = cmd.output() {
@@ -147,7 +175,10 @@ fn open(app: &AppWindow) {
 fn close_other(exe: &Path) {
     let run = |arg: &str| {
         let mut cmd = Command::new(exe);
-        cmd.arg(arg).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        cmd.arg(arg)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
         no_window(&mut cmd);
         cmd.status().is_ok_and(|s| s.success())
     };
@@ -195,7 +226,9 @@ fn launch(exe: PathBuf, url: String, parent: isize, weak: slint::Weak<AppWindow>
     });
     if let Some(out) = child.stdout.take() {
         for line in BufReader::new(out).lines().map_while(Result::ok) {
-            let Ok(v) = serde_json::from_str::<serde_json::Value>(&line) else { continue };
+            let Ok(v) = serde_json::from_str::<serde_json::Value>(&line) else {
+                continue;
+            };
             if v.get("event").and_then(|e| e.as_str()) == Some("ready") {
                 let pid = v.get("pid").and_then(|p| p.as_u64()).unwrap_or(0) as u32;
                 BROWSER_PID.store(pid, Ordering::SeqCst);
@@ -219,7 +252,11 @@ fn launch(exe: PathBuf, url: String, parent: isize, weak: slint::Weak<AppWindow>
                 st.set_error("".into());
                 st.set_phase(IDLE);
             } else {
-                let why = if reason.is_empty() { "ブラウザーが終了しました".to_string() } else { reason };
+                let why = if reason.is_empty() {
+                    "ブラウザーが終了しました".to_string()
+                } else {
+                    reason
+                };
                 st.set_error(why.into());
                 st.set_phase(FAILED);
             }
@@ -238,7 +275,9 @@ fn close() {
 /// The GUI window paints around the browser, not over it.
 #[cfg(windows)]
 fn clip_children(parent: isize) {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW, SetWindowLongPtrW, GWL_STYLE, WS_CLIPCHILDREN};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongPtrW, SetWindowLongPtrW, GWL_STYLE, WS_CLIPCHILDREN,
+    };
     let hwnd = parent as windows_sys::Win32::Foundation::HWND;
     unsafe {
         let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
@@ -250,7 +289,9 @@ fn clip_children(parent: isize) {
 #[cfg(windows)]
 fn find_child(parent: isize, pid: u32) -> isize {
     use windows_sys::Win32::Foundation::{HWND, LPARAM};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumChildWindows, GetParent, GetWindowThreadProcessId};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        EnumChildWindows, GetParent, GetWindowThreadProcessId,
+    };
     struct Seek {
         parent: HWND,
         pid: u32,
@@ -266,7 +307,11 @@ fn find_child(parent: isize, pid: u32) -> isize {
         }
         1
     }
-    let mut seek = Seek { parent: parent as HWND, pid, found: std::ptr::null_mut() };
+    let mut seek = Seek {
+        parent: parent as HWND,
+        pid,
+        found: std::ptr::null_mut(),
+    };
     unsafe { EnumChildWindows(parent as HWND, Some(each), &mut seek as *mut Seek as LPARAM) };
     seek.found as isize
 }
@@ -281,7 +326,9 @@ fn place(app: &AppWindow) {
     if pid == 0 {
         return;
     }
-    let Some(parent) = gui_window(app) else { return };
+    let Some(parent) = gui_window(app) else {
+        return;
+    };
     let mut hwnd = PLACED.with(|p| p.borrow().0);
     if hwnd == 0 {
         hwnd = find_child(parent, pid);
@@ -289,10 +336,12 @@ fn place(app: &AppWindow) {
             return;
         }
         PLACED.with(|p| p.borrow_mut().0 = hwnd);
-        SETTLE_UNTIL.with(|t| *t.borrow_mut() = Some(std::time::Instant::now() + Duration::from_secs(4)));
+        SETTLE_UNTIL
+            .with(|t| *t.borrow_mut() = Some(std::time::Instant::now() + Duration::from_secs(4)));
     }
     let st = app.global::<BrowserState>();
-    let shown = app.global::<Tabs>().get_current() == TAB && st.get_phase() == SHOWN && !st.get_covered();
+    let shown =
+        app.global::<Tabs>().get_current() == TAB && st.get_phase() == SHOWN && !st.get_covered();
     let k = app.window().scale_factor();
     let rect = (
         (st.get_view_x() * k).round() as i32,
@@ -309,7 +358,15 @@ fn place(app: &AppWindow) {
     let h = hwnd as windows_sys::Win32::Foundation::HWND;
     unsafe {
         if shown {
-            SetWindowPos(h, HWND_TOP, rect.0, rect.1, rect.2, rect.3, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            SetWindowPos(
+                h,
+                HWND_TOP,
+                rect.0,
+                rect.1,
+                rect.2,
+                rect.3,
+                SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            );
         } else {
             ShowWindow(h, SW_HIDE);
         }
@@ -330,11 +387,15 @@ pub fn install(app: &AppWindow, _host: &Host) {
     st.on_close(close);
     let weak = app.as_weak();
     let timer = slint::Timer::default();
-    timer.start(slint::TimerMode::Repeated, Duration::from_millis(33), move || {
-        if let Some(app) = weak.upgrade() {
-            place(&app);
-        }
-    });
+    timer.start(
+        slint::TimerMode::Repeated,
+        Duration::from_millis(33),
+        move || {
+            if let Some(app) = weak.upgrade() {
+                place(&app);
+            }
+        },
+    );
     PLACER.with(|p| *p.borrow_mut() = Some(timer));
 }
 
