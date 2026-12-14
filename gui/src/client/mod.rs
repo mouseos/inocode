@@ -419,7 +419,7 @@ s"
                             perm: Some(Perm::Guardian),
                             ..Settings::default()
                         };
-                        h.send(Command::SetSettings(st));
+                        h.send(Command::SetSettings(Box::new(st)));
                         h.send(Command::SetDaybreak(false));
                         std::thread::sleep(Duration::from_secs(3));
                         while let Ok(e) = rx.try_recv() {

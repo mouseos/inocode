@@ -631,13 +631,42 @@ export component Home inherits Rectangle {
     }
 
     VerticalLayout {
-        padding-bottom: root.chat-active ? 12px : 120px;
-        alignment: root.chat-active ? LayoutAlignment.stretch : LayoutAlignment.center;
+        padding-bottom: 12px;
 
         chat := ChatView {
             visible: root.chat-active;
             vertical-stretch: root.chat-active ? 1 : 0;
             messages: AppState.messages;
+        }
+
+        // A new chat: the greeting in the middle of the empty chat, the composer at the bottom as in a chat.
+        if !root.chat-active: VerticalLayout {
+            vertical-stretch: 1;
+            alignment: center;
+            spacing: 28px;
+
+            HorizontalLayout {
+                alignment: center;
+                spacing: 10px;
+                Text {
+                    text: "こんにちは、何を作りましょうか？";
+                    font-size: 30px;
+                    font-weight: 400;
+                    font-family: Theme.font-serif;
+                    color: Theme.fg;
+                    vertical-alignment: center;
+                }
+            }
+
+            // Not signed in: the three ways to start (ChatGPT, API key, another provider).
+            if !AppState.logged-in: HorizontalLayout {
+                alignment: center;
+                spacing: 8px;
+                ApprovalButton { label: "ChatGPT でログイン"; primary: true; clicked => { AccountsState.begin("chatgpt"); } }
+                ApprovalButton { label: "Claude でログイン"; clicked => { AccountsState.begin("claude"); } }
+                ApprovalButton { label: "API キーを入力"; clicked => { AccountsState.begin("key"); } }
+                ApprovalButton { label: "プロバイダーを追加"; clicked => { SettingsPageState.open-providers(); } }
+            }
         }
 
         Rectangle {
@@ -676,29 +705,6 @@ export component Home inherits Rectangle {
                     max-width: Theme.composer-max-width;
                     height: 0px;
                     SuggestList { y: -self.height - 4px; width: parent.width; }
-                }
-
-                if !root.chat-active: HorizontalLayout {
-                    alignment: center;
-                    spacing: 10px;
-                    Text {
-                        text: "こんにちは、何を作りましょうか？";
-                        font-size: 30px;
-                        font-weight: 400;
-                        font-family: Theme.font-serif;
-                        color: Theme.fg;
-                        vertical-alignment: center;
-                    }
-                }
-
-                // Not signed in: the three ways to start (ChatGPT, API key, another provider).
-                if !AppState.logged-in && !root.chat-active: HorizontalLayout {
-                    alignment: center;
-                    spacing: 8px;
-                    ApprovalButton { label: "ChatGPT でログイン"; primary: true; clicked => { AccountsState.begin("chatgpt"); } }
-                    ApprovalButton { label: "Claude でログイン"; clicked => { AccountsState.begin("claude"); } }
-                    ApprovalButton { label: "API キーを入力"; clicked => { AccountsState.begin("key"); } }
-                    ApprovalButton { label: "プロバイダーを追加"; clicked => { SettingsPageState.open-providers(); } }
                 }
 
                 HorizontalLayout {

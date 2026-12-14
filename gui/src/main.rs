@@ -108,7 +108,7 @@ fn main() {
         STATE.with(|s| {
             let mut st = s.borrow_mut();
             st.settings.cwd = Some(cwd);
-            handle.send(Command::SetSettings(st.settings.clone()));
+            handle.send(Command::SetSettings(Box::new(st.settings.clone())));
         });
     }
     let host = tabs::Host::new(handle.clone());

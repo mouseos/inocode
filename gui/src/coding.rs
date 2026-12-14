@@ -213,7 +213,7 @@ pub(crate) fn on_applied(app: &AppWindow, st: &mut State, sandbox: &str, cwd: &s
         st.settings.cwd = Some(cwd.to_string());
         gui_prefs::save_last_cwd(cwd);
         if let Some(h) = HANDLE.with(|c| c.borrow().clone()) {
-            h.send(Command::SetSettings(st.settings.clone()));
+            h.send(Command::SetSettings(Box::new(st.settings.clone())));
         }
     }
 }

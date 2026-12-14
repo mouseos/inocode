@@ -22,12 +22,23 @@
 - 安い順：無料、出力のドル価格（サブスクのモデルも一覧の価格で並べる）、Theos のモデル（ドルと比べられないのでドルの後ろ、Theos の数の順）、わからないもの。
 - 順位：並びが「おすすめ」「安い順」のときは総合（`general`）の順位、ほかは選んだ用途の順位。同じ用途に指標が複数あれば最もよい順位。
 - Fast・Daybreak の行（モデルの使い方の違い）には価格と順位を出さない（上のモデルの行に出ている）。
-- プロバイダの印は名前の頭文字で、色は左の列の並び順で 6 色を回す。
+- プロバイダの印：ロゴのあるプロバイダは T3 Code のロゴ（`claude` は Claude のロゴ、`anthropic` は Anthropic のロゴ、`openai` と `gpt` で始まるものは OpenAI のロゴ）。ほか（DeepAI など）は名前の頭文字で、色は左の列の並び順で 6 色を回す。一覧の行の印は T3 Code と同じくモデルの作り手ではなくプロバイダのもの（DeepAI 経由の Claude Haiku の行は DeepAI の印）。Claude のロゴはファイルの色（`#d97757`、T3 Code と同じ）、単色の OpenAI・Anthropic のロゴは Slint の `colorize` でテーマの文字色（T3 Code の `fill-current` に当たる）。
 - 推論の強さは、旧版の横のつまみではなく、T3 Code と同じ縦の段階の並びにした。
 - 順位を常に出すので、出典の表示（CC BY 4.0）はピッカーの下にも出す。
+
+## プロバイダのロゴの出所とライセンス
+
+- 出所：T3 Code（https://github.com/pingdotgg/t3code 、`main` の 8d445f54200d4349feb9f4a2d6edf417edcebef9 で確認）の `apps/web/src/components/Icons.tsx` の `ClaudeAI`・`OpenAI`・`AnthropicIcon`。どのプロバイダにどのロゴを出すかは `apps/web/src/components/chat/ProviderInstanceIcon.tsx`（`PROVIDER_ICON_BY_PROVIDER`）。SVG の path と viewBox をそのまま `gui/assets/providers/claude.svg`・`openai.svg`・`anthropic.svg` に移した。DeepAI のロゴは T3 Code にない。
+- T3 Code のライセンス：MIT（`LICENSE`、Copyright (c) 2026 T3 Tools Inc.）。MIT は著作権表示と許諾文の同梱を求める。
+- `AnthropicIcon` は `Icons.tsx` のコメントで Simple Icons（CC0）の印とされている。`ClaudeAI` と `OpenAI` の出所は T3 Code のソースに書かれていない（追加したコミット 2c110e8ce「Show provider logos in composer model trigger」にも記載なし）。不明。
+- 商標：3 つとも OpenAI・Anthropic の商標のロゴ。MIT や CC0 は著作権の許諾で、商標の使用許諾ではない。ここでの使い方はプロバイダを指し示すための表示。各社のブランドガイドラインに合うかは確認していない（不明）。
+- 必要な対応（未実施）：配布物に T3 Code の MIT の著作権表示と許諾文を含めること。
 
 ## 検証
 
 - 単体テスト（`gui/src/models_enrich.rs`）：`the_price_labels_of_the_rows`（「$5/$25」「無料」「3 Theos/回」「サブスク内」「—」）、`a_chosen_order_puts_the_unknown_last`（安い順と総合順位で、わからないものが末尾、順位の文字）。`cargo test -p inocode-desktop`：138 件成功、2 件無視。
 - 本物のサーバーでの画面の確認（2026-12-14、`inocode-server` を GUI が自分で起動、`INOCODE_GUI_SNAPSHOT`。モデルには何も送っていない。`/model` で選んだだけ）：`.tmp/picker/picker.png`（DeepAI の GLM 5.3 Flash を選んだ状態：左の列、一覧の「無料」「総合 41位」、推論の段階）、`.tmp/picker/sort-cheap.png`（「並び」のメニューを開き安い順）、`.tmp/picker/sort-cheap-claude.png`（Claude の一覧を安い順に：Haiku が先頭、「サブスク内」「総合 9位」）、`.tmp/picker/compare.png`（比較の表）。
 - 未検証：キー操作（上下・Enter・Escape・左右）を実際のキーで押した確認（画面写しの仕組みにキーを送る手段がない）、お気に入りの星のクリック、「もっと見る」が出るプロバイダ（今回の環境には `min_version` のモデルがなかった）。
+- プロバイダのロゴ（本物のサーバー、2026-12-14、モデルには何も送っていない）：`.tmp/picker2/picker-claude.png`（Claude の列と行に Claude のロゴ、DeepAI の列は頭文字）、`.tmp/picker2/picker-deepai.png`（`/model glm-5.3-flash` で DeepAI を選んだ状態：DeepAI の行はすべて D、DeepAI 経由の Claude Haiku も D）。OpenAI・Anthropic のロゴは、この環境にそのプロバイダがないため画面では確かめていない。
+
+- 配布時の表示：T3 Code の MIT の著作権表示と許諾文を `gui/assets/providers/LICENSE-t3code.txt` に置いた。

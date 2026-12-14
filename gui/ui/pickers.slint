@@ -25,6 +25,8 @@ export struct ModelRow {
     // The provider's mark (its first letter) and colour
     mark: string,
     tint: color,
+    // The provider's logo ("claude", "openai", "anthropic"), or "" for the mark
+    logo: string,
     // "$5/$25", "無料", "3 Theos/回", "サブスク内" or "—"; "総合 4位" or "—" (both empty on a mode's row)
     price: string,
     rank: string,
@@ -41,6 +43,7 @@ export struct RailItem {
     mark: string,
     name: string,
     tint: color,
+    logo: string,
     favorites: bool,
     selected: bool,
 }
@@ -186,19 +189,38 @@ export global PickerDemo {
     in-out property <bool> sort-open: false;
 }
 
-// A provider's mark: its first letter on its colour (the rail at 22px, the rows at 16px).
+// A provider's mark (the rail at 22px, the rows at 16px): its logo from T3 Code, or else its first
+// letter on its colour. The one-colour logos take the text colour of the theme.
 component ProviderMark inherits Rectangle {
     in property <string> mark;
     in property <color> tint;
+    in property <string> logo;
     border-radius: self.width / 4;
-    background: root.tint;
-    Text {
+    background: root.logo == "" ? root.tint : transparent;
+    if root.logo == "": Text {
         text: root.mark;
         color: #ffffff;
         font-size: root.width * 0.6;
         font-weight: 700;
         horizontal-alignment: center;
         vertical-alignment: center;
+    }
+    if root.logo == "claude": Image {
+        width: root.width;
+        height: root.height;
+        source: @image-url("../assets/providers/claude.svg");
+    }
+    if root.logo == "openai": Image {
+        width: root.width;
+        height: root.height;
+        source: @image-url("../assets/providers/openai.svg");
+        colorize: Theme.fg;
+    }
+    if root.logo == "anthropic": Image {
+        width: root.width;
+        height: root.height;
+        source: @image-url("../assets/providers/anthropic.svg");
+        colorize: Theme.fg;
     }
 }
 
@@ -231,6 +253,7 @@ component ModelListRow inherits Rectangle {
                 height: 16px;
                 mark: root.item.mark;
                 tint: root.item.tint;
+                logo: root.item.logo;
             }
         }
         HorizontalLayout {
@@ -390,6 +413,7 @@ export component IntelligenceMenu inherits Rectangle {
                                             height: 22px;
                                             mark: r.mark;
                                             tint: r.tint;
+                                            logo: r.logo;
                                         }
                                         rta := TouchArea {
                                             mouse-cursor: pointer;

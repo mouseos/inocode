@@ -186,7 +186,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
 /// Tell the client what is chosen now.
 pub(crate) fn push(st: &State) {
     if let Some(h) = HANDLE.with(|c| c.borrow().clone()) {
-        h.send(Command::SetSettings(st.settings.clone()));
+        h.send(Command::SetSettings(Box::new(st.settings.clone())));
     }
 }
 
@@ -202,7 +202,7 @@ fn apply(app: &AppWindow) {
             st.settings.model = Some(id);
             st.settings.model_provider = Some(provider);
             if let Some(h) = HANDLE.with(|c| c.borrow().clone()) {
-                h.send(Command::SetSettings(st.settings.clone()));
+                h.send(Command::SetSettings(Box::new(st.settings.clone())));
                 if switch {
                     h.send(Command::NewThread);
                 }

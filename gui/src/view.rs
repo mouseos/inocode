@@ -91,6 +91,7 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
                 label: label.into(),
                 mark: mark.into(),
                 tint,
+                logo: provider_logo(&m.provider).into(),
                 price: if normal {
                     crate::models_enrich::price_label(enrich)
                 } else {
@@ -124,6 +125,7 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
             mark: mark.into(),
             name: crate::settings_page::provider_name(p).into(),
             tint,
+            logo: provider_logo(p).into(),
             favorites: false,
             selected: *p == rail,
         }
@@ -277,8 +279,20 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
     // (kept in State by the caller through project_cwds)
 }
 
-/// The mark of a provider on the rail and in front of its models: the first letter of its name on
-/// a colour of its own by its place on the rail (there are no logos to show).
+/// The logo of a provider (gui/assets/providers, from T3 Code's ProviderInstanceIcon): Claude's for
+/// the Claude sign-in, Anthropic's for the Anthropic API, OpenAI's for OpenAI and the gpt providers;
+/// "" for the others, which show their mark.
+fn provider_logo(id: &str) -> &'static str {
+    match id {
+        "claude" => "claude",
+        "anthropic" => "anthropic",
+        _ if id == "openai" || id.starts_with("gpt") => "openai",
+        _ => "",
+    }
+}
+
+/// The mark of a provider without a logo: the first letter of its name on a colour of its own by
+/// its place on the rail.
 fn provider_mark(providers: &[String], id: &str) -> (String, slint::Color) {
     const TINTS: [(u8, u8, u8); 6] = [
         (0x4d, 0x8f, 0xf5),

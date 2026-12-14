@@ -405,7 +405,7 @@ pub enum Command {
     PromptWith(String, Vec<Value>),
     NewThread,
     NewThreadIn(String),
-    SetSettings(Settings),
+    SetSettings(Box<Settings>),
     SetDaybreak(bool),
     Login,
     OpenThread(String),

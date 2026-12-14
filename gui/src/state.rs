@@ -308,7 +308,7 @@ pub(crate) fn change(app: &AppWindow, h: &client::Handle, f: impl FnOnce(&mut St
     STATE.with(|s| {
         let mut st = s.borrow_mut();
         f(&mut st);
-        h.send(Command::SetSettings(st.settings.clone()));
+        h.send(Command::SetSettings(Box::new(st.settings.clone())));
         refresh_pickers(app, &st);
     });
 }

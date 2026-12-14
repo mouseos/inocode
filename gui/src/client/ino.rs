@@ -794,7 +794,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 }
                 Err(_) => self.emit(Event::Error(format!("スレッド ID を読み取れません: {id}"))),
             },
-            Command::SetSettings(s) => *self.settings = s,
+            Command::SetSettings(s) => *self.settings = *s,
             Command::SetDaybreak(_) => {}
             Command::ApproveDenied => match *self.active {
                 Some(t) => self.rpc(

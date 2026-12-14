@@ -369,7 +369,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     self.settings.allowed_sandboxes.take(),
                     self.settings.summary.take(),
                 );
-                *self.settings = s;
+                *self.settings = *s;
                 (
                     self.settings.server_policy,
                     self.settings.server_sandbox,
