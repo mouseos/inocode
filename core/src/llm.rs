@@ -279,6 +279,20 @@ impl Llm {
         }
     }
 
+    /// The Theos one DeepAI request to `model` costs, from the model list
+    /// this process already read; nothing is fetched.
+    pub(crate) async fn theos_rate(&self, model: &str) -> Option<String> {
+        if !self.deepai {
+            return None;
+        }
+        let (account, _) = self.signed_in().await.ok()?;
+        self.deepai_session(&account)
+            .kept_catalog()?
+            .into_iter()
+            .find(|entry| entry.id == model)?
+            .theos_per_request
+    }
+
     pub(crate) fn http(&self) -> &reqwest::Client {
         &self.client
     }

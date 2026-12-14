@@ -316,6 +316,13 @@ pub(crate) struct Profile {
     pub vendor: String,
     /// List prices in US dollars per million tokens, input and output.
     pub price: Option<(f64, f64)>,
+    /// How requests are paid for, as [`crate::llm::LlmClient::billing`] says.
+    pub billing: &'static str,
+    /// For DeepAI, the Theos one request costs, when the model list was read.
+    pub theos_per_request: Option<String>,
+    /// By use, the best rank among the metrics of the use and how many
+    /// models that metric lists.
+    pub ranks: Vec<(&'static str, usize, usize)>,
     /// By use, 1 for the best of the models a metric lists, 0 for the
     /// worst; the mean over the use's metrics.
     pub quality: Vec<(&'static str, f64)>,
@@ -350,6 +357,38 @@ pub(crate) fn vendor(model: &str, provider: &str) -> String {
     crate::catalog::providers_of(model)
         .first()
         .map_or_else(|| provider.to_string(), |vendor| vendor.to_string())
+}
+
+/// The best rank by use from catalog scores, with the size of its list.
+pub(crate) fn ranks(scores: &[crate::catalog::Score]) -> Vec<(&'static str, usize, usize)> {
+    let mut found: Vec<(&'static str, usize, usize)> = Vec::new();
+    for score in scores.iter().filter(|score| score.rank > 0) {
+        match found.iter_mut().find(|(use_, _, _)| *use_ == score.use_) {
+            Some(kept) if score.rank < kept.1 => *kept = (score.use_, score.rank, score.of),
+            Some(_) => {}
+            None => found.push((score.use_, score.rank, score.of)),
+        }
+    }
+    found
+}
+
+/// What a member costs, as the model reads it in the roster.
+fn cost_text(profile: &Profile) -> String {
+    let list = profile
+        .price
+        .map(|(input, output)| format!("${input}/${output} per 1M in/out"));
+    match profile.billing {
+        "theos" => match profile.theos_per_request.as_deref() {
+            Some(rate) if rate.trim_start_matches(['0', '.']).is_empty() => "free".to_string(),
+            Some(rate) => format!("{rate} DeepAI Theos per request"),
+            None => "paid in DeepAI Theos per request, rate not read yet".to_string(),
+        },
+        "plan_included" => match list {
+            Some(list) => format!("in the person's subscription (list price {list})"),
+            None => "in the person's subscription".to_string(),
+        },
+        _ => list.unwrap_or_else(|| "price unknown".to_string()),
+    }
 }
 
 /// The quality by use from catalog scores: `(of - rank) / (of - 1)`.
@@ -800,18 +839,21 @@ impl Company {
         let mut lines = Vec::new();
         for member in &self.members {
             let profile = &member.profile;
-            let price = profile
-                .price
-                .map_or("price unknown".to_string(), |(input, output)| {
-                    format!("${input}/${output} per 1M in/out")
-                });
+            let price = cost_text(profile);
             let scores = if profile.quality.is_empty() {
                 "no scores".to_string()
             } else {
                 profile
                     .quality
                     .iter()
-                    .map(|(use_, quality)| format!("{use_} {quality:.2}"))
+                    .map(|(use_, quality)| {
+                        match profile.ranks.iter().find(|(ranked, _, _)| ranked == use_) {
+                            Some((_, rank, of)) => {
+                                format!("{use_} {quality:.2} (rank {rank} of {of})")
+                            }
+                            None => format!("{use_} {quality:.2}"),
+                        }
+                    })
                     .collect::<Vec<_>>()
                     .join(", ")
             };
@@ -855,7 +897,7 @@ pub(crate) fn delegate_spec(company: &Company) -> ToolSpec {
              when each is marked independent and names files that no other one names; \
              otherwise one after another. Never give the same work to several members to merge \
              their results. Do small work yourself.\nMembers (name | role | provider/model | \
-             vendor | list price | scores 0-1 by benchmark rank, 1 best | speed):\n{}",
+             vendor | cost | scores 0-1 by benchmark rank, 1 best, with the best rank | speed):\n{}",
             company.max_budget,
             company.roster()
         ),
@@ -926,8 +968,8 @@ pub(crate) fn debate_spec(company: &Company) -> ToolSpec {
             results to go on. Use it to settle a design before building it, not for small \
             changes. Without member, the harness picks a member of another vendor than you, \
             preferring one whose role says strict reviewer.\nMembers (name | role | \
-            provider/model | vendor | list price | scores 0-1 by benchmark rank, 1 best | \
-            speed):\n{}",
+            provider/model | vendor | cost | scores 0-1 by benchmark rank, 1 best, with the \
+            best rank | speed):\n{}",
             company.roster()
         ),
         parameters: json!({
@@ -2210,10 +2252,15 @@ impl Core {
                     .map(|price| (price.input, price.output)),
             };
             let speed = store.model_speed(&chosen.model).await.unwrap_or_default();
+            let theos_per_request = llm.theos_rate(&chosen.model).await;
+            let scores = crate::catalog::scores(boards(), &chosen.model);
             members.push(Member {
                 profile: Profile {
                     vendor: vendor(&chosen.model, &chosen.provider),
-                    quality: qualities(&crate::catalog::scores(boards(), &chosen.model)),
+                    quality: qualities(&scores),
+                    ranks: ranks(&scores),
+                    billing: llm.billing(),
+                    theos_per_request,
                     name: chosen.name,
                     role: chosen.role,
                     provider: chosen.provider,
@@ -2301,10 +2348,15 @@ impl Core {
                     .map(|price| (price.input, price.output)),
             };
             let speed = store.model_speed(&config.model).await.unwrap_or_default();
+            let theos_per_request = llm.theos_rate(&config.model).await;
+            let scores = crate::catalog::scores(boards(), &config.model);
             members.push(Member {
                 profile: Profile {
                     vendor: vendor(&config.model, &config.provider),
-                    quality: qualities(&crate::catalog::scores(boards(), &config.model)),
+                    quality: qualities(&scores),
+                    ranks: ranks(&scores),
+                    billing: llm.billing(),
+                    theos_per_request,
                     name: config.name,
                     role: config.role,
                     provider: config.provider,
@@ -2845,12 +2897,51 @@ description: project a
             model: name.into(),
             vendor: vendor.into(),
             price,
+            billing: "api",
+            theos_per_request: None,
+            ranks: Vec::new(),
             quality: coding
                 .map(|quality| ("coding", quality))
                 .into_iter()
                 .collect(),
             tokens_per_second: None,
         }
+    }
+
+    #[test]
+    fn the_roster_tells_how_each_member_is_paid_for_and_its_best_rank() {
+        let mut member = profile("m", "v", Some((3.0, 15.0)), Some(0.9));
+        assert_eq!(cost_text(&member), "$3/$15 per 1M in/out");
+        member.billing = "plan_included";
+        assert_eq!(
+            cost_text(&member),
+            "in the person's subscription (list price $3/$15 per 1M in/out)"
+        );
+        member.billing = "theos";
+        member.price = None;
+        assert_eq!(
+            cost_text(&member),
+            "paid in DeepAI Theos per request, rate not read yet"
+        );
+        member.theos_per_request = Some("2.5".into());
+        assert_eq!(cost_text(&member), "2.5 DeepAI Theos per request");
+        member.theos_per_request = Some("0".into());
+        assert_eq!(cost_text(&member), "free");
+
+        let score = |rank, of| crate::catalog::Score {
+            use_: "coding",
+            metric: "m".into(),
+            value: 1.0,
+            unit: String::new(),
+            rank,
+            of,
+            observed_at: None,
+            source_url: None,
+        };
+        assert_eq!(
+            ranks(&[score(9, 40), score(4, 120), score(0, 5)]),
+            [("coding", 4, 120)]
+        );
     }
 
     fn allow(default: &[&str]) -> AllowConfig {

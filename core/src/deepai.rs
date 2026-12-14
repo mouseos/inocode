@@ -448,6 +448,11 @@ impl Session {
 
     /// The catalog of the signed-in account. `refresh` fetches it again;
     /// otherwise the session's copy is reused once fetched.
+    /// The model list read last, without reading it again.
+    pub(crate) fn kept_catalog(&self) -> Option<Vec<CatalogModel>> {
+        self.catalog.lock().expect("catalog lock").clone()
+    }
+
     pub(crate) async fn catalog(
         &self,
         client: &reqwest::Client,
