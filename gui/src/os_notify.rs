@@ -2,6 +2,7 @@
 //! window is not the one in front). A Windows toast made by PowerShell, so that nothing has to be
 //! added to the build; the text goes in environment variables, not into the script.
 
+#[cfg(windows)]
 const SCRIPT: &str = r#"
 Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class InoFg { [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); }'
 $p = 0

@@ -6,7 +6,9 @@
 
 use super::Host;
 use crate::client::Event;
-use crate::{AppWindow, BrowserState, Tabs};
+#[cfg(windows)]
+use crate::Tabs;
+use crate::{AppWindow, BrowserState};
 use slint::ComponentHandle;
 use std::cell::RefCell;
 use std::io::{BufRead, BufReader, Write};
@@ -21,6 +23,7 @@ const STARTING: i32 = 1;
 const SHOWN: i32 = 2;
 const FAILED: i32 = 3;
 /// ui/tabs.slint の Tabs.titles での位置。
+#[cfg(windows)]
 const TAB: i32 = 2;
 
 /// The browser's control pipe (`close`), held while it runs.
