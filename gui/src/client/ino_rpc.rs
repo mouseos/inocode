@@ -54,6 +54,8 @@ pub(super) enum Conv {
     ImportRun,
     ImportState,
     GoalEvidence,
+    /// models/catalog as the picker's prices and benchmark ranks.
+    Enrich,
 }
 
 pub(super) enum Translation {
@@ -67,6 +69,75 @@ pub(super) enum Translation {
 pub(super) fn thread_id(params: &Value) -> Option<i64> {
     let v = params.get("threadId").or_else(|| params.get("thread_id"))?;
     v.as_i64().or_else(|| v.as_str()?.parse().ok())
+}
+
+/// `models/catalog` (every provider's models with list prices, benchmark ranks and the speed
+/// measured here) in the shape the model picker reads (`models_enrich::parse`).
+fn enrich_from_catalog(catalog: &Value) -> Value {
+    let mut models = Vec::new();
+    let mut use_map: Map<String, Value> = Map::new();
+    for provider in catalog
+        .get("providers")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let gui = gui_provider(s(provider, "id"));
+        for m in provider
+            .get("models")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let scores: Vec<Value> = m
+                .get("scores")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .map(|sc| {
+                    let metrics = use_map.entry(s(sc, "use").to_string()).or_insert_with(|| json!([]));
+                    if let Some(list) = metrics.as_array_mut() {
+                        if !list.iter().any(|x| x == &sc["metric"]) {
+                            list.push(sc["metric"].clone());
+                        }
+                    }
+                    json!({
+                        "use": sc["use"], "metric": sc["metric"], "value": sc["value"], "unit": sc["unit"],
+                        "rank": sc["rank"], "nModelsInMetric": sc["of"],
+                    })
+                })
+                .collect();
+            let billing = s(m, "billing");
+            let mut price = json!({ "billing": billing });
+            if let Some(p) = m.get("price").filter(|p| p.is_object()) {
+                price["reference"] =
+                    json!({ "kind": "per_token_list", "input": p["input"], "output": p["output"] });
+            }
+            let mut entry = json!({
+                "provider": gui,
+                "modelId": m["id"],
+                "scores": scores,
+                "price": price,
+                "contextWindow": m["context_window"],
+            });
+            if let Some(n) = m.get("theos_per_request").and_then(Value::as_str) {
+                entry["theos"] =
+                    json!({ "isFree": billing == "free" || n == "0", "theosPerRequest": n });
+            }
+            if let Some(tps) = m
+                .pointer("/measured/tokens_per_second")
+                .and_then(Value::as_f64)
+            {
+                entry["speed"] = json!({ "tokensPerSecond": tps, "source": "inocode_measured" });
+            }
+            models.push(entry);
+        }
+    }
+    json!({
+        "models": models,
+        "sources": catalog.get("sources").cloned().unwrap_or_else(|| json!([])),
+        "useMap": use_map,
+    })
 }
 
 /// The provider as the screens name it: the sign-in kinds by their old names.
@@ -317,6 +388,7 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
                 Conv::ProviderList
             },
         ),
+        "inocode/models/enrich" => Send("models/catalog", json!({}), Conv::Enrich),
         "model/list" => match text(params, "modelProvider") {
             Some(p) => Send(
                 "models/list",
@@ -826,6 +898,7 @@ pub(super) fn convert(conv: Conv, mut results: Vec<Value>, ctx: &mut Ctx) -> Res
             json!({ "data": list, "defaultProviderId": default })
         }
         Conv::Models => models_in_codex_shape(&result, ctx.default_model.as_ref()),
+        Conv::Enrich => enrich_from_catalog(&result),
         Conv::ModelCount => json!({ "models": result.get("models").cloned().unwrap_or_else(|| json!([])) }),
         Conv::Config => {
             let model = result.pointer("/default/model").cloned().unwrap_or(Value::Null);
@@ -1348,6 +1421,39 @@ mod tests {
             Translation::Send(name, p, conv) => (name, p, conv),
             _ => panic!("not one request"),
         }
+    }
+
+    #[test]
+    fn the_catalog_gives_the_picker_prices_ranks_and_theos() {
+        let (method, params, conv) = sent(translate(
+            "inocode/models/enrich",
+            &json!({"models": []}),
+            &Ctx::default(),
+        ));
+        assert_eq!((method, params), ("models/catalog", json!({})));
+        let catalog = json!({"providers": [
+            {"id": "gpt-oauth", "models": [{"id": "gpt-6", "billing": "plan_included",
+                "price": {"input": 2.5, "output": 10.0, "matched": "openai/gpt-6"},
+                "scores": [{"use": "coding", "metric": "m1", "value": 60.0, "unit": "points", "rank": 2, "of": 9}],
+                "measured": {"requests": 3, "tokens_per_second": 80.0}, "context_window": 400000}]},
+            {"id": "deepai", "models": [{"id": "glm-5.3-flash", "billing": "free", "theos_per_request": "0", "scores": []}]}
+        ], "sources": [{"attribution": "Benchmark scores from LLMBenchmark"}]});
+        let shaped = convert(conv, vec![catalog], &mut Ctx::default()).unwrap();
+        let (map, credits, uses) = crate::models_enrich::parse(&shaped);
+        let gpt = &map[&("openai".to_string(), "gpt-6".to_string())];
+        assert_eq!(gpt.price_text, "参考 $2.5 / $10");
+        assert_eq!((gpt.scores[0].rank, gpt.scores[0].n), (2, 9));
+        assert_eq!(gpt.speed, Some((80.0, true)));
+        assert_eq!(gpt.ctx, Some(400000));
+        assert_eq!(
+            map[&("deepai".to_string(), "glm-5.3-flash".to_string())].price_text,
+            "無料"
+        );
+        assert_eq!(
+            credits,
+            vec!["Benchmark scores from LLMBenchmark".to_string()]
+        );
+        assert_eq!(uses, vec!["coding".to_string()]);
     }
 
     #[test]

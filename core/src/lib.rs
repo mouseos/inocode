@@ -2246,8 +2246,10 @@ impl Core {
             {
                 continue;
             }
+            // Listing needs no model, as in `all_models`.
             let choice = Choice {
                 provider: Some(id.clone()),
+                model: Some(String::new()),
                 ..Choice::default()
             };
             let built = async {
