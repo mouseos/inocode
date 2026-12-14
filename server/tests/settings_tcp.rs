@@ -258,8 +258,8 @@ async fn models_come_from_the_settings_list_or_from_the_provider() {
         let folder = folder();
         let mock = mock(0, Vec::new()).await;
         let mut settings = mock_settings(&mock);
-        settings["providers"]["listed"] =
-            json!({"kind": "openai", "base_url": mock.base_url, "models": ["x", "y"]});
+        settings["providers"]["listed"] = json!({"kind": "openai", "base_url": mock.base_url,
+                                                 "models": ["x", "y"], "default_model": "x"});
         let core = core_with(&folder, settings).await;
         let (addr, _stop, _handle) = start_server(core).await;
         let mut client = connect(addr).await;
@@ -416,7 +416,8 @@ async fn a_thread_keeps_the_default_it_started_with() {
         let mut settings = mock_settings(&mock);
         settings["providers"]["second"] =
             json!({"kind": "openai", "base_url": mock.base_url, "default_model": "model-b"});
-        settings["providers"]["keyless"] = json!({"kind": "openai", "base_url": mock.base_url});
+        settings["providers"]["keyless"] =
+            json!({"kind": "openai", "base_url": mock.base_url, "default_model": "model-c"});
         let core = core_with(&folder, settings).await;
         let (addr, _stop, _handle) = start_server(core).await;
         let mut client = connect(addr).await;
@@ -612,7 +613,8 @@ async fn a_provider_a_thread_chose_is_kept_and_a_removed_one_takes_its_key_along
         let folder = folder();
         let mock = mock(0, Vec::new()).await;
         let mut settings = mock_settings(&mock);
-        settings["providers"]["second"] = json!({"kind": "openai", "base_url": mock.base_url});
+        settings["providers"]["second"] =
+            json!({"kind": "openai", "base_url": mock.base_url, "default_model": "model-c"});
         let core = core_with(&folder, settings).await;
         let (addr, _stop, _handle) = start_server(core).await;
         let mut client = connect(addr).await;

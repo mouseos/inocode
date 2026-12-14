@@ -81,7 +81,8 @@ async fn core_for(folder: &std::path::Path, mock: &MockApi, callback_port: u16) 
     std::fs::write(
         folder.join("settings.json"),
         json!({
-            "providers": {"claude": {"kind": "claude-oauth", "base_url": mock.base_url}},
+            "providers": {"claude": {"kind": "claude-oauth", "base_url": mock.base_url,
+                                   "default_model": "claude-sonnet-5"}},
             "default": {"provider": "claude"},
         })
         .to_string(),
