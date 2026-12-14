@@ -2,6 +2,7 @@ import { Theme } from "theme.slint";
 import { Icon, Glyph } from "icons.slint";
 import { IconButton } from "widgets.slint";
 import { Dropdown } from "setting_rows.slint";
+import { ListView } from "std-widgets.slint";
 
 // "モデルを比較": the models as a table (provider and model stay at the left while the other columns
 // scroll sideways), sorted by a click on a heading, narrowed by the filters above it.
@@ -143,6 +144,42 @@ component Button inherits Rectangle {
     ta := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
+// A bar that is always visible and scrolls the table: sideways under it, or up and down beside it.
+// `offset` is 0 or negative, as a Flickable's content position.
+component TableBar inherits Rectangle {
+    in property <bool> vertical: false;
+    in property <length> content;
+    in property <length> visible-length;
+    in-out property <length> offset;
+    property <length> track: root.vertical ? root.height : root.width;
+    property <length> room: max(0px, root.content - root.visible-length);
+    property <length> thumb: min(root.track, max(40px, root.track * root.visible-length / max(1px, root.content)));
+    property <length> at: root.room == 0px ? 0px : (root.track - root.thumb) * (-root.offset / root.room);
+    property <length> pressed-offset;
+    visible: root.room > 0px;
+    Rectangle {
+        x: root.vertical ? 3px : root.at;
+        y: root.vertical ? root.at : 3px;
+        width: root.vertical ? 6px : root.thumb;
+        height: root.vertical ? root.thumb : 6px;
+        border-radius: 3px;
+        background: ta.pressed || ta.has-hover ? Theme.fg-secondary : Theme.fg-tertiary;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                root.pressed-offset = root.offset;
+            }
+        }
+        moved => {
+            if self.pressed && root.track > root.thumb {
+                root.offset = max(-root.room, min(0px, root.pressed-offset - (root.vertical ? self.mouse-y - self.pressed-y : self.mouse-x - self.pressed-x) * root.room / (root.track - root.thumb)));
+            }
+        }
+    }
+}
+
 export component CompareModal inherits Rectangle {
     // The widths of the columns: provider and model are fixed at the left, the rest scrolls.
     property <length> w-price: 150px;
@@ -155,6 +192,8 @@ export component CompareModal inherits Rectangle {
     property <length> w-speed: 90px;
     property <length> w-left: 104px + 190px;
     property <length> w-right: root.w-price + root.w-rank + root.w-general + root.w-coding + root.w-agentic + root.w-reasoning + root.w-ctx + root.w-speed;
+    // How far the right part is scrolled sideways (0 or negative), shared by the headings, the rows and the bar.
+    property <length> side: 0px;
 
     background: #00000066;
     TouchArea { }
@@ -258,9 +297,8 @@ export component CompareModal inherits Rectangle {
                     Rectangle { x: parent.width - 1px; width: 1px; background: Theme.border; }
                 }
                 headr := Flickable {
-                    interactive: false;
                     content-width: root.w-right;
-                    content-x <=> bodyr.content-x;
+                    content-x <=> root.side;
                     HorizontalLayout {
                         width: root.w-right;
                         HeadCell { width: root.w-price; key: "pr"; title: "料金"; unit: "入力 / 出力 ($/100万)"; }
@@ -273,42 +311,31 @@ export component CompareModal inherits Rectangle {
                         HeadCell { width: root.w-speed; key: "v"; title: "速度"; unit: "tok/s"; align-right: true; }
                     }
                 }
+                Rectangle { width: 12px; }
             }
             Rectangle { height: 1px; background: Theme.border; }
-            // rows
-            Flickable {
+            // rows: ListView makes only the rows on the screen, so a long list stays quick.
+            HorizontalLayout {
                 vertical-stretch: 1;
-                content-height: body.preferred-height;
-                body := HorizontalLayout {
-                    width: parent.width;
-                    height: max(self.preferred-height, parent.height);
-                    // fixed part
-                    VerticalLayout {
-                        width: root.w-left;
-                        alignment: start;
-                        for r[i] in CompareState.rows: Rectangle {
-                            height: 34px;
-                            background: r.picked ? Theme.selected : lta.has-hover ? Theme.hover : Theme.surface;
-                            HorizontalLayout {
-                                Cell { width: 104px; text: r.provider; }
-                                Cell { width: 190px; text: r.model; weight: 500; }
-                            }
-                            lta := TouchArea {
-                                clicked => { CompareState.row-clicked(i); }
-                                double-clicked => { CompareState.row-clicked(i); CompareState.use-picked(); }
-                            }
+                Rectangle {
+                list := ListView {
+                    vertical-scrollbar-policy: ScrollBarPolicy.always-off;
+                    horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+                    for r[i] in CompareState.rows: Rectangle {
+                        height: 34px;
+                        background: r.picked ? Theme.selected : rowta.has-hover ? Theme.hover : Theme.surface;
+                        rowta := TouchArea {
+                            clicked => { CompareState.row-clicked(i); }
+                            double-clicked => { CompareState.row-clicked(i); CompareState.use-picked(); }
                         }
-                    }
-                    bodyr := Flickable {
-                        content-width: root.w-right;
-                        content-height: CompareState.rows.length * 34px;
-                        VerticalLayout {
-                            width: root.w-right;
-                            alignment: start;
-                            for r[i] in CompareState.rows: Rectangle {
-                                height: 34px;
-                                background: r.picked ? Theme.selected : rta.has-hover ? Theme.hover : Theme.surface;
+                        HorizontalLayout {
+                            Cell { width: 104px; text: r.provider; }
+                            Cell { width: 190px; text: r.model; weight: 500; }
+                            Rectangle {
+                                clip: true;
                                 HorizontalLayout {
+                                    x: root.side;
+                                    width: root.w-right;
                                     Cell { width: root.w-price; text: r.price; }
                                     Cell { width: root.w-rank; text: r.rank; align-right: true; }
                                     Cell { width: root.w-general; text: r.general; align-right: true; }
@@ -318,12 +345,9 @@ export component CompareModal inherits Rectangle {
                                     Cell { width: root.w-ctx; text: r.ctx; align-right: true; }
                                     Cell { width: root.w-speed; text: r.speed; align-right: true; muted: !r.speed-measured; }
                                 }
-                                rta := TouchArea {
-                                    clicked => { CompareState.row-clicked(i); }
-                                    double-clicked => { CompareState.row-clicked(i); CompareState.use-picked(); }
-                                }
                             }
                         }
+                        Rectangle { x: root.w-left - 1px; width: 1px; background: Theme.border; }
                     }
                 }
                 if CompareState.rows.length == 0: Text {
@@ -333,6 +357,24 @@ export component CompareModal inherits Rectangle {
                     color: Theme.fg-tertiary;
                     font-size: 13px;
                     horizontal-alignment: center;
+                }
+                }
+                TableBar {
+                    width: 12px;
+                    vertical: true;
+                    content: list.content-height;
+                    visible-length: list.visible-height;
+                    offset <=> list.content-y;
+                }
+            }
+            HorizontalLayout {
+                padding-left: root.w-left;
+                padding-right: 12px;
+                TableBar {
+                    height: 12px;
+                    content: root.w-right;
+                    visible-length: headr.width;
+                    offset <=> root.side;
                 }
             }
             Rectangle { height: 1px; background: Theme.border; }
