@@ -43,37 +43,27 @@ pub(crate) struct Enrich {
     pub(crate) ctx: Option<i64>,
     /// Tokens per second, and whether it was measured by this app (else it is a benchmark's value).
     pub(crate) speed: Option<(f64, bool)>,
+    /// `price.billing`: "api", "plan_included", "theos", "free" (empty when not said).
+    pub(crate) billing: String,
+    /// The Theos one request costs (DeepAI), when it is said and not free.
+    pub(crate) theos: Option<String>,
 }
 
-/// The uses of the filter, in the order shown: (key, label). "price" is the order by price.
-const USES: [(&str, &str); 8] = [
-    ("coding", "コーディング"),
-    ("reasoning", "推論"),
-    ("math", "数学"),
-    ("agentic", "エージェント"),
-    ("long_context", "長文"),
-    ("general", "総合順位"),
-    ("speed", "速度"),
-    ("price", "価格"),
+/// The orders of the picker's 「並び」 menu: (the use the list is sorted by, label). None keeps the
+/// catalog's own order; "price" puts the cheap first.
+pub(crate) const SORTS: [(Option<&str>, &str); 7] = [
+    (None, "おすすめ"),
+    (Some("price"), "安い順"),
+    (Some("general"), "総合順位"),
+    (Some("coding"), "コーディング"),
+    (Some("agentic"), "エージェント"),
+    (Some("reasoning"), "推論"),
+    (Some("speed"), "速さ"),
 ];
 
-pub(crate) fn use_label(key: &str) -> &'static str {
-    USES.iter().find(|u| u.0 == key).map(|u| u.1).unwrap_or("")
-}
-
-/// The uses that can be chosen: those with a metric in the use map, and the price.
-pub(crate) fn offered_uses(st: &State) -> Vec<&'static str> {
-    USES.iter()
-        .filter(|u| u.0 == "price" || st.use_map.iter().any(|k| k == u.0))
-        .map(|u| u.0)
-        .collect()
-}
-
-/// The labels of the chips: "すべて", then the uses that can be chosen.
-pub(crate) fn use_labels(st: &State) -> Vec<String> {
-    std::iter::once("すべて".to_string())
-        .chain(offered_uses(st).iter().map(|u| use_label(u).to_string()))
-        .collect()
+/// The place of a use in [`SORTS`] (0 for one that is not there).
+pub(crate) fn sort_index(use_: Option<&str>) -> usize {
+    SORTS.iter().position(|s| s.0 == use_).unwrap_or(0)
 }
 
 fn money(v: f64) -> String {
@@ -176,6 +166,7 @@ pub(crate) fn parse(v: &Value) -> Parsed {
             })
             .unwrap_or_default();
         let (mut price_text, mut price_out) = m.get("price").map(price_of).unwrap_or_default();
+        let mut theos = None;
         // DeepAI (Theos) and free models: only "free" or the Theos a request costs. A list price or a
         // measured $ is for the models that are paid per token, so it is not shown for these.
         let billing = m
@@ -187,7 +178,10 @@ pub(crate) fn parse(v: &Value) -> Parsed {
                 "無料".to_string()
             } else {
                 match t.get("theosPerRequest").and_then(Value::as_str) {
-                    Some(n) => format!("Theos {n} / 回"),
+                    Some(n) => {
+                        theos = Some(n.to_string());
+                        format!("Theos {n} / 回")
+                    }
                     None => "Theos 消費".to_string(),
                 }
             };
@@ -227,6 +221,8 @@ pub(crate) fn parse(v: &Value) -> Parsed {
                 price_plain,
                 ctx,
                 speed,
+                billing: billing.to_string(),
+                theos,
             },
         );
     }
@@ -292,31 +288,79 @@ pub(crate) fn rank_in(e: &Enrich, use_: &str) -> Option<i64> {
         .min()
 }
 
-/// The order key of a model for the use that is chosen: the best first, the unknown last.
+/// The order key of a model for the use that is chosen: the best first, the unknown last. By price:
+/// the free first, then the output price in USD, then the Theos a request costs (not comparable to
+/// a dollar price, so after all of them).
 pub(crate) fn order_key(st: &State, m: &ModelInfo) -> f64 {
     let Some(use_) = st.use_filter.as_deref() else {
         return 0.0;
     };
     let e = st.enrich.get(&(m.provider.clone(), m.id.clone()));
     let key = if use_ == "price" {
-        e.and_then(|e| e.price_out)
+        e.and_then(price_key)
     } else {
-        scores_of(st, m)
-            .iter()
-            .filter(|s| s.use_ == use_ && s.rank > 0)
-            .map(|s| s.rank)
-            .min()
-            .map(|r| r as f64)
+        rank_of(st, m, use_).map(|r| r as f64)
     };
     key.unwrap_or(f64::MAX)
 }
 
-/// What the picker shows at the right of a model: its price (the ranks are in the table).
-pub(crate) fn describe(st: &State, m: &ModelInfo) -> String {
-    st.enrich
-        .get(&(m.provider.clone(), m.id.clone()))
-        .map(|e| e.price_plain.clone())
-        .unwrap_or_default()
+fn price_key(e: &Enrich) -> Option<f64> {
+    if e.price_plain == "無料" {
+        return Some(0.0);
+    }
+    if let Some(n) = &e.theos {
+        return n.parse::<f64>().ok().map(|n| 1e9 + n);
+    }
+    e.price_out
+}
+
+/// The best rank of a model in a use, its own or that of the same model through another provider.
+fn rank_of(st: &State, m: &ModelInfo, use_: &str) -> Option<i64> {
+    scores_of(st, m)
+        .iter()
+        .filter(|s| s.use_ == use_ && s.rank > 0)
+        .map(|s| s.rank)
+        .min()
+}
+
+/// The price at the right edge of a model's row: "$5/$25", "無料", "3 Theos/回", "サブスク内", or
+/// "—" when it is not known.
+pub(crate) fn price_label(e: Option<&Enrich>) -> String {
+    let Some(e) = e else {
+        return "—".to_string();
+    };
+    if e.price_plain == "無料" {
+        "無料".to_string()
+    } else if let Some(n) = &e.theos {
+        format!("{n} Theos/回")
+    } else if e.billing == "plan_included" {
+        "サブスク内".to_string()
+    } else if e.price_plain.starts_with('$') {
+        e.price_plain.replace(" / ", "/")
+    } else {
+        "—".to_string()
+    }
+}
+
+/// The rank at the right edge of a model's row: in the use the list is sorted by, else the overall
+/// one ("総合 4位"); "—" when it was not measured.
+pub(crate) fn rank_label(st: &State, m: &ModelInfo) -> String {
+    let use_ = match st.use_filter.as_deref() {
+        None | Some("price") => "general",
+        Some(u) => u,
+    };
+    let word = match use_ {
+        "general" => "総合",
+        "coding" => "コーディング",
+        "agentic" => "エージェント",
+        "reasoning" => "推論",
+        "speed" => "速さ",
+        other => other,
+    };
+    match rank_of(st, m, use_) {
+        Some(r) => format!("{word} {r}位"),
+        None => "—".to_string(),
+    }
 }
 
 /// Ask for what is known of the models of the picker (when they changed).
@@ -369,14 +413,14 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
     }
     // A server that does not know the call: the picker stays as it is.
     let Ok(v) = result else { return };
-    let (map, credits, uses) = parse(v);
+    let (map, credits, _) = parse(v);
     STATE.with(|s| {
         let mut st = s.borrow_mut();
         st.enrich = map;
         st.enrich_credits = credits;
-        st.use_map = uses;
         refresh_pickers(app, &st);
     });
+    crate::compare::refresh_if_open(app);
 }
 
 #[cfg(test)]
@@ -449,5 +493,78 @@ mod tests {
         );
         assert_eq!(credits, vec!["A".to_string()]);
         assert_eq!(uses, vec!["coding".to_string()]);
+    }
+
+    fn model(provider: &str, id: &str) -> ModelInfo {
+        ModelInfo {
+            id: id.into(),
+            provider: provider.into(),
+            name: id.into(),
+            description: String::new(),
+            efforts: Vec::new(),
+            default_effort: String::new(),
+            hidden: false,
+            is_default: false,
+            programs: Vec::new(),
+            service_tiers: Vec::new(),
+            default_service_tier: None,
+            min_version: None,
+        }
+    }
+
+    fn catalog() -> Value {
+        json!({ "models": [
+            { "provider": "x", "modelId": "paid", "billing": "api",
+              "scores": [ { "use": "general", "metric": "aa", "value": 50.0, "rank": 2, "nModelsInMetric": 9 } ],
+              "price": { "reference": { "kind": "per_token_list", "input": 5.0, "output": 25.0 }, "billing": "api" } },
+            { "provider": "x", "modelId": "free", "scores": [ { "use": "general", "metric": "aa", "value": 60.0, "rank": 1, "nModelsInMetric": 9 } ],
+              "price": { "billing": "free" } },
+            { "provider": "x", "modelId": "theos", "scores": [], "theos": { "isFree": false, "theosPerRequest": "3" },
+              "price": { "billing": "theos" } },
+            { "provider": "x", "modelId": "sub", "scores": [],
+              "price": { "reference": { "kind": "per_token_list", "input": 1.0, "output": 2.0 }, "billing": "plan_included" } } ] })
+    }
+
+    fn order(st: &State) -> Vec<String> {
+        shown_models(st)
+            .iter()
+            .filter_map(|it| match it {
+                Item::Model(m, _) => Some(m.id.clone()),
+                Item::More(_) => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_price_labels_of_the_rows() {
+        let (map, _, _) = parse(&catalog());
+        let label = |id: &str| price_label(map.get(&("x".to_string(), id.to_string())));
+        assert_eq!(label("paid"), "$5/$25");
+        assert_eq!(label("free"), "無料");
+        assert_eq!(label("theos"), "3 Theos/回");
+        assert_eq!(label("sub"), "サブスク内");
+        assert_eq!(label("not-in-the-catalog"), "—");
+    }
+
+    #[test]
+    fn a_chosen_order_puts_the_unknown_last() {
+        let mut st = State {
+            models: ["unknown", "theos", "paid", "sub", "free"]
+                .iter()
+                .map(|id| model("x", id))
+                .collect(),
+            ..Default::default()
+        };
+        st.enrich = parse(&catalog()).0;
+        st.rail = "x".into();
+        assert_eq!(order(&st), ["unknown", "theos", "paid", "sub", "free"]);
+        st.use_filter = Some("price".into());
+        assert_eq!(order(&st), ["free", "sub", "paid", "theos", "unknown"]);
+        st.use_filter = Some("general".into());
+        assert_eq!(&order(&st)[..2], ["free", "paid"]);
+        assert_eq!(rank_label(&st, &st.models[2]), "総合 2位");
+        assert_eq!(rank_label(&st, &st.models[0]), "—");
+        st.use_filter = Some("coding".into());
+        assert_eq!(rank_label(&st, &st.models[2]), "—");
     }
 }

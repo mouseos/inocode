@@ -99,27 +99,27 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     app.global::<AppState>().on_pick_model(move |i| {
         let Some(app) = weak.upgrade() else { return };
         let before = STATE.with(|s| s.borrow().settings.daybreak);
-        // A heading opens or closes its section; nothing is chosen.
-        let heading = STATE.with(|s| {
+        // 「もっと見る」 shows or hides the models after it; nothing is chosen.
+        let more = STATE.with(|s| {
             let mut st = s.borrow_mut();
             let toggled = match shown_models(&st).get(i as usize) {
-                Some(Item::Heading(p, open)) => Some((p.clone(), *open)),
+                Some(Item::More(open)) => Some(*open),
                 _ => None,
             };
-            if let Some((p, open)) = &toggled {
-                st.provider_open.insert(p.clone(), !open);
+            if let Some(open) = toggled {
+                st.show_more = !open;
                 refresh_pickers(&app, &st);
             }
             toggled.is_some()
         });
-        if heading {
+        if more {
             return;
         }
         let mut switch_thread = false;
         change(&app, &h, |st| {
             let Some((m, kind)) = shown_models(st).get(i as usize).and_then(|it| match it {
                 Item::Model(m, k) => Some(((*m).clone(), *k)),
-                Item::Heading(..) => None,
+                Item::More(_) => None,
             }) else {
                 return;
             };
@@ -183,16 +183,66 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         }
     });
     let weak = app.as_weak();
-    app.global::<AppState>().on_pick_use(move |i| {
+    app.global::<AppState>().on_pick_sort(move |i| {
+        let Some(app) = weak.upgrade() else { return };
+        let Some(sort) = crate::models_enrich::SORTS.get(i.max(0) as usize) else {
+            return;
+        };
+        crate::gui_prefs::save_model_sort(sort.0);
+        STATE.with(|s| {
+            let mut st = s.borrow_mut();
+            st.use_filter = sort.0.map(str::to_string);
+            refresh_pickers(&app, &st);
+        });
+    });
+    let weak = app.as_weak();
+    app.global::<AppState>().on_picker_opened(move || {
+        let Some(app) = weak.upgrade() else { return };
+        // Each opening starts on the rail's own choice, with an empty search box.
+        STATE.with(|s| {
+            let mut st = s.borrow_mut();
+            st.rail.clear();
+            st.show_more = false;
+            st.model_filter.clear();
+            refresh_pickers(&app, &st);
+        });
+    });
+    let weak = app.as_weak();
+    app.global::<AppState>().on_pick_rail(move |i| {
         let Some(app) = weak.upgrade() else { return };
         STATE.with(|s| {
             let mut st = s.borrow_mut();
-            let uses = crate::models_enrich::offered_uses(&st);
-            st.use_filter = if i <= 0 {
-                None
-            } else {
-                uses.get(i as usize - 1).map(|u| u.to_string())
+            let providers = rail_providers(&st);
+            let rail = match i {
+                0 => Some(FAVORITES.to_string()),
+                n => providers.get(n as usize - 1).cloned(),
             };
+            if let Some(r) = rail {
+                st.rail = r;
+                st.show_more = false;
+                refresh_pickers(&app, &st);
+            }
+        });
+    });
+    let weak = app.as_weak();
+    app.global::<AppState>().on_toggle_favorite(move |i| {
+        let Some(app) = weak.upgrade() else { return };
+        STATE.with(|s| {
+            let mut st = s.borrow_mut();
+            // The rail stays where it is, even when the last starred model loses its star.
+            let rail = current_rail(&st);
+            let key = match shown_models(&st).get(i as usize) {
+                Some(Item::Model(m, _)) => (m.provider.clone(), m.id.clone()),
+                _ => return,
+            };
+            match st.favorites.iter().position(|f| *f == key) {
+                Some(n) => {
+                    st.favorites.remove(n);
+                }
+                None => st.favorites.push(key),
+            }
+            st.rail = rail;
+            crate::gui_prefs::save_favorites(&st.favorites);
             refresh_pickers(&app, &st);
         });
     });
@@ -316,6 +366,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     app.global::<AppState>()
         .on_switch_transport(move || h.send(Command::SwitchTransport));
     crate::projects::register(handle);
+    crate::compare::register(app);
     crate::cards::register(app, handle);
     crate::coding::register(app, handle);
     crate::chat_md::register(app);

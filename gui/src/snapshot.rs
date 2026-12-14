@@ -65,11 +65,12 @@ fn run_step(app: &AppWindow, step: String) {
         let (provider, id) = spec.split_once('/').unwrap_or(("openai", spec));
         let index = STATE.with(|s| {
             let mut st = s.borrow_mut();
-            st.provider_open.insert(provider.to_string(), true);
+            st.rail = provider.to_string();
+            st.model_filter.clear();
+            st.show_more = true;
             shown_models(&st).iter().position(|it| matches!(it, Item::Model(m, Kind::Normal) if m.id == id && m.provider == provider))
         });
         if let Some(i) = index {
-            // the section was closed when the rows were counted: the rows are asked again
             app.global::<AppState>().invoke_pick_model(i as i32);
         }
     } else if let Some(spec) = step.strip_prefix("@act:") {
@@ -334,8 +335,7 @@ pub(crate) fn install(app: &AppWindow) {
         );
         extra.push(t);
     }
-    // INOCODE_GUI_ENRICH=<file>: an inocode/models/enrich reply (the `response`) for the picker;
-    // INOCODE_GUI_USE=<use> chooses the use the list is ordered by.
+    // INOCODE_GUI_ENRICH=<file>: an inocode/models/enrich reply (the `response`) for the picker.
     if let Ok(file) = std::env::var("INOCODE_GUI_ENRICH") {
         let weak = app.as_weak();
         let t = slint::Timer::default();
@@ -350,16 +350,12 @@ pub(crate) fn install(app: &AppWindow) {
                 let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else {
                     return;
                 };
-                let (map, credits, uses) =
+                let (map, credits, _) =
                     crate::models_enrich::parse(v.get("response").unwrap_or(&v));
                 STATE.with(|s| {
                     let mut st = s.borrow_mut();
                     st.enrich = map;
                     st.enrich_credits = credits;
-                    st.use_map = uses;
-                    st.use_filter = std::env::var("INOCODE_GUI_USE")
-                        .ok()
-                        .filter(|u| !u.is_empty());
                     crate::view::refresh_pickers(&app, &st);
                 });
             },
@@ -396,7 +392,9 @@ pub(crate) fn install(app: &AppWindow) {
         );
         extra.push(t);
     }
-    if std::env::var("INOCODE_GUI_OPEN").as_deref() == Ok("picker") {
+    // INOCODE_GUI_USE=<use> (price, general, coding, agentic, reasoning, speed): the order the
+    // picker's 「並び」 menu chooses, the way a click on it does.
+    if let Ok(use_) = std::env::var("INOCODE_GUI_USE") {
         let weak = app.as_weak();
         let t = slint::Timer::default();
         t.start(
@@ -404,6 +402,30 @@ pub(crate) fn install(app: &AppWindow) {
             Duration::from_secs(delay.saturating_sub(4).max(2)),
             move || {
                 if let Some(app) = weak.upgrade() {
+                    let i = crate::models_enrich::sort_index(Some(use_.as_str()));
+                    app.global::<AppState>().invoke_pick_sort(i as i32);
+                }
+            },
+        );
+        extra.push(t);
+    }
+    // INOCODE_GUI_OPEN=picker opens the model popup (=sort: with its 「並び」 menu open);
+    // =compare opens the table of the models from the popup's link.
+    let open_what = std::env::var("INOCODE_GUI_OPEN").unwrap_or_default();
+    if matches!(open_what.as_str(), "picker" | "sort" | "compare") {
+        let weak = app.as_weak();
+        let t = slint::Timer::default();
+        t.start(
+            slint::TimerMode::SingleShot,
+            Duration::from_secs(delay.saturating_sub(4).max(2)),
+            move || {
+                let Some(app) = weak.upgrade() else { return };
+                if open_what == "compare" {
+                    app.global::<CompareState>().set_open(true);
+                    app.global::<CompareState>().invoke_opened();
+                } else {
+                    app.global::<PickerDemo>()
+                        .set_sort_open(open_what == "sort");
                     app.global::<PickerDemo>().set_open(true);
                 }
             },
@@ -414,7 +436,7 @@ pub(crate) fn install(app: &AppWindow) {
     // account:<provider>:<account id> | history:<provider>:<account id> | add
     if let Ok(what) = std::env::var("INOCODE_GUI_OPEN")
         .map(|w| {
-            if w == "picker" || w == "compare" {
+            if w == "picker" || w == "sort" || w == "compare" {
                 String::new()
             } else {
                 w

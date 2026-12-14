@@ -35,16 +35,27 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
         Some(t) => t.clone(),
         None => sel.and_then(|m| m.default_service_tier.clone()),
     };
-    // Models: one section per provider.
-    let model_rows: Vec<MenuRow> = shown_models(st)
+    let searching = !st.model_filter.trim().is_empty();
+    let rail = current_rail(st);
+    let providers = rail_providers(st);
+    let mut selected_row = -1;
+    let model_rows: Vec<ModelRow> = shown_models(st)
         .iter()
-        .map(|item| {
+        .enumerate()
+        .map(|(i, item)| {
             let (m, kind) = match item {
-                Item::Heading(p, open) => {
-                    let mut r = row(&crate::settings_page::provider_name(p), "", false, false);
-                    r.heading = true;
-                    r.expanded = *open;
-                    return r;
+                Item::More(open) => {
+                    return ModelRow {
+                        label: if *open {
+                            "表示を減らす"
+                        } else {
+                            "もっと見る"
+                        }
+                        .into(),
+                        more: true,
+                        expanded: *open,
+                        ..Default::default()
+                    };
                 }
                 Item::Model(m, k) => (*m, k),
             };
@@ -69,13 +80,64 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
                 .map(|s| s.id == m.id && s.provider == m.provider)
                 .unwrap_or(false)
                 && mode == *kind;
-            // The ranking for the chosen use and the price go under the name of the model itself.
-            let desc = if *kind == Kind::Normal {
-                crate::models_enrich::describe(st, m)
-            } else {
-                String::new()
-            };
-            row(&label, &desc, on, false)
+            if on {
+                selected_row = i as i32;
+            }
+            let (mark, tint) = provider_mark(&providers, &m.provider);
+            // The price and the rank are the model's: the rows of its modes do not repeat them.
+            let normal = *kind == Kind::Normal;
+            let enrich = st.enrich.get(&(m.provider.clone(), m.id.clone()));
+            ModelRow {
+                label: label.into(),
+                mark: mark.into(),
+                tint,
+                price: if normal {
+                    crate::models_enrich::price_label(enrich)
+                } else {
+                    String::new()
+                }
+                .into(),
+                rank: if normal {
+                    crate::models_enrich::rank_label(st, m)
+                } else {
+                    String::new()
+                }
+                .into(),
+                selected: on,
+                favorite: is_favorite(st, m),
+                variant: !normal,
+                more: false,
+                expanded: false,
+            }
+        })
+        .collect();
+    let rail_items: Vec<RailItem> = std::iter::once(RailItem {
+        mark: FAVORITES.into(),
+        name: "お気に入り".into(),
+        favorites: true,
+        selected: rail == FAVORITES,
+        ..Default::default()
+    })
+    .chain(providers.iter().map(|p| {
+        let (mark, tint) = provider_mark(&providers, p);
+        RailItem {
+            mark: mark.into(),
+            name: crate::settings_page::provider_name(p).into(),
+            tint,
+            favorites: false,
+            selected: *p == rail,
+        }
+    }))
+    .collect();
+    let rail_index = rail_items.iter().position(|r| r.selected).unwrap_or(0) as i32;
+    let default_effort = sel.map(|m| m.default_effort.clone()).unwrap_or_default();
+    let effort_rows: Vec<EffortRow> = efforts
+        .iter()
+        .enumerate()
+        .map(|(i, e)| EffortRow {
+            label: effort_label(e).into(),
+            selected: Some(i) == ei,
+            is_default: *e == default_effort,
         })
         .collect();
     let trigger = match sel {
@@ -87,36 +149,27 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
     app.global::<AppState>()
         .set_intelligence(IntelligenceState {
             trigger: trigger.into(),
-            efforts: strings(efforts.iter().map(|e| effort_label(e))),
+            efforts: ModelRc::from(Rc::new(VecModel::from(effort_rows))),
             effort_index: ei.map(|i| i as i32).unwrap_or(-1),
             effort_enabled: !efforts.is_empty(),
             effort_label: eff_text.clone().into(),
-            models: rows(model_rows),
+            model_name: sel.map(|m| m.name.clone()).unwrap_or_default().into(),
+            models: ModelRc::from(Rc::new(VecModel::from(model_rows))),
+            selected_row,
             loading: !st.models_loaded,
-            uses_a: strings(crate::models_enrich::use_labels(st).into_iter().take(4)),
-            uses_b: strings(crate::models_enrich::use_labels(st).into_iter().skip(4)),
-            use_index: st
-                .use_filter
-                .as_deref()
-                .and_then(|u| {
-                    crate::models_enrich::offered_uses(st)
-                        .iter()
-                        .position(|x| *x == u)
-                })
-                .map(|i| i as i32 + 1)
-                .unwrap_or(0),
-            // The benchmark data comes with the attribution its sources ask for.
-            credit: if st
-                .use_filter
-                .as_deref()
-                .map(|u| u != "price")
-                .unwrap_or(false)
-            {
-                st.enrich_credits.join(" / ")
+            rail: ModelRc::from(Rc::new(VecModel::from(rail_items))),
+            rail_index,
+            searching,
+            sorts: strings(crate::models_enrich::SORTS.iter().map(|s| s.1.to_string())),
+            sort_index: crate::models_enrich::sort_index(st.use_filter.as_deref()) as i32,
+            empty_text: if !searching && rail == FAVORITES {
+                "お気に入りはまだありません"
             } else {
-                String::new()
+                "モデルが見つかりません"
             }
             .into(),
+            // The ranks come with the attribution their sources ask for.
+            credit: st.enrich_credits.join(" / ").into(),
             ultra_warning: eff.as_deref() == Some("ultra"),
             can_reset: st.settings.effort.is_some() || st.settings.service_tier.is_some(),
             missing: st.models_loaded && sel.is_none(),
@@ -222,6 +275,28 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
         projects: rows(project_rows),
     });
     // (kept in State by the caller through project_cwds)
+}
+
+/// The mark of a provider on the rail and in front of its models: the first letter of its name on
+/// a colour of its own by its place on the rail (there are no logos to show).
+fn provider_mark(providers: &[String], id: &str) -> (String, slint::Color) {
+    const TINTS: [(u8, u8, u8); 6] = [
+        (0x4d, 0x8f, 0xf5),
+        (0xd9, 0x77, 0x57),
+        (0x3f, 0xa7, 0x6b),
+        (0x9b, 0x6b, 0xd6),
+        (0xc9, 0x8a, 0x1b),
+        (0x2a, 0xa3, 0xb3),
+    ];
+    let name = crate::settings_page::provider_name(id);
+    let mark = name
+        .chars()
+        .next()
+        .map(|c| c.to_uppercase().to_string())
+        .unwrap_or_default();
+    let n = providers.iter().position(|p| p == id).unwrap_or(0) % TINTS.len();
+    let (r, g, b) = TINTS[n];
+    (mark, slint::Color::from_rgb_u8(r, g, b))
 }
 
 /// The folders the project picker offers: those of the known threads, then the server's projects.

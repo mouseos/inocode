@@ -4507,6 +4507,7 @@ mod tests {
         .unwrap();
         crate::company::Company {
             debates: Default::default(),
+            lead: None,
             members: vec![crate::company::Member {
                 profile: crate::company::Profile {
                     name: "member".into(),

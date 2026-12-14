@@ -183,17 +183,79 @@ pub(crate) fn save_last_cwd(cwd: &str) {
     let _ = std::fs::write(path, v.to_string());
 }
 
+/// The order of the model picker's list: the use it is sorted by (None: the catalog's own order).
+pub(crate) fn load_model_sort() -> Option<String> {
+    let text = std::fs::read_to_string(path()).ok()?;
+    let v = serde_json::from_str::<Value>(&text).ok()?;
+    v.get("modelSort")
+        .and_then(Value::as_str)
+        .filter(|c| !c.is_empty())
+        .map(str::to_string)
+}
+
+pub(crate) fn save_model_sort(key: Option<&str>) {
+    write_key("modelSort", json!(key.unwrap_or("")));
+}
+
+/// The models marked with a star in the picker: (provider, id).
+pub(crate) fn load_favorites() -> Vec<(String, String)> {
+    let Some(v) = std::fs::read_to_string(path())
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+    else {
+        return Vec::new();
+    };
+    v.get("favoriteModels")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(|f| {
+                    Some((
+                        f.get("provider")?.as_str()?.to_string(),
+                        f.get("model")?.as_str()?.to_string(),
+                    ))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+pub(crate) fn save_favorites(list: &[(String, String)]) {
+    let items: Vec<Value> = list
+        .iter()
+        .map(|(p, m)| json!({ "provider": p, "model": m }))
+        .collect();
+    write_key("favoriteModels", json!(items));
+}
+
+fn write_key(key: &str, value: Value) {
+    let path = path();
+    let mut v = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .filter(Value::is_object)
+        .unwrap_or_else(|| json!({}));
+    v[key] = value;
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = std::fs::write(path, v.to_string());
+}
+
 pub(crate) fn save(p: &Prefs) {
     let s = |x: &Shortcut| json!({ "key": x.key, "ctrl": x.ctrl, "shift": x.shift, "alt": x.alt });
-    let mut v = json!({ "scheme": p.scheme, "sidebarOpen": p.sidebar_open, "palette": s(&p.palette), "model": s(&p.model), "followSteer": p.follow_steer });
-    if let Some(c) = load_last_cwd() {
-        v["lastCwd"] = json!(c);
-    }
-    if let Some((m, p)) = load_last_model() {
-        v["lastModel"] = json!(m);
-        v["lastModelProvider"] = json!(p);
-    }
+    // The other keys of the file (last model, folder, the picker's choices) stay.
     let path = path();
+    let mut v = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .filter(Value::is_object)
+        .unwrap_or_else(|| json!({}));
+    v["scheme"] = json!(p.scheme);
+    v["sidebarOpen"] = json!(p.sidebar_open);
+    v["palette"] = s(&p.palette);
+    v["model"] = s(&p.model);
+    v["followSteer"] = json!(p.follow_steer);
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }

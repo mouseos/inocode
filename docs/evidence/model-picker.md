@@ -1,0 +1,33 @@
+# モデルのピッカー（T3 Code の形）と「モデルを比較」の表
+
+- **対象と範囲：** GUI の入力欄の下のモデル選択（`IntelligenceMenu`）を、T3 Code のモデル選択（入力欄に付く形）の配置に作り直す。左にプロバイダの縦の列（★ お気に入りが先頭、区切り線、プロバイダごとに 1 つの印、選んだものに縦の棒）、中央に検索欄（「モデルを検索」）とモデルの一覧、右に選んだモデルの推論の強さの段階。一覧の各行の右端に価格と順位。検索欄の横の「並び」で並べ替える。下の「モデルを比較」から、旧版（Codex ベースの GUI）の比較の表を開く。
+  - 範囲外：サーバー側（`models/catalog`）の変更、プロバイダのロゴ（GUI にロゴの画像がないので、名前の頭文字の印で代える）。
+- **関連コード：** `gui/ui/pickers.slint`（`IntelligenceMenu`、`ModelListRow`、`ProviderMark`）、`gui/ui/compare.slint`（比較の表）、`gui/src/state.rs`（`shown_models`、`current_rail`、`rail_providers`）、`gui/src/view.rs`（`refresh_pickers`）、`gui/src/models_enrich.rs`（`SORTS`、`order_key`、`price_label`、`rank_label`）、`gui/src/compare.rs`、`gui/src/callbacks.rs`（`pick-sort`・`pick-rail`・`toggle-favorite`・`picker-opened`）、`gui/src/gui_prefs.rs`（`modelSort`・`favoriteModels` の保存）、`gui/src/snapshot.rs`（`INOCODE_GUI_OPEN=picker|sort|compare`、`INOCODE_GUI_USE`）。
+- **根拠の状態：** UNSUPPORTED_APPROVED（画面の配置と並べ替え・比較の表は、ユーザーの判断。機能の有効性を示す研究は確かめていない）。
+- **ユーザーの判断（2026-12-14、依頼の文から）：**
+  1. 配置は T3 Code の入力欄に付くピッカー：左のプロバイダの列（★ お気に入り、区切り、プロバイダの印、選択の棒）、中央に検索欄とモデルの一覧、右に推論の強さ。古い・追加のモデルは「もっと見る」の後ろ。検索中は左の列を隠し、全プロバイダを探す。キーは上下・Enter・Escape、左で左の列、右で推論の強さへ（Slint でできる範囲）。
+  2. 各行の右端に価格（「$5/$25」「無料」「N Theos/回」「サブスク内」）と順位（「総合 4位」、または並びに選んだ用途での順位）。わからない値は「—」で、0 にしない。
+  3. 並び：おすすめ（一覧の元の順）／安い順／総合順位／コーディング／エージェント／推論／速さ。わからない値は末尾。選んだ並びは GUI の他の選択と同じく `gui.json` に保存する。
+  4. 旧版の「モデルを比較」の表（列の並べ替えと絞り込み）を戻し、ピッカーの下のリンクから開く。行を選ぶとモデルを選ぶ。
+
+## 参照したもの
+
+- T3 Code のソース（`ProviderModelPicker.tsx`、`ModelPickerContent.tsx`、`ModelListRow.tsx`、`ModelPickerSidebar.tsx`、`ComposerModelEffort.tsx`）。寸法はこれに合わせた：左の列 44px（`w-11`）、左の列と一覧を合わせて 360px（`max-w-90`）、推論の列 192px（`w-48`）、本体の高さ 346px（`h-86.5`）、行の高さ 28px（`min-h-7`）、検索欄の行は左右 12px・上 10px（`px-3 pt-2.5`）で下に線、選んだ行に印、お気に入りの星は指を乗せたときに出る。推論の列の見出しは検索欄の線と同じ高さに線を引き、右にモデル名、選んだ段階に印、既定の段階に「既定」。
+- 旧版 GUI（`ino-code/gui/inocode-desktop-codex`）の `src/compare.rs` と `ui/compare.slint`：ほぼそのまま移した（列：プロバイダ、モデル、料金、総合順位、一般、コーディング、エージェント、推論、文脈長、速度。見出しのクリックで並べ替え、測定のない行は向きにかかわらず末尾。絞り込み：検索、プロバイダ、無料のみ、料金・総合順位・コーディング順位。行のダブルクリックか「このモデルを使う」で選ぶ）。設計の元は `ino-code/ref/docs/63-model-picker-redesign.md`。
+
+## 実装での判断（推測やこちらの選択を含む）
+
+- 左の列の初めの選択は T3 Code と同じ：お気に入りのモデルが一覧にあれば ★、なければ選んでいるモデルのプロバイダ、それもなければ最初のプロバイダ。ピッカーを開くたびにここへ戻り、検索欄は空になる。
+- 「もっと見る」の後ろに置くのは、新しいクライアントの版を試して見つけたモデル（`min_version` のあるもの）。inocode のモデルの一覧には「古い」という印がないため。
+- 安い順：無料、出力のドル価格（サブスクのモデルも一覧の価格で並べる）、Theos のモデル（ドルと比べられないのでドルの後ろ、Theos の数の順）、わからないもの。
+- 順位：並びが「おすすめ」「安い順」のときは総合（`general`）の順位、ほかは選んだ用途の順位。同じ用途に指標が複数あれば最もよい順位。
+- Fast・Daybreak の行（モデルの使い方の違い）には価格と順位を出さない（上のモデルの行に出ている）。
+- プロバイダの印は名前の頭文字で、色は左の列の並び順で 6 色を回す。
+- 推論の強さは、旧版の横のつまみではなく、T3 Code と同じ縦の段階の並びにした。
+- 順位を常に出すので、出典の表示（CC BY 4.0）はピッカーの下にも出す。
+
+## 検証
+
+- 単体テスト（`gui/src/models_enrich.rs`）：`the_price_labels_of_the_rows`（「$5/$25」「無料」「3 Theos/回」「サブスク内」「—」）、`a_chosen_order_puts_the_unknown_last`（安い順と総合順位で、わからないものが末尾、順位の文字）。`cargo test -p inocode-desktop`：138 件成功、2 件無視。
+- 本物のサーバーでの画面の確認（2026-12-14、`inocode-server` を GUI が自分で起動、`INOCODE_GUI_SNAPSHOT`。モデルには何も送っていない。`/model` で選んだだけ）：`.tmp/picker/picker.png`（DeepAI の GLM 5.3 Flash を選んだ状態：左の列、一覧の「無料」「総合 41位」、推論の段階）、`.tmp/picker/sort-cheap.png`（「並び」のメニューを開き安い順）、`.tmp/picker/sort-cheap-claude.png`（Claude の一覧を安い順に：Haiku が先頭、「サブスク内」「総合 9位」）、`.tmp/picker/compare.png`（比較の表）。
+- 未検証：キー操作（上下・Enter・Escape・左右）を実際のキーで押した確認（画面写しの仕組みにキーを送る手段がない）、お気に入りの星のクリック、「もっと見る」が出るプロバイダ（今回の環境には `min_version` のモデルがなかった）。

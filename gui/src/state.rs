@@ -36,17 +36,20 @@ pub(crate) struct State {
     pub(crate) discovery_started: bool,
     /// Text of the model search box.
     pub(crate) model_filter: String,
-    /// Providers whose section of the model list the user opened (true) or closed (false).
-    pub(crate) provider_open: std::collections::HashMap<String, bool>,
+    /// What the picker's left rail shows: a provider, [`FAVORITES`], or "" for the one it opens on.
+    pub(crate) rail: String,
+    /// The models found only by probing newer client versions are shown too (「もっと見る」).
+    pub(crate) show_more: bool,
+    /// The models marked with a star: (provider, id).
+    pub(crate) favorites: Vec<(String, String)>,
     /// The models of each provider that has an account (model/list { modelProvider }).
     pub(crate) provider_models: std::collections::HashMap<String, Vec<ModelInfo>>,
     /// The provider the open thread runs with (a thread keeps it): None until known.
     pub(crate) thread_provider: Option<String>,
     /// What the picker knows of the models (benchmarks, prices), the attributions to show with
-    /// it, the uses that have a metric, and the use the list is ordered by (None: all).
+    /// it, and the use the list is ordered by (None: the catalog's order).
     pub(crate) enrich: std::collections::HashMap<(String, String), crate::models_enrich::Enrich>,
     pub(crate) enrich_credits: Vec<String>,
-    pub(crate) use_map: Vec<String>,
     pub(crate) use_filter: Option<String>,
     /// How many times plan mode was switched (each switch has its own row in the chat).
     pub(crate) plan_switches: u32,
@@ -137,11 +140,14 @@ pub(crate) fn efforts_of(m: &ModelInfo) -> Vec<String> {
     m.efforts.clone()
 }
 
-/// A row of the model list: the heading of a provider (open or closed), or a model in one mode.
+/// A row of the model list: a model in one mode, or the 「もっと見る」 row (true: open).
 pub(crate) enum Item<'a> {
-    Heading(String, bool),
     Model(&'a ModelInfo, Kind),
+    More(bool),
 }
+
+/// The rail entry of the models marked with a star.
+pub(crate) const FAVORITES: &str = "\u{2605}";
 
 /// The model the picker shows as chosen. Only what was chosen, or what the thread recorded;
 /// never a default of the server and never another model when that one is gone.
@@ -161,88 +167,91 @@ pub(crate) fn selected_model<'a>(
     None
 }
 
-/// The picker's rows narrowed by the search box, one section per provider: a heading and under
-/// it the models. A model that offers Fast and/or Daybreak gets "{name} Fast" and "{name} Daybreak"
-/// rows right under its own; each row picks one mode. The section of the chosen model is open
-/// unless the user closed it; the others are closed unless the user opened them; a search opens
-/// every section that has a hit.
-pub(crate) fn shown_models(st: &State) -> Vec<Item<'_>> {
-    let q = st.model_filter.trim().to_lowercase();
-    let visible = visible_models(st);
-    let chosen = selected_model(st, &visible).map(|m| m.provider.clone());
+/// The providers of the rail, in the order of the list.
+pub(crate) fn rail_providers(st: &State) -> Vec<String> {
     let mut providers: Vec<String> = Vec::new();
-    for m in &visible {
+    for m in visible_models(st) {
         if !providers.contains(&m.provider) {
             providers.push(m.provider.clone());
         }
     }
-    let mut rows = Vec::new();
-    // "総合順位": one list over all providers, by the overall rank (the unranked last).
-    if st.use_filter.as_deref() == Some("general") {
-        let mut hits: Vec<&&ModelInfo> = visible
-            .iter()
-            .filter(|m| {
-                q.is_empty()
-                    || m.name.to_lowercase().contains(&q)
-                    || m.id.to_lowercase().contains(&q)
-            })
-            .collect();
+    providers
+}
+
+pub(crate) fn is_favorite(st: &State, m: &ModelInfo) -> bool {
+    st.favorites
+        .iter()
+        .any(|(p, id)| *p == m.provider && *id == m.id)
+}
+
+/// What the rail shows: the one chosen on it; else the starred models when one of them is on the
+/// list, else the provider of the chosen model, else the first provider.
+pub(crate) fn current_rail(st: &State) -> String {
+    let providers = rail_providers(st);
+    if st.rail == FAVORITES || providers.contains(&st.rail) {
+        return st.rail.clone();
+    }
+    let visible = visible_models(st);
+    if visible.iter().any(|m| is_favorite(st, m)) {
+        return FAVORITES.to_string();
+    }
+    selected_model(st, &visible)
+        .map(|m| m.provider.clone())
+        .or_else(|| providers.first().cloned())
+        .unwrap_or_default()
+}
+
+/// The picker's rows: the models of the provider (or the starred ones) the rail shows, or every
+/// provider's that match the search. A model that offers Fast and/or Daybreak gets "{name} Fast" and
+/// "{name} Daybreak" rows right under its own; each row picks one mode. The models found only by
+/// probing newer client versions come after a 「もっと見る」 row. A chosen order sorts the rows, the
+/// unknown last.
+pub(crate) fn shown_models(st: &State) -> Vec<Item<'_>> {
+    let q = st.model_filter.trim().to_lowercase();
+    let searching = !q.is_empty();
+    let rail = current_rail(st);
+    let mut hits: Vec<&ModelInfo> = visible_models(st)
+        .into_iter()
+        .filter(|m| {
+            if searching {
+                m.name.to_lowercase().contains(&q) || m.id.to_lowercase().contains(&q)
+            } else if rail == FAVORITES {
+                is_favorite(st, m)
+            } else {
+                m.provider == rail
+            }
+        })
+        .collect();
+    if st.use_filter.is_some() {
         hits.sort_by(|a, b| {
             crate::models_enrich::order_key(st, a)
                 .partial_cmp(&crate::models_enrich::order_key(st, b))
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
-        for m in hits {
-            rows.push(Item::Model(m, Kind::Normal));
-            if m.fast_tier().is_some() {
-                rows.push(Item::Model(m, Kind::Fast));
-            }
-            if m.has_daybreak_variant() {
-                rows.push(Item::Model(m, Kind::Daybreak));
-            }
-        }
-        return rows;
     }
-    for p in providers {
-        let mut hits: Vec<&&ModelInfo> = visible
-            .iter()
-            .filter(|m| m.provider == p)
-            .filter(|m| {
-                q.is_empty()
-                    || m.name.to_lowercase().contains(&q)
-                    || m.id.to_lowercase().contains(&q)
-            })
-            .collect();
-        // For a use that is chosen: the best first, the ones that were not measured last.
-        if st.use_filter.is_some() {
-            hits.sort_by(|a, b| {
-                crate::models_enrich::order_key(st, a)
-                    .partial_cmp(&crate::models_enrich::order_key(st, b))
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            });
+    let (main, more): (Vec<&ModelInfo>, Vec<&ModelInfo>) = if searching || rail == FAVORITES {
+        (hits, Vec::new())
+    } else {
+        hits.into_iter().partition(|m| m.min_version.is_none())
+    };
+    fn push<'a>(rows: &mut Vec<Item<'a>>, m: &'a ModelInfo) {
+        rows.push(Item::Model(m, Kind::Normal));
+        if m.fast_tier().is_some() {
+            rows.push(Item::Model(m, Kind::Fast));
         }
-        if hits.is_empty() {
-            continue;
+        if m.has_daybreak_variant() {
+            rows.push(Item::Model(m, Kind::Daybreak));
         }
-        let open = if !q.is_empty() {
-            true
-        } else {
-            st.provider_open
-                .get(&p)
-                .copied()
-                .unwrap_or(chosen.as_deref() == Some(p.as_str()))
-        };
-        rows.push(Item::Heading(p.clone(), open));
-        if !open {
-            continue;
-        }
-        for m in hits {
-            rows.push(Item::Model(m, Kind::Normal));
-            if m.fast_tier().is_some() {
-                rows.push(Item::Model(m, Kind::Fast));
-            }
-            if m.has_daybreak_variant() {
-                rows.push(Item::Model(m, Kind::Daybreak));
+    }
+    let mut rows = Vec::new();
+    for m in main {
+        push(&mut rows, m);
+    }
+    if !more.is_empty() {
+        rows.push(Item::More(st.show_more));
+        if st.show_more {
+            for m in more {
+                push(&mut rows, m);
             }
         }
     }

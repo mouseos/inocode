@@ -8,6 +8,7 @@ import { TaskPanel } from "panel.slint";
 import { SidePanel, SidePanelState } from "side_panel.slint";
 export { SidePanelState, TerminalState, FilesState, TermRun, TermLine, TermTab, FileEntry } from "side_panel.slint";
 import { IntelligenceState, PermState, ProjectState, FullAccessDialog, PickerDemo } from "pickers.slint";
+import { CompareModal, CompareState } from "compare.slint";
 import { DiscoveryState, SettingsDialog } from "settings.slint";
 import { Tabs, TabStrip, TabHost } from "tabs.slint";
 import { MenuOverlay } from "menus.slint";
@@ -35,7 +36,8 @@ export { PromptState } from "prompts.slint";
 export { PanelState } from "panel_data.slint";
 export { SettingsPageState } from "settings_page.slint";
 export { AccountsState } from "accounts_page.slint";
-export { PickerDemo } from "pickers.slint";
+export { PickerDemo, ModelRow, RailItem, EffortRow } from "pickers.slint";
+export { CompareState, CmpRow, CmpChip } from "compare.slint";
 export { CardActions, ChatCard, CardButton } from "cards.slint";
 export { ShortcutState } from "shortcuts.slint";
 export { NavState } from "nav.slint";
@@ -266,6 +268,13 @@ export component AppWindow inherits Window {
         headroom-up => { AppState.headroom-up(); }
         headroom-down => { AppState.headroom-down(); }
         run-now => { AppState.run-discovery(); }
+    }
+
+    if CompareState.open: CompareModal {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
     }
 
     if AppState.full-confirm-open: FullAccessDialog {

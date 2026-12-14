@@ -9,6 +9,7 @@ mod chat_cmds;
 mod chat_md;
 mod client;
 mod coding;
+mod compare;
 mod debate_live;
 mod diff_rows;
 mod discovery;
@@ -63,7 +64,13 @@ fn main() {
     app.global::<AppState>()
         .set_projects(ModelRc::from(Rc::new(VecModel::<ProjectItem>::default())));
     STATE.with(|s| {
-        s.borrow_mut().prefs = discovery::load_prefs();
+        {
+            let mut st = s.borrow_mut();
+            st.prefs = discovery::load_prefs();
+            st.favorites = gui_prefs::load_favorites();
+            st.use_filter = gui_prefs::load_model_sort()
+                .filter(|u| models_enrich::SORTS.iter().any(|s| s.0 == Some(u.as_str())));
+        }
         refresh_pickers(&app, &s.borrow());
         refresh_discovery(&app, &s.borrow());
     });

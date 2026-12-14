@@ -814,6 +814,9 @@ pub struct Company {
     pub(crate) warnings: Vec<String>,
     /// The debates of the core's threads, kept across turns.
     pub(crate) debates: Arc<Debates>,
+    /// The turn's own model, shown beside the members so the lead can weigh
+    /// doing a task itself against delegating it.
+    pub(crate) lead: Option<Profile>,
 }
 
 impl Company {
@@ -836,43 +839,54 @@ impl Company {
 
     /// The members as the model reads them in the tool's description.
     fn roster(&self) -> String {
-        let mut lines = Vec::new();
-        for member in &self.members {
-            let profile = &member.profile;
-            let price = cost_text(profile);
-            let scores = if profile.quality.is_empty() {
-                "no scores".to_string()
-            } else {
-                profile
-                    .quality
-                    .iter()
-                    .map(|(use_, quality)| {
-                        match profile.ranks.iter().find(|(ranked, _, _)| ranked == use_) {
-                            Some((_, rank, of)) => {
-                                format!("{use_} {quality:.2} (rank {rank} of {of})")
-                            }
-                            None => format!("{use_} {quality:.2}"),
-                        }
-                    })
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            };
-            let speed = profile
-                .tokens_per_second
-                .map_or("speed not measured".to_string(), |speed| {
-                    format!("{speed:.0} tok/s measured")
-                });
-            let role = match profile.role.trim() {
-                "" => "no role".to_string(),
-                role => role.replace('\n', " "),
-            };
+        let mut lines: Vec<String> = self
+            .members
+            .iter()
+            .map(|member| format!("- {}", row(&member.profile)))
+            .collect();
+        if let Some(lead) = &self.lead {
             lines.push(format!(
-                "- {} | {} | {}/{} | vendor {} | {price} | {scores} | {speed}",
-                profile.name, role, profile.provider, profile.model, profile.vendor
+                "You (name | role | provider/model | vendor | cost | scores | speed): {}",
+                row(lead)
             ));
         }
         lines.join("\n")
     }
+}
+
+/// One line of the roster: name, role, model, vendor, cost, scores, speed.
+fn row(profile: &Profile) -> String {
+    let price = cost_text(profile);
+    let scores = if profile.quality.is_empty() {
+        "no scores".to_string()
+    } else {
+        profile
+            .quality
+            .iter()
+            .map(|(use_, quality)| {
+                match profile.ranks.iter().find(|(ranked, _, _)| ranked == use_) {
+                    Some((_, rank, of)) => {
+                        format!("{use_} {quality:.2} (rank {rank} of {of})")
+                    }
+                    None => format!("{use_} {quality:.2}"),
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let speed = profile
+        .tokens_per_second
+        .map_or("speed not measured".to_string(), |speed| {
+            format!("{speed:.0} tok/s measured")
+        });
+    let role = match profile.role.trim() {
+        "" => "no role".to_string(),
+        role => role.replace('\n', " "),
+    };
+    format!(
+        "{} | {} | {}/{} | vendor {} | {price} | {scores} | {speed}",
+        profile.name, role, profile.provider, profile.model, profile.vendor
+    )
 }
 
 /// The `delegate` tool, naming the members.
@@ -2373,11 +2387,44 @@ impl Core {
         if members.is_empty() && warnings.is_empty() {
             return Ok(None);
         }
+        let lead = match self.client(settings, lead) {
+            Ok(llm) => {
+                let model = lead.model.clone().unwrap_or_else(|| main.to_string());
+                let provider = lead.provider.clone().unwrap_or_default();
+                let scores = crate::catalog::scores(boards(), &model);
+                let price = match llm.billing() {
+                    "theos" => None,
+                    _ => prices()
+                        .as_ref()
+                        .and_then(|prices| crate::catalog::price(prices, &model))
+                        .map(|price| (price.input, price.output)),
+                };
+                Some(Profile {
+                    name: "you".into(),
+                    role: "the lead of this turn".into(),
+                    vendor: vendor(&model, &provider),
+                    quality: qualities(&scores),
+                    ranks: ranks(&scores),
+                    billing: llm.billing(),
+                    theos_per_request: llm.theos_rate(&model).await,
+                    tokens_per_second: store
+                        .model_speed(&model)
+                        .await
+                        .unwrap_or_default()
+                        .tokens_per_second,
+                    provider,
+                    model,
+                    price,
+                })
+            }
+            Err(_) => None,
+        };
         Ok(Some(Arc::new(Company {
             members,
             max_budget: config.max_budget(),
             warnings,
             debates: self.debates.clone(),
+            lead,
         })))
     }
 
@@ -2941,6 +2988,25 @@ description: project a
         assert_eq!(
             ranks(&[score(9, 40), score(4, 120), score(0, 5)]),
             [("coding", 4, 120)]
+        );
+    }
+
+    #[test]
+    fn the_lead_reads_its_own_cost_and_scores_below_the_members() {
+        let mut lead = profile("you", "v", None, Some(0.5));
+        lead.billing = "theos";
+        lead.theos_per_request = Some("0".into());
+        let company = Company {
+            members: Vec::new(),
+            max_budget: 1,
+            warnings: Vec::new(),
+            debates: Default::default(),
+            lead: Some(lead),
+        };
+        assert_eq!(
+            company.roster(),
+            "You (name | role | provider/model | vendor | cost | scores | speed): \
+             you | no role | p/you | vendor v | free | coding 0.50 | speed not measured"
         );
     }
 
