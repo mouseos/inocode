@@ -589,6 +589,36 @@ fn names_are_made_acceptable_and_results_rendered() {
     );
 }
 
+#[test]
+fn an_image_a_tool_returns_is_shown_to_the_model() {
+    use base64::Engine;
+    let dir = tempfile::tempdir().expect("dir");
+    let mut png = Vec::new();
+    image::DynamicImage::new_rgb8(4, 3)
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .expect("png");
+    let data = base64::engine::general_purpose::STANDARD.encode(&png);
+    let result = json!({"content": [
+        {"type": "text", "text": "The page"},
+        {"type": "image", "data": data, "mimeType": "image/png"},
+        {"type": "image", "data": "AAAA", "mimeType": "image/png"}]});
+    let (text, images) = render_showing(&result, Some(dir.path())).expect("rendered");
+    assert_eq!(images.len(), 1);
+    assert_eq!((images[0].width, images[0].height), (4, 3));
+    assert!(std::path::Path::new(&images[0].path).starts_with(dir.path()));
+    assert_eq!(
+        text,
+        "The page\nImage tool result: 4×3 pixels; shown at 4×3.\n(image of type image/png not shown)"
+    );
+    assert_eq!(
+        render(&result),
+        Ok(
+            "The page\n(image of type image/png not shown)\n(image of type image/png not shown)"
+                .into()
+        )
+    );
+}
+
 /// A stdio server in Python with `add` and `crash`, which ends the
 /// server without answering.
 const CRASHING_SERVER: &str = r#"

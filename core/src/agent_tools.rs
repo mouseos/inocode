@@ -323,15 +323,25 @@ pub(crate) async fn run(context: &Context<'_>, name: &str, arguments: &str) -> O
             })
         }
         _ => {
-            mcp::call(
+            let images = context
+                .store
+                .files_folder()
+                .join("images")
+                .join(format!("thread-{}", context.session.0));
+            mcp::call_showing(
                 context.store,
                 context.folder,
                 name,
                 arguments,
                 context.cancel.clone(),
                 asking(context),
+                Some(&images),
             )
             .await?
+            .map(|(text, images)| {
+                context.shown.lock().expect("shown lock").extend(images);
+                text
+            })
         }
     };
     Some(answer.map_or_else(|message| (message, true), |text| (text, false)))

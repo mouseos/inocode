@@ -903,9 +903,30 @@ pub(crate) async fn call(
     cancel: tokio::sync::watch::Receiver<bool>,
     asking: Option<Asking<'_>>,
 ) -> Option<Result<String, String>> {
+    call_showing(store, project, name, arguments, cancel, asking, None)
+        .await
+        .map(|answer| answer.map(|(text, _)| text))
+}
+
+/// [`call`], with the images of the result saved in `images` and given
+/// back to be shown to the model; without `images` they are only named.
+pub(crate) async fn call_showing(
+    store: &Store,
+    project: Option<&Path>,
+    name: &str,
+    arguments: &str,
+    cancel: tokio::sync::watch::Receiver<bool>,
+    asking: Option<Asking<'_>>,
+    images: Option<&Path>,
+) -> Option<Result<(String, Vec<crate::conversation::Image>), String>> {
     let trusted = folder_trusted(store, project);
     if name == SEARCH {
-        return Some(loaded_in(store, project).await.search(arguments, trusted));
+        return Some(
+            loaded_in(store, project)
+                .await
+                .search(arguments, trusted)
+                .map(|text| (text, Vec::new())),
+        );
     }
     if !name.starts_with(PREFIX) {
         return None;
@@ -933,12 +954,12 @@ pub(crate) async fn call(
         name: tool,
         asking: asking.as_ref(),
     };
-    let answer = call.run(&arguments, &cancel).await;
+    let answer = call.run_showing(&arguments, &cancel, images).await;
     let answer = match slot.source.as_ref().and_then(Source::link) {
         Some(link) if link.browser => {
             let mark = |text: String| crate::plugin_host::mark_untrusted(&text, &link.id);
             match answer {
-                Ok(text) => Ok(mark(text)),
+                Ok((text, shown)) => Ok((mark(text), shown)),
                 Err(Fault::Other(text)) => Err(Fault::Other(mark(text))),
                 other => other,
             }
@@ -959,7 +980,7 @@ pub(crate) async fn call(
             connection: &connection,
             ..call
         }
-        .run(&arguments, &cancel)
+        .run_showing(&arguments, &cancel, images)
         .await
         .map_err(|fault| fault.to_string()),
         Ok(_) => Err(format!(
@@ -1002,9 +1023,21 @@ impl Call<'_> {
         arguments: &Value,
         cancel: &tokio::sync::watch::Receiver<bool>,
     ) -> Result<String, Fault> {
+        self.run_showing(arguments, cancel, None)
+            .await
+            .map(|(text, _)| text)
+    }
+
+    /// [`Self::run`], with the result's images saved in `images` and given back.
+    async fn run_showing(
+        &self,
+        arguments: &Value,
+        cancel: &tokio::sync::watch::Receiver<bool>,
+        images: Option<&Path>,
+    ) -> Result<(String, Vec<crate::conversation::Image>), Fault> {
         let params = json!({"name": self.name, "arguments": arguments});
         let result = self.result(params, cancel).await?;
-        render(&result).map_err(Fault::Other)
+        render_showing(&result, images).map_err(Fault::Other)
     }
 
     /// What the request is about, as the person's events name it.
@@ -2602,6 +2635,17 @@ pub(crate) fn tool_name(server: &str, tool: &str) -> String {
 /// A tool result as text for the model; an error when the server says the
 /// tool failed. Content the model cannot be shown here is named instead.
 fn render(result: &Value) -> Result<String, String> {
+    render_showing(result, None).map(|(text, _)| text)
+}
+
+/// [`render`], with the images saved in `images` and given back to be shown
+/// to the model (MCP's `image` content: base64 `data` and its `mimeType`).
+/// An image that cannot be read, or without `images`, is named instead.
+fn render_showing(
+    result: &Value,
+    images: Option<&Path>,
+) -> Result<(String, Vec<crate::conversation::Image>), String> {
+    let mut shown = Vec::new();
     let text_of = |value: &Value, key: &str| {
         value
             .get(key)
@@ -2619,8 +2663,18 @@ fn render(result: &Value) -> Result<String, String> {
         let kind = text_of(item, "type");
         parts.push(match kind.as_str() {
             "text" => text_of(item, "text"),
-            "image" | "audio" => {
-                format!("({kind} of type {} not shown)", text_of(item, "mimeType"))
+            "image" => {
+                let mime = text_of(item, "mimeType");
+                match images.and_then(|folder| image_for_model(item, folder)) {
+                    Some((image, line)) => {
+                        shown.push(image);
+                        line
+                    }
+                    None => format!("(image of type {mime} not shown)"),
+                }
+            }
+            "audio" => {
+                format!("(audio of type {} not shown)", text_of(item, "mimeType"))
             }
             "resource_link" => format!(
                 "(resource {}: {})",
@@ -2645,8 +2699,21 @@ fn render(result: &Value) -> Result<String, String> {
     let text = parts.join("\n");
     match result.get("isError").and_then(Value::as_bool) {
         Some(true) => Err(text),
-        _ => Ok(text),
+        _ => Ok((text, shown)),
     }
+}
+
+/// An `image` content item saved in `folder` for the model, with the line
+/// that names it; `None` when its data is not an image this can read.
+fn image_for_model(item: &Value, folder: &Path) -> Option<(crate::conversation::Image, String)> {
+    use base64::Engine;
+    let data = item.get("data").and_then(Value::as_str)?;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .ok()?;
+    let format = image::guess_format(&bytes).ok()?;
+    let picture = image::load_from_memory_with_format(&bytes, format).ok()?;
+    crate::picture::prepare(&picture, format, None, folder, "tool result").ok()
 }
 
 fn connect(server: &str, settings: &ServerConfig) -> Result<Connection, String> {
