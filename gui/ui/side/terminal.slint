@@ -10,6 +10,9 @@ export struct TermRun {
     has-bg: bool,
     inverse: bool,
     bold: bool,
+    // The first cell and how many cells the run covers
+    col: int,
+    cells: int,
 }
 
 export struct TermLine {
@@ -34,7 +37,8 @@ export global TerminalState {
     // Text the user typed or an input method committed; and whether a key's text is such text.
     callback type-text(string);
     pure callback is-text(string) -> bool;
-    callback viewport(length, length);
+    // The size of the view and the width of one cell (Consolas at the size the lines use)
+    callback viewport(length, length, length);
     // Lines to scroll back (positive) or forward; rows selected with the mouse; copy and paste.
     callback scroll(int);
     callback sel-start(int);
@@ -94,9 +98,19 @@ export component TerminalView inherits Rectangle {
         body := Rectangle {
             vertical-stretch: 1;
             clip: true;
-            changed width => { TerminalState.viewport(self.width, self.height); }
-            changed height => { TerminalState.viewport(self.width, self.height); }
-            init => { TerminalState.viewport(self.width, self.height); ti.focus(); }
+            // One cell is the measured width of the font's digits, so the columns the shell is told
+            // are the columns drawn.
+            measure := Text {
+                visible: false;
+                text: "0000000000";
+                font-family: "Consolas";
+                font-size: 12px;
+            }
+            property <length> cell-w: measure.preferred-width / 10;
+            changed width => { TerminalState.viewport(self.width, self.height, self.cell-w); }
+            changed height => { TerminalState.viewport(self.width, self.height, self.cell-w); }
+            changed cell-w => { TerminalState.viewport(self.width, self.height, self.cell-w); }
+            init => { TerminalState.viewport(self.width, self.height, self.cell-w); ti.focus(); }
             input := FocusScope {
                 // Keys that are not text (Enter, arrows, Tab, Ctrl/Alt combinations) go to the terminal here.
                 // Text goes on to the small text field below, so an input method (Japanese) can compose
@@ -148,19 +162,19 @@ export component TerminalView inherits Rectangle {
                     for line in TerminalState.lines: Rectangle {
                         height: 17px;
                         background: line.selected ? Theme.selected : transparent;
-                        HorizontalLayout {
-                            alignment: start;
-                            for r in line.runs: Rectangle {
-                                width: t.preferred-width;
-                                background: r.inverse ? (r.has-fg ? r.fg : Theme.fg) : (r.has-bg ? r.bg : transparent);
-                                t := Text {
-                                    text: r.text;
-                                    font-family: "Consolas";
-                                    font-size: 12px;
-                                    font-weight: r.bold ? 700 : 400;
-                                    color: r.inverse ? (r.has-bg ? r.bg : Theme.surface) : (r.has-fg ? r.fg : Theme.fg);
-                                    vertical-alignment: center;
-                                }
+                        for r in line.runs: Rectangle {
+                            x: r.col * body.cell-w;
+                            width: r.cells * body.cell-w;
+                            background: r.inverse ? (r.has-fg ? r.fg : Theme.fg) : (r.has-bg ? r.bg : transparent);
+                            Text {
+                                width: parent.width;
+                                text: r.text;
+                                font-family: "Consolas";
+                                font-size: 12px;
+                                font-weight: r.bold ? 700 : 400;
+                                color: r.inverse ? (r.has-bg ? r.bg : Theme.surface) : (r.has-fg ? r.fg : Theme.fg);
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
                             }
                         }
                     }

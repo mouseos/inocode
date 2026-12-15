@@ -11,7 +11,6 @@ use slint::{Color, ComponentHandle, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-const CELL_W: f32 = 7.3;
 const CELL_H: f32 = 17.0;
 
 struct Term {
@@ -23,6 +22,9 @@ struct Term {
     offset: usize,
     /// The selected rows of the view (from, to), in either order.
     sel: Option<(usize, usize)>,
+    /// Whether the size was sent once the terminal ran. A resize sent while the spawn is still
+    /// under way finds no terminal, and the shell would go on at the spawn's size.
+    sized: bool,
 }
 
 struct Terminals {
@@ -197,9 +199,12 @@ pub fn install(app: &AppWindow, host: &Host) {
     let h = host.clone();
     state.on_paste(move || paste(&h));
     let (weak, h) = (app.as_weak(), host.clone());
-    state.on_viewport(move |w, hgt| {
+    state.on_viewport(move |w, hgt, cell_w| {
         let Some(app) = weak.upgrade() else { return };
-        let cols = (((w - 16.0) / CELL_W) as usize).max(10);
+        if cell_w <= 0.0 {
+            return;
+        }
+        let cols = (((w - 16.0) / cell_w) as usize).max(10);
         let rows = (((hgt - 12.0) / CELL_H) as usize).max(3);
         let changed = TERMS.with(|t| {
             let mut t = t.borrow_mut();
@@ -270,6 +275,7 @@ fn spawn(app: &AppWindow, host: &Host) {
             exited: false,
             offset: 0,
             sel: None,
+            sized: false,
         });
         t.current = t.list.len() - 1;
         (t.list[t.current].handle.clone(), cols, rows)
@@ -429,18 +435,30 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
                     .unwrap_or(""),
             );
             let mut reply = Vec::new();
+            let mut size = None;
             let known = TERMS.with(|t| {
                 let mut t = t.borrow_mut();
                 match t.list.iter_mut().find(|x| x.handle == handle) {
                     Some(term) => {
                         term.screen.feed(&data);
                         reply = std::mem::take(&mut term.screen.replies);
+                        if !term.sized {
+                            term.sized = true;
+                            size = Some((term.screen.rows, term.screen.cols));
+                        }
                         true
                     }
                     None => false,
                 }
             });
             if known {
+                if let Some((rows, cols)) = size {
+                    host.rpc(
+                        "term.resize",
+                        "process/resizePty",
+                        json!({ "processHandle": handle, "size": { "rows": rows, "cols": cols } }),
+                    );
+                }
                 if !reply.is_empty() {
                     host.rpc(
                         "term.write",
@@ -485,6 +503,8 @@ fn run(r: &Run) -> TermRun {
         has_bg: r.style.bg.is_some(),
         inverse: r.style.inverse,
         bold: r.style.bold,
+        col: r.col as i32,
+        cells: r.cells as i32,
     }
 }
 

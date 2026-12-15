@@ -27,10 +27,14 @@ const BLANK: Cell = Cell {
     tail: false,
 };
 
+/// Text of one style, drawn from the cell `col` over `cells` cells. A wide character is a run of
+/// its own, so that the view puts every character on its cell whatever its font's width.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Run {
     pub text: String,
     pub style: Style,
+    pub col: usize,
+    pub cells: usize,
 }
 
 #[derive(Clone, Debug)]
@@ -546,26 +550,31 @@ impl Screen {
                 end = end.max(self.cx + 1);
             }
             let mut runs: Vec<Run> = Vec::new();
+            // Whether the last run may take more characters: not a wide one, not the cursor.
+            let mut open = false;
             for (x, cell) in row.iter().enumerate().take(end) {
                 if cell.tail {
                     continue;
                 }
                 let mut style = cell.style;
+                let cells = if row.get(x + 1).is_some_and(|next| next.tail) { 2 } else { 1 };
+                let alone = cells == 2 || (show_cursor && x == self.cx);
                 if show_cursor && x == self.cx {
                     style.inverse = !style.inverse;
-                    runs.push(Run {
-                        text: cell.ch.to_string(),
-                        style,
-                    });
-                    continue;
                 }
                 match runs.last_mut() {
-                    Some(r) if r.style == style => r.text.push(cell.ch),
+                    Some(r) if open && !alone && r.style == style => {
+                        r.text.push(cell.ch);
+                        r.cells += 1;
+                    }
                     _ => runs.push(Run {
                         text: cell.ch.to_string(),
                         style,
+                        col: x,
+                        cells,
                     }),
                 }
+                open = !alone;
             }
             out.push(runs);
         }
@@ -629,6 +638,26 @@ mod tests {
         let runs = &s.lines()[0];
         assert_eq!(runs.len(), 3);
         assert_eq!(runs[1].style.fg, Some(0xcd3131));
+    }
+
+    #[test]
+    fn every_run_knows_its_cells_and_a_wide_character_stands_alone() {
+        let mut s = Screen::new(12, 1);
+        s.feed("ab\u{3042}\u{3044}cd".as_bytes());
+        s.cursor_visible = false;
+        let runs: Vec<(String, usize, usize)> = s.lines()[0]
+            .iter()
+            .map(|r| (r.text.clone(), r.col, r.cells))
+            .collect();
+        assert_eq!(
+            runs,
+            vec![
+                ("ab".to_string(), 0, 2),
+                ("\u{3042}".to_string(), 2, 2),
+                ("\u{3044}".to_string(), 4, 2),
+                ("cd".to_string(), 6, 2),
+            ]
+        );
     }
 
     #[test]
