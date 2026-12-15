@@ -603,6 +603,7 @@ pub fn history_from_thread(thread: &Value) -> Vec<Msg> {
                         detail: String::new(),
                         turn_id: turn_id.clone(),
                         item_index,
+                        stats: String::new(),
                     });
                 }
                 Some("agentMessage") => {
@@ -618,6 +619,7 @@ pub fn history_from_thread(thread: &Value) -> Vec<Msg> {
                         detail: String::new(),
                         turn_id: turn_id.clone(),
                         item_index,
+                        stats: String::new(),
                     });
                 }
                 _ => {
@@ -629,6 +631,7 @@ pub fn history_from_thread(thread: &Value) -> Vec<Msg> {
                             detail: tool_detail(&item),
                             turn_id: turn_id.clone(),
                             item_index,
+                            stats: String::new(),
                         });
                     }
                 }

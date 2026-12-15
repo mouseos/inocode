@@ -67,6 +67,8 @@ export struct Message {
     card: ChatCard,
     // A debate between two models (role "debate"): their speeches in turn
     debate: Debate,
+    // An answer's output tokens and speed ("81 トークン · 45 tok/s"), when known
+    stats: string,
 }
 
 // チャット画面の状態とコールバックをここに集約する。Rust は app.global::<AppState>() で触り、

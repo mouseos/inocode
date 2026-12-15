@@ -22,6 +22,8 @@ pub struct Msg {
     /// what inocode/messages/resolve takes to name the message.
     pub turn_id: String,
     pub item_index: i32,
+    /// An answer's output tokens and speed ("81 トークン · 45 tok/s"); empty when not known.
+    pub stats: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -341,6 +343,8 @@ pub enum Event {
         detail: String,
     },
     TurnStarted,
+    /// The output tokens and speed of the answer just stored, for the answer on the screen.
+    AnswerStats(String),
     TurnDone {
         interrupted: bool,
     },

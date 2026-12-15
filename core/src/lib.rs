@@ -1430,6 +1430,41 @@ impl Core {
         store.page(thread, before, limit).await
     }
 
+    /// For each of `messages` of `thread`: an answer's output tokens and
+    /// tokens per second (`usage_log::speed`) as `{output, tokensPerSecond}`,
+    /// `None` for other messages and for an answer no logged request wrote
+    /// (docs/evidence/answer-speed.md).
+    pub async fn answer_stats(
+        &self,
+        thread: SessionId,
+        messages: &[StoredMessage],
+    ) -> Result<Vec<Option<Value>>, ErrorInfo> {
+        let answers: Vec<i64> = messages
+            .iter()
+            .filter(|stored| matches!(stored.message.body, conversation::Body::Assistant { .. }))
+            .map(|stored| stored.created)
+            .collect();
+        let mut found = self
+            .store()?
+            .answer_requests(thread, answers)
+            .await?
+            .into_iter();
+        Ok(messages
+            .iter()
+            .map(|stored| {
+                if !matches!(stored.message.body, conversation::Body::Assistant { .. }) {
+                    return None;
+                }
+                let row = found.next().flatten()?;
+                let output = row.output.filter(|output| *output > 0)?;
+                Some(json!({
+                    "output": output,
+                    "tokensPerSecond": usage_log::speed(&row),
+                }))
+            })
+            .collect())
+    }
+
     /// Sets the goal of `thread`, replacing any earlier one; the turns from
     /// now on keep going until the checker finds it achieved or impossible,
     /// or a limit stops it (docs/evidence/goal-command.md).

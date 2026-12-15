@@ -205,7 +205,7 @@ pub(crate) fn install(app: &AppWindow) {
             let mut rows: Vec<client::Msg> = Vec::new();
             let mut push = |role: &str, text: String, detail: String| {
                 let id = format!("m{}", rows.len());
-                rows.push(client::Msg { id, role: role.into(), text, detail, turn_id: String::new(), item_index: 0 });
+                rows.push(client::Msg { id, role: role.into(), text, detail, turn_id: String::new(), item_index: 0, stats: String::new() });
             };
             for i in 0..n {
                 push("user", format!("{}番目の質問です。{}", i + 1, if i % 4 == 0 { "とても長い依頼の文章が、折り返して何行にもなるときの高さを見るために、同じ文を何度も書きます。".repeat(6) } else { String::new() }), String::new());
@@ -236,7 +236,7 @@ pub(crate) fn install(app: &AppWindow) {
             let Some(app) = weak.upgrade() else { return };
             let first = app.global::<AppState>().get_messages().row_data(0);
             let Some(first) = first else { return };
-            let rows = vec![client::Msg { id: "m0".into(), role: "user".into(), text: first.text.to_string(), detail: String::new(), turn_id: String::new(), item_index: 0 }];
+            let rows = vec![client::Msg { id: "m0".into(), role: "user".into(), text: first.text.to_string(), detail: String::new(), turn_id: String::new(), item_index: 0, stats: String::new() }];
             STATE.with(|s| crate::events::apply(&app, s, client::Event::History(rows)));
             crate::view::messages_with(&app, |m| {
                 crate::view::push(m, "", "assistant", "まずプロジェクトの既存ノートを確認し、そのうえで各ランタイムの公式ドキュメントを当たります。");

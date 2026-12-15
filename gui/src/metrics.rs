@@ -43,6 +43,15 @@ fn estimate(text: &str) -> f64 {
         .sum()
 }
 
+/// The line under one answer: its output tokens and, when known, its speed.
+pub(crate) fn answer_label(output: i64, per_second: Option<f64>) -> String {
+    let mut text = format!("{} トークン", fmt_int(output));
+    if let Some(rate) = per_second.filter(|rate| *rate > 0.0) {
+        text.push_str(&format!(" · {} tok/s", rate.round() as i64));
+    }
+    text
+}
+
 fn fmt_int(n: i64) -> String {
     let s = n.abs().to_string();
     let mut out = String::new();

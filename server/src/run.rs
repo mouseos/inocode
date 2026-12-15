@@ -257,6 +257,9 @@ async fn turn(connection: &mut Connection, thread: i64, request: &Request) -> io
         .map_err(io::Error::other)?;
     let mut answers = TURN;
     let mut last_answer = String::new();
+    // The output tokens and speed of the turn's latest request, and of the answer it wrote.
+    let mut pending_stats: Option<String> = None;
+    let mut last_stats: Option<String> = None;
     let mut stdout = io::stdout();
     loop {
         let (from, event): (u64, Value) =
@@ -286,9 +289,24 @@ async fn turn(connection: &mut Connection, thread: i64, request: &Request) -> io
             }
         }
         match event["event"].as_str().unwrap_or_default() {
+            "usage" => {
+                let tokens = &event["tokens"];
+                if tokens["purpose"] == "turn" {
+                    pending_stats = tokens["output"]
+                        .as_u64()
+                        .filter(|output| *output > 0)
+                        .map(|output| answer_stats(output, tokens["output_per_second"].as_f64()));
+                }
+            }
             "message" => {
-                if let Some(text) = assistant_text(&event["message"]["message"]["body"]) {
+                let body = &event["message"]["message"]["body"];
+                let stats = match body["role"] == "assistant" {
+                    true => pending_stats.take(),
+                    false => None,
+                };
+                if let Some(text) = assistant_text(body) {
                     last_answer = text;
+                    last_stats = stats;
                 }
             }
             "elicitation" => {
@@ -316,6 +334,9 @@ async fn turn(connection: &mut Connection, thread: i64, request: &Request) -> io
             "completed" => {
                 if !request.json {
                     writeln!(stdout, "{last_answer}")?;
+                    if let Some(stats) = &last_stats {
+                        eprintln!("({stats})");
+                    }
                     if let Some(questions) = event["questions"].as_array() {
                         for question in questions {
                             eprintln!("question left for the person: {question}");
@@ -335,6 +356,15 @@ async fn turn(connection: &mut Connection, thread: i64, request: &Request) -> io
             "cancelled" => return Ok(Ended::Stopped("the turn was cancelled".to_string())),
             _ => {}
         }
+    }
+}
+
+/// The line for one answer, as the GUI writes it under the answer: its output tokens and, when
+/// known, its speed.
+fn answer_stats(output: u64, per_second: Option<f64>) -> String {
+    match per_second.filter(|rate| *rate > 0.0) {
+        Some(rate) => format!("{output} トークン · {} tok/s", rate.round() as u64),
+        None => format!("{output} トークン"),
     }
 }
 

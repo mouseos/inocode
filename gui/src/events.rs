@@ -170,6 +170,7 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
                          detail,
                          turn_id,
                          item_index,
+                         stats,
                      }| {
                         let blocks = if role == "assistant" {
                             crate::chat_md::blocks_of(&text)
@@ -184,6 +185,7 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
                             blocks,
                             turn_id: turn_id.into(),
                             item_index,
+                            stats: stats.into(),
                             ..Default::default()
                         };
                         crate::reply::decorate(&mut m);
@@ -198,6 +200,20 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             crate::chat_actions::after_history(app);
             crate::reply::number_all(app);
             crate::thread_stats::refresh(app);
+        }
+        Event::AnswerStats(label) => {
+            crate::stream::flush(app);
+            messages_with(app, |model| {
+                let last = (0..model.row_count())
+                    .rev()
+                    .find(|&i| model.row_data(i).is_some_and(|m| m.role == "assistant"));
+                if let Some(i) = last {
+                    if let Some(mut m) = model.row_data(i) {
+                        m.stats = label.as_str().into();
+                        model.set_row_data(i, m);
+                    }
+                }
+            });
         }
         Event::AssistantStart => {
             // The answer before is final now; a new one starts.

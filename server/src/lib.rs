@@ -2320,12 +2320,18 @@ async fn read_thread(request: &Request, core: &Core) -> Result<Value, ErrorInfo>
                 )
             })?,
     };
-    let messages: Vec<Value> = core
-        .read_thread(thread, before, limit as usize)
-        .await?
+    let stored = core.read_thread(thread, before, limit as usize).await?;
+    let answers = core.answer_stats(thread, &stored).await?;
+    let messages: Vec<Value> = stored
         .into_iter()
-        .map(|stored| {
-            json!({ "seq": stored.seq, "created": stored.created, "message": stored.message })
+        .zip(answers)
+        .map(|(stored, answer)| {
+            let mut message =
+                json!({ "seq": stored.seq, "created": stored.created, "message": stored.message });
+            if let Some(answer) = answer {
+                message["answer"] = answer;
+            }
+            message
         })
         .collect();
     Ok(json!({ "messages": messages, "imported": core.thread_import(thread).await? }))

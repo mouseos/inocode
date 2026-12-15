@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use rusqlite::params;
+use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
 
 use crate::store::{store_error, SessionId, Store};
@@ -150,6 +150,51 @@ impl Store {
                 })
                 .map_err(store_error)?;
             rows.collect::<Result<Vec<_>, _>>().map_err(store_error)
+        })
+        .await
+    }
+
+    /// The request that wrote each answer of `session` stored at the times
+    /// `created`: the latest request of a turn sent after the message before
+    /// the answer was stored and before the answer was (requests are not tied
+    /// to messages when logged; docs/evidence/answer-speed.md).
+    pub(crate) async fn answer_requests(
+        &self,
+        session: SessionId,
+        created: Vec<i64>,
+    ) -> Result<Vec<Option<Row>>, ErrorInfo> {
+        self.read(Duration::from_secs(30), move |db| {
+            let mut statement = db
+                .prepare_cached(
+                    "SELECT at, output, first_output_ms, duration_ms, outcome FROM requests
+                     WHERE session_id = ?1 AND purpose = 'turn' AND at < ?2
+                       AND at > (SELECT COALESCE(MAX(created), 0) FROM messages
+                                 WHERE session_id = ?1 AND created < ?2)
+                     ORDER BY at DESC LIMIT 1",
+                )
+                .map_err(store_error)?;
+            created
+                .into_iter()
+                .map(|created| {
+                    statement
+                        .query_row(params![session.0, created], |row| {
+                            Ok(Row {
+                                at: row.get(0)?,
+                                session: Some(session.0),
+                                provider: String::new(),
+                                model: String::new(),
+                                input: None,
+                                output: row.get(1)?,
+                                cached: None,
+                                first_output_ms: row.get(2)?,
+                                duration_ms: row.get(3)?,
+                                outcome: row.get(4)?,
+                            })
+                        })
+                        .optional()
+                        .map_err(store_error)
+                })
+                .collect()
         })
         .await
     }
@@ -327,6 +372,63 @@ mod tests {
             duration_ms: duration,
             outcome: "completed",
         }
+    }
+
+    #[tokio::test]
+    async fn each_answer_finds_the_request_that_wrote_it() {
+        use crate::conversation::{AssistantPart, Body, Message, Origin, Speaker, StopReason};
+        let said = |id: &str, person: bool| Message {
+            id: id.into(),
+            body: match person {
+                true => Body::User {
+                    from: Speaker::Person,
+                    parts: vec![id.into()],
+                    images: Vec::new(),
+                },
+                false => Body::Assistant {
+                    origin: Origin {
+                        format: crate::ProviderKind::Anthropic,
+                        model: "m".into(),
+                    },
+                    stop: StopReason::Completed,
+                    parts: vec![AssistantPart::Text { text: id.into() }],
+                },
+            },
+        };
+        let pause = || tokio::time::sleep(std::time::Duration::from_millis(20));
+        let dir = tempfile::tempdir().expect("dir");
+        let store = Store::open(dir.path().join("inocode.db"))
+            .await
+            .expect("store");
+        let session = store.start_session(None, "t").await.expect("session");
+        store.append(session, vec![said("hi", true)]).await.expect("q");
+        pause().await;
+        let sent = crate::store::now() as u64;
+        // A failed try, then the request that answered: the latest one counts.
+        let mut failed = record("m", sent, 0, None, 10);
+        failed.outcome = "failed";
+        store
+            .log_requests(session, &[failed, record("m", sent + 1, 100, Some(500), 1_500)])
+            .await
+            .expect("log");
+        pause().await;
+        store.append(session, vec![said("answer", false)]).await.expect("a");
+        pause().await;
+        // An answer with no logged request since the message before it.
+        store.append(session, vec![said("again", true)]).await.expect("q2");
+        pause().await;
+        store.append(session, vec![said("unlogged", false)]).await.expect("a2");
+
+        let page = store.page(session, None, 10).await.expect("page");
+        let created: Vec<i64> = page.iter().map(|stored| stored.created).collect();
+        let found = store
+            .answer_requests(session, vec![created[1], created[3]])
+            .await
+            .expect("found");
+        let first = found[0].as_ref().expect("the answer's request");
+        assert_eq!(first.output, Some(100));
+        assert_eq!(speed(first), Some(100.0));
+        assert!(found[1].is_none());
     }
 
     #[tokio::test]

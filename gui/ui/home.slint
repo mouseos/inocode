@@ -573,8 +573,15 @@ component ChatView inherits Rectangle {
                         last: mi == root.messages.length - 1;
                         toggle-select => { select-mode = !select-mode; }
                     }
-                    // Tokens and speed of the turn, under the last answer.
-                    if mi == root.messages.length - 1 && m.role == "assistant" && MetricsState.text != "": Text {
+                    // Tokens and speed of each answer, under it.
+                    if m.role == "assistant" && m.stats != "": Text {
+                        text: m.stats;
+                        color: Theme.fg-tertiary;
+                        font-size: 11px;
+                        horizontal-alignment: right;
+                    }
+                    // Tokens and speed of the running turn, under the answer that is coming in.
+                    if AppState.busy && mi == root.messages.length - 1 && m.role == "assistant" && m.stats == "" && MetricsState.text != "": Text {
                         text: MetricsState.text;
                         color: Theme.fg-tertiary;
                         font-size: 11px;

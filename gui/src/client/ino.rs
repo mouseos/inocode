@@ -281,6 +281,7 @@ pub(super) fn history(messages: &Value) -> Vec<Msg> {
             detail,
             turn_id: seq.to_string(),
             item_index: 0,
+            stats: String::new(),
         };
         match body.get("role").and_then(Value::as_str) {
             Some("user") if body.get("from").and_then(Value::as_str) == Some("person") => {
@@ -360,6 +361,21 @@ pub(super) fn history(messages: &Value) -> Vec<Msg> {
                 }
                 if !text.trim().is_empty() {
                     out.push(row(format!("m{seq}"), "assistant", text, String::new()));
+                }
+                // The answer's tokens and speed go under its last text.
+                if let Some(answer) = item.get("answer") {
+                    let output = answer.get("output").and_then(Value::as_i64).unwrap_or(0);
+                    let last = out
+                        .iter_mut()
+                        .rev()
+                        .take_while(|m| m.turn_id == seq.to_string())
+                        .find(|m| m.role == "assistant");
+                    if let (Some(last), true) = (last, output > 0) {
+                        last.stats = crate::metrics::answer_label(
+                            output,
+                            answer.get("tokensPerSecond").and_then(Value::as_f64),
+                        );
+                    }
                 }
             }
             Some("tool_result") => {
@@ -453,6 +469,8 @@ struct Session<'a, F: Fn(Event)> {
     /// The request id of this client's own turn/start, until its turn is seen starting.
     own: Option<u64>,
     assistant_open: bool,
+    /// The output tokens and speed of the turn's latest request, for the answer it wrote.
+    pending_answer: Option<String>,
     thinking: Option<String>,
     think_count: u32,
     calls: HashMap<String, (String, String)>,
@@ -1409,6 +1427,22 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     Some("assistant") => {
                         self.end_thinking();
                         self.assistant_open = false;
+                        let pending = self.pending_answer.take();
+                        let wrote = body
+                            .get("parts")
+                            .and_then(Value::as_array)
+                            .into_iter()
+                            .flatten()
+                            .any(|part| {
+                                part.get("type").and_then(Value::as_str) == Some("text")
+                                    && part
+                                        .get("text")
+                                        .and_then(Value::as_str)
+                                        .is_some_and(|text| !text.trim().is_empty())
+                            });
+                        if let Some(label) = pending.filter(|_| wrote) {
+                            self.emit(Event::AnswerStats(label));
+                        }
                         for part in body
                             .get("parts")
                             .and_then(Value::as_array)
@@ -1505,6 +1539,18 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     last_total: n("/input") + n("/output"),
                     last_output: n("/output"),
                 });
+                if t.get("purpose").and_then(Value::as_str) == Some("turn") {
+                    self.pending_answer = t
+                        .get("output")
+                        .and_then(Value::as_i64)
+                        .filter(|output| *output > 0)
+                        .map(|output| {
+                            crate::metrics::answer_label(
+                                output,
+                                t.get("output_per_second").and_then(Value::as_f64),
+                            )
+                        });
+                }
             }
             "title_updated" => {
                 let title = v
@@ -1892,6 +1938,7 @@ pub(super) fn supervise(rx: Receiver<Command>, on_event: impl Fn(Event)) {
                     live: false,
                     own: None,
                     assistant_open: false,
+                    pending_answer: None,
                     thinking: None,
                     think_count: 0,
                     calls: HashMap::new(),
