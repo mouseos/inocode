@@ -1197,6 +1197,20 @@ pub(crate) async fn remove(
     secrets: bool,
 ) -> Result<(), String> {
     let root = folder(store);
+    installed_id(&root, plugin)?;
+    // Its servers are stopped first: Windows does not delete the files of a
+    // running program. Turned off, they do not start again meanwhile.
+    let (folder, id) = (root.clone(), plugin.to_string());
+    tokio::task::spawn_blocking(move || {
+        let mut off = disabled(&folder);
+        match off.insert(id) {
+            true => write_disabled(&folder, &off),
+            false => Ok(()),
+        }
+    })
+    .await
+    .map_err(|error| error.to_string())??;
+    store.forget_mcp().await;
     let id = plugin.to_string();
     tokio::task::spawn_blocking(move || remove_in(&root, &id, data, secrets))
         .await
@@ -1205,11 +1219,32 @@ pub(crate) async fn remove(
     Ok(())
 }
 
+/// How long the removal waits for the plugin's stopped processes to end.
+const STOP_WAIT: Duration = Duration::from_secs(10);
+
+/// Deletes `target`, trying again while a program in it that is being
+/// stopped still holds its files (Windows refuses with "access denied" or
+/// "in use"), for up to [`STOP_WAIT`].
+fn delete_folder(target: &Path) -> Result<(), String> {
+    let started = std::time::Instant::now();
+    loop {
+        match std::fs::remove_dir_all(target) {
+            Ok(()) => return Ok(()),
+            Err(error)
+                if matches!(error.raw_os_error(), Some(5 | 32) if cfg!(windows))
+                    && started.elapsed() < STOP_WAIT =>
+            {
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            Err(error) => return Err(format!("cannot delete {}: {error}", target.display())),
+        }
+    }
+}
+
 fn remove_in(root: &Path, plugin: &str, data: bool, secrets: bool) -> Result<(), String> {
     let (name, catalog) = installed_id(root, plugin)?;
     let target = installed_at(root, catalog, name);
-    std::fs::remove_dir_all(&target)
-        .map_err(|error| format!("cannot delete {}: {error}", target.display()))?;
+    delete_folder(&target)?;
     let kept = data_at(root, catalog, name);
     crate::plugin_host::forget(root, plugin, Some(&kept), data, secrets)?;
     let mut off = disabled(root);
@@ -1914,6 +1949,37 @@ mod tests {
                 .replace('\\', "/")
                 .trim_start_matches('/')
         )
+    }
+
+    /// Windows does not delete a running program; the removal waits for
+    /// the plugin's program to end.
+    #[cfg(windows)]
+    #[test]
+    fn a_plugin_whose_program_is_ending_is_deleted() {
+        let temp = tempfile::tempdir().expect("temp");
+        let root = temp.path().join("plugins");
+        let folder = installed_at(&root, "test", "busy");
+        std::fs::create_dir_all(&folder).expect("folder");
+        let program = folder.join("wait.exe");
+        let system = std::env::var("SystemRoot").expect("SystemRoot");
+        std::fs::copy(
+            Path::new(&system).join("System32").join("PING.EXE"),
+            &program,
+        )
+        .expect("copy");
+        let mut running = std::process::Command::new(&program)
+            .args(["-n", "3", "127.0.0.1"])
+            .stdout(Stdio::null())
+            .spawn()
+            .expect("run");
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(
+            std::fs::remove_file(&program).is_err(),
+            "the program is running"
+        );
+        remove_in(&root, "busy@test", false, false).expect("removed once it ended");
+        assert!(!folder.exists());
+        running.wait().expect("ended");
     }
 
     #[tokio::test]

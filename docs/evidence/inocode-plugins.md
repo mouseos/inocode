@@ -45,7 +45,7 @@
 
 - `plugins/preview {plugin}` → `{plugin, text}`：取って見せる。見せた中身はそのまま `plugins/install` で入る。
 - `plugins/install {plugin}`：上の Q10。
-- `plugins/remove {plugin, data?, secrets?}` → `{removed, data, secrets}`。
+- `plugins/remove {plugin, data?, secrets?}` → `{removed, data, secrets}`。先にプラグインを無効にしてサーバーを止め、Windows で動いている実行ファイルが消せない間は、10 秒まで消し直す。
 - `plugins/approve {plugin}`：変わった道具を承認し直す。
 - `plugins/settings/get {plugin}` → `{plugin, settings: [{key, type, title, description, sensitive, default?, value? | set?}]}`。
 - `plugins/settings/set {plugin, key, value}`（`null` で消す）：そのプラグインのサーバーは次の要求で新しい設定で起動し直す。
