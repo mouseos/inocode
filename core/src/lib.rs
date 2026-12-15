@@ -3226,12 +3226,15 @@ impl Core {
         let activity = self.activity.clone();
         let changed = Arc::new(tokio::sync::Notify::new());
         let files_may_change = Arc::clone(&changed);
+        let tool_may_have_changed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let marks_change = Arc::clone(&tool_may_have_changed);
         let tee = tokio::spawn(async move {
             let mut open = std::collections::HashSet::new();
             while let Some(event) = teeing.recv().await {
                 if let TurnEvent::Message { message, .. } = &event {
                     if let conversation::Body::ToolResult { name, .. } = &message.body {
                         if !leaves_files(name) {
+                            marks_change.store(true, std::sync::atomic::Ordering::SeqCst);
                             files_may_change.notify_one();
                         }
                     }
@@ -3271,7 +3274,15 @@ impl Core {
         // it; the last one is made once the turn's calls are done.
         let (finish, finished) = tokio::sync::oneshot::channel();
         let differ =
-            copy.map(|copy| tokio::spawn(send_diffs(copy, changed, finished, teed.clone())));
+            copy.map(|copy| {
+                tokio::spawn(send_diffs(
+                    copy,
+                    changed,
+                    tool_may_have_changed,
+                    finished,
+                    teed.clone(),
+                ))
+            });
         // The turn stops on its connection's cancel or on `turn/interrupt`
         // from any connection.
         let (stop, stopped) = watch::channel(false);
@@ -3643,10 +3654,13 @@ fn diff_value(seq: i64, diff: snapshot::Diff) -> Value {
 /// Sends the turn's diff as a [`TurnEvent::Diff`] each time `changed` is
 /// notified and once more when `finished` fires, whenever it differs from
 /// the last one sent; a diff with no file is not sent while none was. A
-/// diff that cannot be made is skipped.
+/// diff that cannot be made is skipped. A turn that ran no tool that can
+/// change files (`tool_may_have_changed` never set) sends none: what changed
+/// in the folder meanwhile was changed by someone else.
 async fn send_diffs(
     copy: TurnCopy,
     changed: Arc<tokio::sync::Notify>,
+    tool_may_have_changed: Arc<std::sync::atomic::AtomicBool>,
     mut finished: tokio::sync::oneshot::Receiver<()>,
     events: mpsc::Sender<TurnEvent>,
 ) {
@@ -3657,6 +3671,12 @@ async fn send_diffs(
             _ = &mut finished => true,
             () = changed.notified() => false,
         };
+        if !tool_may_have_changed.load(std::sync::atomic::Ordering::SeqCst) {
+            if last {
+                return;
+            }
+            continue;
+        }
         if let Ok(diff) = snapshot::diff(&copy.copies, &copy.folder, &copy.tree).await {
             let same = sent
                 .as_ref()
@@ -3692,6 +3712,55 @@ fn poisoned_turns() -> ErrorInfo {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The changes of a turn, as `send_diffs` reports them when the turn ends: a file is
+    /// changed in the folder by someone else while the turn runs.
+    async fn diffs_at_the_end(tool_ran: bool) -> Vec<TurnEvent> {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos();
+        let base = std::env::temp_dir().join(format!(
+            "inocode-turn-diff-{tool_ran}-{}-{nanos}",
+            std::process::id()
+        ));
+        let (folder, copies) = (base.join("project"), base.join("copies"));
+        std::fs::create_dir_all(&folder).expect("project");
+        std::fs::write(folder.join("a.txt"), "one").expect("write");
+        let tree = snapshot::take(&copies, &folder).await.expect("copy");
+        std::fs::write(folder.join("a.txt"), "changed by someone else").expect("write");
+        let copy = TurnCopy {
+            copies,
+            folder,
+            tree,
+            seq: 1,
+        };
+        let (finish, finished) = tokio::sync::oneshot::channel();
+        let (events, mut sent) = mpsc::channel(8);
+        let flag = Arc::new(std::sync::atomic::AtomicBool::new(tool_ran));
+        let differ = tokio::spawn(send_diffs(
+            copy,
+            Arc::new(tokio::sync::Notify::new()),
+            flag,
+            finished,
+            events,
+        ));
+        finish.send(()).expect("finish");
+        differ.await.expect("differ");
+        let mut out = Vec::new();
+        while let Ok(event) = sent.try_recv() {
+            out.push(event);
+        }
+        let _ = std::fs::remove_dir_all(&base);
+        out
+    }
+
+    #[tokio::test]
+    async fn a_turn_that_ran_no_file_tool_reports_no_edited_files() {
+        assert!(diffs_at_the_end(false).await.is_empty());
+        let reported = diffs_at_the_end(true).await;
+        assert!(matches!(reported.as_slice(), [TurnEvent::Diff(_)]));
+    }
 
     fn request(id: u64, method: &str, params: Option<Value>) -> Request {
         Request {
