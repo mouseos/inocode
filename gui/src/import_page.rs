@@ -309,7 +309,6 @@ pub(crate) fn install(app: &AppWindow) {
         });
         render(&app);
     });
-    let weak = app.as_weak();
     for analyse in [false, true] {
         let weak = app.as_weak();
         let start = move || {

@@ -262,10 +262,33 @@ fn pretty(args: &str) -> String {
         .unwrap_or_else(|| args.to_string())
 }
 
+/// A call of an imported conversation that inocode has no tool for, which the importer writes as
+/// the text "(Called name with arguments)": its name and arguments.
+fn imported_call(text: &str) -> Option<(&str, &str)> {
+    let (name, args) = text
+        .strip_prefix("(Called ")?
+        .strip_suffix(')')?
+        .split_once(" with ")?;
+    (!name.is_empty() && !name.contains(char::is_whitespace)).then_some((name, args))
+}
+
+/// The result of such a call, "(The result of name: content)" or "(The failed of name: content)":
+/// its name, whether it failed, and the content.
+fn imported_result(text: &str) -> Option<(&str, bool, &str)> {
+    let (rest, failed) = match text.strip_prefix("(The result of ") {
+        Some(rest) => (rest, false),
+        None => (text.strip_prefix("(The failed of ")?, true),
+    };
+    let (name, content) = rest.strip_suffix(')')?.split_once(": ")?;
+    (!name.is_empty() && !name.contains(char::is_whitespace)).then_some((name, failed, content))
+}
+
 /// The conversation of `thread/read` as rows of the chat.
 pub(super) fn history(messages: &Value) -> Vec<Msg> {
     let mut out: Vec<Msg> = Vec::new();
     let mut calls: HashMap<String, (usize, String, String)> = HashMap::new();
+    // Imported calls written as text, still waiting for their result: (row, name, arguments).
+    let mut as_text: Vec<(usize, String, String)> = Vec::new();
     for item in messages
         .get("messages")
         .and_then(Value::as_array)
@@ -303,7 +326,32 @@ pub(super) fn history(messages: &Value) -> Vec<Msg> {
                 {
                     match part.get("type").and_then(Value::as_str) {
                         Some("text") => {
-                            text.push_str(part.get("text").and_then(Value::as_str).unwrap_or(""))
+                            let t = part.get("text").and_then(Value::as_str).unwrap_or("");
+                            if let Some((name, args)) = imported_call(t) {
+                                if !text.trim().is_empty() {
+                                    out.push(row(
+                                        format!("m{seq}-{i}"),
+                                        "assistant",
+                                        std::mem::take(&mut text),
+                                        String::new(),
+                                    ));
+                                }
+                                as_text.push((out.len(), name.to_string(), args.to_string()));
+                                out.push(row(
+                                    format!("t{seq}-{i}"),
+                                    "tool",
+                                    tool_line(name, args, None),
+                                    pretty(args),
+                                ));
+                            } else if let Some((name, failed, content)) = imported_result(t) {
+                                if let Some(k) = as_text.iter().position(|(_, n, _)| n == name) {
+                                    let (at, name, args) = as_text.remove(k);
+                                    out[at].text = tool_line(&name, &args, Some(failed));
+                                    out[at].detail = format!("{}\n\n{content}", pretty(&args));
+                                }
+                            } else {
+                                text.push_str(t);
+                            }
                         }
                         Some("reasoning") => {
                             if !text.trim().is_empty() {
@@ -2015,6 +2063,34 @@ pub(super) fn supervise(rx: Receiver<Command>, on_event: impl Fn(Event)) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_imported_call_written_as_text_is_shown_as_a_tool_row() {
+        let read = json!({"messages": [
+            {"seq": 1, "message": {"body": {"role": "assistant", "parts": [
+                {"type": "text", "text": "(Called mcp__ghidra__list_instances with {})"},
+                {"type": "text", "text": "(Called apply_patch with *** Begin Patch)"},
+                {"type": "text", "text": "(The result of mcp__ghidra__list_instances: {\"count\": 0})"},
+                {"type": "text", "text": "(The failed of apply_patch: rejected)"},
+                {"type": "text", "text": "接続できています。"}]}}}
+        ]});
+        let rows = history(&read);
+        let shown: Vec<(&str, &str)> = rows
+            .iter()
+            .map(|m| (m.role.as_str(), m.text.as_str()))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("tool", tool_line("mcp__ghidra__list_instances", "{}", Some(false)).as_str()),
+                ("tool", tool_line("apply_patch", "*** Begin Patch", Some(true)).as_str()),
+                ("assistant", "接続できています。"),
+            ]
+        );
+        assert!(rows[0].detail.ends_with("{\"count\": 0}"));
+        assert_eq!(imported_call("(Called x)"), None);
+        assert_eq!(imported_call("(Called two words with {})"), None);
+    }
 
     #[test]
     fn a_thread_read_becomes_chat_rows() {
