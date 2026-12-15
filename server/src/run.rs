@@ -152,6 +152,7 @@ pub(super) async fn run(
             let project = std::fs::canonicalize(&project).map_err(|error| {
                 io::Error::other(format!("the project folder {}: {error}", project.display()))
             })?;
+            let project = plain_path(project);
             let answer = call(
                 &mut connection,
                 1,
@@ -213,6 +214,19 @@ async fn serve_here(
 enum Ended {
     Completed,
     Stopped(String),
+}
+
+/// `path` without the `\\?\` prefix Windows' canonicalize puts before it, so the project has
+/// the name the GUI and the shells use for it (a shell started there shows the prefix too).
+fn plain_path(path: std::path::PathBuf) -> std::path::PathBuf {
+    let text = path.to_string_lossy();
+    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        return std::path::PathBuf::from(format!(r"\\{rest}"));
+    }
+    match text.strip_prefix(r"\\?\") {
+        Some(rest) if rest.as_bytes().get(1) == Some(&b':') => std::path::PathBuf::from(rest),
+        _ => path,
+    }
 }
 
 /// Runs the turn, declining every question put to the person, and writes
@@ -382,6 +396,20 @@ mod tests {
             turn["params"],
             json!({"thread_id": 7, "prompt": "fix the build", "mode": "auto"})
         );
+    }
+
+    #[test]
+    fn a_canonical_windows_path_loses_its_prefix() {
+        use std::path::PathBuf;
+        assert_eq!(
+            plain_path(PathBuf::from(r"\\?\D:\work\inocode")),
+            PathBuf::from(r"D:\work\inocode")
+        );
+        assert_eq!(
+            plain_path(PathBuf::from(r"\\?\UNC\host\share\x")),
+            PathBuf::from(r"\\host\share\x")
+        );
+        assert_eq!(plain_path(PathBuf::from("/home/a")), PathBuf::from("/home/a"));
     }
 
     #[test]
