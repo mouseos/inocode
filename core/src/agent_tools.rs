@@ -196,6 +196,9 @@ pub(crate) struct Context<'a> {
     pub sandboxed: bool,
     /// The stored position the message making the call takes.
     pub seq: i64,
+    /// Where the files `edit`, `edits` and `write` change are kept before
+    /// they change; `None` when they are not kept.
+    pub history: Option<&'a crate::snapshot::FileHistory>,
     /// Images the call shows the model, added to its answer.
     pub shown: &'a std::sync::Mutex<Vec<crate::conversation::Image>>,
     /// Where the turn reports, for questions of MCP servers to the person
@@ -219,6 +222,11 @@ fn asking<'a>(context: &Context<'a>) -> Option<mcp::Asking<'a>> {
         folder: context.folder,
         sampling: context.sampling,
     })
+}
+
+/// Where the edit tools keep the files they change, when they keep them.
+fn keeping<'a>(context: &Context<'a>) -> Option<edit::Keeping<'a>> {
+    context.history.map(|history| (context.store, history))
 }
 
 /// The answer to one call: its text and whether it is an error.
@@ -287,9 +295,9 @@ pub(crate) async fn run(context: &Context<'_>, name: &str, arguments: &str) -> O
         }
         crate::plugins::SEARCH => crate::plugins::search(context.store, arguments).await,
         crate::plugins::INSTALL => crate::plugins::install(context.store, arguments).await,
-        edit::EDIT => edit::edit(context.folder, arguments).await,
-        edit::EDITS => edit::edits(context.folder, arguments).await,
-        edit::WRITE => edit::write(context.folder, arguments).await,
+        edit::EDIT => edit::edit(context.folder, keeping(context), arguments).await,
+        edit::EDITS => edit::edits(context.folder, keeping(context), arguments).await,
+        edit::WRITE => edit::write(context.folder, keeping(context), arguments).await,
         find::FIND => find::run(context.folder, arguments).await,
         fetch::FETCH => {
             let folder = context
@@ -1016,6 +1024,7 @@ mod tests {
             cancel,
             sandboxed: false,
             seq: 1,
+            history: None,
             shown: &shown,
             events: None,
             call_id: None,

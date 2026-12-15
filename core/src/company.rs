@@ -1148,6 +1148,7 @@ async fn run_delegated(lead: &Lead<'_>, call_id: &str, arguments: &str) -> Deleg
         refused: Vec::new(),
         stay_after: crate::settings::DEFAULT_STAY_AFTER,
         tuning: lead.tuning,
+        file_history: None,
     };
     let (_steer, steer) = mpsc::unbounded_channel();
     let _ = lead

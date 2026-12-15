@@ -6119,14 +6119,14 @@ async fn a_turns_diff_is_sent_while_it_works_and_can_be_asked_for_later() {
             "a diff is sent again only when it changed: {sent:?}"
         );
         let last = &sent.last().unwrap()["diff"];
+        // Only what the file tools changed: a file a shell command made is
+        // not kept (docs/evidence/file-snapshots.md).
         assert_eq!(
             changed_files(last),
-            [
-                ("kept.txt".to_string(), "modified".to_string()),
-                ("made.txt".to_string(), "added".to_string())
-            ],
+            [("kept.txt".to_string(), "modified".to_string())],
             "{last}"
         );
+        assert!(project.join("made.txt").exists());
         assert_eq!(last["files"][0]["added"], 1, "{last}");
         assert_eq!(last["files"][0]["removed"], 1, "{last}");
         assert!(last["text"].as_str().unwrap().contains("+after"), "{last}");
@@ -6162,7 +6162,7 @@ async fn a_turns_diff_is_sent_while_it_works_and_can_be_asked_for_later() {
         assert_eq!(latest["result"]["files"], json!([]), "{latest}");
         assert!(latest["result"]["seq"].as_i64().unwrap() > first);
 
-        // The first turn's diff runs to the copy taken before the second.
+        // The first turn's diff is asked for by its message.
         let earlier = thread_diff(&mut client, 8, json!({"thread_id": thread, "seq": first})).await;
         assert_eq!(earlier["result"]["seq"], first, "{earlier}");
         assert_eq!(earlier["result"]["files"], last["files"], "{earlier}");

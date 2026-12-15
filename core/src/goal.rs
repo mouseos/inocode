@@ -872,6 +872,7 @@ mod tests {
                 cancel: cancel.clone(),
                 sandboxed: false,
                 seq: 1,
+                history: None,
                 shown: &shown,
                 events: None,
                 call_id: None,

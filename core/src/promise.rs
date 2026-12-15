@@ -258,6 +258,7 @@ mod tests {
             cancel: receiver,
             sandboxed: false,
             seq: 4,
+            history: None,
             shown: &shown,
             events: None,
             call_id: None,

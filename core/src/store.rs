@@ -18,7 +18,7 @@ pub use crate::store_pool::{PoolBinding, PoolCooldown};
 pub use crate::store_threads::{Queued, SessionUsage, ThreadSummary};
 use crate::ErrorInfo;
 
-const SCHEMA_VERSION: i64 = 24;
+const SCHEMA_VERSION: i64 = 25;
 /// Tool results above this size are stored once in `blobs` and referenced.
 const BLOB_THRESHOLD: usize = 16 * 1024;
 /// Text indexed per message; the rest stays readable but unsearchable.
@@ -353,7 +353,7 @@ CREATE INDEX delegations_parent ON delegations(parent);
 "#;
 
 /// The copy of the project's files taken before the turn whose messages
-/// begin at `seq` (docs/evidence/file-snapshots.md).
+/// begin at `seq`; replaced by `SCHEMA_V25`.
 const SCHEMA_V15: &str = r#"
 CREATE TABLE snapshots(
     session_id INTEGER NOT NULL,
@@ -550,11 +550,33 @@ CREATE TABLE review_denials(
 CREATE INDEX review_denials_session ON review_denials(session_id, id);
 "#;
 
+/// The turns of a thread whose files the model changed, and each file as
+/// it was before its first change in a turn, by the SHA-256 of its bytes
+/// (`blob`; `NULL`: it did not exist) (docs/evidence/file-snapshots.md).
+/// The copies of whole project folders taken before are let go.
+const SCHEMA_V25: &str = r#"
+DROP TABLE snapshots;
+CREATE TABLE snapshots(
+    session_id INTEGER NOT NULL,
+    seq INTEGER NOT NULL,
+    created INTEGER NOT NULL,
+    PRIMARY KEY(session_id, seq)
+);
+CREATE TABLE file_backups(
+    session_id INTEGER NOT NULL,
+    seq INTEGER NOT NULL,
+    path TEXT NOT NULL,
+    blob TEXT,
+    created INTEGER NOT NULL,
+    PRIMARY KEY(session_id, seq, path)
+);
+"#;
+
 /// Schema steps; step `i` brings the database to version `i + 1`.
-const MIGRATIONS: [&str; 24] = [
+const MIGRATIONS: [&str; 25] = [
     SCHEMA, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9,
     SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17,
-    SCHEMA_V18, SCHEMA_V19, SCHEMA_V20, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24,
+    SCHEMA_V18, SCHEMA_V19, SCHEMA_V20, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25,
 ];
 
 /// A thread id never given before (`SCHEMA_V10`).
@@ -1460,14 +1482,9 @@ impl Store {
         .await
     }
 
-    /// Records `tree`, the copy of the project's files taken before the
-    /// turn of `session` whose messages begin after the latest one, and
-    /// returns the number its first message will have.
-    pub(crate) async fn add_snapshot(
-        &self,
-        session: SessionId,
-        tree: String,
-    ) -> Result<i64, ErrorInfo> {
+    /// Records the start of a turn of `session` whose messages begin after
+    /// the latest one, and returns the number its first message will have.
+    pub(crate) async fn add_snapshot(&self, session: SessionId) -> Result<i64, ErrorInfo> {
         self.write(move |db| {
             let seq: i64 = db
                 .query_row(
@@ -1477,9 +1494,8 @@ impl Store {
                 )
                 .map_err(store_error)?;
             db.execute(
-                "INSERT OR REPLACE INTO snapshots(session_id, seq, tree, created)
-                 VALUES (?1, ?2, ?3, ?4)",
-                params![session.0, seq, tree, now()],
+                "INSERT OR REPLACE INTO snapshots(session_id, seq, created) VALUES (?1, ?2, ?3)",
+                params![session.0, seq, now()],
             )
             .map_err(store_error)?;
             Ok(seq)
@@ -1487,25 +1503,29 @@ impl Store {
         .await
     }
 
-    /// The copy taken before the turn the message numbered `seq` of
-    /// `session` came in (the latest turn's when `None`), as `(the number
-    /// the copy was recorded at, its tree, the tree of the next turn's
-    /// copy)`.
+    /// The number of the first message of the turn of `session` that the
+    /// message numbered `seq` came in (the latest turn when `None`).
     pub(crate) async fn snapshot_span(
         &self,
         session: SessionId,
         seq: Option<i64>,
-    ) -> Result<Option<(i64, String, Option<String>)>, ErrorInfo> {
+    ) -> Result<Option<i64>, ErrorInfo> {
+        self.snapshot_before(session, seq.unwrap_or(i64::MAX)).await
+    }
+
+    /// The number of the first message of the turn the message numbered
+    /// `seq` of `session` came in.
+    pub(crate) async fn snapshot_before(
+        &self,
+        session: SessionId,
+        seq: i64,
+    ) -> Result<Option<i64>, ErrorInfo> {
         self.read(Duration::from_secs(5), move |db| {
             db.query_row(
-                "SELECT s.seq, s.tree,
-                        (SELECT n.tree FROM snapshots n
-                         WHERE n.session_id = s.session_id AND n.seq > s.seq
-                         ORDER BY n.seq LIMIT 1)
-                 FROM snapshots s WHERE s.session_id = ?1 AND s.seq <= ?2
-                 ORDER BY s.seq DESC LIMIT 1",
-                params![session.0, seq.unwrap_or(i64::MAX)],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                "SELECT seq FROM snapshots WHERE session_id = ?1 AND seq <= ?2
+                 ORDER BY seq DESC LIMIT 1",
+                params![session.0, seq],
+                |row| row.get(0),
             )
             .optional()
             .map_err(store_error)
@@ -1513,22 +1533,112 @@ impl Store {
         .await
     }
 
-    /// The copy of the project's files taken before the turn the message
-    /// numbered `seq` of `session` came in.
-    pub(crate) async fn snapshot_before(
+    /// Records `path` as it was before its first change in the turn `seq`
+    /// of `session`; a record already there is kept.
+    pub(crate) async fn add_file_backup(
         &self,
         session: SessionId,
         seq: i64,
-    ) -> Result<Option<String>, ErrorInfo> {
-        self.read(Duration::from_secs(5), move |db| {
-            db.query_row(
-                "SELECT tree FROM snapshots WHERE session_id = ?1 AND seq <= ?2
-                 ORDER BY seq DESC LIMIT 1",
-                params![session.0, seq],
-                |row| row.get(0),
+        path: String,
+        blob: Option<String>,
+    ) -> Result<(), ErrorInfo> {
+        self.write(move |db| {
+            db.execute(
+                "INSERT OR IGNORE INTO file_backups(session_id, seq, path, blob, created)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![session.0, seq, path, blob, now()],
             )
-            .optional()
+            .map(|_| ())
             .map_err(store_error)
+        })
+        .await
+    }
+
+    /// The files kept in the turn `from` of `session` and after it, as
+    /// `(turn, path, blob)` in the order of the turns.
+    pub(crate) async fn file_backups(
+        &self,
+        session: SessionId,
+        from: i64,
+    ) -> Result<Vec<(i64, String, Option<String>)>, ErrorInfo> {
+        self.read(Duration::from_secs(5), move |db| {
+            let mut statement = db
+                .prepare(
+                    "SELECT seq, path, blob FROM file_backups
+                     WHERE session_id = ?1 AND seq >= ?2 ORDER BY seq, path",
+                )
+                .map_err(store_error)?;
+            let rows = statement
+                .query_map(params![session.0, from], |row| {
+                    Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+                })
+                .map_err(store_error)?;
+            rows.collect::<Result<_, _>>().map_err(store_error)
+        })
+        .await
+    }
+
+    /// Lets go of the turns of `session` before its latest `turns` and of
+    /// every thread whose files were last kept more than `age`
+    /// milliseconds ago; whether a kept file was let go.
+    pub(crate) async fn trim_file_backups(
+        &self,
+        session: SessionId,
+        turns: i64,
+        age: i64,
+    ) -> Result<bool, ErrorInfo> {
+        self.write(move |db| {
+            let tx = db.transaction().map_err(store_error)?;
+            let oldest_kept: Option<i64> = tx
+                .query_row(
+                    "SELECT seq FROM snapshots WHERE session_id = ?1
+                     ORDER BY seq DESC LIMIT 1 OFFSET ?2",
+                    params![session.0, turns - 1],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(store_error)?;
+            let mut let_go = 0;
+            if let Some(oldest) = oldest_kept {
+                tx.execute(
+                    "DELETE FROM snapshots WHERE session_id = ?1 AND seq < ?2",
+                    params![session.0, oldest],
+                )
+                .map_err(store_error)?;
+                let_go += tx
+                    .execute(
+                        "DELETE FROM file_backups WHERE session_id = ?1 AND seq < ?2",
+                        params![session.0, oldest],
+                    )
+                    .map_err(store_error)?;
+            }
+            let before = now() - age;
+            let_go += tx
+                .execute(
+                    "DELETE FROM file_backups WHERE session_id IN
+                     (SELECT session_id FROM file_backups GROUP BY session_id
+                      HAVING MAX(created) < ?1)",
+                    [before],
+                )
+                .map_err(store_error)?;
+            tx.commit().map_err(store_error)?;
+            Ok(let_go > 0)
+        })
+        .await
+    }
+
+    /// The kept files some turn still names.
+    pub(crate) async fn file_backup_blobs(
+        &self,
+    ) -> Result<std::collections::HashSet<String>, ErrorInfo> {
+        self.read(Duration::from_secs(5), move |db| {
+            let mut statement = db
+                .prepare("SELECT DISTINCT blob FROM file_backups WHERE blob IS NOT NULL")
+                .map_err(store_error)?;
+            let rows = statement
+                .query_map([], |row| row.get(0))
+                .map_err(store_error)?;
+            rows.collect::<Result<_, _>>().map_err(store_error)
         })
         .await
     }

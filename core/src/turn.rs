@@ -434,6 +434,10 @@ pub struct Models {
     pub stay_after: u32,
     /// The settings screen's switches and values, read once for the turn.
     pub tuning: crate::flags::Tuning,
+    /// Where the files `edit`, `edits` and `write` change are kept before
+    /// they change; `None` for a thread without a project and for a
+    /// member's run.
+    pub file_history: Option<std::sync::Arc<crate::snapshot::FileHistory>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -912,6 +916,8 @@ struct Thread<'a> {
     project: Option<ProjectId>,
     /// The project folder, where commands run.
     folder: Option<PathBuf>,
+    /// Where the files the model changes are kept before they change.
+    file_history: Option<std::sync::Arc<crate::snapshot::FileHistory>>,
     rules: Option<String>,
     cancel: watch::Receiver<bool>,
     /// What is sent, and the stored position of each message in it.
@@ -1687,6 +1693,7 @@ impl Thread<'_> {
             cancel: self.cancel.clone(),
             sandboxed: self.sandboxed(),
             seq: self.next_seq,
+            history: self.file_history.as_deref(),
             events: Some(&self.events),
             call_id: Some(call_id),
             shown: &self.shown,
@@ -2685,6 +2692,7 @@ impl Thread<'_> {
             cancel: self.cancel.clone(),
             sandboxed: self.sandboxed(),
             seq: self.next_seq,
+            history: None,
             events: None,
             call_id: None,
             shown: &self.shown,
@@ -3197,6 +3205,7 @@ pub async fn run(
             thread.refused = models.refused;
             thread.stay_after = models.stay_after;
             thread.tuning = models.tuning;
+            thread.file_history = models.file_history;
             if !models.tuning.knowledge {
                 thread.lessons = None;
             }
@@ -3704,6 +3713,7 @@ async fn open<'a>(
         hook_permission: None,
         hook_stop: None,
         stop_hook_active: false,
+        file_history: None,
         tuning: Default::default(),
     })
 }

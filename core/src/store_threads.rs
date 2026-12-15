@@ -283,8 +283,15 @@ impl Store {
             )
             .map_err(store_error)?;
             tx.execute(
-                "INSERT INTO snapshots(session_id, seq, tree, created)
-                 SELECT ?2, seq, tree, created FROM snapshots
+                "INSERT INTO snapshots(session_id, seq, created)
+                 SELECT ?2, seq, created FROM snapshots
+                 WHERE session_id = ?1 AND seq <= ?3",
+                params![session.0, fork, through],
+            )
+            .map_err(store_error)?;
+            tx.execute(
+                "INSERT INTO file_backups(session_id, seq, path, blob, created)
+                 SELECT ?2, seq, path, blob, created FROM file_backups
                  WHERE session_id = ?1 AND seq <= ?3",
                 params![session.0, fork, through],
             )
@@ -377,6 +384,11 @@ impl Store {
                 .map_err(store_error)?;
             tx.execute(
                 "DELETE FROM snapshots WHERE session_id = ?1 AND seq >= ?2",
+                params![session.0, from],
+            )
+            .map_err(store_error)?;
+            tx.execute(
+                "DELETE FROM file_backups WHERE session_id = ?1 AND seq >= ?2",
                 params![session.0, from],
             )
             .map_err(store_error)?;
@@ -529,6 +541,7 @@ impl Store {
                 "thread_lineage",
                 "delegations",
                 "snapshots",
+                "file_backups",
                 "allowances",
                 "review_denials",
                 "queue",

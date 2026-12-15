@@ -1346,6 +1346,7 @@ impl Core {
                 .and_then(|refused| refused.stay_after)
                 .unwrap_or(settings::DEFAULT_STAY_AFTER),
             tuning,
+            file_history: None,
         })
     }
 
@@ -1687,20 +1688,20 @@ impl Core {
         Ok(fork)
     }
 
-    /// Copies the files of `thread`'s project before a turn; nothing for a
-    /// thread without a project.
+    /// Records the start of a turn of `thread`, whose files the model
+    /// changes are kept from then on; nothing for a thread without a
+    /// project. The kept files of old turns are let go.
     async fn take_snapshot(&self, thread: SessionId) -> Result<Option<TurnCopy>, ErrorInfo> {
         let store = self.store()?;
-        let Some((project, folder)) = store.session_project(thread).await? else {
+        let Some((_, folder)) = store.session_project(thread).await? else {
             return Ok(None);
         };
-        let (copies, folder) = (self.snapshots(project), std::path::PathBuf::from(folder));
-        let tree = snapshot::take(&copies, &folder).await?;
-        let seq = store.add_snapshot(thread, tree.clone()).await?;
+        let seq = store.add_snapshot(thread).await?;
+        snapshot::trim(store, thread).await?;
         Ok(Some(TurnCopy {
-            copies,
-            folder,
-            tree,
+            store: store.clone(),
+            thread,
+            folder: std::path::PathBuf::from(folder),
             seq,
         }))
     }
@@ -1721,32 +1722,18 @@ impl Core {
         let no_copy = || {
             ErrorInfo::new(
                 "no_snapshot",
-                "no copy of the project's files was taken before this turn",
+                "no file of the project was kept before this turn",
             )
         };
-        let (project, folder) = store.session_project(thread).await?.ok_or_else(no_copy)?;
-        let (at, tree, next) = store
+        let (_, folder) = store.session_project(thread).await?.ok_or_else(no_copy)?;
+        let at = store
             .snapshot_span(thread, seq)
             .await?
             .ok_or_else(no_copy)?;
-        let (copies, folder) = (self.snapshots(project), std::path::PathBuf::from(folder));
-        let diff = match next {
-            Some(next) => snapshot::diff_trees(&copies, &folder, &tree, &next).await?,
-            None => snapshot::diff(&copies, &folder, &tree).await?,
-        };
+        let diff = snapshot::diff(store, thread, std::path::Path::new(&folder), at).await?;
         let mut value = diff_value(at, diff);
         value["thread_id"] = json!(thread.0);
         Ok(value)
-    }
-
-    /// Where the copies of `project`'s files are kept.
-    fn snapshots(&self, project: store::ProjectId) -> std::path::PathBuf {
-        self.store
-            .as_ref()
-            .map(|store| store.files_folder())
-            .unwrap_or_default()
-            .join("snapshots")
-            .join(format!("project-{}", project.0))
     }
 
     /// Puts the files of `thread`'s project back as they were before the
@@ -1757,20 +1744,15 @@ impl Core {
         let no_copy = || {
             ErrorInfo::new(
                 "no_snapshot",
-                format!("no copy of the project's files was taken before message {seq}"),
+                format!("no file of the project was kept before message {seq}"),
             )
         };
-        let (project, folder) = store.session_project(thread).await?.ok_or_else(no_copy)?;
-        let tree = store
+        store.session_project(thread).await?.ok_or_else(no_copy)?;
+        let turn = store
             .snapshot_before(thread, seq)
             .await?
             .ok_or_else(no_copy)?;
-        snapshot::restore(
-            &self.snapshots(project),
-            std::path::Path::new(&folder),
-            &tree,
-        )
-        .await
+        snapshot::restore(store, thread, turn).await
     }
 
     /// `thread/rewind`: deletes the person's message numbered `seq` and
@@ -3345,19 +3327,21 @@ impl Core {
             Ok(copy) => (None, copy),
             Err(error) => (Some(error), None),
         };
+        models.file_history = copy
+            .as_ref()
+            .map(|copy| Arc::new(snapshot::FileHistory::new(thread, copy.seq)));
         // The diff is made beside the turn, so the model does not wait for
         // it; the last one is made once the turn's calls are done.
         let (finish, finished) = tokio::sync::oneshot::channel();
-        let differ =
-            copy.map(|copy| {
-                tokio::spawn(send_diffs(
-                    copy,
-                    changed,
-                    tool_may_have_changed,
-                    finished,
-                    teed.clone(),
-                ))
-            });
+        let differ = copy.map(|copy| {
+            tokio::spawn(send_diffs(
+                copy,
+                changed,
+                tool_may_have_changed,
+                finished,
+                teed.clone(),
+            ))
+        });
         // The turn stops on its connection's cancel or on `turn/interrupt`
         // from any connection.
         let (stop, stopped) = watch::channel(false);
@@ -3423,8 +3407,8 @@ impl Core {
         let _ = tee.await;
         if let Some(error) = snapshot {
             outcome.warnings.push(format!(
-                "the project's files were not copied before this turn, so they cannot be put \
-                 back to how they were before it: {}",
+                "the files changed in this turn will not be kept, so they cannot be put back \
+                 to how they were before it: {}",
                 error.message
             ));
         }
@@ -3690,9 +3674,9 @@ fn fork_end(messages: &[StoredMessage], cut: ForkCut, seq: i64) -> Result<i64, E
 /// are kept, the project's folder, the copy's tree, and the number of the
 /// turn's first message.
 struct TurnCopy {
-    copies: std::path::PathBuf,
+    store: Store,
+    thread: SessionId,
     folder: std::path::PathBuf,
-    tree: String,
     seq: i64,
 }
 
@@ -3752,7 +3736,7 @@ async fn send_diffs(
             }
             continue;
         }
-        if let Ok(diff) = snapshot::diff(&copy.copies, &copy.folder, &copy.tree).await {
+        if let Ok(diff) = snapshot::diff(&copy.store, copy.thread, &copy.folder, copy.seq).await {
             let same = sent
                 .as_ref()
                 .map_or(diff.files.is_empty(), |sent| *sent == diff);
@@ -3788,27 +3772,28 @@ fn poisoned_turns() -> ErrorInfo {
 mod tests {
     use super::*;
 
-    /// The changes of a turn, as `send_diffs` reports them when the turn ends: a file is
-    /// changed in the folder by someone else while the turn runs.
+    /// The changes of a turn, as `send_diffs` reports them when the turn
+    /// ends: a file kept in the turn has changed.
     async fn diffs_at_the_end(tool_ran: bool) -> Vec<TurnEvent> {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("clock")
-            .as_nanos();
-        let base = std::env::temp_dir().join(format!(
-            "inocode-turn-diff-{tool_ran}-{}-{nanos}",
-            std::process::id()
-        ));
-        let (folder, copies) = (base.join("project"), base.join("copies"));
+        let base = tempfile::tempdir().expect("dir");
+        let store = Store::open(base.path().join("inocode.db"))
+            .await
+            .expect("store");
+        let thread = store.start_session(None, "t").await.expect("thread");
+        let folder = base.path().join("project");
         std::fs::create_dir_all(&folder).expect("project");
         std::fs::write(folder.join("a.txt"), "one").expect("write");
-        let tree = snapshot::take(&copies, &folder).await.expect("copy");
-        std::fs::write(folder.join("a.txt"), "changed by someone else").expect("write");
+        let seq = store.add_snapshot(thread).await.expect("turn");
+        snapshot::FileHistory::new(thread, seq)
+            .keep(&store, &folder.join("a.txt"))
+            .await
+            .expect("keep");
+        std::fs::write(folder.join("a.txt"), "changed").expect("write");
         let copy = TurnCopy {
-            copies,
+            store,
+            thread,
             folder,
-            tree,
-            seq: 1,
+            seq,
         };
         let (finish, finished) = tokio::sync::oneshot::channel();
         let (events, mut sent) = mpsc::channel(8);
@@ -3826,7 +3811,6 @@ mod tests {
         while let Ok(event) = sent.try_recv() {
             out.push(event);
         }
-        let _ = std::fs::remove_dir_all(&base);
         out
     }
 
