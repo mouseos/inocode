@@ -1,4 +1,4 @@
-import { Theme, PopupLimit } from "theme.slint";
+import { Theme } from "theme.slint";
 import { Icon, Glyph } from "icons.slint";
 import { IconButton } from "widgets.slint";
 import { CompareState } from "compare.slint";
@@ -187,6 +187,8 @@ export global PickerDemo {
     in-out property <bool> open: false;
     // INOCODE_GUI_OPEN=sort: the 「並び」 menu open too
     in-out property <bool> sort-open: false;
+    // INOCODE_GUI_OPEN=project: the folder (project) popup under a new chat's composer
+    in-out property <bool> project-open: false;
 }
 
 // A provider's mark (the rail at 22px, the rows at 16px): its logo from T3 Code, or else its first
@@ -868,11 +870,13 @@ export component LocationRow inherits HorizontalLayout {
             tint: Theme.fg-secondary;
             clicked => { ppop.show(); }
         }
+        property <bool> demo: PickerDemo.project-open;
+        changed demo => { if (self.demo) { ppop.show(); } }
         ppop := PopupWindow {
             x: 0px;
-            y: 32px;
-            width: 300px;
-            height: min(pl.preferred-height + 8px, max(120px, PopupLimit.window-height - pc.absolute-position.y - 32px - 12px));
+            y: -(self.height + 4px);
+            width: 460px;
+            height: min(pl.preferred-height + 8px, max(120px, pc.absolute-position.y - 16px));
             PopupSurface {
               Flickable {
                 content-height: pl.preferred-height + 8px;

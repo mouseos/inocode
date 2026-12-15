@@ -410,9 +410,9 @@ pub(crate) fn install(app: &AppWindow) {
         extra.push(t);
     }
     // INOCODE_GUI_OPEN=picker opens the model popup (=sort: with its 「並び」 menu open);
-    // =compare opens the table of the models from the popup's link.
+    // =compare opens the table of the models from the popup's link; =project opens the folder popup.
     let open_what = std::env::var("INOCODE_GUI_OPEN").unwrap_or_default();
-    if matches!(open_what.as_str(), "picker" | "sort" | "compare") {
+    if matches!(open_what.as_str(), "picker" | "sort" | "compare" | "project") {
         let weak = app.as_weak();
         let t = slint::Timer::default();
         t.start(
@@ -423,6 +423,8 @@ pub(crate) fn install(app: &AppWindow) {
                 if open_what == "compare" {
                     app.global::<CompareState>().set_open(true);
                     app.global::<CompareState>().invoke_opened();
+                } else if open_what == "project" {
+                    app.global::<PickerDemo>().set_project_open(true);
                 } else {
                     app.global::<PickerDemo>()
                         .set_sort_open(open_what == "sort");
@@ -436,7 +438,7 @@ pub(crate) fn install(app: &AppWindow) {
     // account:<provider>:<account id> | history:<provider>:<account id> | add
     if let Ok(what) = std::env::var("INOCODE_GUI_OPEN")
         .map(|w| {
-            if w == "picker" || w == "sort" || w == "compare" {
+            if matches!(w.as_str(), "picker" | "sort" | "compare" | "project") {
                 String::new()
             } else {
                 w
