@@ -1,7 +1,7 @@
 # パネル用プラグイン（画面を足すプラグイン）
 
 - **対象と範囲：** （プラグインの仕組み全体は、仕様を書いてから決める。下の「ユーザーの決定」）GUI の補助パネルなどに、プラグインが自分の画面を足せるようにする。ブラウザのエンジン（CEF、WebKit の WPE、WebView2 など）や、独自の道具の画面をあとから入れるためのもの。中身の操作は、ほかのプラグインと同じく MCP の道具としてエージェントに見せる。
-- **関連ソース：** `frames` の横の通り道のサーバー側：`core/src/views.rs`（待ち受け・合言葉・中継）、`core/src/mcp/mod.rs` の `spawn`（環境変数）と `start_plugin_server`、`core/src/plugin_host.rs` の `frames_server`・`Link::frames`、`core/src/lib.rs` の `open_plugin_view`・`send_to_view`・`close_view`、`server/src/lib.rs` の `plugins/view/open`・`plugins/view/send`。GUI はまだない。画面案は claude.ai の artifact `EWoahxzovTDFCjZE9R9phH`。画面の骨組みは `docs/gui-screens.md`。
+- **関連ソース：** `frames` の横の通り道のサーバー側：`core/src/views.rs`（待ち受け・合言葉・中継）、`core/src/mcp/mod.rs` の `spawn`（環境変数）と `start_plugin_server`、`core/src/plugin_host.rs` の `frames_server`・`Link::frames`、`core/src/lib.rs` の `open_plugin_view`・`send_to_view`・`close_view`、`server/src/lib.rs` の `plugins/view/open`・`plugins/view/send`。GUI のブラウザタブ：`gui/src/tabs/browser.rs`、`gui/ui/tabs/browser.slint`。画面案は claude.ai の artifact `EWoahxzovTDFCjZE9R9phH`。画面の骨組みは `docs/gui-screens.md`。
 - **根拠の状態：** UNSUPPORTED_APPROVED。画面を足すプラグインが作業を良くするという研究は調べていない。下の技術的な事実は、各ソースと仕様で確かめたもので、機能の効果を示すものではない。
 - **ユーザーの承認：** 2026-12-01「パネル用プラグイン機能は欲しい。なぜならCEF以外にもwebkit埋め込んだり独自ツール入れたりでいるからだ」。同じ日の前の指示「あとでブラウザや独自ビューなどプラグインで入れること前提でui　ux組んでほしい。プラグインはmcpとして露出する。デフォルトはウェブビュー操作でいい。」
 
@@ -60,9 +60,16 @@
   - メッセージは 4 バイトの長さ（リトルエンディアン）と UTF-8 の JSON。名前は `type`。読むのは 16 MiB まで。
   - `plugins/view/open {plugin, view, width, height, scale?, args?}`：使うまで起動しないプラグインなら起動し、`hello` を 30 秒まで待って `view.open` を送る。流れの `started` に `instance`、プラグインからの `buffer.add`・`buffer.remove`・`frame.ready`・`cursor`・`ime.state`・`a11y.update`・`status` を `view` の出来事として流す。ほかの名前と、この通り道で開いていない `instance` のものは捨てる。取り消すと `view.close` を送る。プラグインが止まると `failed`。
   - `plugins/view/send {instance, message}`：画面からの `view.resize`・`view.visible`・`theme`・`focus`・`key`・`pointer`・`wheel`・`ime.preedit`・`ime.commit`・`frame.release`・`a11y.action`・`paused` だけを、`instance` を付け直して送る。`view.open`・`view.close` は送れない。
-- **作っていないこと：** GUI（Slint）で貼る・入力を送る部分（人の UI/UX の案が決まってから）。CUI には画面が無いので、対になる表示は無い。GUI が別の PC にいるときの扱い（Q7）。共有メモリの名前の形はサーバーでは確かめていない（開くのは GUI）。
+- **作っていないこと：** GUI が別の PC にいるときの扱い（Q7）。CUI には画面が無いので、対になる表示は無い。
+
+## GUI のブラウザタブ
+
+- **ユーザーの決定（2026-12-15）：** 「今のブラウザタブの中身を、CEF プラグインの絵（frames）に差し替える」を選んだ（見た目はタブの形のまま、新しい部品は足さない、という問いへの答え）。プラグインの GUI は UI/UX の案が決まってから、という 2026-12-01 の決まりに対する、このタブだけの承認。
+- **作ったもの：** タブを開くと、GUI が自分で inocode-server に別の接続を張り、`plugins/list` から「有効で、`frames` の画面を持ち、`browser` の権限があるプラグイン」を選んで `plugins/view/open` を開く。URL 欄が空なら `args.url` を渡さない（プラグインは AI が開いているページを見せる）。`buffer.add` の共有メモリを読み取りで開き（Windows は `OpenFileMappingW`、macOS・Linux は `shm_open` と大きさの確認）、`frame.ready` ごとに写して `frame.release` を返し、いちばん新しい絵だけを Slint の画像として貼る。マウス・ホイール・キー・フォーカス・大きさ・タブの見え隠れを `plugins/view/send` で送る。日本語入力は見えない Slint の文字入力欄で受け、変換中の文字を `ime.preedit`、確定を `ime.commit` で送る。その入力欄をプラグインの `ime.state` の位置に置くので、変換の候補の窓はページの入力欄のそばに出る。マウスの形は `cursor` に合わせる。前の作り（別プログラム inocode-browser を子ウィンドウで重ねる）は外した。
+- **作っていないこと：** `status`（リンクの行き先）と `a11y.update` の表示（タブに出す部品が無い）。URL 欄の「開く」は、開いている画面を閉じて新しく開き直す（ページの中の移動を伝える通知が仕様に無い）。
 
 ## 実装とテストの状況
 
 - 単体テスト：`views::tests::a_view_relays_both_ways_once_the_plugin_says_hello`（違う合言葉は切られる、`hello_ok`、`view.open`、知らない `instance` と送れない名前は捨てる、`frame.ready` が届く、`frame.release` に `instance` が付く、`view.close`、切れると閉じる）。
-- 本物で動かした確かめ（2026-12-15、Windows 11）：デバッグ版の inocode-server を、試験用のホーム（モデルのアカウントなし）で起動し、inocode-plugins の CEF のプラグイン（コミット 7a6083e のビルド）を入れて、サーバーの手順だけで `plugins/view/open`（800×600）を開いた。3 枚の `buffer.add`（`Local\inocode-view-…`、`rgba8_premultiplied`、stride 3200）が来て、最初の絵は開いてから 1〜2 秒で届き、共有メモリを `OpenFileMappingW` で開くとページの色が読めた。`plugins/view/send` で送ったポインタの移動でリンクの `status`、クリックとキー「a」「b」で入力欄の中身が変わったことを色で、`ime.preedit`・`ime.commit`「日本語」でも同じく確かめた。`cursor`・`ime.state` も届いた。使うまで起動しない状態（道具の一覧を覚えた後）から開いても、プラグインが起動して同じく通った。取り消すと流れは `cancelled` で終わった。GUI で貼ることはまだ確かめていない（GUI が無い）。
+- 本物で動かした確かめ（2026-12-15、Windows 11）：デバッグ版の inocode-server を、試験用のホーム（モデルのアカウントなし）で起動し、inocode-plugins の CEF のプラグイン（コミット 7a6083e のビルド）を入れて、サーバーの手順だけで `plugins/view/open`（800×600）を開いた。3 枚の `buffer.add`（`Local\inocode-view-…`、`rgba8_premultiplied`、stride 3200）が来て、最初の絵は開いてから 1〜2 秒で届き、共有メモリを `OpenFileMappingW` で開くとページの色が読めた。`plugins/view/send` で送ったポインタの移動でリンクの `status`、クリックとキー「a」「b」で入力欄の中身が変わったことを色で、`ime.preedit`・`ime.commit`「日本語」でも同じく確かめた。`cursor`・`ime.state` も届いた。使うまで起動しない状態（道具の一覧を覚えた後）から開いても、プラグインが起動して同じく通った。取り消すと流れは `cancelled` で終わった。GUI で貼ることは下の行で確かめた。
+- GUI で動かした確かめ（2026-12-15、Windows 11、拡大率 200%）：gui プロファイルの inocode-desktop と、デバッグ版の inocode-server を、試験用のホーム（モデルのアカウントなし）で起動し、CEF のプラグイン（inocode-plugins の target/release のビルド）を入れた。ブラウザタブを開くと画面がつながり、URL 欄に ja.wikipedia.org を入れて開くとページが貼られた。ホイールでスクロールし、検索欄をクリックして「tokyo」と打つと候補が出た。Windows の日本語 IME で「とうきょう」と打つと、変換中の文字に下線が付き、候補の窓が検索欄のすぐ下に出た。スペースで「東京」に変わり、Enter で確定した。単体テスト：`tabs::browser::tests`（URL 欄の読み方、ブラウザーのプラグインの選び方、キーの名前）。

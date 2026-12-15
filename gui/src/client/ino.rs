@@ -24,7 +24,7 @@ const HEADER: usize = 16;
 const MAX_FRAME: usize = 16 * 1024 * 1024;
 const SERVER_START: Duration = Duration::from_secs(30);
 
-fn home() -> PathBuf {
+pub(crate) fn home() -> PathBuf {
     let base = std::env::var_os("USERPROFILE")
         .or_else(|| std::env::var_os("HOME"))
         .unwrap_or_default();
@@ -32,7 +32,7 @@ fn home() -> PathBuf {
 }
 
 /// The port of `settings.json` (`server.port`), 8787 when it names none.
-fn port() -> u16 {
+pub(crate) fn port() -> u16 {
     std::fs::read_to_string(home().join("settings.json"))
         .ok()
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
@@ -134,13 +134,13 @@ fn start_server() -> Result<Child, String> {
     }
 }
 
-struct Frames {
+pub(crate) struct Frames {
     stream: TcpStream,
     buf: Vec<u8>,
 }
 
 impl Frames {
-    fn connect(port: u16) -> Result<Frames, String> {
+    pub(crate) fn connect(port: u16) -> Result<Frames, String> {
         let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
         let stream =
             TcpStream::connect_timeout(&addr, Duration::from_secs(2)).map_err(|e| e.to_string())?;
@@ -154,7 +154,7 @@ impl Frames {
         })
     }
 
-    fn send(&mut self, id: u64, value: &Value) -> Result<(), String> {
+    pub(crate) fn send(&mut self, id: u64, value: &Value) -> Result<(), String> {
         let payload = value.to_string().into_bytes();
         let len =
             u32::try_from(payload.len() + 12).map_err(|_| "送る内容が大きすぎます".to_string())?;
@@ -167,7 +167,7 @@ impl Frames {
     }
 
     /// The JSON frames that arrived within the poll interval.
-    fn poll(&mut self) -> Result<Vec<Value>, String> {
+    pub(crate) fn poll(&mut self) -> Result<Vec<Value>, String> {
         let mut chunk = [0u8; 65536];
         match self.stream.read(&mut chunk) {
             Ok(0) => return Err("サーバーとの接続が切れました".into()),

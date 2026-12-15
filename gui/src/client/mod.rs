@@ -27,6 +27,7 @@ use std::time::Duration;
 use transport::*;
 
 pub use approval::{approval_info, elicitation_questions};
+pub(crate) use ino::{home, port, Frames};
 pub(crate) use ino_rpc::{gui_provider, server_provider};
 pub use parse::{
     approve_by_id_params, clean_title, history_from_thread, is_running, one_line, parse_account,

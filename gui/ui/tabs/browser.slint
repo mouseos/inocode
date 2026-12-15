@@ -1,32 +1,44 @@
 import { Theme } from "../theme.slint";
 import { Spinner } from "std-widgets.slint";
 import { Button } from "g_widgets.slint";
-import { SidebarState } from "../menus.slint";
-import { PaletteState } from "../palette.slint";
-import { PickerDemo } from "../pickers.slint";
-import { SettingsPageState } from "../settings_page.slint";
 
-// ブラウザタブ(65 第 2 段)。URL 欄の下の領域に、inocode-browser(CEF)の子ウィンドウを Rust が重ねる。
+// ブラウザタブ(65 第 2 段)。URL 欄の下に、ブラウザーのプラグインが描いた絵(frames の画面)を貼る。
 // このファイルと src/tabs/browser.rs。
 
 export global BrowserState {
     in-out property <string> url;
-    // 0 起動していない、1 起動中、2 表示中、3 失敗
+    // 0 開いていない、1 開いている途中、2 表示中、3 失敗
     in property <int> phase: 0;
     in property <string> error;
-    // 子ウィンドウを置く領域(窓の中の論理座標)。BrowserTab が書く。
-    in-out property <length> view-x;
-    in-out property <length> view-y;
+    in property <image> frame;
+    // プラグインの `cursor` の shape
+    in property <string> cursor: "default";
+    // 変換の候補の窓を出す位置(画面の中の物理ピクセル。プラグインの `ime.state`)
+    in property <length> ime-x;
+    in property <length> ime-y;
+    in property <length> ime-h: 16px;
+    // 絵を貼る領域の大きさ。BrowserTab が書く。
     in-out property <length> view-w;
     in-out property <length> view-h;
-    // メニューや画面が上に開いている間は、子ウィンドウを隠す(子ウィンドウは Slint の描画より上に出るため)。
-    out property <bool> covered: SidebarState.menu-open || PaletteState.open || PickerDemo.open
-        || SettingsPageState.open;
     callback open();
     callback close();
+    // x, y は領域の中の論理座標。mods は押している修飾キーを空白で区切ったもの(ctrl alt shift meta)。
+    callback pointer(kind: string, button: string, x: length, y: length, mods: string);
+    callback wheel(x: length, y: length, dx: length, dy: length, mods: string);
+    callback key(down: bool, text: string, mods: string, repeat: bool) -> bool;
+    callback focused(on: bool);
+    callback preedit(text: string);
+    callback commit(text: string);
 }
 
 export component BrowserTab inherits Rectangle {
+    pure function mods(m: KeyboardModifiers) -> string {
+        (m.control ? "ctrl " : "") + (m.alt ? "alt " : "") + (m.shift ? "shift " : "") + (m.meta ? "meta" : "")
+    }
+    pure function button(b: PointerEventButton) -> string {
+        b == PointerEventButton.left ? "left" : b == PointerEventButton.right ? "right"
+            : b == PointerEventButton.middle ? "middle" : ""
+    }
     VerticalLayout {
         padding: 16px;
         spacing: 12px;
@@ -56,6 +68,74 @@ export component BrowserTab inherits Rectangle {
         }
         view := Rectangle {
             vertical-stretch: 1;
+            clip: true;
+            if BrowserState.phase == 2: Image {
+                width: parent.width;
+                height: parent.height;
+                source: BrowserState.frame;
+                image-fit: fill;
+            }
+            if BrowserState.phase == 2: TouchArea {
+                mouse-cursor: BrowserState.cursor == "pointer" ? MouseCursor.pointer
+                    : BrowserState.cursor == "text" ? MouseCursor.text
+                    : BrowserState.cursor == "wait" ? MouseCursor.wait
+                    : BrowserState.cursor == "progress" ? MouseCursor.progress
+                    : BrowserState.cursor == "crosshair" ? MouseCursor.crosshair
+                    : BrowserState.cursor == "move" ? MouseCursor.move
+                    : BrowserState.cursor == "help" ? MouseCursor.help
+                    : BrowserState.cursor == "not-allowed" ? MouseCursor.not-allowed
+                    : BrowserState.cursor == "grab" ? MouseCursor.grab
+                    : BrowserState.cursor == "grabbing" ? MouseCursor.grabbing
+                    : BrowserState.cursor == "ew-resize" ? MouseCursor.ew-resize
+                    : BrowserState.cursor == "ns-resize" ? MouseCursor.ns-resize
+                    : BrowserState.cursor == "none" ? MouseCursor.none
+                    : MouseCursor.default;
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down {
+                        keys.focus();
+                        BrowserState.pointer("down", button(e.button), self.mouse-x, self.mouse-y, mods(e.modifiers));
+                    } else if e.kind == PointerEventKind.up {
+                        BrowserState.pointer("up", button(e.button), self.mouse-x, self.mouse-y, mods(e.modifiers));
+                    }
+                }
+                moved => {
+                    BrowserState.pointer("move", "", self.mouse-x, self.mouse-y, "");
+                }
+                changed has-hover => {
+                    if !self.has-hover {
+                        BrowserState.pointer("leave", "", self.mouse-x, self.mouse-y, "");
+                    }
+                }
+                scroll-event(e) => {
+                    BrowserState.wheel(self.mouse-x, self.mouse-y, e.delta-x, e.delta-y, mods(e.modifiers));
+                    accept
+                }
+            }
+            // キーと日本語入力の受け口。変換の候補の窓が、ページの入力欄のそばに出るように置く。
+            keys := TextInput {
+                x: BrowserState.ime-x;
+                y: BrowserState.ime-y;
+                width: 1px;
+                height: BrowserState.ime-h;
+                color: transparent;
+                selection-background-color: transparent;
+                selection-foreground-color: transparent;
+                single-line: true;
+                key-pressed(e) => {
+                    BrowserState.key(true, e.text, mods(e.modifiers), e.repeat) ? EventResult.accept : EventResult.reject
+                }
+                key-released(e) => {
+                    BrowserState.key(false, e.text, mods(e.modifiers), e.repeat) ? EventResult.accept : EventResult.reject
+                }
+                changed has-focus => { BrowserState.focused(self.has-focus); }
+                changed preedit-text => { BrowserState.preedit(self.preedit-text); }
+                edited => {
+                    if self.text != "" {
+                        BrowserState.commit(self.text);
+                        self.text = "";
+                    }
+                }
+            }
             if BrowserState.phase == 1: Spinner { indeterminate: true; width: 24px; height: 24px; }
             if BrowserState.phase == 3: Text {
                 x: 0;
@@ -72,8 +152,6 @@ export component BrowserTab inherits Rectangle {
         interval: 33ms;
         running: true;
         triggered => {
-            BrowserState.view-x = view.absolute-position.x;
-            BrowserState.view-y = view.absolute-position.y;
             BrowserState.view-w = view.width;
             BrowserState.view-h = view.height;
         }
