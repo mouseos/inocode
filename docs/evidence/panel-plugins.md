@@ -1,7 +1,7 @@
 # パネル用プラグイン（画面を足すプラグイン）
 
 - **対象と範囲：** （プラグインの仕組み全体は、仕様を書いてから決める。下の「ユーザーの決定」）GUI の補助パネルなどに、プラグインが自分の画面を足せるようにする。ブラウザのエンジン（CEF、WebKit の WPE、WebView2 など）や、独自の道具の画面をあとから入れるためのもの。中身の操作は、ほかのプラグインと同じく MCP の道具としてエージェントに見せる。
-- **関連ソース：** なし（GUI はまだない）。画面案は claude.ai の artifact `EWoahxzovTDFCjZE9R9phH`。画面の骨組みは `docs/gui-screens.md`。
+- **関連ソース：** `frames` の横の通り道のサーバー側：`core/src/views.rs`（待ち受け・合言葉・中継）、`core/src/mcp/mod.rs` の `spawn`（環境変数）と `start_plugin_server`、`core/src/plugin_host.rs` の `frames_server`・`Link::frames`、`core/src/lib.rs` の `open_plugin_view`・`send_to_view`・`close_view`、`server/src/lib.rs` の `plugins/view/open`・`plugins/view/send`。GUI はまだない。画面案は claude.ai の artifact `EWoahxzovTDFCjZE9R9phH`。画面の骨組みは `docs/gui-screens.md`。
 - **根拠の状態：** UNSUPPORTED_APPROVED。画面を足すプラグインが作業を良くするという研究は調べていない。下の技術的な事実は、各ソースと仕様で確かめたもので、機能の効果を示すものではない。
 - **ユーザーの承認：** 2026-12-01「パネル用プラグイン機能は欲しい。なぜならCEF以外にもwebkit埋め込んだり独自ツール入れたりでいるからだ」。同じ日の前の指示「あとでブラウザや独自ビューなどプラグインで入れること前提でui　ux組んでほしい。プラグインはmcpとして露出する。デフォルトはウェブビュー操作でいい。」
 
@@ -50,6 +50,19 @@
 - DevTools ではクッキー・保存データ・トークンまで読める。開いてよいサイトの制限と、読む前に聞く設定を付ける（形は未定）。
 - 根拠の状態：UNSUPPORTED_APPROVED（上の「足して」）。DevTools を渡すことがエージェントのデバッグを良くするという研究は調べていない。
 
+## `frames` の横の通り道（サーバー側）
+
+- **ユーザーの決定（2026-12-15）：** 仕様 5 節の細部（未決だったもの）について「マルチプラットフォーム共通仕様で出いること。この条件で最善で」。別のセッション（CEF のプラグインの作業）が人に聞いた答えで、inocode-plugins の `docs/evidence/cef-browser.md` に記録がある。その条件で選んだ取り決めは同じ文書の「`frames` の受け渡し」。
+- **選んだ形（作業者の選択）：** 名前付きパイプと Unix ドメインソケットの二本立てをやめ、全 OS で 127.0.0.1 の TCP にした。Rust の標準と tokio だけで同じに書けるため。ほかのプログラムもポートにはつなげるので、128 ビットの乱数の合言葉（`INOCODE_VIEW_TOKEN`）を最初の `hello` で確かめ、比べる時間は合言葉の中身で変わらないようにした。共有メモリは名前で開く（Windows は名前付きのファイル対応付け、macOS・Linux は `shm_open`）。Linux の `memfd` は TCP では渡せないので使わない。
+- **作ったもの：**
+  - `frames` の画面を描くサーバー（説明書の `views` の `server`、権限で許されたもの）を起動する前に、127.0.0.1 の空きポートで待ち、`INOCODE_VIEW_ENDPOINT`（`127.0.0.1:<ポート>`）と `INOCODE_VIEW_TOKEN` を環境変数で渡す（絞り込んだ環境変数に足す）。起動し直すと通り道も新しくなり、古いほうの画面は終わる。
+  - つないだ相手が 30 秒以内に正しい合言葉の `hello` を言わなければ切る。言えば `hello_ok`（`api` 1 と inocode の版）を返し、待ち受けをやめる。
+  - メッセージは 4 バイトの長さ（リトルエンディアン）と UTF-8 の JSON。名前は `type`。読むのは 16 MiB まで。
+  - `plugins/view/open {plugin, view, width, height, scale?, args?}`：使うまで起動しないプラグインなら起動し、`hello` を 30 秒まで待って `view.open` を送る。流れの `started` に `instance`、プラグインからの `buffer.add`・`buffer.remove`・`frame.ready`・`cursor`・`ime.state`・`a11y.update`・`status` を `view` の出来事として流す。ほかの名前と、この通り道で開いていない `instance` のものは捨てる。取り消すと `view.close` を送る。プラグインが止まると `failed`。
+  - `plugins/view/send {instance, message}`：画面からの `view.resize`・`view.visible`・`theme`・`focus`・`key`・`pointer`・`wheel`・`ime.preedit`・`ime.commit`・`frame.release`・`a11y.action`・`paused` だけを、`instance` を付け直して送る。`view.open`・`view.close` は送れない。
+- **作っていないこと：** GUI（Slint）で貼る・入力を送る部分（人の UI/UX の案が決まってから）。CUI には画面が無いので、対になる表示は無い。GUI が別の PC にいるときの扱い（Q7）。共有メモリの名前の形はサーバーでは確かめていない（開くのは GUI）。
+
 ## 実装とテストの状況
 
-- 実装していない。テストもない。
+- 単体テスト：`views::tests::a_view_relays_both_ways_once_the_plugin_says_hello`（違う合言葉は切られる、`hello_ok`、`view.open`、知らない `instance` と送れない名前は捨てる、`frame.ready` が届く、`frame.release` に `instance` が付く、`view.close`、切れると閉じる）。
+- 本物で動かした確かめ（2026-12-15、Windows 11）：デバッグ版の inocode-server を、試験用のホーム（モデルのアカウントなし）で起動し、inocode-plugins の CEF のプラグイン（コミット 7a6083e のビルド）を入れて、サーバーの手順だけで `plugins/view/open`（800×600）を開いた。3 枚の `buffer.add`（`Local\inocode-view-…`、`rgba8_premultiplied`、stride 3200）が来て、最初の絵は開いてから 1〜2 秒で届き、共有メモリを `OpenFileMappingW` で開くとページの色が読めた。`plugins/view/send` で送ったポインタの移動でリンクの `status`、クリックとキー「a」「b」で入力欄の中身が変わったことを色で、`ime.preedit`・`ime.commit`「日本語」でも同じく確かめた。`cursor`・`ime.state` も届いた。使うまで起動しない状態（道具の一覧を覚えた後）から開いても、プラグインが起動して同じく通った。取り消すと流れは `cancelled` で終わった。GUI で貼ることはまだ確かめていない（GUI が無い）。

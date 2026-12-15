@@ -997,6 +997,31 @@ pub(crate) async fn call_showing(
     })
 }
 
+/// Starts `server` of `plugin` if it waits for its first use, as a call of
+/// one of its tools would.
+pub(crate) async fn start_plugin_server(
+    store: &Store,
+    plugin: &str,
+    server: &str,
+) -> Result<(), String> {
+    let tools = loaded(store).await;
+    let slot = tools
+        .servers
+        .iter()
+        .map(|served| &served.slot)
+        .find(|slot| {
+            slot.source
+                .as_ref()
+                .and_then(Source::link)
+                .is_some_and(|link| link.id == plugin && link.server == server)
+        })
+        .ok_or_else(|| format!("server {server} of plugin {plugin} is not running"))?;
+    if slot.waiting.load(Ordering::SeqCst) {
+        slot.restart(&slot.current()).await?;
+    }
+    Ok(())
+}
+
 /// A progress token unique among the calls of this process.
 fn progress_token() -> String {
     static TOKENS: AtomicU64 = AtomicU64::new(1);
@@ -1018,6 +1043,7 @@ struct Call<'a> {
 
 impl Call<'_> {
     /// Calls the tool with `arguments`, its result as text for the model.
+    #[cfg(test)]
     async fn run(
         &self,
         arguments: &Value,
@@ -2634,6 +2660,7 @@ pub(crate) fn tool_name(server: &str, tool: &str) -> String {
 
 /// A tool result as text for the model; an error when the server says the
 /// tool failed. Content the model cannot be shown here is named instead.
+#[cfg(test)]
 fn render(result: &Value) -> Result<String, String> {
     render_showing(result, None).map(|(text, _)| text)
 }
@@ -2756,6 +2783,9 @@ fn spawn(server: &str, command: &str, settings: &ServerConfig) -> Result<Connect
             .map_err(|error| format!("cannot read the settings of plugin {}: {error}", link.id))?;
         command_line.envs(options);
         command_line.envs(crate::plugin_host::provider_env(link)?);
+        if link.frames {
+            command_line.envs(crate::views::listen(&link.id, &link.server)?);
+        }
     }
     let mut child = command_line
         .args(&settings.args)

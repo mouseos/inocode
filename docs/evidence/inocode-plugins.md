@@ -51,6 +51,7 @@
 - `plugins/settings/set {plugin, key, value}`（`null` で消す）：そのプラグインのサーバーは次の要求で新しい設定で起動し直す。
 - `plugins/command/run {plugin, command}` → `{view}`・`{text}`・`{input}` のどれか。
 - `plugins/background/list`・`plugins/background/start {plugin, id}`・`plugins/background/stop {plugin, id}`。
+- `plugins/view/open {plugin, view, width, height, scale?, args?}`（流れ。取り消すまで続く）・`plugins/view/send {instance, message}`：`frames` の画面（`docs/evidence/panel-plugins.md`）。
 - `folders/trust {folder, trusted?}`（`trusted` の既定は `true`）→ `{folder, trusted}`。MCP の記憶を捨て、次の要求から反映する。`folders/trusted {folder}` → `{folder, trusted}`。
 - `plugins/list` の各プラグインに `inocode`（上の候補 11・9）と `kept`（`{data, settings, secrets}`：削除のときに聞くためのもの）を足した。
 - スラッシュコマンド `/plugins preview <名前@カタログ>` を足した。`/plugins remove` はデータと秘密の値を残す。

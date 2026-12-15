@@ -63,6 +63,9 @@ pub(crate) struct Link {
     /// The id in `providers` of the model provider this server serves, if
     /// any.
     pub provider: Option<String>,
+    /// Whether it draws one of the plugin's `frames` views: a channel for
+    /// them is opened before it starts (docs/plugin-spec.md, 5).
+    pub frames: bool,
 }
 
 /// The model providers inocode plugins add (docs/plugin-spec.md, candidate
@@ -384,6 +387,11 @@ impl Link {
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
             provider,
+            frames: plugin.inocode().is_some_and(|manifest| {
+                permitted_views(manifest)
+                    .iter()
+                    .any(|view| frames_of(view) == Some(server))
+            }),
         }
     }
 }
@@ -1045,6 +1053,28 @@ fn permitted_views(manifest: &Value) -> Vec<Value> {
         .collect()
 }
 
+/// The server that draws `view` when it is a `frames` view.
+fn frames_of(view: &Value) -> Option<&str> {
+    match view.get("kind").and_then(Value::as_str) {
+        Some("frames") => view.get("server").and_then(Value::as_str),
+        _ => None,
+    }
+}
+
+/// The server that draws the plugin's `frames` view `id`, which its
+/// permissions allow.
+pub(crate) fn frames_server(plugin: &Installed, id: &str) -> Result<String, String> {
+    let manifest = plugin.inocode().ok_or("it is not an inocode plugin")?;
+    let views = permitted_views(manifest);
+    let view = views
+        .iter()
+        .find(|view| view.get("id").and_then(Value::as_str) == Some(id))
+        .ok_or_else(|| format!("view {id} is not in the plugin's permissions"))?;
+    frames_of(view)
+        .map(str::to_string)
+        .ok_or_else(|| format!("view {id} is not a frames view with a server"))
+}
+
 fn array<'a>(manifest: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
     manifest
         .get(key)
@@ -1227,6 +1257,7 @@ mod tests {
             untrusted: Untrusted::Nothing,
             browser: false,
             provider: None,
+            frames: false,
         };
         let first = [json!({"name": "open", "description": "Opens", "inputSchema": {}})];
         check_tools(&link, &first).expect("the first listing is recorded");

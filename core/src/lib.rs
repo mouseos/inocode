@@ -65,6 +65,7 @@ pub mod settings;
 mod shell;
 pub mod stats;
 pub mod team;
+pub mod views;
 mod worktree;
 pub use shell::{complete_utf8, JobInfo, JobLog, JobWatch};
 mod snapshot;
@@ -2927,6 +2928,45 @@ impl Core {
             ))
         })
         .await
+    }
+
+    /// Opens the `frames` view `view` of an inocode plugin at `size`
+    /// (width and height in physical pixels, and their ratio to logical
+    /// ones), starting the server that draws it if it waits for its first
+    /// use (docs/plugin-spec.md, 5).
+    pub async fn open_plugin_view(
+        &self,
+        plugin: &str,
+        view: &str,
+        size: (u32, u32, f64),
+        args: Value,
+    ) -> Result<views::Opened, ErrorInfo> {
+        let view_owned = view.to_string();
+        let (plugin, server) = self
+            .installed_plugin(plugin, move |_, plugin| {
+                plugin_host::frames_server(&plugin, &view_owned).map(|server| (plugin.id(), server))
+            })
+            .await?;
+        let failed = |error: String| ErrorInfo::new("plugins", error);
+        mcp::start_plugin_server(self.store()?, &plugin, &server)
+            .await
+            .map_err(failed)?;
+        views::open(&plugin, &server, view, size, args)
+            .await
+            .map_err(failed)
+    }
+
+    /// Sends the screen's `message` to the plugin of the open view
+    /// `instance`.
+    pub fn send_to_view(&self, instance: u64, message: Value) -> Result<Value, ErrorInfo> {
+        views::send(instance, message)
+            .map(|()| json!({}))
+            .map_err(|error| ErrorInfo::new("plugins", error))
+    }
+
+    /// Closes the open view `instance`.
+    pub fn close_view(&self, instance: u64) {
+        views::close(instance);
     }
 
     /// Runs one of an inocode plugin's commands as the person's action: a

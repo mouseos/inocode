@@ -719,6 +719,7 @@ async fn dispatch(
         | "plugins/background/list"
         | "plugins/background/start"
         | "plugins/background/stop"
+        | "plugins/view/send"
         | "folders/trust"
         | "folders/trusted"
         | "fs/readFile"
@@ -916,6 +917,7 @@ async fn dispatch(
         "thread/jobs/watch" => watch_job(request, stream_id, core, queue, in_flight).await,
         "thread/btw" => ask_aside(request, stream_id, core, queue, in_flight).await,
         "fs/watch" => watch_path(request, stream_id, queue, in_flight).await,
+        "plugins/view/open" => watch_view(request, stream_id, core, queue, in_flight).await,
         "fs/unwatch" => unwatch(request, stream_id, queue, in_flight).await,
         "models/catalog" => {
             // Fetches prices and scores: off the read loop, like discovery.
@@ -1422,6 +1424,21 @@ async fn plugin_request(request: &Request, core: &Arc<Core>) -> Result<Value, Er
                 .await
         }
         "plugins/background/stop" => Ok(core.stop_plugin_background(text("plugin")?, text("id")?)),
+        "plugins/view/send" => {
+            let params = request.params.as_ref();
+            let instance = params
+                .and_then(|params| params.get("instance"))
+                .and_then(Value::as_u64)
+                .ok_or_else(|| {
+                    ErrorInfo::new("invalid_params", "requires an \"instance\" number")
+                })?;
+            let message = params
+                .and_then(|params| params.get("message"))
+                .filter(|message| message.is_object())
+                .cloned()
+                .ok_or_else(|| ErrorInfo::new("invalid_params", "requires a \"message\" object"))?;
+            core.send_to_view(instance, message)
+        }
         "folders/trust" => {
             let trusted = request
                 .params
@@ -1658,6 +1675,134 @@ async fn watch_path(
             }
         };
         drop(watch);
+        match terminal {
+            Some(terminal) => settle(id, stream_id, &queue, &in_flight, cancelled, terminal).await,
+            None => abandon(&in_flight, id).await,
+        }
+    });
+    true
+}
+
+/// `plugins/view/open {plugin, view, width, height, scale?, args?}`: opens
+/// an inocode plugin's `frames` view (docs/plugin-spec.md, 5); `started`
+/// carries its `instance`, and each message the plugin sends about it
+/// comes as a `view` event whose `result` is that message. `lagged` says
+/// some were dropped. It ends with `failed` when the plugin stops, and
+/// closes the view when cancelled.
+async fn watch_view(
+    request: Request,
+    stream_id: u64,
+    core: &Arc<Core>,
+    queue: &mpsc::Sender<Outgoing>,
+    in_flight: &InFlight,
+) -> bool {
+    let id = request.id;
+    let params = request.params.clone().unwrap_or_else(|| json!({}));
+    let text = |name: &str| {
+        params[name].as_str().ok_or_else(|| {
+            ErrorInfo::new("invalid_params", format!("requires a \"{name}\" string"))
+        })
+    };
+    let pixels = |name: &str| {
+        params[name]
+            .as_u64()
+            .and_then(|value| u32::try_from(value).ok())
+            .filter(|value| *value > 0)
+            .ok_or_else(|| {
+                ErrorInfo::new(
+                    "invalid_params",
+                    format!("requires a positive \"{name}\" number"),
+                )
+            })
+    };
+    let opened = match (
+        text("plugin"),
+        text("view"),
+        pixels("width"),
+        pixels("height"),
+    ) {
+        (Ok(plugin), Ok(view), Ok(width), Ok(height)) => {
+            let scale = params["scale"]
+                .as_f64()
+                .filter(|scale| *scale > 0.0)
+                .unwrap_or(1.0);
+            let args = match &params["args"] {
+                Value::Null => json!({}),
+                args => args.clone(),
+            };
+            core.open_plugin_view(plugin, view, (width, height, scale), args)
+                .await
+        }
+        (Err(error), ..) | (_, Err(error), ..) | (.., Err(error), _) | (.., Err(error)) => {
+            Err(error)
+        }
+    };
+    let opened = match opened {
+        Ok(opened) => opened,
+        Err(error) => {
+            return send_event(queue, stream_id, EventPayload::failed(id, error))
+                .await
+                .is_ok()
+        }
+    };
+    let mut pending = in_flight.lock().await;
+    if pending.contains_key(&id) {
+        drop(pending);
+        core.close_view(opened.instance);
+        let error = ErrorInfo::new("duplicate_id", "request id is already in flight");
+        let event = EventPayload::failed(id, error);
+        return send_event(queue, stream_id, event).await.is_ok();
+    }
+    let (cancel_tx, cancel_rx) = watch::channel(false);
+    pending.insert(id, Generation::Running(cancel_tx));
+    drop(pending);
+    let (core, queue, in_flight) = (Arc::clone(core), queue.clone(), Arc::clone(in_flight));
+    tokio::spawn(async move {
+        use inocode_core::views::State;
+        use tokio::sync::broadcast::error::RecvError;
+        let mut cancelled = cancel_rx;
+        let inocode_core::views::Opened {
+            instance,
+            mut events,
+            mut state,
+        } = opened;
+        let mut opening = EventPayload::started(id);
+        opening.result = Some(json!({ "instance": instance }));
+        let terminal = 'relay: {
+            match deliver(&queue, stream_id, opening, &mut cancelled).await {
+                Delivery::Sent => {}
+                Delivery::ConnectionGone => break 'relay None,
+                Delivery::Cancelled => break 'relay Some(Terminal::Cancelled),
+            }
+            loop {
+                let event = tokio::select! {
+                    message = events.recv() => match message {
+                        Ok(message) if message["instance"] == instance => {
+                            let mut event = EventPayload::named(id, "view");
+                            event.result = Some(message);
+                            event
+                        }
+                        Ok(_) => continue,
+                        Err(RecvError::Lagged(_)) => EventPayload::named(id, "lagged"),
+                        Err(RecvError::Closed) => break 'relay Some(Terminal::Failed(
+                            ErrorInfo::new("plugins", "the plugin of the view stopped"),
+                        )),
+                    },
+                    _ = state.wait_for(|state| *state == State::Closed) => {
+                        break 'relay Some(Terminal::Failed(
+                            ErrorInfo::new("plugins", "the plugin of the view stopped"),
+                        ))
+                    }
+                    _ = cancelled.changed() => break 'relay Some(Terminal::Cancelled),
+                };
+                match deliver(&queue, stream_id, event, &mut cancelled).await {
+                    Delivery::Sent => {}
+                    Delivery::ConnectionGone => break 'relay None,
+                    Delivery::Cancelled => break 'relay Some(Terminal::Cancelled),
+                }
+            }
+        };
+        core.close_view(instance);
         match terminal {
             Some(terminal) => settle(id, stream_id, &queue, &in_flight, cancelled, terminal).await,
             None => abandon(&in_flight, id).await,

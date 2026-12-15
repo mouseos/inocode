@@ -700,13 +700,13 @@
 
 ## 5. `frames` の画面の受け渡し
 
-承認済みの「パネル用プラグイン」の `frames` を、どう受け渡すかの案です。細部はすべて未決です。
+承認済みの「パネル用プラグイン」の `frames` を、どう受け渡すかです。細部は人の決定（2026-12-15「マルチプラットフォーム共通仕様で出いること。この条件で最善で」）のもとで作業者が選んだ（`docs/evidence/panel-plugins.md`）。
 
 ### 5.1 通り道の開き方
 
-- サーバー（`core`）は、`frames` の画面を持つプラグインを起動する前に、ローカルの通り道を 1 本作る。Windows は名前付きパイプ（`\\.\pipe\inocode-view-<乱数>`）、macOS と Linux は、本人だけが読めるフォルダ（0700）の中の Unix ドメインソケット。
-- 起動時の環境変数で、場所（`INOCODE_VIEW_ENDPOINT`）と一度だけ使う合言葉（`INOCODE_VIEW_TOKEN`、128 ビットの乱数）を渡す。プラグインはつないだら最初に `hello` で合言葉を送る。合わなければ切る。
-- メッセージは、4 バイトの長さ（リトルエンディアン）のあとに UTF-8 の JSON。画素は載せない（5.3）。
+- サーバー（`core`）は、`frames` の画面を持つプラグインを起動する前に、ローカルの通り道を 1 本作る。すべての OS で 127.0.0.1 の TCP（空いているポート）。
+- 起動時の環境変数で、場所（`INOCODE_VIEW_ENDPOINT`、`127.0.0.1:<ポート>`）と一度だけ使う合言葉（`INOCODE_VIEW_TOKEN`、128 ビットの乱数の 16 進）を渡す。プラグインはつないだら最初に `hello` で合言葉を送る。合わなければ切る。30 秒以内に言わなければ切る。
+- メッセージは、4 バイトの長さ（リトルエンディアン）のあとに UTF-8 の JSON。メッセージの名前は JSON の `type`（例 `{"type": "frame.ready", "instance": 7, …}`）。画素は載せない（5.3）。
 - GUI がサーバーと同じ PC にいるとき：サーバーは GUI とプラグインの間のメッセージを中継し、共有メモリは GUI が直接開く。GUI が別の PC にいるとき（遠隔操作）の `frames` の画面の扱いは未決（未決の質問 Q7）。
 - 中継せず GUI とプラグインを直接つなぐ形もありうる（未決の質問 Q7）。中継の遅れが入力に効くかは未確認。
 
@@ -718,9 +718,9 @@
 ### 5.3 絵の置き場
 
 - まず CPU の共有メモリだけを使う。Slint の `SharedPixelBuffer` で確実に貼れるため（`panel-plugins.md`）。
-- 画素の形は RGBA8、アルファは乗算済み（案。Slint の乗算済み RGBA8 の画像を作る API に合わせる。名前と使い方は未確認）。CEF は BGRA で描くので（未確認）、並べ替えはプラグインが行う。
-- 共有メモリはプラグインが作る。Windows は名前付きのファイル対応付け（`Local\inocode-view-<乱数>`）、Linux は `memfd` をソケットで渡す、macOS は `shm_open`（どれも案。macOS で名前なしの共有メモリを渡す方法は未確認）。
-- 1 つの画面に 2〜3 枚のバッファを持ち、ホストが貼り終えて返すまで、プラグインはそのバッファに描かない。
+- 画素の形は RGBA8、アルファは乗算済み（`rgba8_premultiplied`、`stride` は幅×4）。CEF は BGRA で描くので、並べ替えはプラグインが行う。
+- 共有メモリはプラグインが名前を付けて作り、`buffer.add` の `shm` で名前を渡す。Windows は名前付きのファイル対応付け（`Local\inocode-view-<乱数>`、開くのは `OpenFileMappingW`）、macOS と Linux は `shm_open`（`/iv-<乱数>`）。
+- 1 つの画面に 3 枚のバッファを持ち、ホストが貼り終えて返すまで、プラグインはそのバッファに描かない。
 - GPU のまま渡す形（Linux の dmabuf、Windows の D3D11 共有テクスチャ、macOS の IOSurface）は後から足す。Slint に GPU のテクスチャをプロセスをまたいで取り込めるかは未確認（`panel-plugins.md`）。
 
 ### 5.4 ホストからプラグインへ
@@ -748,7 +748,7 @@
 | メッセージ | 中身（例） | いつ |
 |---|---|---|
 | `hello` | `{"token": "…", "api": 1, "plugin": "cef-browser"}` | つないだ直後 |
-| `buffer.add` | `{"instance": 7, "buffer": 2, "shm": "Local\\inocode-view-…", "width": 1920, "height": 1200, "stride": 7680, "format": "rgba8_premultiplied"}` | バッファを作ったとき（Linux では `memfd` を同じメッセージで渡す） |
+| `buffer.add` | `{"instance": 7, "buffer": 2, "shm": "Local\\inocode-view-…", "width": 1920, "height": 1200, "stride": 7680, "format": "rgba8_premultiplied"}` | バッファを作ったとき |
 | `buffer.remove` | `{"instance": 7, "buffer": 2}` | 大きさが変わってバッファを捨てるとき |
 | `frame.ready` | `{"instance": 7, "buffer": 2, "damage": [[0, 0, 1920, 64], [300, 400, 200, 120]]}` | 描けたとき（`damage` は変わった範囲 `[x, y, 幅, 高さ]`。空なら全体） |
 | `cursor` | `{"instance": 7, "shape": "text"}` | マウスの形が変わったとき（`default`・`pointer`・`text`・`wait`・`crosshair`・`move`・`ew-resize`・`ns-resize`・`not-allowed` など） |
