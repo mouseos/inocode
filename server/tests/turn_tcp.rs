@@ -6986,7 +6986,13 @@ fn extraction_reply() -> Vec<Vec<u8>> {
         "rules": [
             {"rule": "format first", "quote": "Always run cargo fmt before committing."},
             {"rule": "made up", "quote": "Never use tabs."}
-        ]
+        ],
+        "procedures": [
+            {"when": "a test fails only in CI", "steps": ["run cargo fmt", "push again"],
+             "because": "CI checks the format"},
+            {"when": "no steps", "steps": [" "], "because": "dropped"}
+        ],
+        "overview": "A Rust workspace; tests run with cargo test."
     });
     vec![sse_delta(&answer.to_string()), finish("stop"), sse_done()]
 }
@@ -7104,6 +7110,8 @@ async fn an_imported_threads_lessons_are_drawn_by_method_or_declined() {
         assert_eq!(extracted["result"]["extraction"], "done", "{extracted}");
         assert_eq!(extracted["result"]["lessons"], 1);
         assert_eq!(extracted["result"]["rules"], 1);
+        assert_eq!(extracted["result"]["procedures"], 1);
+        assert_eq!(extracted["result"]["overviews"], 1);
         let made_here = thread(&mut client).await;
         let refused = call(
             &mut client,

@@ -1419,6 +1419,11 @@ async fn conversations_of_other_harnesses_are_listed_and_imported_as_threads() {
         assert_eq!(conversation["harness"], "claude-code");
         assert_eq!(conversation["first"], "fix the build please");
         assert_eq!(conversation["imported"], false);
+        assert_eq!(conversation["thread_id"], Value::Null);
+        assert!(
+            conversation["size_bytes"].as_u64().unwrap_or(0) > 0,
+            "{conversation}"
+        );
 
         let wanted = json!({"conversations": [{"harness": "claude-code", "id": id}]});
         let imported = call(
@@ -1447,6 +1452,7 @@ async fn conversations_of_other_harnesses_are_listed_and_imported_as_threads() {
         )
         .await;
         assert_eq!(mine(&listed)["imported"], true);
+        assert_eq!(mine(&listed)["thread_id"], thread);
         let read = call(
             &mut client,
             6,

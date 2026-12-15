@@ -124,24 +124,10 @@ pub(super) async fn run(
     if request.prompt.trim().is_empty() {
         return Err(invalid(format!("no instruction; {USAGE}")));
     }
-    let folder = super::home_folder()?;
-    std::fs::create_dir_all(&folder)?;
-    let lock = super::try_lock_database(&folder.join("inocode.db.lock"))?;
-    let (port, token, _server) = match lock {
-        // Another process serves this database: ask it.
-        None => {
-            let token =
-                std::fs::read_to_string(folder.join(super::TOKEN_FILE)).map_err(|error| {
-                    io::Error::other(format!("the running server's token: {error}"))
-                })?;
-            (port, token.trim().to_string(), None)
-        }
-        Some(lock) => {
-            let (port, token, stop) = serve_here(&folder, sandbox_flag).await?;
-            (port, token, Some((lock, stop)))
-        }
-    };
-    let mut connection = connect(port, &token).await?;
+    let Server {
+        mut connection,
+        here: _here,
+    } = server(port, sandbox_flag).await?;
     let thread = match request.thread {
         Some(thread) => thread,
         None => {
@@ -170,6 +156,53 @@ pub(super) async fn run(
         Ended::Completed => Ok(()),
         Ended::Stopped(why) => Err(io::Error::other(why)),
     }
+}
+
+/// A connection to the server of this database, and, when none ran, the
+/// one started in this process for it (it stops when this is dropped).
+pub(super) struct Server {
+    pub(super) connection: Connection,
+    here: Option<(std::fs::File, tokio::sync::oneshot::Sender<()>)>,
+}
+
+/// Connects to the server that runs on this database, or starts one in this
+/// process when none does.
+pub(super) async fn server(port: u16, sandbox_flag: Option<bool>) -> io::Result<Server> {
+    let folder = super::home_folder()?;
+    std::fs::create_dir_all(&folder)?;
+    let lock = super::try_lock_database(&folder.join("inocode.db.lock"))?;
+    let (port, token, here) = match lock {
+        // Another process serves this database: ask it.
+        None => {
+            let token =
+                std::fs::read_to_string(folder.join(super::TOKEN_FILE)).map_err(|error| {
+                    io::Error::other(format!("the running server's token: {error}"))
+                })?;
+            (port, token.trim().to_string(), None)
+        }
+        Some(lock) => {
+            let (port, token, stop) = serve_here(&folder, sandbox_flag).await?;
+            (port, token, Some((lock, stop)))
+        }
+    };
+    let connection = connect(port, &token).await?;
+    Ok(Server { connection, here })
+}
+
+/// `method` with `params` on `server`, as a request of its own.
+pub(super) async fn ask(
+    server: &mut Server,
+    id: u64,
+    method: &str,
+    params: Value,
+) -> io::Result<Value> {
+    let answer = call(
+        &mut server.connection,
+        id,
+        json!({"id": id, "method": method, "params": params}),
+    )
+    .await?;
+    result(answer, method)
 }
 
 /// Starts the server in this process on a loopback port of its own, with a

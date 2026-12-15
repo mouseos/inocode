@@ -205,6 +205,15 @@ fn overview(db: &Connection, project: ProjectId) -> Result<Option<(String, i64, 
 }
 
 /// The texts that link to pages: every page, and the overview.
+/// A note a model proposed as an addition to the project's overview.
+fn is_overview(note: &crate::store::Note) -> bool {
+    note.kind == NoteKind::Knowledge
+        && note
+            .tags
+            .iter()
+            .any(|tag| tag == crate::history_lessons::OVERVIEW_TAG)
+}
+
 fn linking(db: &Connection, project: ProjectId) -> Result<Vec<(String, Vec<String>)>, ErrorInfo> {
     let mut out: Vec<(String, Vec<String>)> = live_pages(db, project)?
         .into_iter()
@@ -881,6 +890,7 @@ impl Kb<'_> {
                 let (kind, sub) = match note.kind {
                     NoteKind::Lesson => ("failureCase", "failures"),
                     NoteKind::Rule => ("rule", "prohibitions"),
+                    _ if is_overview(note) => ("overviewAppend", "overview"),
                     _ => ("procedure", "failures"),
                 };
                 json!({
@@ -913,6 +923,29 @@ impl Kb<'_> {
             .filter(|note| note.project.is_none() || note.project == Some(self.project))
             .filter(|note| note.status == "candidate")
             .ok_or_else(|| invalid(format!("this project has no candidate {id}")))?;
+        if approve && is_overview(&note) {
+            // Added to the overview, which the work reads; the note itself is not used again.
+            let addition = note.body.trim().to_string();
+            self.write(move |db, project| {
+                let (text, current) = overview(db, project)?
+                    .map_or((String::new(), 0), |(text, n, _)| (text, n));
+                let text = match text.trim_end() {
+                    "" => addition,
+                    before => format!("{before}\n\n{addition}"),
+                };
+                db.execute(
+                    "INSERT INTO kb_overviews(project_id, text, rev, updated) VALUES (?1, ?2, ?3, ?4)
+                     ON CONFLICT(project_id) DO UPDATE SET text = ?2, rev = ?3, updated = ?4",
+                    params![project.0, text, current + 1, now()],
+                )
+                .map_err(store_error)?;
+                Ok(())
+            })
+            .await?;
+            self.store.set_status(note.id, "retired").await?;
+            return Ok(json!({ "status": "registered", "id": note.id.0.to_string(),
+                              "target": { "tab": "knowledge", "sub": "overview", "ref": OVERVIEW } }));
+        }
         self.store
             .set_status(note.id, if approve { "active" } else { "retired" })
             .await?;

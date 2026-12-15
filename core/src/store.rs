@@ -628,7 +628,7 @@ impl NoteKind {
             Self::Lesson | Self::Procedure | Self::Rule => &["active", "candidate", "retired"],
             Self::Issue => &["open", "in_progress", "blocked", "done", "wontfix"],
             Self::Claim => &["verified", "approved", "assumed", "unverified", "retired"],
-            Self::Knowledge => &["active", "retired"],
+            Self::Knowledge => &["active", "candidate", "retired"],
         }
     }
 }

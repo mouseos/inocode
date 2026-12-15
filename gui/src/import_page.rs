@@ -2,6 +2,8 @@
 //!
 //! - 見つける: `inocode/import/detect` が、Claude Code と Codex のセッションと、メモリ・指示のファイルを返す。
 //! - 取り込む: 選んだセッションを 1 件ずつ `inocode/import/run`。取り込みでは抽出しない。
+//! - 分析する: 選んだセッションを 1 件ずつ、まだなら取り込み、`inocode/import/analyse` で失敗・ルール・
+//!   うまくいった手順・プロジェクトの概要を知識タブの候補にする(入力欄で選んでいるモデルで)。
 //! - 取り込んだセッションを初めて開いたとき(`inocode/import/state` の `ask`)、チャットの下に 1 行で尋ねる。
 //!   「抽出する」は、そのセッションでモデルに、InoCode の道具(kb_propose、record_evidence、kb_prohibit)で
 //!   記録させる 1 回の発言。
@@ -25,6 +27,10 @@ struct Data {
     total: usize,
     done: usize,
     failed: usize,
+    /// The chosen sessions are also analysed (not only imported).
+    analyse: bool,
+    /// What the analyses found: failures, rules, ways, overviews.
+    found: [i64; 4],
     /// The message to send in the session that is being opened for a memory file.
     pending_prompt: Option<String>,
     /// The imported thread being asked about: (thread id, source label).
@@ -185,23 +191,69 @@ fn next(app: &AppWindow) {
         Some((i, v, d.done + 1, d.total))
     });
     let Some((i, v, n, total)) = job else {
-        let (done, failed) = D.with(|d| (d.borrow().done, d.borrow().failed));
-        st.set_running(false);
-        st.set_progress(if failed > 0 {
-            format!("{} 件をインポートしました。失敗 {failed} 件", done - failed).into()
-        } else {
-            format!("{done} 件をインポートしました").into()
+        let (done, failed, analyse, found) = D.with(|d| {
+            let d = d.borrow();
+            (d.done, d.failed, d.analyse, d.found)
         });
+        st.set_running(false);
+        let verb = if analyse { "分析" } else { "インポート" };
+        let mut text = if failed > 0 {
+            format!("{} 件を{verb}しました。失敗 {failed} 件", done - failed)
+        } else {
+            format!("{done} 件を{verb}しました")
+        };
+        if analyse {
+            text.push_str(&format!(
+                "。知識タブの候補に、失敗 {} 件・ルール {} 件・手順 {} 件・概要 {} 件",
+                found[0], found[1], found[2], found[3]
+            ));
+        }
+        st.set_progress(text.into());
         crate::sidebar::refresh();
         render(app);
         return;
     };
-    st.set_progress(format!("インポート中 {n} / {total}").into());
+    let analyse = D.with(|d| d.borrow().analyse);
+    st.set_progress(
+        format!(
+            "{} {n} / {total}",
+            if analyse {
+                "分析中"
+            } else {
+                "インポート中"
+            }
+        )
+        .into(),
+    );
     render(app);
+    if analyse {
+        if let Some(thread) = v.get("threadId").and_then(Value::as_str) {
+            D.with(|d| d.borrow_mut().status[i] = "分析中…".into());
+            render(app);
+            analyse_thread(i, thread);
+            return;
+        }
+    }
     rpc(
         &format!("spage.import.run:{i}"),
         "inocode/import/run",
         json!({ "path": v.get("path"), "source": v.get("source") }),
+    );
+}
+
+/// Asks inocode-server to analyse the imported `thread` with the composer's model.
+fn analyse_thread(i: usize, thread: &str) {
+    let (provider, model) = crate::state::STATE.with(|s| {
+        let st = s.borrow();
+        let visible = crate::state::visible_models(&st);
+        crate::state::selected_model(&st, &visible)
+            .map(|m| (m.provider.clone(), m.id.clone()))
+            .unzip()
+    });
+    rpc(
+        &format!("spage.import.analyse:{i}"),
+        "inocode/import/analyse",
+        json!({ "threadId": thread, "provider": provider, "model": model }),
     );
 }
 
@@ -258,29 +310,39 @@ pub(crate) fn install(app: &AppWindow) {
         render(&app);
     });
     let weak = app.as_weak();
-    st.on_run(move || {
-        let Some(app) = weak.upgrade() else { return };
-        let n = D.with(|d| {
-            let mut d = d.borrow_mut();
-            let picked: VecDeque<usize> = d
-                .checked
-                .iter()
-                .enumerate()
-                .filter(|(_, c)| **c)
-                .map(|(i, _)| i)
-                .collect();
-            d.total = picked.len();
-            d.done = 0;
-            d.failed = 0;
-            d.queue = picked;
-            d.total
-        });
-        if n == 0 {
-            return;
+    for analyse in [false, true] {
+        let weak = app.as_weak();
+        let start = move || {
+            let Some(app) = weak.upgrade() else { return };
+            let n = D.with(|d| {
+                let mut d = d.borrow_mut();
+                let picked: VecDeque<usize> = d
+                    .checked
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, c)| **c)
+                    .map(|(i, _)| i)
+                    .collect();
+                d.total = picked.len();
+                d.done = 0;
+                d.failed = 0;
+                d.analyse = analyse;
+                d.found = [0; 4];
+                d.queue = picked;
+                d.total
+            });
+            if n == 0 {
+                return;
+            }
+            app.global::<ImportState>().set_running(true);
+            next(&app);
+        };
+        if analyse {
+            st.on_analyse(start);
+        } else {
+            st.on_run(start);
         }
-        app.global::<ImportState>().set_running(true);
-        next(&app);
-    });
+    }
     let weak = app.as_weak();
     st.on_open(move |i| {
         let Some(app) = weak.upgrade() else { return };
@@ -432,10 +494,9 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         .strip_prefix("run:")
         .and_then(|i| i.parse::<usize>().ok())
     {
-        D.with(|d| {
+        let analyse = D.with(|d| {
             let mut d = d.borrow_mut();
-            d.done += 1;
-            match result {
+            let thread = match result {
                 Ok(v) => {
                     if let Some(s) = d.sessions.get_mut(i) {
                         if let (Some(o), Some(t)) = (s.as_object_mut(), v.get("threadId").cloned())
@@ -445,6 +506,52 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                         }
                     }
                     d.status[i] = String::new();
+                    v.get("threadId")
+                        .and_then(Value::as_str)
+                        .map(str::to_string)
+                }
+                Err(e) => {
+                    d.failed += 1;
+                    d.status[i] = e.clone();
+                    None
+                }
+            };
+            match (d.analyse, thread) {
+                (true, Some(thread)) => {
+                    d.status[i] = "分析中…".into();
+                    Some(thread)
+                }
+                (_, thread) => {
+                    d.done += 1;
+                    if thread.is_some() {
+                        d.checked[i] = false;
+                    }
+                    None
+                }
+            }
+        });
+        match analyse {
+            Some(thread) => {
+                render(app);
+                analyse_thread(i, &thread);
+            }
+            None => next(app),
+        }
+    } else if let Some(i) = rest
+        .strip_prefix("analyse:")
+        .and_then(|i| i.parse::<usize>().ok())
+    {
+        D.with(|d| {
+            let mut d = d.borrow_mut();
+            d.done += 1;
+            match result {
+                Ok(v) => {
+                    let n = |k: &str| v.get(k).and_then(Value::as_i64).unwrap_or(0);
+                    let found = [n("lessons"), n("rules"), n("procedures"), n("overviews")];
+                    for (sum, n) in d.found.iter_mut().zip(found) {
+                        *sum += n;
+                    }
+                    d.status[i] = "分析済み".into();
                     d.checked[i] = false;
                 }
                 Err(e) => {

@@ -146,6 +146,7 @@ fn cand_kind_label(c: &Value) -> String {
         "failureCase" | "failure" => "失敗の記録",
         "checklistItem" => "チェックリストの項目",
         "overviewAppend" => "概要への追記",
+        "procedure" => "手順",
         "page" => "ページ",
         "fact" => "事実",
         _ => "",

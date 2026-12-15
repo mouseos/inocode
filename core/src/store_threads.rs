@@ -663,7 +663,7 @@ impl Store {
                 .prepare_cached(
                     "SELECT id FROM notes
                      WHERE status = 'candidate' AND superseded_by IS NULL
-                       AND kind IN ('lesson', 'procedure', 'rule')
+                       AND kind IN ('lesson', 'procedure', 'rule', 'knowledge')
                      ORDER BY id DESC LIMIT ?1",
                 )
                 .map_err(store_error)?;

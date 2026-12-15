@@ -106,6 +106,23 @@ impl Store {
         .await
     }
 
+    /// The threads imported from other harnesses, with the harness and the
+    /// conversation each came from.
+    pub async fn imported_threads(&self) -> Result<Vec<(SessionId, (String, String))>, ErrorInfo> {
+        self.read(Duration::from_secs(30), |db| {
+            let mut statement = db
+                .prepare_cached("SELECT session_id, source, origin FROM imports")
+                .map_err(store_error)?;
+            let rows = statement
+                .query_map([], |row| {
+                    Ok((SessionId(row.get(0)?), (row.get(1)?, row.get(2)?)))
+                })
+                .map_err(store_error)?;
+            rows.collect::<Result<_, _>>().map_err(store_error)
+        })
+        .await
+    }
+
     /// Where `session` was imported from; `None` for a thread made here.
     pub async fn import_of(&self, session: SessionId) -> Result<Option<Imported>, ErrorInfo> {
         self.read(Duration::from_secs(5), move |db| {

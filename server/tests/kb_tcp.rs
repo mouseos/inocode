@@ -547,3 +547,72 @@ async fn the_kb_command_reads_and_changes_the_threads_project() {
     })
     .await;
 }
+
+#[tokio::test]
+async fn a_proposed_overview_is_added_to_the_overview_when_approved() {
+    with_timeout(async {
+        let folder = folder();
+        let (core, store) = core_in(&folder).await;
+        let cwd = folder.join("demo-project").to_string_lossy().into_owned();
+        let cwd = cwd.as_str();
+        let project = store.project(cwd).await.expect("project");
+        let proposed = |body: &str| NewNote {
+            project: Some(project),
+            kind: NoteKind::Knowledge,
+            title: "Project overview".into(),
+            summary: String::new(),
+            keywords: String::new(),
+            condition: String::new(),
+            body: body.into(),
+            source: Source::Model,
+            tags: vec!["overview".into()],
+        };
+        let first = store
+            .add_note(proposed("A Rust workspace."))
+            .await
+            .expect("note");
+        store
+            .set_status(first, "candidate")
+            .await
+            .expect("candidate");
+        let second = store
+            .add_note(proposed("Tests: cargo test."))
+            .await
+            .expect("note");
+        store
+            .set_status(second, "candidate")
+            .await
+            .expect("candidate");
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+
+        let candidates = ok(&mut client, 1, "kb/candidate/list", with(cwd, json!({}))).await;
+        assert_eq!(
+            candidates["candidates"][0]["kind"], "overviewAppend",
+            "{candidates}"
+        );
+        assert_eq!(
+            candidates["candidates"][1]["payload"]["text"],
+            "A Rust workspace."
+        );
+        for (id, note) in [(2, first), (3, second)] {
+            let approved = ok(
+                &mut client,
+                id,
+                "kb/candidate/approve",
+                with(cwd, json!({"id": note.0.to_string()})),
+            )
+            .await;
+            assert_eq!(approved["target"]["sub"], "overview", "{approved}");
+        }
+        let read = ok(&mut client, 4, "kb/overview/read", with(cwd, json!({}))).await;
+        assert_eq!(
+            read["text"], "A Rust workspace.\n\nTests: cargo test.",
+            "{read}"
+        );
+        assert_eq!(read["rev"], "r2");
+        let candidates = ok(&mut client, 5, "kb/candidate/list", with(cwd, json!({}))).await;
+        assert_eq!(candidates["candidates"], json!([]), "{candidates}");
+    })
+    .await;
+}

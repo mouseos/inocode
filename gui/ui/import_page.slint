@@ -37,6 +37,8 @@ export global ImportState {
     callback toggle(int);
     callback toggle-all();
     callback run();
+    // Imports what is not imported yet, then draws failures, rules, ways and the overview.
+    callback analyse();
     callback open(int);
     callback extract-memory(int);
     callback extract();
@@ -108,6 +110,11 @@ export component ImportPage inherits VerticalLayout {
             primary: true;
             enabled: ImportState.checked-count > 0 && !ImportState.running;
             clicked => { ImportState.run(); }
+        }
+        SmallButton {
+            label: ImportState.checked-count > 0 ? "選択した " + ImportState.checked-count + " 件を分析" : "分析";
+            enabled: ImportState.checked-count > 0 && !ImportState.running;
+            clicked => { ImportState.analyse(); }
         }
         Text { text: ImportState.progress; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
     }

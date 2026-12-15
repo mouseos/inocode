@@ -586,6 +586,16 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
         "inocode/import/state" => {
             with_thread("thread/read", json!({ "limit": 1 }), Conv::ImportState)
         }
+        // Draws failures, rules, ways that worked and the overview from an imported thread now,
+        // with the model the composer has chosen (the thread's when none is).
+        "inocode/import/analyse" => {
+            let model = match (text(params, "provider"), text(params, "model")) {
+                (Some(p), Some(m)) => json!(format!("{}/{m}", server_provider(&p))),
+                (None, Some(m)) => json!(m),
+                _ => Value::Null,
+            };
+            with_thread("thread/extract", json!({ "extract": true, "model": model }), Conv::Raw)
+        }
         "inocode/import/decide" => match text(params, "decision").as_deref() {
             Some("started") => {
                 with_thread("thread/extract", json!({ "extract": true }), Conv::Done)
@@ -1134,7 +1144,7 @@ pub(super) fn convert(conv: Conv, mut results: Vec<Value>, ctx: &mut Ctx) -> Res
                         "cwd": c.get("folder").cloned().unwrap_or(Value::Null),
                         "title": s(c, "first").lines().next().unwrap_or("").chars().take(120).collect::<String>(),
                         "modified": c.get("started").and_then(Value::as_str).and_then(iso_seconds).unwrap_or(0),
-                        "sizeBytes": 0,
+                        "sizeBytes": c.get("size_bytes").and_then(Value::as_u64).unwrap_or(0),
                     });
                     if c.get("imported").and_then(Value::as_bool).unwrap_or(false) {
                         v["threadId"] = c.get("thread_id").map(|t| json!(t.to_string())).unwrap_or_else(|| json!(""));
@@ -1634,6 +1644,28 @@ mod tests {
         let mut ctx = Ctx::default();
         assert!(convert(Conv::Steer, vec![json!({"accepted": false})], &mut ctx).is_err());
         assert!(convert(Conv::Steer, vec![json!({"accepted": true})], &mut ctx).is_ok());
+    }
+
+    #[test]
+    fn imported_conversations_are_listed_with_their_thread_and_analysed_with_the_chosen_model() {
+        let ctx = Ctx::default();
+        let (name, p, _) = sent(translate(
+            "inocode/import/analyse",
+            &json!({ "threadId": "29", "provider": "deepai", "model": "glm-5.3-flash" }),
+            &ctx,
+        ));
+        assert_eq!(name, "thread/extract");
+        assert_eq!(p["thread_id"].as_i64(), Some(29));
+        assert_eq!((p["extract"].as_bool(), p["model"].as_str()), (Some(true), Some("deepai/glm-5.3-flash")));
+        let (_, p, _) = sent(translate("inocode/import/analyse", &json!({ "threadId": "29" }), &ctx));
+        assert_eq!(p["model"], Value::Null);
+
+        let listed = json!({ "conversations": [
+            { "harness": "codex", "id": "a", "first": "x", "size_bytes": 2048, "imported": true, "thread_id": 29 },
+        ]});
+        let shaped = convert(Conv::ImportList, vec![listed], &mut Ctx::default()).unwrap();
+        assert_eq!(shaped["sessions"][0]["threadId"], "29");
+        assert_eq!(shaped["sessions"][0]["sizeBytes"], 2048);
     }
 
     #[test]
