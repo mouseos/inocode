@@ -746,7 +746,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 Some("outOfScope") => 3,
                 _ => 1,
             };
-            let text = it
+            let mut text = it
                 .get("text")
                 .and_then(Value::as_str)
                 .unwrap_or("")
@@ -756,6 +756,16 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 .and_then(Value::as_str)
                 .unwrap_or("")
                 .to_string();
+            // A quote of part of a message: its characters from..to of the text the screen
+            // shows (a person's message without its own quote lines).
+            if let Some((a, b)) = key.rsplit('|').next().and_then(|r| r.split_once('-')) {
+                if let (Ok(a), Ok(b)) = (a.parse::<usize>(), b.parse::<usize>()) {
+                    if role == "user" {
+                        text = parse_ref_lines(&text).1;
+                    }
+                    text = slice_chars(&text, a, b);
+                }
+            }
             RESOLVED.with(|c| {
                 c.borrow_mut()
                     .insert(key.to_string(), Resolved { state, role, text })

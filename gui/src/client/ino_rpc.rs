@@ -19,6 +19,8 @@ pub(super) struct Ctx {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Conv {
     Raw,
+    /// `messages/resolve` for each quote: an answer that failed is a quote that cannot be opened.
+    Quotes,
     /// Only whether it worked.
     Done,
     Threads,
@@ -244,6 +246,39 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
         "members/list" => Send("members/list", json!({}), Conv::Raw),
         "thread/compact/start" => {
             with_thread("command/run", json!({ "text": "/compact" }), Conv::Done)
+        }
+        // Files of the thread's project whose path matches the query (the composer's @).
+        "fuzzyFileSearch" => match text(params, "query").filter(|q| !q.is_empty()) {
+            Some(q) => with_thread("files/search", json!({ "query": q, "limit": 30 }), Conv::Raw),
+            None => Local(Ok(json!({ "files": [] }))),
+        },
+        // The quoted messages, each in its own thread (the caller's when the quote names none).
+        "inocode/messages/resolveMany" => {
+            let caller = params.get("callerThreadId").cloned().unwrap_or(Value::Null);
+            let max = params.get("maxChars").cloned().unwrap_or(Value::Null);
+            let asks: Vec<(&'static str, Value)> = params
+                .get("refs")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .map(|quote| {
+                    let thread = quote.get("threadId").cloned().unwrap_or(caller.clone());
+                    // A quote of part of a message is cut by the screen from the whole text.
+                    let max = match quote.get("range") {
+                        Some(_) => Value::Null,
+                        None => max.clone(),
+                    };
+                    (
+                        "messages/resolve",
+                        json!({ "thread_id": thread, "id": quote.get("id"), "maxChars": max }),
+                    )
+                })
+                .collect();
+            if asks.is_empty() {
+                Local(Ok(json!({ "items": [] })))
+            } else {
+                Translation::Gather(asks, Conv::Quotes)
+            }
         }
         "thread/search" => match text(params, "searchTerm").filter(|q| !q.trim().is_empty()) {
             Some(q) => {
@@ -806,6 +841,15 @@ pub(super) fn convert(conv: Conv, mut results: Vec<Value>, ctx: &mut Ctx) -> Res
     let result = results.first().cloned().unwrap_or(Value::Null);
     Ok(match conv {
         Conv::Raw | Conv::StopJobs => result,
+        Conv::Quotes => json!({
+            "items": results
+                .iter()
+                .map(|answer| match answer.get("text") {
+                    Some(text) => json!({ "state": "ok", "text": text, "role": answer.get("role") }),
+                    None => json!({ "state": "cannotOpen" }),
+                })
+                .collect::<Vec<Value>>(),
+        }),
         Conv::Done => json!({}),
         Conv::Threads => {
             let data: Vec<Value> = threads_of(&result)
@@ -1590,5 +1634,42 @@ mod tests {
         let mut ctx = Ctx::default();
         assert!(convert(Conv::Steer, vec![json!({"accepted": false})], &mut ctx).is_err());
         assert!(convert(Conv::Steer, vec![json!({"accepted": true})], &mut ctx).is_ok());
+    }
+
+    #[test]
+    fn the_composers_file_search_and_the_quotes_reach_the_servers_methods() {
+        let ctx = Ctx::default();
+        let (name, p, _) = sent(translate(
+            "fuzzyFileSearch",
+            &json!({ "query": "lib", "threadId": "7" }),
+            &ctx,
+        ));
+        assert_eq!((name, p["thread_id"].as_i64(), p["query"].as_str()), ("files/search", Some(7), Some("lib")));
+
+        let quotes = json!({
+            "callerThreadId": "7",
+            "maxChars": 600,
+            "refs": [{ "id": "#1.2" }, { "id": "#3.1", "threadId": "9", "range": [2, 5] }],
+        });
+        let Translation::Gather(asks, conv) = translate("inocode/messages/resolveMany", &quotes, &ctx) else {
+            panic!("one request for each quote");
+        };
+        assert_eq!(conv, Conv::Quotes);
+        assert_eq!(asks[0].1, json!({ "thread_id": "7", "id": "#1.2", "maxChars": 600 }));
+        assert_eq!(asks[1].1, json!({ "thread_id": "9", "id": "#3.1", "maxChars": null }));
+
+        let shaped = convert(
+            Conv::Quotes,
+            vec![json!({ "text": "WAL", "role": "assistant" }), Value::Null],
+            &mut Ctx::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            shaped,
+            json!({ "items": [
+                { "state": "ok", "text": "WAL", "role": "assistant" },
+                { "state": "cannotOpen" },
+            ] })
+        );
     }
 }

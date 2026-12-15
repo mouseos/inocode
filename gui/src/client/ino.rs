@@ -807,6 +807,10 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             Command::OpenThread(id) => match id.parse::<i64>() {
                 Ok(t) => {
                     *self.active = Some(t);
+                    // The thread works in its project's folder (the side panel, the composer's @).
+                    if let Some(folder) = self.ctx.projects.get(&t) {
+                        *self.cwd = Some(folder.clone());
+                    }
                     self.told = None;
                     self.open(t)?;
                 }
@@ -1025,10 +1029,14 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 };
                 if done {
                     if let Some(g) = self.gathers.remove(&gid) {
+                        // Each quote is answered on its own: one that failed is told as failed.
                         let answers: Result<Vec<Value>, String> = g
                             .answers
                             .into_iter()
-                            .map(|a| a.unwrap_or(Ok(Value::Null)))
+                            .map(|a| match (a, g.conv) {
+                                (Some(Err(_)), Conv::Quotes) => Ok(Value::Null),
+                                (a, _) => a.unwrap_or(Ok(Value::Null)),
+                            })
                             .collect();
                         let result = answers.and_then(|list| convert(g.conv, list, &mut self.ctx));
                         self.emit(Event::Rpc { tag: g.tag, result });

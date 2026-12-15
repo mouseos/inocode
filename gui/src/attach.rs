@@ -413,12 +413,13 @@ fn on_text(app: &AppWindow, text: &str) {
     let word = text.rsplit(char::is_whitespace).next().unwrap_or("");
     if let Some(q) = word.strip_prefix('@') {
         let cwd = active_cwd();
-        if !cwd.is_empty() && !q.is_empty() {
+        let thread = STATE.with(|s| s.borrow().active.clone());
+        if !cwd.is_empty() && !thread.is_empty() && !q.is_empty() {
             if let Some(h) = HANDLE.with(|c| c.borrow().clone()) {
                 h.send(Command::Rpc {
                     tag: format!("attach.mention|{q}"),
                     method: "fuzzyFileSearch".into(),
-                    params: json!({ "query": q, "roots": [cwd], "cancellationToken": null }),
+                    params: json!({ "query": q, "threadId": thread }),
                 });
             }
             return;
@@ -482,26 +483,17 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         .flatten()
         .take(30)
     {
-        if f.get("match_type").and_then(Value::as_str) != Some("file") {
-            continue;
-        }
-        let root = f.get("root").and_then(Value::as_str).unwrap_or("");
+        // `files/search`: paths under the thread's project folder, with "/" between parts.
         let rel = f.get("path").and_then(Value::as_str).unwrap_or("");
-        if rel.starts_with(".git") {
+        if rel.is_empty() || rel.starts_with(".git") {
             continue;
         }
-        let abs = std::path::Path::new(root)
+        let abs = std::path::Path::new(&active_cwd())
             .join(rel)
             .to_string_lossy()
             .to_string();
-        hits.push((
-            f.get("file_name")
-                .and_then(Value::as_str)
-                .unwrap_or(rel)
-                .to_string(),
-            abs,
-            rel.to_string(),
-        ));
+        let name = rel.rsplit('/').next().unwrap_or(rel).to_string();
+        hits.push((name, abs, rel.to_string()));
         if hits.len() == 8 {
             break;
         }
