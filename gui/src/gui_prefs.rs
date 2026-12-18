@@ -183,6 +183,20 @@ pub(crate) fn save_last_cwd(cwd: &str) {
     let _ = std::fs::write(path, v.to_string());
 }
 
+/// The search engine the browser's address bar searches with (an id of `tabs::browser`), if one was chosen.
+pub(crate) fn load_search_engine() -> Option<String> {
+    let text = std::fs::read_to_string(path()).ok()?;
+    let v = serde_json::from_str::<Value>(&text).ok()?;
+    v.get("searchEngine")
+        .and_then(Value::as_str)
+        .filter(|c| !c.is_empty())
+        .map(str::to_string)
+}
+
+pub(crate) fn save_search_engine(id: &str) {
+    write_key("searchEngine", json!(id));
+}
+
 /// The order of the model picker's list: the use it is sorted by (None: the catalog's own order).
 pub(crate) fn load_model_sort() -> Option<String> {
     let text = std::fs::read_to_string(path()).ok()?;

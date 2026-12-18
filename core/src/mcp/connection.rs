@@ -608,7 +608,7 @@ pub(super) enum Transport {
 pub(super) struct Pipe {
     writer: Writer,
     pub(super) pending: Pending,
-    /// Ended when the connection is dropped.
+    /// Asked to end, and killed if it does not, when the connection is dropped.
     pub(super) child: Option<Box<tokio::process::Child>>,
 }
 
@@ -1262,13 +1262,34 @@ fn initialize_params() -> Value {
     })
 }
 
+/// How long a server whose input was closed is given to end by itself
+/// before it is killed. The MCP lifecycle asks for "a reasonable time"
+/// (docs/evidence/mcp-client.md).
+const STOP_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
 impl Drop for Connection {
     fn drop(&mut self) {
         match &mut self.transport {
             Transport::Pipe(pipe) => {
-                if let Some(child) = pipe.child.as_mut() {
+                let Some(mut child) = pipe.child.take() else {
+                    return;
+                };
+                // As the MCP lifecycle's shutdown for stdio: close the
+                // server's input, wait for it to end, and kill it only if
+                // it does not. A server killed at once loses what it had
+                // not yet saved, such as a browser's newest cookies.
+                let Ok(runtime) = tokio::runtime::Handle::try_current() else {
                     let _ = child.start_kill();
-                }
+                    return;
+                };
+                let writer = pipe.writer.clone();
+                runtime.spawn(async move {
+                    *writer.lock().await = Box::new(tokio::io::sink());
+                    if tokio::time::timeout(STOP_WAIT, child.wait()).await.is_err() {
+                        let _ = child.start_kill();
+                        let _ = child.wait().await;
+                    }
+                });
             }
             Transport::Http(http) => http.end(),
         }

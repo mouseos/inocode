@@ -233,6 +233,7 @@ export component AppWindow inherits Window {
                             submit(t) => { root.submit(t); }
                         }
                         if root.panel-open: SidePanel {
+                            limit: max(280px, parent.width - 360px);
                             cwd: AppState.cwd-text;
                             context-percent: AppState.context-percent;
                             usage-text: AppState.usage-text;

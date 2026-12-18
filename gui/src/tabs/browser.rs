@@ -1,12 +1,14 @@
-//! ブラウザタブ(65 第 2 段)。ブラウザーのプラグイン(frames の画面を持ち、`browser` の権限があるもの)の画面を
+//! 右の作業域のブラウザー。ブラウザーのプラグイン(frames の画面を持ち、`browser` の権限があるもの)の画面を
 //! inocode-server の `plugins/view/open` で開き、プラグインが共有メモリに描いた絵をタブに貼る。
 //! キー・マウス・日本語入力・大きさ・見え隠れは `plugins/view/send` で送る(docs/plugin-spec.md 5)。
-//! URL 欄が空なら URL を渡さない。プラグインは AI が開いているページを見せる。
+//! URL 欄が空なら URL を渡さない。プラグインは AI が開いているページを見せる。URL でない語は、選んだ検索エンジンで
+//! 検索する(既定は Google。選んだものは gui_prefs に残す)。
+//! ページの右クリックのメニューはプラグインが項目を送り(`context.menu`)、この画面が描く。
 //! 状態: 開いていない → 開いている途中(スピナー)→ 表示中(最初の絵が届いた)。失敗はサーバーかプラグインの理由。
 
 use super::Host;
-use crate::client::{Event, Frames};
-use crate::{AppWindow, BrowserState, Tabs};
+use crate::client::Frames;
+use crate::{AppWindow, BrowserState, MenuItem, SidePanelState, Tabs};
 use serde_json::{json, Value};
 use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer};
 use std::cell::RefCell;
@@ -20,8 +22,15 @@ const IDLE: i32 = 0;
 const OPENING: i32 = 1;
 const SHOWN: i32 = 2;
 const FAILED: i32 = 3;
-/// ui/tabs.slint の Tabs.titles での位置。
-const TAB: i32 = 2;
+/// ui/side_panel.slint の SidePanelState.titles での位置。
+pub(crate) const SIDE_TAB: i32 = 6;
+/// The search engines of the address bar: id, name, the search page before the words.
+const ENGINES: [(&str, &str, &str); 4] = [
+    ("google", "Google", "https://www.google.com/search?q="),
+    ("yahoo-japan", "Yahoo! JAPAN", "https://search.yahoo.co.jp/search?p="),
+    ("bing", "Bing", "https://www.bing.com/search?q="),
+    ("duckduckgo", "DuckDuckGo", "https://duckduckgo.com/?q="),
+];
 /// The stream id of `plugins/view/open` on the tab's own connection.
 const VIEW: u64 = 3;
 const REPLY_WAIT: Duration = Duration::from_secs(10);
@@ -55,16 +64,89 @@ thread_local! {
     static LAST_DOWN: RefCell<Option<(String, f32, f32, Instant, u32)>> = const { RefCell::new(None) };
 }
 
-/// None for an empty field: the plugin then shows the page the AI has open.
-fn url_of(text: &str) -> Option<String> {
+/// None for an empty field: the plugin then shows the page the AI has open. Words that are not an
+/// address are searched for with `engine`.
+fn url_of(text: &str, engine: &str) -> Option<String> {
     let t = text.trim();
     if t.is_empty() {
         None
     } else if t.contains("://") || t.starts_with("about:") || t.starts_with("data:") {
         Some(t.into())
-    } else {
+    } else if looks_like_host(t) {
         Some(format!("https://{t}"))
+    } else {
+        let page = ENGINES
+            .iter()
+            .find(|(id, _, _)| *id == engine)
+            .unwrap_or(&ENGINES[0])
+            .2;
+        Some(format!("{page}{}", form_value(t)))
     }
+}
+
+/// `example.com`, `localhost:8080/a`, `[::1]`: no spaces, and a dot, a port or a bracket before the path.
+fn looks_like_host(text: &str) -> bool {
+    if text.chars().any(char::is_whitespace) {
+        return false;
+    }
+    let host = text.split(['/', '?', '#']).next().unwrap_or("");
+    host.starts_with('[')
+        || host == "localhost"
+        || host.starts_with("localhost:")
+        || (host.contains('.') && !host.starts_with('.') && !host.ends_with('.'))
+}
+
+/// `words` as a form value: UTF-8, spaces as `+`.
+fn form_value(words: &str) -> String {
+    let mut out = String::new();
+    for byte in words.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(byte as char)
+            }
+            b' ' => out.push('+'),
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
+fn engine() -> String {
+    crate::gui_prefs::load_search_engine()
+        .filter(|id| ENGINES.iter().any(|(known, _, _)| known == id))
+        .unwrap_or_else(|| ENGINES[0].0.to_string())
+}
+
+fn row(id: &str, label: &str, disabled: bool, checked: bool) -> MenuItem {
+    MenuItem {
+        id: id.into(),
+        label: label.into(),
+        disabled,
+        checked,
+        ..Default::default()
+    }
+}
+
+/// The items of the menu beside the address bar.
+fn menu_items() -> Vec<MenuItem> {
+    let chosen = engine();
+    let mut items = vec![row("", "アドレス欄で検索する検索エンジン", true, false)];
+    for (id, name, _) in ENGINES {
+        items.push(row(&format!("search:{id}"), name, false, id == chosen));
+    }
+    items.push(MenuItem {
+        separator: true,
+        ..Default::default()
+    });
+    items.push(row("clear", "Cookie とキャッシュを消す", false, false));
+    items
+}
+
+/// Whether the browser can be seen: its tab of the right-hand area is shown beside the chat.
+fn shown(app: &AppWindow) -> bool {
+    app.get_panel_open()
+        && app.global::<SidePanelState>().get_tab() == SIDE_TAB
+        && app.global::<Tabs>().get_current() == 0
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -94,14 +176,16 @@ fn open(app: &AppWindow) {
     let st = app.global::<BrowserState>();
     close();
     let (w, h, k) = physical(app);
-    let url = url_of(&st.get_url());
+    let url = url_of(&st.get_url(), &engine());
     let (tx, rx) = mpsc::channel();
     *lock(&LINK) = Some(tx);
     let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
-    let visible = app.global::<Tabs>().get_current() == TAB;
+    let visible = shown(app);
     TOLD.with(|t| *t.borrow_mut() = Some((w, h, k, visible)));
     COMPOSING.with(|c| *c.borrow_mut() = false);
     st.set_error("".into());
+    st.set_note("".into());
+    st.set_page_menu_open(false);
     st.set_phase(OPENING);
     let weak = app.as_weak();
     std::thread::spawn(move || {
@@ -473,6 +557,33 @@ fn from_plugin(
                 app.global::<BrowserState>().set_cursor(shape);
             });
         }
+        Some("context.menu") => {
+            let number = |key: &str| m.get(key).and_then(Value::as_f64).unwrap_or(0.0);
+            let (x, y) = (number("x"), number("y"));
+            let items: Vec<MenuItem> = m
+                .get("items")
+                .and_then(Value::as_array)
+                .map(|items| items.iter().filter_map(page_menu_item).collect())
+                .unwrap_or_default();
+            on_screen(weak, generation, move |app| {
+                let k = app.window().scale_factor() as f64;
+                let st = app.global::<BrowserState>();
+                st.set_page_menu_x((x / k) as f32);
+                st.set_page_menu_y((y / k) as f32);
+                st.set_page_menu_items(std::rc::Rc::new(slint::VecModel::from(items)).into());
+                st.set_page_menu_open(true);
+            });
+        }
+        Some("browsing-data.cleared") => {
+            let cookies = m.get("cookies").and_then(Value::as_i64).unwrap_or(-1);
+            let note = match cookies {
+                n if n < 0 => "キャッシュは空にしました。Cookie は消せませんでした".to_string(),
+                n => format!("Cookie を {n} 件消し、キャッシュを空にしました"),
+            };
+            on_screen(weak, generation, move |app| {
+                app.global::<BrowserState>().set_note(note.into());
+            });
+        }
         Some("ime.state") => {
             let at = |i: usize| m.pointer(&format!("/rect/{i}")).and_then(Value::as_f64);
             if let (Some(x), Some(y), Some(h)) = (at(0), at(1), at(3)) {
@@ -488,6 +599,22 @@ fn from_plugin(
         _ => {}
     }
     Ok(())
+}
+
+/// One item of the plugin's `context.menu` as a row of the menu.
+fn page_menu_item(item: &Value) -> Option<MenuItem> {
+    if item.get("separator") == Some(&Value::Bool(true)) {
+        return Some(MenuItem {
+            separator: true,
+            ..Default::default()
+        });
+    }
+    Some(MenuItem {
+        id: item.get("command")?.as_i64()?.to_string().into(),
+        label: item.get("label")?.as_str()?.into(),
+        disabled: item.get("enabled") != Some(&Value::Bool(true)),
+        ..Default::default()
+    })
 }
 
 /// Slint's key text as the plugin's `key`, `code` and `text`. None for a key with no text (a key the
@@ -639,7 +766,7 @@ fn follow(app: &AppWindow) {
         return;
     }
     let (w, h, k) = physical(app);
-    let visible = app.global::<Tabs>().get_current() == TAB;
+    let visible = shown(app);
     let Some(told) = TOLD.with(|t| *t.borrow()) else {
         return;
     };
@@ -679,6 +806,28 @@ pub fn install(app: &AppWindow, _host: &Host) {
     });
     st.on_preedit(|text| on_preedit(&text));
     st.on_commit(|text| on_commit(&text));
+    st.on_page_menu_pick(|id| {
+        match id.parse::<i64>() {
+            Ok(command) => send(json!({"type": "context.select", "command": command})),
+            Err(_) => send(json!({"type": "context.cancel"})),
+        };
+    });
+    st.set_menu_items(std::rc::Rc::new(slint::VecModel::from(menu_items())).into());
+    let weak = app.as_weak();
+    st.on_menu_pick(move |id| {
+        let Some(app) = weak.upgrade() else { return };
+        let st = app.global::<BrowserState>();
+        if let Some(engine) = id.strip_prefix("search:") {
+            crate::gui_prefs::save_search_engine(engine);
+            st.set_menu_items(std::rc::Rc::new(slint::VecModel::from(menu_items())).into());
+        } else if id == "clear" {
+            let note = match send(json!({"type": "browsing-data.clear"})) {
+                true => "Cookie とキャッシュを消しています…",
+                false => "ブラウザーを開いてから消してください",
+            };
+            st.set_note(note.into());
+        }
+    });
     let weak = app.as_weak();
     let timer = slint::Timer::default();
     timer.start(
@@ -693,15 +842,13 @@ pub fn install(app: &AppWindow, _host: &Host) {
     TICKER.with(|t| *t.borrow_mut() = Some(timer));
 }
 
-/// The tab was opened: open the view if none is.
+/// The browser's tab of the right-hand area was opened: open the view if none is.
 pub fn opened(app: &AppWindow, _host: &Host) {
     let phase = app.global::<BrowserState>().get_phase();
     if phase == IDLE {
         open(app);
     }
 }
-
-pub fn event(_app: &AppWindow, _host: &Host, _event: &Event) {}
 
 #[cfg(test)]
 mod tests {
@@ -711,12 +858,46 @@ mod tests {
     #[test]
     fn a_bare_host_gets_https_and_an_empty_field_names_no_page() {
         assert_eq!(
-            url_of("example.com").as_deref(),
+            url_of("example.com", "google").as_deref(),
             Some("https://example.com")
         );
-        assert_eq!(url_of(" http://a/b ").as_deref(), Some("http://a/b"));
-        assert_eq!(url_of(""), None);
-        assert_eq!(url_of("about:blank").as_deref(), Some("about:blank"));
+        assert_eq!(
+            url_of(" http://a/b ", "google").as_deref(),
+            Some("http://a/b")
+        );
+        assert_eq!(url_of("", "google"), None);
+        assert_eq!(
+            url_of("about:blank", "google").as_deref(),
+            Some("about:blank")
+        );
+        assert_eq!(
+            url_of("localhost:8080/a", "google").as_deref(),
+            Some("https://localhost:8080/a")
+        );
+    }
+
+    #[test]
+    fn words_that_are_not_an_address_are_searched_with_the_chosen_engine() {
+        assert_eq!(
+            url_of("rust cef", "google").as_deref(),
+            Some("https://www.google.com/search?q=rust+cef")
+        );
+        assert_eq!(
+            url_of("天気", "yahoo-japan").as_deref(),
+            Some("https://search.yahoo.co.jp/search?p=%E5%A4%A9%E6%B0%97")
+        );
+        assert_eq!(
+            url_of("a&b=c", "bing").as_deref(),
+            Some("https://www.bing.com/search?q=a%26b%3Dc")
+        );
+        assert_eq!(
+            url_of("example", "duckduckgo").as_deref(),
+            Some("https://duckduckgo.com/?q=example")
+        );
+        assert_eq!(
+            url_of("example.com is", "unknown").as_deref(),
+            Some("https://www.google.com/search?q=example.com+is")
+        );
     }
 
     #[test]

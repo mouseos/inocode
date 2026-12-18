@@ -23,6 +23,7 @@ pub fn install(app: &AppWindow, host: &Host) {
             1 => terminal::opened(&app, &host),
             2 => files::opened(&app, &host),
             4 => crate::tabs::kb::checklist_opened(&app, &host),
+            crate::tabs::browser::SIDE_TAB => crate::tabs::browser::opened(&app, &host),
             _ => {}
         }
     });

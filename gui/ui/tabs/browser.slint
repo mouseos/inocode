@@ -1,8 +1,11 @@
 import { Theme } from "../theme.slint";
 import { Spinner } from "std-widgets.slint";
 import { Button } from "g_widgets.slint";
+import { IconButton } from "../widgets.slint";
+import { Glyph } from "../icons.slint";
+import { MenuItem, MenuRow } from "../menus.slint";
 
-// ブラウザタブ(65 第 2 段)。URL 欄の下に、ブラウザーのプラグインが描いた絵(frames の画面)を貼る。
+// 右の作業域のブラウザー。URL 欄の下に、ブラウザーのプラグインが描いた絵(frames の画面)を貼る。
 // このファイルと src/tabs/browser.rs。
 
 export global BrowserState {
@@ -29,6 +32,19 @@ export global BrowserState {
     callback focused(on: bool);
     callback preedit(text: string);
     callback commit(text: string);
+    // ページの右クリックのメニュー(プラグインの `context.menu`)。x, y は領域の中の論理座標。
+    in-out property <bool> page-menu-open: false;
+    in property <length> page-menu-x;
+    in property <length> page-menu-y;
+    in property <[MenuItem]> page-menu-items;
+    // 選んだ項目の id(空なら選ばずに閉じた)
+    callback page-menu-pick(string);
+    // URL 欄の右の「…」のメニュー
+    in-out property <bool> menu-open: false;
+    in property <[MenuItem]> menu-items;
+    callback menu-pick(string);
+    // 閲覧データを消した結果など、URL 欄の下に出す一行
+    in property <string> note;
 }
 
 export component BrowserTab inherits Rectangle {
@@ -40,10 +56,10 @@ export component BrowserTab inherits Rectangle {
             : b == PointerEventButton.middle ? "middle" : ""
     }
     VerticalLayout {
-        padding: 16px;
-        spacing: 12px;
+        padding: 8px;
+        spacing: 8px;
         HorizontalLayout {
-            spacing: 8px;
+            spacing: 6px;
             Rectangle {
                 height: 28px;
                 border-radius: 6px;
@@ -65,6 +81,18 @@ export component BrowserTab inherits Rectangle {
             }
             Button { label: "開く"; primary: true; clicked => { BrowserState.open(); } }
             if BrowserState.phase == 2: Button { label: "閉じる"; clicked => { BrowserState.close(); } }
+            more := IconButton {
+                y: (parent.height - self.height) / 2;
+                glyph: Glyph.more-horiz;
+                selected: BrowserState.menu-open;
+                clicked => { BrowserState.menu-open = !BrowserState.menu-open; }
+            }
+        }
+        if BrowserState.note != "": Text {
+            text: BrowserState.note;
+            color: Theme.fg-secondary;
+            font-size: 12px;
+            wrap: word-wrap;
         }
         view := Rectangle {
             vertical-stretch: 1;
@@ -145,6 +173,75 @@ export component BrowserTab inherits Rectangle {
                 color: Theme.danger;
                 font-size: 12px;
                 wrap: word-wrap;
+            }
+        }
+    }
+    if BrowserState.page-menu-open: Rectangle {
+        TouchArea {
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down {
+                    BrowserState.page-menu-open = false;
+                    BrowserState.page-menu-pick("");
+                }
+            }
+        }
+        Rectangle {
+            x: max(4px, min(view.absolute-position.x - root.absolute-position.x + BrowserState.page-menu-x, root.width - self.width - 4px));
+            y: max(4px, min(view.absolute-position.y - root.absolute-position.y + BrowserState.page-menu-y, root.height - self.height - 4px));
+            width: 224px;
+            height: min(page-col.preferred-height + 8px, root.height - 8px);
+            border-radius: 10px;
+            background: Theme.composer;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 16px;
+            drop-shadow-color: #00000033;
+            TouchArea { }
+            Flickable {
+                content-height: page-col.preferred-height + 8px;
+                page-col := VerticalLayout {
+                    width: parent.width;
+                    padding: 4px;
+                    for item in BrowserState.page-menu-items: MenuRow {
+                        item: item;
+                        picked => {
+                            BrowserState.page-menu-open = false;
+                            BrowserState.page-menu-pick(item.id);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if BrowserState.menu-open: Rectangle {
+        TouchArea {
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down {
+                    BrowserState.menu-open = false;
+                }
+            }
+        }
+        Rectangle {
+            x: max(4px, more.absolute-position.x - root.absolute-position.x + more.width - self.width);
+            y: more.absolute-position.y - root.absolute-position.y + more.height + 4px;
+            width: 240px;
+            height: min(bar-col.preferred-height + 8px, root.height - 8px);
+            border-radius: 10px;
+            background: Theme.composer;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 16px;
+            drop-shadow-color: #00000033;
+            TouchArea { }
+            bar-col := VerticalLayout {
+                padding: 4px;
+                for item in BrowserState.menu-items: MenuRow {
+                    item: item;
+                    picked => {
+                        BrowserState.menu-open = false;
+                        BrowserState.menu-pick(item.id);
+                    }
+                }
             }
         }
     }

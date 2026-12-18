@@ -42,7 +42,7 @@ export global SidebarState {
     callback load-more;
 }
 
-component MenuRow inherits Rectangle {
+export component MenuRow inherits Rectangle {
     in property <MenuItem> item;
     callback picked;
     height: root.item.separator ? 9px : 28px;

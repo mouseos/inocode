@@ -742,6 +742,9 @@
 | `frame.release` | `{"instance": 7, "buffer": 2}` | そのバッファを貼り終えたとき |
 | `a11y.action` | `{"instance": 7, "node": 42, "action": "click"}` | 読み上げソフトが要素を操作したとき |
 | `paused` | `{"instance": 7, "paused": true}` | ホストが承認などを出していて、画面への入力を止めているとき（5.7） |
+| `context.select` | `{"instance": 7, "command": 100}` | `context.menu` の項目を人が選んだとき |
+| `context.cancel` | `{"instance": 7}` | `context.menu` を選ばずに閉じたとき |
+| `browsing-data.clear` | `{"instance": 7}` | 人がブラウザーの Cookie とキャッシュを消すと選んだとき（ブラウザーのプラグインだけ） |
 
 ### 5.5 プラグインからホストへ
 
@@ -755,9 +758,12 @@
 | `ime.state` | `{"instance": 7, "enabled": true, "rect": [300, 412, 2, 18]}` | 文字を打てる所にカーソルが入った・出たとき。`rect` は変換の候補の窓を出す位置 |
 | `a11y.update` | `{"instance": 7, "root": 1, "focus": 42, "nodes": [{"id": 42, "role": "button", "name": "送信", "bounds": [10, 10, 80, 24], "children": []}]}` | 読み上げ用の木が変わったとき（AccessKit の形に寄せる案） |
 | `status` | `{"instance": 7, "text": "example.com を読み込み中"}` | 枠の題の横に添える文（ホストが描く。長さに上限） |
+| `context.menu` | `{"instance": 7, "x": 120, "y": 48, "items": [{"command": 100, "label": "戻る", "enabled": true}, {"separator": true}]}` | ページで右クリックされたとき。ホストがメニューを描き、`context.select` か `context.cancel` で答える |
+| `browsing-data.cleared` | `{"instance": 7, "cookies": 12}` | `browsing-data.clear` を終えたとき（`cookies` は消した数、消せなかったら -1） |
 
 - プラグインから、画面を開く・前に出す・大きさを変えるメッセージは出せない。画面が開くのは、人が開いたときか、人が承認した道具の呼び出しの結果のときだけ（候補 9）。
 - CEF の `<select>` などのポップアップは、プラグインが同じ絵の中に合成する（ホストの外に窓を出させない、案）。
+- 右クリックのメニューは、ホストが自分の部品で描く（`context.menu`）。開発者ツール（F12、メニューの「検証」）だけは、CEF が別のウィンドウで開く（2026-12-18 のユーザーの選択）。
 - 読み上げ：プラグインから来た木を、Slint が使う AccessKit の木に足す公開の API があるかは未確認（`panel-plugins.md`）。
 - 日本語入力：Slint から変換中の文字を受け取り、外部の絵の上で候補の窓の位置を指定できるかは未確認（`panel-plugins.md`）。
 

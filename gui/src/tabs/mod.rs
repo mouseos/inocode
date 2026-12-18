@@ -1,4 +1,4 @@
-//! 画面タブ (チーム / ブラウザ / 設定) の登録。
+//! 画面タブ (チーム / 設定) の登録。ブラウザーは右の作業域のタブ (src/tabs/browser.rs)。
 //!
 //! 各タブは自分のファイル (src/tabs/<name>.rs と ui/tabs/<name>.slint) だけを編集して実装する。
 //! 新しいタブを足すときは、ここ (mod 宣言と TABS) と ui/tabs.slint の 2 か所を直す。
@@ -10,7 +10,7 @@ use slint::ComponentHandle;
 use std::rc::Rc;
 
 mod accounts;
-mod browser;
+pub(crate) mod browser;
 pub(crate) mod kb;
 mod settings;
 mod stats;
@@ -52,16 +52,11 @@ struct Tab {
 }
 
 /// ui/tabs.slint の Tabs.titles と同じ順 (チャットを除く: 添字 i が Tabs.current == i + 1)。
-const TABS: [Tab; 3] = [
+const TABS: [Tab; 2] = [
     Tab {
         install: team::install,
         opened: team::opened,
         event: team::event,
-    },
-    Tab {
-        install: browser::install,
-        opened: browser::opened,
-        event: browser::event,
     },
     Tab {
         install: settings::install,
@@ -74,6 +69,7 @@ pub fn install(app: &AppWindow, host: &Host) {
     for tab in &TABS {
         (tab.install)(app, host);
     }
+    browser::install(app, host);
     stats::install(app, host);
     kb::install(app, host);
     goal::install(app, host);

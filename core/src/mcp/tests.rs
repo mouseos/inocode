@@ -3989,3 +3989,34 @@ async fn a_plugin_adds_a_model_provider_it_serves_on_this_machine() {
     }
     assert_eq!(text, "hello from example-1");
 }
+
+#[tokio::test]
+async fn a_dropped_connection_closes_the_servers_input_and_lets_it_end_by_itself() {
+    let Some(python) = python() else {
+        eprintln!("skipped: no Python to run the MCP server");
+        return;
+    };
+    let dir = tempfile::tempdir().expect("dir");
+    let script = dir.path().join("server.py");
+    let saved = dir.path().join("saved");
+    std::fs::write(
+        &script,
+        "import pathlib, sys\nfor line in sys.stdin:\n    pass\npathlib.Path(sys.argv[1]).write_text('saved')\n",
+    )
+    .expect("script");
+    let settings: ServerConfig = serde_json::from_value(json!({
+        "command": python,
+        "args": [script.to_string_lossy(), saved.to_string_lossy()],
+    }))
+    .expect("settings");
+    let connection = spawn("saver", python, &settings).expect("spawn");
+    drop(connection);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !saved.exists() && std::time::Instant::now() < deadline {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert!(
+        saved.exists(),
+        "the server ended by itself after its input closed, not killed"
+    );
+}

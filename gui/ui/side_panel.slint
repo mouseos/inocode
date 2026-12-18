@@ -5,16 +5,19 @@ import { TerminalView } from "side/terminal.slint";
 import { FilesView } from "side/files.slint";
 import { KbState, ChecklistPanel } from "tabs/kb.slint";
 import { SideChat } from "mock_data.slint";
+import { BrowserTab } from "tabs/browser.slint";
 
 export { TerminalState, TermRun, TermLine, TermTab } from "side/terminal.slint";
 export { FilesState, FileEntry } from "side/files.slint";
 
-// Tabs of the right-hand work area: 0 overview (the former right panel), 1 terminal, 2 files, 3 changes, 4 checklist
-// (shown second; the strip scrolls sideways when it does not fit).
+// Tabs of the right-hand work area, the things looked at beside the chat: 0 overview, 1 terminal, 2 files, 3 changes,
+// 4 checklist (shown second), 5 side chat, 6 browser. Tabs that do not fit get narrower, as a browser's tabs do.
 // Rust: src/side_panel/mod.rs
 export global SidePanelState {
     in-out property <int> tab: 0;
-    out property <[string]> titles: ["概要", "ターミナル", "ファイル", "変更", "チェックリスト", "横から聞く"];
+    out property <[string]> titles: ["概要", "ターミナル", "ファイル", "変更", "チェックリスト", "横から聞く", "ブラウザー"];
+    // The width the person dragged the area to; 0 until they do.
+    in-out property <length> width: 0px;
     callback selected(int);
     public function select(i: int) {
         root.tab = i;
@@ -27,30 +30,37 @@ export component SidePanel inherits Rectangle {
     in property <int> context-percent: 0;
     in property <string> usage-text;
     in property <string> rate-text;
+    // The widest the area may be dragged to: what the chat beside it leaves.
+    in property <length> limit: 720px;
     background: Theme.surface;
-    preferred-width: SidePanelState.tab == 0 ? Theme.panel-width : 460px;
+    preferred-width: SidePanelState.width > 0 ? SidePanelState.width : SidePanelState.tab == 0 ? Theme.panel-width : 460px;
     min-width: 280px;
-    max-width: 720px;
     horizontal-stretch: 0;
 
     Rectangle { x: 0px; width: 1px; background: Theme.border; }
 
     VerticalLayout {
-        Flickable {
+        HorizontalLayout {
             height: 32px;
-            content-width: strip.preferred-width + 16px;
-            strip := HorizontalLayout {
-                x: 8px;
-                padding-top: 4px;
-                padding-bottom: 2px;
-                spacing: 2px;
+            padding-left: 8px;
+            padding-right: 8px;
+            padding-top: 4px;
+            padding-bottom: 2px;
+            spacing: 2px;
+                // Each tab gets the same share of the strip, at most its own width.
                 for tab-id[n] in KbState.panel-order: Rectangle {
-                    width: label.preferred-width + 20px;
+                    min-width: 24px;
+                    preferred-width: 24px;
+                    max-width: label.preferred-width + 20px;
+                    horizontal-stretch: 1;
                     border-radius: Theme.radius-row;
                     background: ta.pressed ? Theme.pressed
                         : SidePanelState.tab == tab-id ? Theme.selected
                         : ta.has-hover ? Theme.hover : transparent;
                     label := Text {
+                        x: 6px;
+                        width: parent.width - 12px;
+                        overflow: elide;
                         text: SidePanelState.titles[tab-id];
                         color: SidePanelState.tab == tab-id ? Theme.fg : Theme.fg-secondary;
                         font-size: 12px;
@@ -63,7 +73,7 @@ export component SidePanel inherits Rectangle {
                         clicked => { SidePanelState.select(tab-id); }
                     }
                 }
-            }
+                Rectangle { horizontal-stretch: 0; }
         }
         Rectangle {
             vertical-stretch: 1;
@@ -91,6 +101,10 @@ export component SidePanel inherits Rectangle {
                 width: parent.width;
                 height: parent.height;
             }
+            if SidePanelState.tab == 6: BrowserTab {
+                width: parent.width;
+                height: parent.height;
+            }
             if SidePanelState.tab == 3: Rectangle {
                 width: parent.width;
                 height: parent.height;
@@ -102,6 +116,17 @@ export component SidePanel inherits Rectangle {
                     Text { text: "変更を開く"; color: Theme.fg; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
                     ca := TouchArea { mouse-cursor: pointer; clicked => { GitState.show(); } }
                 }
+            }
+        }
+    }
+    // Dragging the left edge sets the width.
+    TouchArea {
+        x: 0px;
+        width: 6px;
+        mouse-cursor: MouseCursor.ew-resize;
+        moved => {
+            if self.pressed {
+                SidePanelState.width = max(280px, min(root.width - (self.mouse-x - self.pressed-x), root.limit));
             }
         }
     }
