@@ -2,6 +2,7 @@
 
 use crate::view::refresh_pickers;
 use crate::*;
+use std::collections::HashSet;
 
 /// UI-side state that is not part of the Slint models.
 #[derive(Default)]
@@ -104,10 +105,8 @@ pub(crate) fn effort_label(e: &str) -> String {
 
 /// Models offered in the picker: the ones the server lists as visible (not hidden).
 pub(crate) fn visible_models(st: &State) -> Vec<&ModelInfo> {
-    let extra = st
-        .extra
-        .iter()
-        .filter(|e| !st.models.iter().any(|m| m.id == e.id));
+    let listed: HashSet<&str> = st.models.iter().map(|m| m.id.as_str()).collect();
+    let extra = st.extra.iter().filter(|e| !listed.contains(e.id.as_str()));
     let mut all: Vec<&ModelInfo> = Vec::new();
     // The lists asked per provider first, then what the server lists on its own (the default
     // provider's); a model is in once.
@@ -116,8 +115,12 @@ pub(crate) fn visible_models(st: &State) -> Vec<&ModelInfo> {
     for k in keys {
         all.extend(st.provider_models[k].iter());
     }
+    let mut seen: HashSet<(&str, &str)> = all
+        .iter()
+        .map(|m| (m.id.as_str(), m.provider.as_str()))
+        .collect();
     for m in st.models.iter().chain(extra) {
-        if !all.iter().any(|x| x.id == m.id && x.provider == m.provider) {
+        if seen.insert((m.id.as_str(), m.provider.as_str())) {
             all.push(m);
         }
     }
@@ -162,8 +165,12 @@ pub(crate) fn selected_model<'a>(
 
 /// The providers of the rail, in the order of the list.
 pub(crate) fn rail_providers(st: &State) -> Vec<String> {
+    providers_of(&visible_models(st))
+}
+
+fn providers_of(visible: &[&ModelInfo]) -> Vec<String> {
     let mut providers: Vec<String> = Vec::new();
-    for m in visible_models(st) {
+    for m in visible {
         if !providers.contains(&m.provider) {
             providers.push(m.provider.clone());
         }
@@ -180,11 +187,11 @@ pub(crate) fn is_favorite(st: &State, m: &ModelInfo) -> bool {
 /// What the rail shows: the one chosen on it; else the starred models when one of them is on the
 /// list, else the provider of the chosen model, else the first provider.
 pub(crate) fn current_rail(st: &State) -> String {
-    let providers = rail_providers(st);
+    let visible = visible_models(st);
+    let providers = providers_of(&visible);
     if st.rail == FAVORITES || providers.contains(&st.rail) {
         return st.rail.clone();
     }
-    let visible = visible_models(st);
     if visible.iter().any(|m| is_favorite(st, m)) {
         return FAVORITES.to_string();
     }
@@ -214,11 +221,12 @@ pub(crate) fn shown_models(st: &State) -> Vec<Item<'_>> {
         })
         .collect();
     if st.use_filter.is_some() {
-        hits.sort_by(|a, b| {
-            crate::models_enrich::order_key(st, a)
-                .partial_cmp(&crate::models_enrich::order_key(st, b))
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
+        let mut keyed: Vec<(f64, &ModelInfo)> = hits
+            .into_iter()
+            .map(|m| (crate::models_enrich::order_key(st, m), m))
+            .collect();
+        keyed.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        hits = keyed.into_iter().map(|(_, m)| m).collect();
     }
     let (main, more): (Vec<&ModelInfo>, Vec<&ModelInfo>) = if searching || rail == FAVORITES {
         (hits, Vec::new())

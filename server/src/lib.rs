@@ -610,16 +610,7 @@ async fn dispatch(
                 },
                 (Err(error), _) | (_, Err(error)) => ResponseBody::Error { error },
             };
-            let response = Response {
-                id: Some(request.id),
-                body,
-            };
-            send(
-                queue,
-                stream_id,
-                serde_json::to_value(response).unwrap_or(Value::Null),
-            )
-            .await
+            respond(queue, stream_id, request.id, body).await
         }
         "turn/interrupt" => {
             let body = match request.thread() {
@@ -628,16 +619,7 @@ async fn dispatch(
                 },
                 Err(error) => ResponseBody::Error { error },
             };
-            let response = Response {
-                id: Some(request.id),
-                body,
-            };
-            send(
-                queue,
-                stream_id,
-                serde_json::to_value(response).unwrap_or(Value::Null),
-            )
-            .await
+            respond(queue, stream_id, request.id, body).await
         }
         "turn/steer" | "debate/say" => {
             let reply_to = match request.method.as_str() {
@@ -659,16 +641,7 @@ async fn dispatch(
                     ResponseBody::Error { error }
                 }
             };
-            let response = Response {
-                id: Some(request.id),
-                body,
-            };
-            send(
-                queue,
-                stream_id,
-                serde_json::to_value(response).unwrap_or(Value::Null),
-            )
-            .await
+            respond(queue, stream_id, request.id, body).await
         }
         "thread/start"
         | "thread/read"
@@ -1858,12 +1831,7 @@ async fn unwatch(
         }
         Err(error) => ResponseBody::Error { error },
     };
-    let response = Response {
-        id: Some(request.id),
-        body,
-    };
-    let payload = serde_json::to_value(response).unwrap_or(Value::Null);
-    send(queue, stream_id, payload).await
+    respond(queue, stream_id, request.id, body).await
 }
 
 /// `thread/btw {thread_id, question}`: a side question answered from the
@@ -3563,7 +3531,7 @@ async fn cancel(
     queue: &mpsc::Sender<Outgoing>,
     in_flight: &InFlight,
 ) -> bool {
-    let response = match request.cancel_target() {
+    let body = match request.cancel_target() {
         Ok(target) => {
             // The entry stays in the registry either way: freeing the id is the
             // generation task's job, once its terminal event has been queued.
@@ -3571,20 +3539,29 @@ async fn cancel(
                 Some(Generation::Running(cancel_tx)) => cancel_tx.send(true).is_ok(),
                 Some(Generation::Settling) | None => false,
             };
-            Response {
-                id: Some(request.id),
-                body: ResponseBody::Result {
-                    result: json!({ "cancelled": cancelled }),
-                },
+            ResponseBody::Result {
+                result: json!({ "cancelled": cancelled }),
             }
         }
-        Err(error) => Response {
-            id: Some(request.id),
-            body: ResponseBody::Error { error },
-        },
+        Err(error) => ResponseBody::Error { error },
     };
-    let payload = serde_json::to_value(response).unwrap_or(Value::Null);
-    send(queue, stream_id, payload).await
+    respond(queue, stream_id, request.id, body).await
+}
+
+/// Sends the response to request `id`.
+async fn respond(
+    queue: &mpsc::Sender<Outgoing>,
+    stream_id: u64,
+    id: u64,
+    body: ResponseBody,
+) -> bool {
+    let response = Response { id: Some(id), body };
+    send(
+        queue,
+        stream_id,
+        serde_json::to_value(response).unwrap_or(Value::Null),
+    )
+    .await
 }
 
 async fn send(queue: &mpsc::Sender<Outgoing>, stream_id: u64, payload: Value) -> bool {

@@ -1418,6 +1418,13 @@ impl Custom {
         format!("{}:{}", self.origin.prefix(), self.name)
     }
 
+    /// Whether `full` is [`Self::full`], without making it.
+    fn has_full(&self, full: &str) -> bool {
+        full.strip_prefix(self.origin.prefix())
+            .and_then(|rest| rest.strip_prefix(':'))
+            == Some(self.name.as_str())
+    }
+
     /// The prompt it sends for `arguments`.
     fn prompt(&self, arguments: &str) -> Result<String, ErrorInfo> {
         if self.origin.is_skill() {
@@ -1608,7 +1615,8 @@ impl Registry {
         ] {
             for folder in folders {
                 for found in markdown_commands(folder, &origin) {
-                    if !own.iter().any(|kept| kept.full() == found.full()) {
+                    let full = found.full();
+                    if !own.iter().any(|kept| kept.has_full(&full)) {
                         own.push(found);
                     }
                 }
@@ -1648,7 +1656,7 @@ impl Registry {
             return Some(format!("the skill {} is turned off", custom.full()));
         }
         let full = custom.full();
-        let same = self.customs.iter().filter(|other| other.full() == full);
+        let same = self.customs.iter().filter(|other| other.has_full(&full));
         (same.count() > 1).then(|| format!("another command is also named /{full}"))
     }
 
@@ -1670,7 +1678,7 @@ impl Registry {
             let found: Vec<&Custom> = self
                 .customs
                 .iter()
-                .filter(|custom| custom.full() == name)
+                .filter(|custom| custom.has_full(name))
                 .collect();
             return match found.as_slice() {
                 [custom] => Ok(Target::Custom(custom)),
@@ -2560,25 +2568,19 @@ impl Core {
                     return Err(unavailable(reason));
                 }
                 allowed(form.when, running)?;
-                let ran = crate::pool::in_thread(
+                let mut ran = crate::pool::in_thread(
                     thread,
                     self.builtin(thread, command.name, form.sub, &values, &registry),
                 )
                 .await?;
-                Ok(match ran {
-                    Ran::Result(mut result) => {
-                        if let Some(fields) = result.as_object_mut() {
-                            fields.insert("command".into(), json!(command.name));
-                        }
-                        Ran::Result(result)
-                    }
-                    Ran::Turn(mut start) => {
-                        if let Some(fields) = start.result.as_object_mut() {
-                            fields.insert("command".into(), json!(command.name));
-                        }
-                        Ran::Turn(start)
-                    }
-                })
+                let result = match &mut ran {
+                    Ran::Result(result) => result,
+                    Ran::Turn(start) => &mut start.result,
+                };
+                if let Some(fields) = result.as_object_mut() {
+                    fields.insert("command".into(), json!(command.name));
+                }
+                Ok(ran)
             }
         }
     }
@@ -3158,7 +3160,7 @@ impl Core {
                     .customs
                     .iter()
                     .filter(|custom| custom.origin.is_skill())
-                    .find(|skill| skill.full() == named || skill.path == Path::new(named))
+                    .find(|skill| skill.has_full(named) || skill.path == Path::new(named))
                     .map(|skill| skill.path.clone())
                     .ok_or_else(|| {
                         invalid(format!("no skill is named {named}; /skills lists them"))

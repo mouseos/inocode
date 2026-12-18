@@ -325,27 +325,7 @@ impl Llm {
     /// organization type, of `/api/oauth/profile`); `None` for other
     /// providers or when it cannot be read.
     pub(crate) async fn claude_plan(&self) -> Option<String> {
-        if self.config.auth != AuthKind::ClaudeOauth {
-            return None;
-        }
-        let credential = self.credential().await.ok()?;
-        let response = self
-            .client
-            .get(format!(
-                "{}/api/oauth/profile",
-                self.config.base_url.trim_end_matches('/')
-            ))
-            .timeout(MODELS_TIMEOUT)
-            .bearer_auth(&credential.access)
-            .header("anthropic-beta", "oauth-2025-04-20")
-            .send()
-            .await
-            .ok()?;
-        if !response.status().is_success() {
-            return None;
-        }
-        let profile: Value = serde_json::from_str(&read_bounded_body(response).await.ok()?).ok()?;
-        claude_plan_of(&profile)
+        claude_plan_of(&self.claude_get("api/oauth/profile", &[]).await?)
     }
 
     /// The badges of Claude's model list for this account, by model id, as
@@ -382,28 +362,35 @@ impl Llm {
     /// The model list Claude serves to Claude Code's terminal client;
     /// `None` without a Claude sign-in or when it cannot be read.
     async fn claude_selector(&self) -> Option<Value> {
+        self.claude_get(
+            &format!("api/model_selector/{CLAUDE_SURFACE}"),
+            &[("anthropic-client-platform", "claude_code_cli")],
+        )
+        .await
+    }
+
+    /// The JSON answer of a Claude OAuth `GET` of `path` with `headers`
+    /// besides the sign-in's; `None` without a Claude sign-in or when it
+    /// cannot be read.
+    async fn claude_get(&self, path: &str, headers: &[(&str, &str)]) -> Option<Value> {
         if self.config.auth != AuthKind::ClaudeOauth {
             return None;
         }
         let credential = self.credential().await.ok()?;
-        let response = self
+        let mut request = self
             .client
-            .get(format!(
-                "{}/api/model_selector/{CLAUDE_SURFACE}",
-                self.config.base_url.trim_end_matches('/')
-            ))
+            .get(self.url(path))
             .timeout(MODELS_TIMEOUT)
             .bearer_auth(&credential.access)
-            .header("anthropic-beta", "oauth-2025-04-20")
-            .header("anthropic-client-platform", "claude_code_cli")
-            .send()
-            .await
-            .ok()?;
+            .header("anthropic-beta", "oauth-2025-04-20");
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        let response = request.send().await.ok()?;
         if !response.status().is_success() {
             return None;
         }
-        let body = read_bounded_body(response).await.ok()?;
-        serde_json::from_str(&body).ok()
+        serde_json::from_str(&read_bounded_body(response).await.ok()?).ok()
     }
 
     pub(crate) fn model(&self) -> &str {
@@ -954,10 +941,7 @@ impl Llm {
                 .map(str::to_string)
         };
         let retry_after = header("retry-after");
-        let body = match read_capped(&mut response, ERROR_BODY_MAX_BYTES).await {
-            Ok(Some(bytes)) => String::from_utf8_lossy(&bytes).into_owned(),
-            Ok(None) | Err(_) => String::new(),
-        };
+        let body = error_body(&mut response).await;
         let kind = match &self.route {
             Some(route) => route.kind.clone(),
             None => self.config.auth.store_name().to_string(),
@@ -1037,9 +1021,10 @@ impl Llm {
         let offered = self.chatgpt_entry().await?.access_programs.as_ref()?;
         // The model list may write a program as `daybreakBlue` or `daybreak_blue`.
         let has = |name: &str| {
+            let name = name.replace('_', "");
             offered
                 .iter()
-                .any(|offer| offer.replace('_', "").eq_ignore_ascii_case(&name.replace('_', "")))
+                .any(|offer| offer.replace('_', "").eq_ignore_ascii_case(&name))
         };
         let daybreak = DAYBREAK_PROGRAMS.into_iter().find(|program| has(program));
         match (self.modes.daybreak, has("standard")) {
@@ -1432,7 +1417,7 @@ impl Llm {
     /// The path is appended to the base as-is; the Muse registry base already
     /// carries `/v1`.
     fn responses_url(&self) -> String {
-        format!("{}/responses", self.config.base_url.trim_end_matches('/'))
+        self.url("responses")
     }
 
     async fn responses_request(
@@ -1524,7 +1509,7 @@ impl Llm {
                     max_output: None,
                     speed_tiers: None,
                     access_programs: None,
-                    theos_per_request: model.theos_per_request.clone(),
+                    theos_per_request: model.theos_per_request,
                 })
                 .collect());
         }
@@ -2005,20 +1990,19 @@ fn destination(format: ProviderKind, config: &LlmConfig) -> crate::reasoning::De
 
 /// The DeepAI account key, sent as `api-key`.
 fn deepai_api_key(credential: &Credential) -> Result<String, ErrorInfo> {
-    credential.api_key.clone().ok_or_else(|| {
-        ErrorInfo::new(
-            "provider_config",
-            "the stored DeepAI credential has no api_key; run the login again",
-        )
-    })
+    stored_api_key(credential, "DeepAI")
 }
 
 /// The Muse subscription key, the bearer of every Muse model request.
 fn muse_api_key(credential: &Credential) -> Result<String, ErrorInfo> {
+    stored_api_key(credential, "Muse")
+}
+
+fn stored_api_key(credential: &Credential, provider: &str) -> Result<String, ErrorInfo> {
     credential.api_key.clone().ok_or_else(|| {
         ErrorInfo::new(
             "provider_config",
-            "the stored Muse credential has no api_key; run the login again",
+            format!("the stored {provider} credential has no api_key; run the login again"),
         )
     })
 }
@@ -2398,15 +2382,21 @@ pub(crate) async fn read_capped(
     Ok(Some(body))
 }
 
+/// The error body of `response` for the failure message: empty when it is
+/// longer than [`ERROR_BODY_MAX_BYTES`] or cannot be read.
+async fn error_body(response: &mut reqwest::Response) -> String {
+    match read_capped(response, ERROR_BODY_MAX_BYTES).await {
+        Ok(Some(bytes)) => String::from_utf8_lossy(&bytes).into_owned(),
+        Ok(None) | Err(_) => String::new(),
+    }
+}
+
 pub(crate) async fn require_success(
     mut response: reqwest::Response,
 ) -> Result<reqwest::Response, ErrorInfo> {
     let status = response.status();
     if !status.is_success() {
-        let body = match read_capped(&mut response, ERROR_BODY_MAX_BYTES).await {
-            Ok(Some(bytes)) => String::from_utf8_lossy(&bytes).into_owned(),
-            Ok(None) | Err(_) => String::new(),
-        };
+        let body = error_body(&mut response).await;
         return Err(ErrorInfo::new(
             "provider_http",
             format!(
@@ -2437,10 +2427,9 @@ fn safety_block(payload: &Value) -> bool {
 fn snippet(body: &str) -> String {
     const LIMIT: usize = 300;
     let trimmed = body.trim();
-    if trimmed.chars().count() <= LIMIT {
-        trimmed.to_string()
-    } else {
-        format!("{}…", trimmed.chars().take(LIMIT).collect::<String>())
+    match trimmed.char_indices().nth(LIMIT) {
+        None => trimmed.to_string(),
+        Some((end, _)) => format!("{}…", &trimmed[..end]),
     }
 }
 
@@ -3120,23 +3109,22 @@ fn responses_delta(
         }
         Some("response.failed") | Some("error") => {
             let inner = if value.get("type").and_then(Value::as_str) == Some("response.failed") {
-                value.get("response").unwrap_or(&value).clone()
+                value.get("response").unwrap_or(&value)
             } else {
-                value.clone()
+                &value
             };
             *done = true;
-            let code = match safety_block(&inner) {
+            let code = match safety_block(inner) {
                 true => REFUSED,
                 false => "provider_stream",
             };
-            Err(ErrorInfo::new(code, responses_error_message(&inner)))
+            Err(ErrorInfo::new(code, responses_error_message(inner)))
         }
         // `response.created`, `response.output_item.*`,
         // `response.content_part.*`, `response.output_text.done`,
         // `response.subscription_usage`, `response.heartbeat`, reasoning
         // summary deltas, and unknown types carry no answer text.
-        Some(_) => Ok(None),
-        None => Ok(None),
+        _ => Ok(None),
     }
 }
 

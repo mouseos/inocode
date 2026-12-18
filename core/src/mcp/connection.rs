@@ -631,15 +631,13 @@ fn probed(answer: Result<Value, Fault>) -> Probed {
         Err(Fault::Stopped | Fault::NotRunning) => Probed::Stopped,
         Err(fault @ (Fault::Other(_) | Fault::Broken)) => Probed::Failed(fault),
         Err(fault) => match fault.rpc() {
-            Some(rpc) if rpc.code == UNSUPPORTED_VERSION => {
-                let supported = rpc
-                    .data
+            Some(rpc) if rpc.code == UNSUPPORTED_VERSION => chosen(
+                rpc.data
                     .get("supported")
                     .and_then(Value::as_array)
-                    .cloned()
-                    .unwrap_or_default();
-                chosen(&supported, Value::Null)
-            }
+                    .map_or(&[], Vec::as_slice),
+                Value::Null,
+            ),
             Some(rpc) if rpc.modern() => Probed::Failed(fault),
             _ => Probed::Legacy,
         },
@@ -1116,7 +1114,7 @@ impl Connection {
         self.finish_initialize(result).await
     }
 
-    async fn finish_initialize(&self, answer: Value) -> Result<(), Fault> {
+    async fn finish_initialize(&self, mut answer: Value) -> Result<(), Fault> {
         let version = answer
             .get("protocolVersion")
             .and_then(Value::as_str)
@@ -1132,9 +1130,13 @@ impl Connection {
         }
         self.notify("notifications/initialized", Value::Null)
             .await?;
-        let capabilities = answer.get("capabilities").cloned().unwrap_or(Value::Null);
-        *self.capabilities.lock().expect("capabilities lock") = capabilities.clone();
-        if let (Some(level), Some(_)) = (&self.log_level, capabilities.get("logging")) {
+        let capabilities = answer
+            .get_mut("capabilities")
+            .map_or(Value::Null, Value::take);
+        let logging = capabilities.get("logging").is_some();
+        let listen = tells_changes(&capabilities);
+        *self.capabilities.lock().expect("capabilities lock") = capabilities;
+        if let (Some(level), true) = (&self.log_level, logging) {
             let id = self.next_id();
             let set = self
                 .exchange(
@@ -1152,7 +1154,7 @@ impl Connection {
             }
         }
         if let Transport::Http(http) = &self.transport {
-            if tells_changes(&capabilities) {
+            if listen {
                 http.listen_legacy();
             }
         }
@@ -1211,7 +1213,7 @@ impl Connection {
                 Some(cursor) => json!({"cursor": cursor}),
                 None => json!({}),
             };
-            let page = self.request(method, params).await?;
+            let mut page = self.request(method, params).await?;
             let ttl = page
                 .get("ttlMs")
                 .and_then(Value::as_f64)
@@ -1219,12 +1221,9 @@ impl Connection {
             if let Some(ttl) = ttl {
                 fresh = Some(fresh.map_or(ttl, |known| known.min(ttl)));
             }
-            items.extend(
-                page.get(key)
-                    .and_then(Value::as_array)
-                    .cloned()
-                    .unwrap_or_default(),
-            );
+            if let Some(Value::Array(page_items)) = page.get_mut(key).map(Value::take) {
+                items.extend(page_items);
+            }
             match page.get("nextCursor").and_then(Value::as_str) {
                 // A cursor given twice would list the same pages forever.
                 Some(next) if seen.insert(next.to_string()) => cursor = Some(next.to_string()),

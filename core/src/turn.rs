@@ -232,6 +232,14 @@ impl TurnUsage {
         self.records.push(stream.record(purpose));
     }
 
+    /// Adds the requests and tokens of `other`, not its records.
+    fn add_totals(&mut self, other: &TurnUsage) {
+        self.requests += other.requests;
+        self.input += other.input;
+        self.output += other.output;
+        self.cached += other.cached;
+    }
+
     pub(crate) fn add(&mut self, usage: Option<TokenUsage>) {
         self.requests += 1;
         if let Some(usage) = usage {
@@ -385,6 +393,12 @@ fn plan_asks(name: &str, arguments: &str) -> bool {
 struct Need {
     reason: String,
     person: bool,
+}
+
+/// The arguments of a call as hooks are given them: their JSON value, or
+/// the text when it is not JSON.
+fn hook_input(arguments: &str) -> serde_json::Value {
+    serde_json::from_str(arguments).unwrap_or_else(|_| serde_json::json!(arguments))
 }
 
 /// Whether the arguments of a call are the ones the person approved: the
@@ -550,11 +564,7 @@ async fn quote(store: &Store, session: SessionId, seq: i64) -> Result<Body, Erro
             "\nIf an answer holds for later work in this project too, propose it with lesson.",
         );
     }
-    Ok(Body::User {
-        from: Speaker::Harness(REPLY_KIND.to_string()),
-        parts: vec![note],
-        images: Vec::new(),
-    })
+    Ok(harness_note(REPLY_KIND, note))
 }
 
 /// Unfinished issues shown when a thread starts, most urgent first.
@@ -586,15 +596,14 @@ async fn open_issues(store: &Store, project: Option<ProjectId>) -> Result<Option
             )
         })
         .collect();
-    Ok(Some(Body::User {
-        from: Speaker::Harness(ISSUES_KIND.to_string()),
-        parts: vec![format!(
+    Ok(Some(harness_note(
+        ISSUES_KIND,
+        format!(
             "Unfinished local issues of this project, most urgent first (the issue tool \
              shows more):\n{}",
             lines.join("\n")
-        )],
-        images: Vec::new(),
-    }))
+        ),
+    )))
 }
 
 /// After a step, the turn goes on or ends with this.
@@ -1523,8 +1532,7 @@ impl Thread<'_> {
                 true,
             );
         }
-        let tool_input = serde_json::from_str::<serde_json::Value>(arguments)
-            .unwrap_or_else(|_| serde_json::json!(arguments));
+        let tool_input = hook_input(arguments);
         let before = self
             .hook(
                 "PreToolUse",
@@ -1569,8 +1577,7 @@ impl Thread<'_> {
             )
             .await;
         }
-        let tool_input = serde_json::from_str::<serde_json::Value>(arguments)
-            .unwrap_or_else(|_| serde_json::json!(arguments));
+        let tool_input = hook_input(arguments);
         let (event, input) = match is_error {
             false => (
                 "PostToolUse",
@@ -1744,10 +1751,7 @@ impl Thread<'_> {
         let sampled = sampled
             .into_inner()
             .unwrap_or_else(|error| error.into_inner());
-        usage.requests += sampled.requests;
-        usage.input += sampled.input;
-        usage.output += sampled.output;
-        usage.cached += sampled.cached;
+        usage.add_totals(&sampled);
         usage.records.extend(sampled.records);
         answer
     }
@@ -2076,8 +2080,7 @@ impl Thread<'_> {
         rules: Vec<NoteId>,
         reason: String,
     ) -> Option<Answer> {
-        let tool_input = serde_json::from_str::<serde_json::Value>(arguments)
-            .unwrap_or_else(|_| serde_json::json!(arguments));
+        let tool_input = hook_input(arguments);
         let decided = self
             .hook(
                 "PermissionRequest",
@@ -2359,12 +2362,8 @@ impl Thread<'_> {
              later message. Go on with work that does not depend on it; if none is left, end \
              your answer and say what you are waiting for."
         );
-        self.record(vec![Body::User {
-            from: Speaker::Harness(ESCALATION_KIND.to_string()),
-            parts: vec![note],
-            images: Vec::new(),
-        }])
-        .await?;
+        self.record(vec![harness_note(ESCALATION_KIND, note)])
+            .await?;
         let options: Vec<serde_json::Value> = options
             .iter()
             .map(|label| serde_json::json!({ "label": label }))
@@ -2406,7 +2405,10 @@ impl Thread<'_> {
         let since = events
             .iter()
             .rposition(|event| {
-                ["in_progress", "advised", "escalated"].contains(&event.event.as_str())
+                matches!(
+                    event.event.as_str(),
+                    "in_progress" | "advised" | "escalated"
+                )
             })
             .map_or(0, |index| index + 1);
         let unfinished: Vec<String> = events[since..]
@@ -2546,10 +2548,11 @@ impl Thread<'_> {
 
     /// What hooks said for the model, as a message of the harness.
     fn hook_note(event: &str, context: &[String]) -> Option<Body> {
-        (!context.is_empty()).then(|| Body::User {
-            from: Speaker::Harness(HOOK_KIND.to_string()),
-            parts: vec![format!("A {event} hook adds:\n{}", context.join("\n\n"))],
-            images: Vec::new(),
+        (!context.is_empty()).then(|| {
+            harness_note(
+                HOOK_KIND,
+                format!("A {event} hook adds:\n{}", context.join("\n\n")),
+            )
         })
     }
 
@@ -2657,12 +2660,8 @@ impl Thread<'_> {
         self.goal_mark = usage.input + usage.output;
         crate::goal::save(self.store, self.session, &goal).await?;
         self.goal = Some(goal);
-        self.record(vec![Body::User {
-            from: Speaker::Harness(crate::goal::GOAL_KIND.to_string()),
-            parts: vec![text],
-            images: Vec::new(),
-        }])
-        .await?;
+        self.record(vec![harness_note(crate::goal::GOAL_KIND, text)])
+            .await?;
         Ok(true)
     }
 
@@ -2679,8 +2678,9 @@ impl Thread<'_> {
             .seqs
             .iter()
             .copied()
-            .zip(self.conversation.messages.iter().cloned())
+            .zip(&self.conversation.messages)
             .filter(|(seq, _)| *seq >= goal.from_seq)
+            .map(|(seq, message)| (seq, message.clone()))
             .collect();
         let checker = self.checker.clone();
         let context = agent_tools::Context {
@@ -2714,15 +2714,12 @@ impl Thread<'_> {
             Some(now) if now.is_active() && now.same_goal(&goal) => goal = now,
             current => {
                 self.goal = current;
-                self.record(vec![Body::User {
-                    from: Speaker::Harness(crate::goal::GOAL_KIND.to_string()),
-                    parts: vec![
-                        "The goal was stopped or replaced while it was checked; the check's \
+                self.record(vec![harness_note(
+                    crate::goal::GOAL_KIND,
+                    "The goal was stopped or replaced while it was checked; the check's \
                          finding was not applied."
-                            .to_string(),
-                    ],
-                    images: Vec::new(),
-                }])
+                        .to_string(),
+                )])
                 .await?;
                 return Ok(false);
             }
@@ -2749,12 +2746,8 @@ impl Thread<'_> {
             }
         };
         self.goal = Some(goal);
-        self.record(vec![Body::User {
-            from: Speaker::Harness(crate::goal::GOAL_KIND.to_string()),
-            parts: vec![text],
-            images: Vec::new(),
-        }])
-        .await?;
+        self.record(vec![harness_note(crate::goal::GOAL_KIND, text)])
+            .await?;
         Ok(goes_on)
     }
 
@@ -2991,10 +2984,7 @@ impl Thread<'_> {
                 serde_json::json!({"agent_type": crate::company::DELEGATE, "tool_use_id": call}),
             )
             .await;
-            usage.requests += delegated.usage.requests;
-            usage.input += delegated.usage.input;
-            usage.output += delegated.usage.output;
-            usage.cached += delegated.usage.cached;
+            usage.add_totals(&delegated.usage);
             self.warnings.extend(delegated.warnings);
             answers.insert(call, (delegated.answer, took));
         }
@@ -3082,14 +3072,17 @@ fn drop_cut_calls(body: &mut Body) {
     } = body
     {
         parts.retain(|part| match part {
-            AssistantPart::ToolCall { arguments, .. } => {
-                arguments.trim().is_empty()
-                    || serde_json::from_str::<serde_json::Value>(arguments)
-                        .is_ok_and(|value| value.is_object())
-            }
+            AssistantPart::ToolCall { arguments, .. } => object_arguments(arguments),
             _ => true,
         });
     }
+}
+
+/// Whether call arguments can be sent back to every provider: none, or a
+/// JSON object.
+fn object_arguments(arguments: &str) -> bool {
+    arguments.trim().is_empty()
+        || serde_json::from_str::<serde_json::Value>(arguments).is_ok_and(|value| value.is_object())
 }
 
 /// Makes the model's tool calls storable: a name the providers refuse, an
@@ -3145,16 +3138,16 @@ fn mend_calls(body: &mut Body, conversation: &Conversation) {
                 false => call_id.clone(),
             };
             let mut number = 2;
-            while seen.contains(&format!("{base}_{number}")) {
+            *call_id = loop {
+                let candidate = format!("{base}_{number}");
+                if !seen.contains(&candidate) {
+                    break candidate;
+                }
                 number += 1;
-            }
-            *call_id = format!("{base}_{number}");
+            };
         }
         seen.insert(call_id.clone());
-        let object = arguments.trim().is_empty()
-            || serde_json::from_str::<serde_json::Value>(arguments)
-                .is_ok_and(|value| value.is_object());
-        if !object {
+        if !object_arguments(arguments) {
             *arguments =
                 serde_json::json!({ "unreadable_arguments": arguments.as_str() }).to_string();
         }
@@ -3164,6 +3157,15 @@ fn mend_calls(body: &mut Body, conversation: &Conversation) {
 fn person(text: String) -> Body {
     Body::User {
         from: Speaker::Person,
+        parts: vec![text],
+        images: Vec::new(),
+    }
+}
+
+/// A message of the harness, of the speaker kind `kind`.
+fn harness_note(kind: &str, text: String) -> Body {
+    Body::User {
+        from: Speaker::Harness(kind.to_string()),
         parts: vec![text],
         images: Vec::new(),
     }
@@ -3494,16 +3496,15 @@ pub(crate) async fn aside(
     let mut sent = thread.conversation;
     sent.messages.push(Message {
         id: "aside".to_string(),
-        body: Body::User {
-            from: Speaker::Harness(ASIDE_KIND.to_string()),
-            parts: vec![format!(
+        body: harness_note(
+            ASIDE_KIND,
+            format!(
                 "The person asks a side question while the work may go on. Answer it \
                  from this conversation only, briefly. You cannot use tools for it, so call \
                  none. The question and your answer are not kept in the thread.\n\n\
                  Question: {question}"
-            )],
-            images: Vec::new(),
-        },
+            ),
+        ),
     });
     let started = tokio::select! {
         started = llm.converse(&sent, &tools) => started?,
@@ -3970,11 +3971,7 @@ async fn steps(
         if let Some(state) = state {
             thread.conversation.messages.push(Message {
                 id: "state".to_string(),
-                body: Body::User {
-                    from: Speaker::Harness(crate::conversation::STATE.to_string()),
-                    parts: vec![state],
-                    images: Vec::new(),
-                },
+                body: harness_note(crate::conversation::STATE, state),
             });
         }
         let whole = refusal.before.as_ref().map(|before| {
@@ -4064,11 +4061,7 @@ async fn steps(
             None => Some(next_step(stop, steered, cuts)),
         };
         if step == Some(Step::Resume) {
-            bodies.push(Body::User {
-                from: Speaker::Harness(RESUME_KIND.to_string()),
-                parts: vec![RESUME.to_string()],
-                images: Vec::new(),
-            });
+            bodies.push(harness_note(RESUME_KIND, RESUME.to_string()));
         }
         if let Err(error) = thread.record(bodies).await {
             return Ending::Failed(error);
@@ -4095,11 +4088,7 @@ async fn steps(
                 .await;
             if let Some(why) = said.block {
                 thread.stop_hook_active = true;
-                let note = Body::User {
-                    from: Speaker::Harness(HOOK_KIND.to_string()),
-                    parts: vec![format!("A Stop hook asks you to go on: {why}")],
-                    images: Vec::new(),
-                };
+                let note = harness_note(HOOK_KIND, format!("A Stop hook asks you to go on: {why}"));
                 if let Err(error) = thread.record(vec![note]).await {
                     return Ending::Failed(error);
                 }
@@ -4108,14 +4097,13 @@ async fn steps(
         }
         if over_budget(thread.budget, usage, step.as_ref()) {
             thread.over_budget = true;
-            let note = Body::User {
-                from: Speaker::Harness(BUDGET_KIND.to_string()),
-                parts: vec![format!(
+            let note = harness_note(
+                BUDGET_KIND,
+                format!(
                     "Stopped: this delegated task used up its budget of {} tokens.",
                     thread.budget.unwrap_or_default()
-                )],
-                images: Vec::new(),
-            };
+                ),
+            );
             if let Err(error) = thread.record(vec![note]).await {
                 return Ending::Failed(error);
             }

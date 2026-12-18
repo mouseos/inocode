@@ -2,6 +2,8 @@
 
 use crate::state::*;
 use crate::*;
+use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 
 /// Rebuild what the model, permission and project pickers show.
 pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
@@ -165,46 +167,31 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
     let cur = current_perm(st);
     let managed = st.allowed_policies.is_some() || st.allowed_sandboxes.is_some();
     let disabled_desc = "requirements.toml により無効になっています";
+    let limited = |perm: Perm, label: &str, desc: &str| {
+        let ok = perm_allowed(st, perm);
+        row(
+            label,
+            if ok { desc } else { disabled_desc },
+            cur == perm,
+            !ok,
+        )
+    };
     let mut perm_rows = vec![
-        {
-            let ok = perm_allowed(st, Perm::Ask);
-            row(
-                "承認を求める",
-                if ok {
-                    "外部ファイルの編集やインターネットの利用について、常に確認を求めます"
-                } else {
-                    disabled_desc
-                },
-                cur == Perm::Ask,
-                !ok,
-            )
-        },
-        {
-            let ok = perm_allowed(st, Perm::Guardian);
-            row(
-                "代わりに承認",
-                if ok {
-                    "安全でない可能性があると検出された操作についてのみ確認を求めます"
-                } else {
-                    disabled_desc
-                },
-                cur == Perm::Guardian,
-                !ok,
-            )
-        },
-        {
-            let ok = perm_allowed(st, Perm::Full);
-            row(
-                "フルアクセス",
-                if ok {
-                    "インターネットとコンピューター上のすべてのファイルに無制限でアクセスします"
-                } else {
-                    disabled_desc
-                },
-                cur == Perm::Full,
-                !ok,
-            )
-        },
+        limited(
+            Perm::Ask,
+            "承認を求める",
+            "外部ファイルの編集やインターネットの利用について、常に確認を求めます",
+        ),
+        limited(
+            Perm::Guardian,
+            "代わりに承認",
+            "安全でない可能性があると検出された操作についてのみ確認を求めます",
+        ),
+        limited(
+            Perm::Full,
+            "フルアクセス",
+            "インターネットとコンピューター上のすべてのファイルに無制限でアクセスします",
+        ),
         row(
             "カスタム（config.toml）",
             "config.toml で定義された権限を使用します",
@@ -299,18 +286,14 @@ fn provider_mark(providers: &[String], id: &str) -> (String, slint::Color) {
 
 /// The folders the project picker offers: those of the known threads, then the server's projects.
 fn project_folders(st: &State) -> Vec<String> {
-    let mut cwds: Vec<String> = Vec::new();
-    for c in st
-        .threads
+    let mut seen: HashSet<&str> = HashSet::new();
+    st.threads
         .iter()
         .map(|t| &t.cwd)
         .chain(st.server_projects.iter())
-    {
-        if !c.is_empty() && !cwds.contains(c) {
-            cwds.push(c.clone());
-        }
-    }
-    cwds
+        .filter(|c| !c.is_empty() && seen.insert(c.as_str()))
+        .cloned()
+        .collect()
 }
 
 pub(crate) fn sync_project_cwds(st: &mut State) {
@@ -342,12 +325,12 @@ pub(crate) fn rebuild_projects(app: &AppWindow, state: &State) {
     let (flat, filter) = crate::sidebar::mode();
     // A new session is not on the server's list until its first message: it is shown at once anyway
     // (under its folder), so that it can be found, renamed, archived or deleted.
-    let mut threads: Vec<ThreadInfo> = state.threads.clone();
-    if !state.active.is_empty() && !threads.iter().any(|t| t.id == state.active) && filter == 0 {
-        let title = app.global::<AppState>().get_session_title().to_string();
-        threads.push(ThreadInfo {
+    let new_session = (!state.active.is_empty()
+        && !state.threads.iter().any(|t| t.id == state.active)
+        && filter == 0)
+        .then(|| ThreadInfo {
             id: state.active.clone(),
-            title,
+            title: app.global::<AppState>().get_session_title().to_string(),
             cwd: state.active_cwd.clone(),
             pinned: false,
             unread: false,
@@ -355,7 +338,7 @@ pub(crate) fn rebuild_projects(app: &AppWindow, state: &State) {
             status: 0,
             parent: String::new(),
         });
-    }
+    let threads = || state.threads.iter().chain(&new_session);
     let chat = |t: &ThreadInfo, depth: i32| {
         let selected = t.id == state.active;
         // Needs you, then working, then error, then unread.
@@ -376,8 +359,7 @@ pub(crate) fn rebuild_projects(app: &AppWindow, state: &State) {
             depth,
         }
     };
-    let shown: Vec<&ThreadInfo> = threads
-        .iter()
+    let shown: Vec<&ThreadInfo> = threads()
         .filter(|t| match filter {
             1 => t.unread,
             2 => t.status == 4,
@@ -386,14 +368,18 @@ pub(crate) fn rebuild_projects(app: &AppWindow, state: &State) {
         .collect();
     // A child session follows its parent (indented) when the parent is in the same list.
     let ordered = |items: &[&ThreadInfo]| -> Vec<ChatItem> {
-        let has = |id: &str| items.iter().any(|t| t.id == id);
+        let ids: HashSet<&str> = items.iter().map(|t| t.id.as_str()).collect();
+        let mut children: HashMap<&str, Vec<&ThreadInfo>> = HashMap::new();
+        for c in items {
+            children.entry(c.parent.as_str()).or_default().push(c);
+        }
         let mut out = Vec::new();
         for t in items
             .iter()
-            .filter(|t| t.parent.is_empty() || !has(&t.parent))
+            .filter(|t| t.parent.is_empty() || !ids.contains(t.parent.as_str()))
         {
             out.push(chat(t, 0));
-            for c in items.iter().filter(|c| c.parent == t.id) {
+            for c in children.get(t.id.as_str()).into_iter().flatten() {
                 out.push(chat(c, 1));
             }
         }
@@ -433,28 +419,32 @@ pub(crate) fn rebuild_projects(app: &AppWindow, state: &State) {
         }
     } else {
         // One group per folder; a folder is keyed by its full path (two folders can share a name).
-        let mut groups: Vec<(String, Vec<&ThreadInfo>)> = Vec::new();
+        let mut groups: Vec<(&str, Vec<&ThreadInfo>)> = Vec::new();
+        let mut group_of: HashMap<&str, usize> = HashMap::new();
         for t in rest {
-            match groups.iter_mut().find(|(cwd, _)| *cwd == t.cwd) {
-                Some(g) => g.1.push(t),
-                None => groups.push((t.cwd.clone(), vec![t])),
+            match group_of.entry(t.cwd.as_str()) {
+                Entry::Occupied(g) => groups[*g.get()].1.push(t),
+                Entry::Vacant(g) => {
+                    g.insert(groups.len());
+                    groups.push((t.cwd.as_str(), vec![t]));
+                }
             }
         }
         for (cwd, items) in groups {
-            let base = std::path::Path::new(&cwd)
+            let base = std::path::Path::new(cwd)
                 .file_name()
                 .map(|n| n.to_string_lossy().to_string())
                 .filter(|n| !n.is_empty())
                 .unwrap_or_else(|| "(フォルダーなし)".to_string());
             // Same name, different folder: show the parent folder too.
             let dup = projects.iter().any(|p| p.name.as_str() == base)
-                || threads.iter().any(|o| {
+                || threads().any(|o| {
                     o.cwd != cwd
                         && std::path::Path::new(&o.cwd).file_name()
-                            == std::path::Path::new(&cwd).file_name()
+                            == std::path::Path::new(cwd).file_name()
                 });
             let name = if dup && !cwd.is_empty() {
-                let parent = std::path::Path::new(&cwd)
+                let parent = std::path::Path::new(cwd)
                     .parent()
                     .and_then(|p| p.file_name())
                     .map(|n| n.to_string_lossy().to_string())
@@ -480,14 +470,6 @@ pub(crate) fn rebuild_projects(app: &AppWindow, state: &State) {
     }
     app.global::<AppState>()
         .set_projects(ModelRc::from(Rc::new(VecModel::from(projects))));
-}
-
-pub(crate) fn sandbox_label(t: &str) -> &'static str {
-    match t {
-        "readOnly" => "read-only",
-        "dangerFullAccess" => "danger-full-access",
-        _ => "workspace-write",
-    }
 }
 
 /// Settings dialog contents for the model discovery.

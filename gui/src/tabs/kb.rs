@@ -363,6 +363,28 @@ fn overview_parts(text: &str, project: &str) -> (String, Vec<String>) {
 
 /// The work folder of the open thread: the project is decided from it. Without one there is no project, and
 /// nothing is asked (never the folder the program was started in: that would be some other project).
+/// The prohibition that is selected.
+fn selected_prohibition() -> Option<Value> {
+    K.with(|k| {
+        let k = k.borrow();
+        usize::try_from(k.sel)
+            .ok()
+            .and_then(|i| k.prohib.get(i).cloned())
+    })
+}
+
+/// The page that is selected, as it was read.
+fn selected_page() -> Option<Value> {
+    K.with(|k| {
+        let k = k.borrow();
+        let title = k.sel_title.as_ref()?;
+        k.read
+            .iter()
+            .find(|(x, _)| x == title)
+            .map(|(_, v)| v.clone())
+    })
+}
+
 fn cwd(_app: &AppWindow) -> String {
     crate::state::STATE.with(|s| s.borrow().active_cwd.clone())
 }
@@ -1298,13 +1320,13 @@ pub fn install(app: &AppWindow, host: &Host) {
                 begin_edit(&app, 1, false, "", &text, "", 0);
             }
             "proh-edit" => {
-                let cur = K.with(|k| usize::try_from(k.borrow().sel).ok().and_then(|i| k.borrow().prohib.get(i).cloned()));
+                let cur = selected_prohibition();
                 if let Some(p) = cur {
                     begin_edit(&app, 3, false, s(&p, "title"), "", s(&p, "reason"), if strength_label(s(&p, "strength")) == "警告" { 1 } else { 0 });
                 }
             }
             "proh-retract" => {
-                let cur = K.with(|k| usize::try_from(k.borrow().sel).ok().and_then(|i| k.borrow().prohib.get(i).cloned()));
+                let cur = selected_prohibition();
                 if let Some(p) = cur {
                     h.rpc("kb.write", "inocode/kb/prohibition/retract", json!({ "cwd": cwd, "id": s(&p, "id") }));
                     K.with(|k| k.borrow_mut().sel = -1);
@@ -1321,14 +1343,14 @@ pub fn install(app: &AppWindow, host: &Host) {
                 }
             }
             "page-edit" => {
-                let cur = K.with(|k| k.borrow().sel_title.clone().and_then(|t| k.borrow().read.iter().find(|(x, _)| *x == t).map(|(_, v)| v.clone())));
+                let cur = selected_page();
                 if let Some(p) = cur {
                     K.with(|k| k.borrow_mut().pending_rev = Some(s(&p, "rev").to_string()));
                     begin_edit(&app, 2, false, s(&p, "title"), s(&p, "body"), "", 0);
                 }
             }
             "page-confirm" => {
-                let cur = K.with(|k| k.borrow().sel_title.clone().and_then(|t| k.borrow().read.iter().find(|(x, _)| *x == t).map(|(_, v)| v.clone())));
+                let cur = selected_page();
                 if let Some(p) = cur {
                     h.rpc("kb.page.saved", "inocode/kb/page/write", json!({ "cwd": cwd, "title": s(&p, "title"), "body": s(&p, "body"), "baseRev": s(&p, "rev"), "by": "user", "confirm": true }));
                 }
@@ -1370,17 +1392,13 @@ pub fn install(app: &AppWindow, host: &Host) {
     let (weak, h) = (app.as_weak(), host.clone());
     st.on_revoke(move |i| {
         let Some(app) = weak.upgrade() else { return };
-        let cur = K.with(|k| {
-            usize::try_from(k.borrow().sel)
-                .ok()
-                .and_then(|i| k.borrow().prohib.get(i).cloned())
-        });
-        let Some(p) = cur else { return };
-        let rels: Vec<Value> = p
+        let Some(p) = selected_prohibition() else {
+            return;
+        };
+        let rels = p
             .get("relaxations")
             .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
+            .map_or(&[][..], Vec::as_slice);
         // 履歴は新しい順に出している
         let Some(r) = rels.iter().rev().nth(i as usize) else {
             return;
@@ -1432,7 +1450,7 @@ pub fn install(app: &AppWindow, host: &Host) {
                     st.set_note("タイトルを入力してください".into());
                     return;
                 }
-                let existing = if st.get_edit_new() { None } else { K.with(|k| usize::try_from(k.borrow().sel).ok().and_then(|i| k.borrow().prohib.get(i).cloned())) };
+                let existing = if st.get_edit_new() { None } else { selected_prohibition() };
                 let mut p = json!({
                     "cwd": cwd,
                     "id": existing.as_ref().map(|e| s(e, "id").to_string()),

@@ -7,7 +7,7 @@
 use crate::state::STATE;
 use crate::*;
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::process::{Command as Proc, Stdio};
 
@@ -308,7 +308,7 @@ fn finish(out: std::process::Output) -> Result<String, String> {
     if out.status.success() {
         let mut bytes = out.stdout;
         bytes.truncate(MAX_BYTES);
-        Ok(String::from_utf8_lossy(&bytes).to_string())
+        Ok(text_of(bytes))
     } else {
         let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
         let msg = if err.is_empty() {
@@ -322,6 +322,11 @@ fn finish(out: std::process::Output) -> Result<String, String> {
             .unwrap_or("コマンドが失敗しました")
             .to_string())
     }
+}
+
+/// The bytes as text, invalid UTF-8 replaced (copied only when some is invalid).
+fn text_of(bytes: Vec<u8>) -> String {
+    String::from_utf8(bytes).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
 }
 
 fn git(cwd: &str, args: &[&str]) -> Result<String, String> {
@@ -400,6 +405,12 @@ fn render_diff(app: &AppWindow) {
         } else {
             diff_rows(&cur.raw)
         };
+        let marked: HashSet<usize> = d
+            .comments
+            .iter()
+            .filter(|c| c.path == cur.path)
+            .map(|c| c.line)
+            .collect();
         let lines: Vec<GitLine> = rows
             .into_iter()
             .enumerate()
@@ -409,7 +420,7 @@ fn render_diff(app: &AppWindow) {
                 hunk: r.hunk,
                 head: r.head,
                 selected: d.selected_line == Some(i),
-                marked: d.comments.iter().any(|c| c.path == cur.path && c.line == i),
+                marked: marked.contains(&i),
             })
             .collect();
         g.set_diff_title(cur.path.as_str().into());
@@ -549,7 +560,7 @@ fn select(app: &AppWindow, i: usize) {
         match std::fs::read(&path) {
             Ok(mut bytes) => {
                 bytes.truncate(MAX_BYTES);
-                String::from_utf8_lossy(&bytes).to_string()
+                text_of(bytes)
             }
             Err(e) => format!("読めません: {e}"),
         }

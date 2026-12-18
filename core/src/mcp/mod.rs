@@ -460,6 +460,27 @@ fn modified(config: &Path) -> Option<SystemTime> {
         .ok()
 }
 
+/// What each server of [`sources`] is started from, by name.
+fn prints(
+    config: &Path,
+    accounts: &Path,
+    plugins: &Path,
+    project: Option<&Path>,
+) -> Vec<(String, Print)> {
+    sources(config, accounts, plugins, project)
+        .1
+        .into_iter()
+        .map(|(name, _, print)| (name, print))
+        .collect()
+}
+
+/// The servers of `servers` by name.
+fn by_name(servers: &[Served]) -> impl Iterator<Item = (String, Served)> + '_ {
+    servers
+        .iter()
+        .map(|served| (served.name.clone(), served.clone()))
+}
+
 /// The servers in `mcp.json` beside the thread store and those of the
 /// installed plugins, started once and kept with the store, so the tool
 /// list stays the same from request to request. They all start anew after
@@ -470,11 +491,7 @@ async fn loaded(store: &Store) -> Arc<Tools> {
     let accounts = crate::connectors::store_beside(store);
     let plugins = crate::plugins::folder(store);
     let stamp = modified(&config);
-    let prints: Vec<(String, Print)> = sources(&config, &accounts, &plugins, None)
-        .1
-        .into_iter()
-        .map(|(name, _, print)| (name, print))
-        .collect();
+    let prints = prints(&config, &accounts, &plugins, None);
     let mut kept = store.mcp().lock().await;
     if let Some(tools) = kept
         .as_ref()
@@ -483,11 +500,7 @@ async fn loaded(store: &Store) -> Arc<Tools> {
         return tools.clone();
     }
     let reused: HashMap<String, Served> = match kept.take() {
-        Some(old) if old.stamp == stamp => old
-            .servers
-            .iter()
-            .map(|served| (served.name.clone(), served.clone()))
-            .collect(),
+        Some(old) if old.stamp == stamp => by_name(&old.servers).collect(),
         _ => HashMap::new(),
     };
     // The servers of the old list stop once the calls still using them end.
@@ -519,11 +532,7 @@ async fn loaded_in(store: &Store, project: Option<&Path>) -> Arc<Tools> {
     let config: PathBuf = store.files_folder().with_file_name("mcp.json");
     let accounts = crate::connectors::store_beside(store);
     let plugins = crate::plugins::folder(store);
-    let prints: Vec<(String, Print)> = sources(&config, &accounts, &plugins, Some(project))
-        .1
-        .into_iter()
-        .map(|(name, _, print)| (name, print))
-        .collect();
+    let prints = prints(&config, &accounts, &plugins, Some(project));
     let mut kept = store.mcp_projects().lock().await;
     if let Some(tools) = kept
         .get(project)
@@ -531,18 +540,10 @@ async fn loaded_in(store: &Store, project: Option<&Path>) -> Arc<Tools> {
     {
         return tools.clone();
     }
-    let mut reused: HashMap<String, Served> = global
-        .servers
-        .iter()
-        .map(|served| (served.name.clone(), served.clone()))
-        .collect();
+    let mut reused: HashMap<String, Served> = by_name(&global.servers).collect();
     if let Some(old) = kept.remove(project) {
         if old.stamp == global.stamp {
-            reused.extend(
-                old.servers
-                    .iter()
-                    .map(|served| (served.name.clone(), served.clone())),
-            );
+            reused.extend(by_name(&old.servers));
         }
     }
     let mut tools = load_reusing(
@@ -665,7 +666,8 @@ impl Tools {
         self.specs.clear();
         self.routes.clear();
         self.problems = self.started.clone();
-        for served in self.servers.clone() {
+        let servers = std::mem::take(&mut self.servers);
+        for served in &servers {
             let listing = served.slot.listing.lock().expect("listing lock").0.clone();
             self.problems.extend(listing.rejected);
             let listed = match served.connector {
@@ -674,6 +676,7 @@ impl Tools {
             };
             add(self, &served.name, &served.slot, listed);
         }
+        self.servers = servers;
     }
 
     /// The server named `server` that started.
@@ -2778,7 +2781,7 @@ fn add(tools: &mut Tools, server: &str, slot: &Arc<Slot>, listed: Vec<Value>) {
         .as_ref()
         .and_then(Source::link)
         .is_some_and(|link| link.browser);
-    for tool in listed {
+    for mut tool in listed {
         // A tool of MCP Apps only its screen may call (`visibility` without
         // "model") is not given to the model.
         if let Some(visibility) = tool
@@ -2792,7 +2795,8 @@ fn add(tools: &mut Tools, server: &str, slot: &Arc<Slot>, listed: Vec<Value>) {
         let Some(original) = tool.get("name").and_then(Value::as_str) else {
             continue;
         };
-        let name = tool_name(server, original);
+        let original = original.to_string();
+        let name = tool_name(server, &original);
         if tools.routes.contains_key(&name) {
             tools.problems.push(format!(
                 "tool {original} of server {server} is left out: the name {name} is taken"
@@ -2808,20 +2812,19 @@ fn add(tools: &mut Tools, server: &str, slot: &Arc<Slot>, listed: Vec<Value>) {
             true => format!(" {}", crate::plugin_host::UNTRUSTED_NOTE),
             false => String::new(),
         };
+        let description = format!("{description} (tool {original} of MCP server {server}){note}")
+            .trim_start()
+            .to_string();
         tools.specs.push(ToolSpec {
             name: name.clone(),
-            description: format!("{description} (tool {original} of MCP server {server}){note}")
-                .trim_start()
-                .to_string(),
+            description,
             parameters: tool
-                .get("inputSchema")
+                .get_mut("inputSchema")
                 .filter(|schema| schema.is_object())
-                .cloned()
+                .map(Value::take)
                 .unwrap_or_else(|| json!({"type": "object"})),
         });
-        tools
-            .routes
-            .insert(name, (slot.clone(), original.to_string()));
+        tools.routes.insert(name, (slot.clone(), original));
     }
 }
 

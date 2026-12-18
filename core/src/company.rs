@@ -545,7 +545,10 @@ fn overlap(a: &str, b: &str) -> bool {
     if (a.is_empty() && !a_full) || (b.is_empty() && !b_full) {
         return true;
     }
-    let nested = |a: &str, b: &str| a == b || a.starts_with(&format!("{b}/"));
+    let nested = |a: &str, b: &str| {
+        a.strip_prefix(b)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    };
     if nested(&a, &b) || nested(&b, &a) {
         return true;
     }
@@ -2235,6 +2238,13 @@ impl Core {
         let prices = || prices.get_or_init(|| crate::catalog::kept(&folder, "models-dev"));
         let boards = std::sync::OnceLock::new();
         let boards = || boards.get_or_init(|| crate::catalog::kept_boards(&folder));
+        let price_of = |llm: &Llm, model: &str| match llm.billing() {
+            "theos" => None,
+            _ => prices()
+                .as_ref()
+                .and_then(|prices| crate::catalog::price(prices, model))
+                .map(|price| (price.input, price.output)),
+        };
         let mut members = Vec::new();
         for entry in &effective.entries {
             let Some(chosen) = config.resolve(entry) else {
@@ -2260,13 +2270,7 @@ impl Core {
                     continue;
                 }
             };
-            let price = match llm.billing() {
-                "theos" => None,
-                _ => prices()
-                    .as_ref()
-                    .and_then(|prices| crate::catalog::price(prices, &chosen.model))
-                    .map(|price| (price.input, price.output)),
-            };
+            let price = price_of(&llm, &chosen.model);
             let speed = store.model_speed(&chosen.model).await.unwrap_or_default();
             let theos_per_request = llm.theos_rate(&chosen.model).await;
             let scores = crate::catalog::scores(boards(), &chosen.model);
@@ -2357,13 +2361,7 @@ impl Core {
                 }
                 tools
             });
-            let price = match llm.billing() {
-                "theos" => None,
-                _ => prices()
-                    .as_ref()
-                    .and_then(|prices| crate::catalog::price(prices, &config.model))
-                    .map(|price| (price.input, price.output)),
-            };
+            let price = price_of(&llm, &config.model);
             let speed = store.model_speed(&config.model).await.unwrap_or_default();
             let theos_per_request = llm.theos_rate(&config.model).await;
             let scores = crate::catalog::scores(boards(), &config.model);
@@ -2395,13 +2393,7 @@ impl Core {
                 let model = lead.model.clone().unwrap_or_else(|| main.to_string());
                 let provider = lead.provider.clone().unwrap_or_default();
                 let scores = crate::catalog::scores(boards(), &model);
-                let price = match llm.billing() {
-                    "theos" => None,
-                    _ => prices()
-                        .as_ref()
-                        .and_then(|prices| crate::catalog::price(prices, &model))
-                        .map(|price| (price.input, price.output)),
-                };
+                let price = price_of(&llm, &model);
                 Some(Profile {
                     name: "you".into(),
                     role: "the lead of this turn".into(),
@@ -2463,8 +2455,7 @@ impl Core {
         let name = text_param(params, "name")?.to_string();
         let fields = params
             .as_object()
-            .ok_or_else(|| invalid("the change is not an object"))?
-            .clone();
+            .ok_or_else(|| invalid("the change is not an object"))?;
         if let Some(Value::String(provider)) = fields.get("provider") {
             self.check_provider(provider).await?;
         }
@@ -2478,7 +2469,7 @@ impl Core {
                 .ok_or_else(|| format!("no member is named {name}"))?;
             let mut value =
                 serde_json::to_value(&config.members[index]).map_err(|e| e.to_string())?;
-            for (field, new) in &fields {
+            for (field, new) in fields {
                 if field == "name" {
                     continue;
                 }

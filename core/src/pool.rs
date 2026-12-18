@@ -325,8 +325,8 @@ impl Quota {
     /// The short window alone is no measure of the account; with no long
     /// window known the score is unknown, unless the short one is spent.
     pub(crate) fn score(&self, now: u64) -> f64 {
-        let long: Vec<f64> = [self.weekly, self.monthly].into_iter().flatten().collect();
-        if long.is_empty() {
+        let long = [self.weekly, self.monthly];
+        if long.iter().all(Option::is_none) {
             return if self.short_spent(now) {
                 EXHAUSTED
             } else {
@@ -334,7 +334,7 @@ impl Quota {
             };
         }
         let short = self.short.filter(|_| !self.short_elapsed(now));
-        long.into_iter().chain(short).fold(0.0, f64::max)
+        long.into_iter().flatten().chain(short).fold(0.0, f64::max)
     }
 
     /// The soonest future reset of the short and weekly windows.
@@ -559,7 +559,13 @@ pub(crate) fn anthropic_headers(header: Header<'_>, now: u64) -> Option<Quota> {
 }
 
 fn family_rejected(header: Header<'_>) -> bool {
-    header("anthropic-ratelimit-unified-7d_oi-status").is_some_and(|s| s.trim() == "rejected")
+    window_rejected(header, "7d_oi")
+}
+
+/// Whether the Anthropic unified `window` reports itself rejected.
+fn window_rejected(header: Header<'_>, window: &str) -> bool {
+    header(&format!("anthropic-ratelimit-unified-{window}-status"))
+        .is_some_and(|status| status.trim() == "rejected")
 }
 
 /// How an Anthropic 429 limits the account (reference `classifyAnthropic429`):
@@ -567,12 +573,8 @@ fn family_rejected(header: Header<'_>) -> bool {
 /// rejected `7d_oi` window the Fable family's, a `Retry-After` or an
 /// allowed unified status a short pause of the account, else unknown.
 pub(crate) fn anthropic_429(header: Header<'_>, now: u64) -> Refusal {
-    let rejected = |window: &str| {
-        header(&format!("anthropic-ratelimit-unified-{window}-status"))
-            .is_some_and(|status| status.trim() == "rejected")
-    };
     let unified = header("anthropic-ratelimit-unified-status");
-    if rejected("5h") || rejected("7d") {
+    if window_rejected(header, "5h") || window_rejected(header, "7d") {
         Refusal::Shared
     } else if family_rejected(header) {
         Refusal::Family
@@ -737,13 +739,9 @@ pub(crate) fn refusal_resets(header: Header<'_>) -> Vec<u64> {
         .filter_map(|window| header(&format!("x-codex-{window}-reset-at")))
         .filter_map(|value| reset_ms(&value))
         .collect();
-    let rejected = |window: &str| {
-        header(&format!("anthropic-ratelimit-unified-{window}-status"))
-            .is_some_and(|status| status.trim() == "rejected")
-    };
     let mut any = false;
     for window in ["5h", "7d"] {
-        if rejected(window) {
+        if window_rejected(header, window) {
             any = true;
             resets.extend(
                 header(&format!("anthropic-ratelimit-unified-{window}-reset"))
@@ -1568,12 +1566,9 @@ impl Inner {
             })
             .map(|member| member.id.clone())
             .collect();
-        let fit: Vec<String> = ids
-            .iter()
-            .filter(|id| !self.model_unfit(ctx, id))
-            .cloned()
-            .collect();
-        let ids = if fit.is_empty() { ids } else { fit };
+        let (fit, unfit): (Vec<String>, Vec<String>) =
+            ids.into_iter().partition(|id| !self.model_unfit(ctx, id));
+        let ids = if fit.is_empty() { unfit } else { fit };
         priority_tier(
             ids,
             |id| ctx.priority(id),
@@ -3101,16 +3096,16 @@ impl Pool {
             .iter()
             .map(|account| {
                 let id = account.id.as_str();
+                let slot = key(ctx.kind, id);
                 let health = inner.health(ctx, id);
-                let quota = inner.quota.get(&key(ctx.kind, id));
+                let quota = inner.quota.get(&slot);
                 let score = inner.score(ctx, id);
                 let active = |time: Option<u64>| time.filter(|time| *time > ctx.now);
                 let scoped: serde_json::Map<String, Value> = inner
                     .scoped
                     .iter()
                     .filter(|((owner, _), refusal)| {
-                        *owner == key(ctx.kind, id)
-                            && refusal.until.max(refusal.avoid_until) > ctx.now
+                        *owner == slot && refusal.until.max(refusal.avoid_until) > ctx.now
                     })
                     .map(|((_, scope), refusal)| {
                         (
@@ -3127,7 +3122,7 @@ impl Pool {
                 let denied: Vec<&String> = inner
                     .denials
                     .iter()
-                    .filter(|((owner, _), until)| *owner == key(ctx.kind, id) && **until > ctx.now)
+                    .filter(|((owner, _), until)| *owner == slot && **until > ctx.now)
                     .map(|((_, model), _)| model)
                     .collect();
                 json!({

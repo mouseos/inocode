@@ -382,12 +382,12 @@ pub(crate) fn request() {
     if models.is_empty() || ASKED.with(|a| *a.borrow() == models) {
         return;
     }
-    ASKED.with(|a| *a.borrow_mut() = models.clone());
+    let list: Vec<Value> = models
+        .iter()
+        .map(|(p, m)| json!({ "provider": p, "modelId": m }))
+        .collect();
+    ASKED.with(|a| *a.borrow_mut() = models);
     if let Some(h) = HANDLE.with(|c| c.borrow().clone()) {
-        let list: Vec<Value> = models
-            .iter()
-            .map(|(p, m)| json!({ "provider": p, "modelId": m }))
-            .collect();
         h.send(Command::Rpc {
             tag: "model.enrich".into(),
             method: "inocode/models/enrich".into(),

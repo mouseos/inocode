@@ -99,11 +99,10 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
                 st.applied_perm = Some(Perm::from_server(&approval, &sandbox, &reviewer));
             }
             crate::coding::on_applied(app, &mut st, &sandbox, &cwd);
-            let _ = sandbox_label(&sandbox);
             st.branch = git_branch(&cwd);
             crate::git_panel::set_branch(app, &st.branch);
             st.active_cwd = cwd.clone();
-            crate::panel_data::on_thread_active(app, &st.active.clone(), &cwd);
+            crate::panel_data::on_thread_active(app, &st.active, &cwd);
             app.global::<AppState>().set_cwd_text(cwd.into());
             refresh_pickers(app, &st);
             // The folder of the open session is marked in the sidebar.
@@ -315,8 +314,8 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             st.busy = false;
             app.global::<AppState>().set_busy(false);
             rebuild_projects(app, &st);
-            crate::panel_data::refresh_terminals(&st.active.clone());
-            crate::prompts::on_turn_done(app, &st.active.clone(), interrupted);
+            crate::panel_data::refresh_terminals(&st.active);
+            crate::prompts::on_turn_done(app, &st.active, interrupted);
             if !interrupted {
                 crate::os_notify::notify(
                     "InoCode",

@@ -5,6 +5,7 @@
 //! sources: docs/evidence/project-memory.md.
 
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -751,6 +752,15 @@ pub struct Found<T> {
     pub truncated: bool,
 }
 
+impl<T> Found<T> {
+    fn none() -> Self {
+        Self {
+            items: Vec::new(),
+            truncated: false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct NoteQuery {
     /// Whitespace-separated terms of at least three characters each.
@@ -1031,14 +1041,39 @@ impl Store {
     }
 
     pub(crate) async fn waiting(&self, session: SessionId) -> Result<Option<String>, ErrorInfo> {
+        self.session_text(
+            "SELECT questions FROM waiting WHERE session_id = ?1",
+            session,
+        )
+        .await
+    }
+
+    /// The text `sql` reads from the row of `session`, if there is one.
+    async fn session_text(
+        &self,
+        sql: &'static str,
+        session: SessionId,
+    ) -> Result<Option<String>, ErrorInfo> {
         self.read(Duration::from_secs(5), move |db| {
-            db.query_row(
-                "SELECT questions FROM waiting WHERE session_id = ?1",
-                [session.0],
-                |row| row.get(0),
-            )
-            .optional()
-            .map_err(store_error)
+            db.query_row(sql, [session.0], |row| row.get(0))
+                .optional()
+                .map_err(store_error)
+        })
+        .await
+    }
+
+    /// Writes `text` to the row of `session` with `sql`, whose third
+    /// parameter is the time.
+    async fn set_session_text(
+        &self,
+        sql: &'static str,
+        session: SessionId,
+        text: String,
+    ) -> Result<(), ErrorInfo> {
+        self.write(move |db| {
+            db.execute(sql, params![session.0, text, now()])
+                .map(drop)
+                .map_err(store_error)
         })
         .await
     }
@@ -1330,56 +1365,34 @@ impl Store {
 
     /// Replaces the work list of `session` (JSON written by the harness).
     pub async fn set_plan(&self, session: SessionId, items: String) -> Result<(), ErrorInfo> {
-        self.write(move |db| {
-            db.execute(
-                "INSERT INTO plans(session_id, items, updated) VALUES (?1, ?2, ?3)
+        self.set_session_text(
+            "INSERT INTO plans(session_id, items, updated) VALUES (?1, ?2, ?3)
                  ON CONFLICT(session_id) DO UPDATE SET items = ?2, updated = ?3",
-                params![session.0, items, now()],
-            )
-            .map(drop)
-            .map_err(store_error)
-        })
+            session,
+            items,
+        )
         .await
     }
 
     pub async fn plan(&self, session: SessionId) -> Result<Option<String>, ErrorInfo> {
-        self.read(Duration::from_secs(5), move |db| {
-            db.query_row(
-                "SELECT items FROM plans WHERE session_id = ?1",
-                [session.0],
-                |row| row.get(0),
-            )
-            .optional()
-            .map_err(store_error)
-        })
-        .await
+        self.session_text("SELECT items FROM plans WHERE session_id = ?1", session)
+            .await
     }
 
     /// Replaces the goal of `session` (JSON written by the harness).
     pub async fn set_goal(&self, session: SessionId, goal: String) -> Result<(), ErrorInfo> {
-        self.write(move |db| {
-            db.execute(
-                "INSERT INTO goals(session_id, goal, updated) VALUES (?1, ?2, ?3)
+        self.set_session_text(
+            "INSERT INTO goals(session_id, goal, updated) VALUES (?1, ?2, ?3)
                  ON CONFLICT(session_id) DO UPDATE SET goal = ?2, updated = ?3",
-                params![session.0, goal, now()],
-            )
-            .map(drop)
-            .map_err(store_error)
-        })
+            session,
+            goal,
+        )
         .await
     }
 
     pub async fn goal(&self, session: SessionId) -> Result<Option<String>, ErrorInfo> {
-        self.read(Duration::from_secs(5), move |db| {
-            db.query_row(
-                "SELECT goal FROM goals WHERE session_id = ?1",
-                [session.0],
-                |row| row.get(0),
-            )
-            .optional()
-            .map_err(store_error)
-        })
-        .await
+        self.session_text("SELECT goal FROM goals WHERE session_id = ?1", session)
+            .await
     }
 
     /// Replaces what `session` chose to run on (JSON written by the
@@ -1389,28 +1402,20 @@ impl Store {
         session: SessionId,
         settings: String,
     ) -> Result<(), ErrorInfo> {
-        self.write(move |db| {
-            db.execute(
-                "INSERT INTO thread_settings(session_id, settings, updated) VALUES (?1, ?2, ?3)
+        self.set_session_text(
+            "INSERT INTO thread_settings(session_id, settings, updated) VALUES (?1, ?2, ?3)
                  ON CONFLICT(session_id) DO UPDATE SET settings = ?2, updated = ?3",
-                params![session.0, settings, now()],
-            )
-            .map(drop)
-            .map_err(store_error)
-        })
+            session,
+            settings,
+        )
         .await
     }
 
     pub async fn thread_settings(&self, session: SessionId) -> Result<Option<String>, ErrorInfo> {
-        self.read(Duration::from_secs(5), move |db| {
-            db.query_row(
-                "SELECT settings FROM thread_settings WHERE session_id = ?1",
-                [session.0],
-                |row| row.get(0),
-            )
-            .optional()
-            .map_err(store_error)
-        })
+        self.session_text(
+            "SELECT settings FROM thread_settings WHERE session_id = ?1",
+            session,
+        )
         .await
     }
 
@@ -1901,10 +1906,7 @@ impl Store {
     /// Notes ranked by BM25 (title, keywords, condition and tags weigh most).
     pub async fn search_notes(&self, query: NoteQuery) -> Result<Found<NoteHit>, ErrorInfo> {
         let Some(matched) = fts_query(&query.text) else {
-            return Ok(Found {
-                items: Vec::new(),
-                truncated: false,
-            });
+            return Ok(Found::none());
         };
         self.read(query.budget, move |db| {
             let mut sql = String::from(
@@ -2001,10 +2003,7 @@ impl Store {
         query: HistoryQuery,
     ) -> Result<Found<MessageHit>, ErrorInfo> {
         let Some(matched) = fts_query(&query.text) else {
-            return Ok(Found {
-                items: Vec::new(),
-                truncated: false,
-            });
+            return Ok(Found::none());
         };
         self.read(query.budget, move |db| {
             let mut statement = db
@@ -2056,10 +2055,7 @@ impl Store {
         budget: Duration,
     ) -> Result<Found<NoteHit>, ErrorInfo> {
         if seeds.is_empty() {
-            return Ok(Found {
-                items: Vec::new(),
-                truncated: false,
-            });
+            return Ok(Found::none());
         }
         self.read(budget, move |db| {
             let deadline = Instant::now() + budget;
@@ -2194,11 +2190,11 @@ fn personalized_pagerank(
         *estimate.entry(node.clone()).or_default() += PPR_ALPHA * mass;
         residual.insert(node.clone(), 0.0);
         let spread = (1.0 - PPR_ALPHA) * mass / neighbors.len() as f64;
-        for neighbor in neighbors.clone() {
+        for neighbor in neighbors {
             let value = residual.entry(neighbor.clone()).or_default();
             *value += spread;
             if *value >= PPR_EPSILON && queued.insert(neighbor.clone()) {
-                queue.push_back(neighbor);
+                queue.push_back(neighbor.clone());
             }
         }
     }
@@ -2330,10 +2326,10 @@ fn indexed_text(message: &Message) -> String {
 }
 
 fn put_blob(db: &Connection, data: &[u8]) -> Result<String, ErrorInfo> {
-    let hash: String = Sha256::digest(data)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
+    let mut hash = String::with_capacity(64);
+    for byte in Sha256::digest(data) {
+        let _ = write!(hash, "{byte:02x}");
+    }
     db.execute(
         "INSERT OR IGNORE INTO blobs(hash, data) VALUES (?1, ?2)",
         params![hash, data],

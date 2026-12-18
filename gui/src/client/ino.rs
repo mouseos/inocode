@@ -155,14 +155,12 @@ impl Frames {
     }
 
     pub(crate) fn send(&mut self, id: u64, value: &Value) -> Result<(), String> {
-        let payload = value.to_string().into_bytes();
-        let len =
-            u32::try_from(payload.len() + 12).map_err(|_| "送る内容が大きすぎます".to_string())?;
-        let mut frame = Vec::with_capacity(HEADER + payload.len());
-        frame.extend_from_slice(&len.to_be_bytes());
-        frame.extend_from_slice(&[1, 0, 0, 0]);
+        let mut frame = vec![0, 0, 0, 0, 1, 0, 0, 0];
         frame.extend_from_slice(&id.to_be_bytes());
-        frame.extend_from_slice(&payload);
+        serde_json::to_writer(&mut frame, value).map_err(|e| e.to_string())?;
+        let len =
+            u32::try_from(frame.len() - 4).map_err(|_| "送る内容が大きすぎます".to_string())?;
+        frame[..4].copy_from_slice(&len.to_be_bytes());
         self.stream.write_all(&frame).map_err(|e| e.to_string())
     }
 
@@ -176,27 +174,31 @@ impl Frames {
             Err(e) => return Err(e.to_string()),
         }
         let mut out = Vec::new();
+        // The frames read are dropped from the buffer once, after the loop.
+        let mut at = 0;
         loop {
-            if self.buf.len() < HEADER {
+            let rest = &self.buf[at..];
+            if rest.len() < HEADER {
                 break;
             }
-            let len =
-                u32::from_be_bytes([self.buf[0], self.buf[1], self.buf[2], self.buf[3]]) as usize;
+            let len = u32::from_be_bytes([rest[0], rest[1], rest[2], rest[3]]) as usize;
             if !(12..=MAX_FRAME + 12).contains(&len) {
+                self.buf.drain(..at);
                 return Err("サーバーから不正なフレームを受信しました".into());
             }
             let total = len + 4;
-            if self.buf.len() < total {
+            if rest.len() < total {
                 break;
             }
-            let kind = self.buf[4];
+            let kind = rest[4];
             if kind == 1 {
-                if let Ok(v) = serde_json::from_slice(&self.buf[HEADER..total]) {
+                if let Ok(v) = serde_json::from_slice(&rest[HEADER..total]) {
                     out.push(v);
                 }
             }
-            self.buf.drain(..total);
+            at += total;
         }
+        self.buf.drain(..at);
         Ok(out)
     }
 }
@@ -396,13 +398,9 @@ pub(super) fn history(messages: &Value) -> Vec<Msg> {
                                 .and_then(Value::as_str)
                                 .unwrap_or("")
                                 .to_string();
-                            calls.insert(call.clone(), (out.len(), name.clone(), args.clone()));
-                            out.push(row(
-                                call,
-                                "tool",
-                                tool_line(&name, &args, None),
-                                pretty(&args),
-                            ));
+                            let (line, detail) = (tool_line(&name, &args, None), pretty(&args));
+                            calls.insert(call.clone(), (out.len(), name, args));
+                            out.push(row(call, "tool", line, detail));
                         }
                         _ => {}
                     }
@@ -413,10 +411,11 @@ pub(super) fn history(messages: &Value) -> Vec<Msg> {
                 // The answer's tokens and speed go under its last text.
                 if let Some(answer) = item.get("answer") {
                     let output = answer.get("output").and_then(Value::as_i64).unwrap_or(0);
+                    let turn_id = seq.to_string();
                     let last = out
                         .iter_mut()
                         .rev()
-                        .take_while(|m| m.turn_id == seq.to_string())
+                        .take_while(|m| m.turn_id == turn_id)
                         .find(|m| m.role == "assistant");
                     if let (Some(last), true) = (last, output > 0) {
                         last.stats = crate::metrics::answer_label(
@@ -988,7 +987,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
         Ok(())
     }
 
-    fn handle(&mut self, v: Value) -> Result<(), String> {
+    fn handle(&mut self, mut v: Value) -> Result<(), String> {
         let Some(id) = v.get("id").and_then(Value::as_u64) else {
             return Ok(());
         };
@@ -1038,14 +1037,13 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
         let Some(kind) = self.pending.remove(&id) else {
             return Ok(());
         };
-        let result = match (v.get("result"), v.get("error")) {
-            (_, Some(e)) => Err(e
+        let result = match v.get("error") {
+            Some(e) => Err(e
                 .get("message")
                 .and_then(Value::as_str)
                 .unwrap_or("エラー")
                 .to_string()),
-            (Some(r), None) => Ok(r.clone()),
-            (None, None) => Ok(Value::Null),
+            None => Ok(v.get_mut("result").map(Value::take).unwrap_or(Value::Null)),
         };
         self.response(kind, result)
     }
@@ -1328,8 +1326,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             Pending::Command(name) => {
                 self.own = None;
                 match result {
-                    Ok(r) => {
-                        let mut shown = r.clone();
+                    Ok(mut shown) => {
                         if let Some(fields) = shown.as_object_mut() {
                             fields.remove("command");
                         }
@@ -1554,7 +1551,10 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                             .and_then(Value::as_str)
                             .unwrap_or("")
                             .to_string();
-                        let (name, args) = self.calls.get(&call).cloned().unwrap_or_default();
+                        let (name, args) = self
+                            .calls
+                            .get(&call)
+                            .map_or(("", ""), |(n, a)| (n.as_str(), a.as_str()));
                         let failed = body
                             .get("is_error")
                             .and_then(Value::as_bool)

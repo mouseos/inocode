@@ -198,9 +198,10 @@ pub(crate) async fn chatgpt_app_icons(
         return icons;
     };
     let url = format!("{}/ps/apps/batch", hosts.chatgpt.trim_end_matches('/'));
+    let client = reqwest::Client::new();
     // The endpoint takes at most 100 ids at a time.
     for chunk in ids.chunks(100) {
-        let response = reqwest::Client::new()
+        let response = client
             .post(&url)
             .headers(headers.clone())
             .header("OAI-Product-Sku", "codex")

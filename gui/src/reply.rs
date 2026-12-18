@@ -566,7 +566,6 @@ fn reply_to(app: &AppWindow, index: usize, part: Option<(usize, usize)>) {
         return;
     }
     if let Some(h) = HANDLE.with(|c| c.borrow().clone()) {
-        let _ = &source;
         h.send(Command::Rpc {
             tag: format!("reply.add|{}|{}|{hint}|{range}|{}", m.turn_id, m.item_index, m.role),
             method: "inocode/messages/resolve".into(),
@@ -735,8 +734,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
             .ok()
             .and_then(|v| v.get("items"))
             .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
+            .map_or(&[][..], Vec::as_slice);
         for (i, key) in keys.iter().enumerate() {
             ASKED_KEYS.with(|k| k.borrow_mut().remove(*key));
             let Some(it) = items.get(i) else { continue };
