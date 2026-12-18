@@ -713,6 +713,7 @@ async fn dispatch(
         | "plugins/disable"
         | "plugins/preview"
         | "plugins/approve"
+        | "plugins/waiting"
         | "plugins/settings/get"
         | "plugins/settings/set"
         | "plugins/command/run"
@@ -1409,6 +1410,7 @@ async fn plugin_request(request: &Request, core: &Arc<Core>) -> Result<Value, Er
         "plugins/enable" => core.enable_plugin(text("plugin")?, true).await,
         "plugins/disable" => core.enable_plugin(text("plugin")?, false).await,
         "plugins/approve" => core.approve_plugin(text("plugin")?).await,
+        "plugins/waiting" => core.waiting_plugins().await,
         "plugins/settings/get" => core.plugin_settings(text("plugin")?).await,
         "plugins/settings/set" => {
             let value = request

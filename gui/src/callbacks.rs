@@ -369,6 +369,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     crate::compare::register(app);
     crate::cards::register(app, handle);
     crate::coding::register(app, handle);
+    crate::plugin_waiting::register(app, handle);
     crate::chat_md::register(app);
     crate::git_panel::register(app, handle);
     crate::reply::register(app, handle);

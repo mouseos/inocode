@@ -151,11 +151,55 @@ pub(super) async fn run(
                 .ok_or_else(|| io::Error::other("thread/start gave no thread"))?
         }
     };
+    let before = waiting_plugins(&mut connection).await;
+    tell_waiting(&before, &[]);
     let ended = turn(&mut connection, thread, &request).await?;
+    // Servers that started during the turn may have found changed tools.
+    tell_waiting(&waiting_plugins(&mut connection).await, &before);
     match ended {
         Ended::Completed => Ok(()),
         Ended::Stopped(why) => Err(io::Error::other(why)),
     }
+}
+
+/// The plugins whose changed tools wait for the person to approve them
+/// again; none when the server cannot say.
+async fn waiting_plugins(connection: &mut Connection) -> Vec<Value> {
+    const WAITING: u64 = 3;
+    let request = json!({"id": WAITING, "method": "plugins/waiting", "params": {}});
+    call(connection, WAITING, request)
+        .await
+        .and_then(|answer| result(answer, "plugins/waiting"))
+        .ok()
+        .and_then(|result| result["plugins"].as_array().cloned())
+        .unwrap_or_default()
+}
+
+/// Tells the person, on stderr, of the waiting plugins not in `told`.
+fn tell_waiting(waiting: &[Value], told: &[Value]) {
+    for plugin in waiting.iter().filter(|plugin| !told.contains(plugin)) {
+        eprintln!("{}", waiting_notice(plugin));
+    }
+}
+
+fn waiting_notice(plugin: &Value) -> String {
+    let id = plugin["plugin"].as_str().unwrap_or_default();
+    let parts: Vec<String> = [("added", "追加"), ("removed", "削除"), ("changed", "変更")]
+        .iter()
+        .filter_map(|(key, label)| {
+            let names: Vec<&str> = plugin[*key]
+                .as_array()?
+                .iter()
+                .filter_map(Value::as_str)
+                .collect();
+            (!names.is_empty()).then(|| format!("{label}: {}", names.join(", ")))
+        })
+        .collect();
+    format!(
+        "{id} の道具が変わりました（{}）。承認するまで使いません。承認するには: \
+         inocode-server run \"/plugins approve {id}\"",
+        parts.join("、")
+    )
 }
 
 /// A connection to the server of this database, and, when none ran, the
@@ -418,6 +462,16 @@ fn assistant_text(body: &Value) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_waiting_plugin_is_told_with_its_tools_and_the_command() {
+        let plugin = json!({"plugin": "web@cat", "added": ["clear", "save"], "removed": [], "changed": ["open"]});
+        assert_eq!(
+            waiting_notice(&plugin),
+            "web@cat の道具が変わりました（追加: clear, save、変更: open）。承認するまで使いません。\
+             承認するには: inocode-server run \"/plugins approve web@cat\""
+        );
+    }
 
     #[test]
     fn the_flags_and_the_instruction_are_read_in_any_order() {

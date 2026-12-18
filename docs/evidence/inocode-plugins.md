@@ -92,3 +92,15 @@
 - **提供元の `label`：** 提供元の一覧に出す名前の欄はまだ無く、`plugin.<名前>.<id>` で出る。
 - **画面を開いたときの起動（`view:<id>`・`command:<id>`）：** 道具の呼び出しで起動する。画面を開いて起動するのは、`frames` の受け渡しと GUI ができてから。
 - **カタログの中身：** CEF のブラウザーなどのプラグインはまだ無い（GUI と `frames` の受け渡しのあと）。
+
+## 承認し直しの知らせと操作（候補 18 の続き）
+
+- **対象と範囲：** 道具が変わって止まったプラグインを、人が GUI と CUI で知り、承認し直せるようにすること。
+- **関連ソース：** `core/src/plugin_host.rs`（`consent.json` の `waiting` に、承認を待つ道具の追加・削除・変更をサーバーごとに残す。承認か、承認済みの一覧に戻ると消す。`waiting_tools`）、`core/src/lib.rs` の `waiting_plugins`、`server/src/lib.rs` の `plugins/waiting`、`core/src/commands.rs` の `/plugins waiting`・`/plugins approve`、`server/src/run.rs`（`run` の前後に知らせを標準エラーに出す）、`gui/src/plugin_waiting.rs`・`gui/ui/home.slint`（入力欄の上の帯。「承認する」「閉じる」）、`gui/src/tabs/plugin_view.rs`（開けなかったときに知らせを読み直し、承認のあと開けなかったタブを開き直す）。
+- **要求：** `plugins/waiting` → `{plugins: [{plugin, added, removed, changed}]}`。
+- **根拠の状態：** UNSUPPORTED_APPROVED。効果を示す研究は調べていない。
+- **ユーザーの承認（2026-12-18）：** 「道具が変わったプラグインを承認し直す操作を GUI と CUI に足しますか？」に「足す」。置き場所の質問に「チャットの上の帯で承認」（帯に変わった道具の名前と「承認する」を出し、その場で承認する）。CUI の質問に「/plugins approve ＋知らせ」（変わっているときは知らせを日本語で出す）。
+- **作業者が選んだこと（研究ではない）：** 帯は、サーバーにつながらないときや書き込めないフォルダーの知らせと同じ、入力欄の上の帯（`NoticeBar`）を使った。GUI は、スレッドの一覧を読み直すとき（つないだとき・各ターンの終わり）と、プラグインの画面が開けなかったときに `plugins/waiting` を聞く。「閉じる」で隠したものは、変わった道具が同じ間は出さない。CUI の `run` は、ターンの前に知らせ、ターンの間に新しく分かったものをターンのあとに知らせる。
+- **確かめたこと（2026-12-18、作業者の操作）：** インストールした cef-browser の `consent.json` から `clear_browsing_data` の記録を消し、`/plugins run … clearBrowsingData` で起動させると、CUI に「cef-browser@inocode-plugins の道具が変わりました（追加: clear_browsing_data）。承認するまで使いません。承認するには: …」が出て、`/plugins waiting` がその道具を返した。GUI を起動すると入力欄の上に同じ内容の帯が出て、「承認する」で帯が消え、そのあと命令が動いた。CUI の `/plugins approve` でも承認できた。
+- **テスト：** `plugin_host::tests::changed_tools_wait_for_the_person`（`waiting_tools` を含む）、`run::tests::a_waiting_plugin_is_told_with_its_tools_and_the_command`、`plugin_waiting::tests::the_notice_names_the_plugin_and_its_tools`。
+- **残る制約：** 道具の一覧が比べられるのはサーバーが起動したときなので、使うまで起動しないプラグインは、使おうとするまで知らせが出ない。モデルに返る断りの文は英語のまま。

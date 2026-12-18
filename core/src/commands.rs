@@ -1088,6 +1088,18 @@ pub const BUILTINS: &[Builtin] = &[
                 &[arg("plugin", Text), arg("command", Text)],
                 Now,
             ),
+            sub(
+                "waiting",
+                "The inocode plugins whose tools changed and wait to be approved again.",
+                &[],
+                Now,
+            ),
+            sub(
+                "approve",
+                "Approve again the changed tools of an inocode plugin, as name@catalog.",
+                &[arg("plugin", Text)],
+                Now,
+            ),
         ],
         Some("list"),
     ),
@@ -3075,6 +3087,10 @@ impl Core {
             ("plugins", Some("run")) => {
                 self.run_plugin_command(value(0).unwrap_or_default(), value(1).unwrap_or_default())
                     .await?
+            }
+            ("plugins", Some("waiting")) => self.waiting_plugins().await?,
+            ("plugins", Some("approve")) => {
+                self.approve_plugin(value(0).unwrap_or_default()).await?
             }
             ("plugins", _) => self.install_plugin(value(0).unwrap_or_default()).await?,
             ("skills", Some(sub)) => {

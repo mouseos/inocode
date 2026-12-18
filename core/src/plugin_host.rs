@@ -437,6 +437,21 @@ pub(crate) struct Consent {
     pub listing: BTreeMap<String, Vec<Value>>,
     #[serde(default)]
     pub consented_at: String,
+    /// What each server listed that differs from the approved tools, while
+    /// it waits for the person to approve it again.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub waiting: BTreeMap<String, ToolChanges>,
+}
+
+/// The tools a server lists that the person has not approved.
+#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
+pub(crate) struct ToolChanges {
+    #[serde(default)]
+    pub added: Vec<String>,
+    #[serde(default)]
+    pub removed: Vec<String>,
+    #[serde(default)]
+    pub changed: Vec<String>,
 }
 
 pub(crate) fn read_consent(root: &Path) -> Option<Consent> {
@@ -483,6 +498,7 @@ pub(crate) fn record_install(
         tools: previous.map(|previous| previous.tools).unwrap_or_default(),
         listing: BTreeMap::new(),
         consented_at: chrono::Utc::now().to_rfc3339(),
+        waiting: BTreeMap::new(),
     };
     write_json(&root.join(CONSENT_FILE), &consent)
 }
@@ -516,26 +532,36 @@ pub(crate) fn check_tools(link: &Link, tools: &[Value]) -> Result<(), String> {
         .get(&link.server)
         .filter(|approved| **approved != now)
     {
+        let changes = ToolChanges {
+            added: now
+                .keys()
+                .filter(|name| !approved.contains_key(*name))
+                .cloned()
+                .collect(),
+            removed: approved
+                .keys()
+                .filter(|name| !now.contains_key(*name))
+                .cloned()
+                .collect(),
+            changed: now
+                .iter()
+                .filter(|(name, hash)| approved.get(*name).is_some_and(|old| old != *hash))
+                .map(|(name, _)| name.clone())
+                .collect(),
+        };
         let mut parts = Vec::new();
-        let added: Vec<&str> = now
-            .keys()
-            .filter(|name| !approved.contains_key(*name))
-            .map(String::as_str)
-            .collect();
-        let removed: Vec<&str> = approved
-            .keys()
-            .filter(|name| !now.contains_key(*name))
-            .map(String::as_str)
-            .collect();
-        let changed: Vec<&str> = now
-            .iter()
-            .filter(|(name, hash)| approved.get(*name).is_some_and(|old| old != *hash))
-            .map(|(name, _)| name.as_str())
-            .collect();
-        for (label, names) in [("added", added), ("removed", removed), ("changed", changed)] {
+        for (label, names) in [
+            ("added", &changes.added),
+            ("removed", &changes.removed),
+            ("changed", &changes.changed),
+        ] {
             if !names.is_empty() {
                 parts.push(format!("{label}: {}", names.join(", ")));
             }
+        }
+        if consent.waiting.get(&link.server) != Some(&changes) {
+            consent.waiting.insert(link.server.clone(), changes);
+            write_json(&link.root.join(CONSENT_FILE), &consent)?;
         }
         return Err(format!(
             "the tools of plugin {} changed since the person approved it ({}); they are not \
@@ -545,8 +571,10 @@ pub(crate) fn check_tools(link: &Link, tools: &[Value]) -> Result<(), String> {
         ));
     }
     let listing = tools.to_vec();
+    let waited = consent.waiting.remove(&link.server).is_some();
     if consent.tools.get(&link.server) == Some(&now)
         && consent.listing.get(&link.server) == Some(&listing)
+        && !waited
     {
         return Ok(());
     }
@@ -561,8 +589,22 @@ pub(crate) fn approve_again(root: &Path) -> Result<(), String> {
         read_consent(root).ok_or("the plugin has no record of its approval; install it again")?;
     consent.tools.clear();
     consent.listing.clear();
+    consent.waiting.clear();
     consent.consented_at = chrono::Utc::now().to_rfc3339();
     write_json(&root.join(CONSENT_FILE), &consent)
+}
+
+/// The tools of the plugin in `root` that wait for the person to approve
+/// them again, all its servers together; `None` when none wait.
+pub(crate) fn waiting_tools(root: &Path) -> Option<ToolChanges> {
+    let consent = read_consent(root)?;
+    let mut all = ToolChanges::default();
+    for changes in consent.waiting.values() {
+        all.added.extend(changes.added.iter().cloned());
+        all.removed.extend(changes.removed.iter().cloned());
+        all.changed.extend(changes.changed.iter().cloned());
+    }
+    (!consent.waiting.is_empty()).then_some(all)
 }
 
 /// The tools `server` listed when it last started.
@@ -1350,12 +1392,18 @@ mod tests {
             "{error}"
         );
         assert_eq!(cached_tools(&root, "main"), Some(first.to_vec()));
+        let waiting = waiting_tools(&root).expect("waiting");
+        assert_eq!(waiting.added, ["send"]);
+        assert_eq!(waiting.changed, ["open"]);
+        assert!(waiting.removed.is_empty());
         // An update keeps the approved tools to compare with.
         let previous = read_consent(&root);
         record_install(&root, "tool@test", Some("b".repeat(40)), previous).expect("update");
         assert!(check_tools(&link, &changed).is_err());
         approve_again(&root).expect("approve");
+        assert_eq!(waiting_tools(&root), None);
         check_tools(&link, &changed).expect("approved again");
+        assert_eq!(waiting_tools(&root), None);
     }
 
     #[test]

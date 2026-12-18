@@ -27,6 +27,7 @@ mod models_enrich;
 mod nav;
 mod os_notify;
 mod palette;
+mod plugin_waiting;
 mod panel_data;
 mod projects;
 mod prompts;

@@ -124,6 +124,7 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
         // The sidebar owns the list request (sort, filter, paging), so a list the client reloaded
         // on its own only triggers a refresh with the sidebar's own parameters.
         Event::Threads(_) => {
+            crate::plugin_waiting::refresh();
             crate::sidebar::refresh();
             crate::projects::request_list();
         }
@@ -366,6 +367,7 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             crate::sidebar::on_rpc(app, &tag, &result);
             crate::chat_actions::on_rpc(app, &tag, &result);
             crate::coding::on_rpc(app, &tag, &result);
+            crate::plugin_waiting::on_rpc(app, &tag, &result);
             crate::reply::on_rpc(app, &tag, &result);
             crate::chat_cmds::on_rpc(app, &tag, &result);
             crate::cards::on_rpc(app, &tag, &result);

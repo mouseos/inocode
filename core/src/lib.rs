@@ -2889,6 +2889,29 @@ impl Core {
         Ok(json!({ "plugin": plugin, "approved": true }))
     }
 
+    /// The installed inocode plugins whose servers listed tools the person
+    /// has not approved, with the tools added, removed and changed.
+    pub async fn waiting_plugins(&self) -> Result<Value, ErrorInfo> {
+        let root = plugins::folder(self.store()?);
+        let waiting = tokio::task::spawn_blocking(move || {
+            plugins::Installed::all(&root)
+                .iter()
+                .filter_map(|plugin| {
+                    let changes = plugin_host::waiting_tools(plugin.root())?;
+                    Some(json!({
+                        "plugin": plugin.id(),
+                        "added": changes.added,
+                        "removed": changes.removed,
+                        "changed": changes.changed,
+                    }))
+                })
+                .collect::<Vec<_>>()
+        })
+        .await
+        .map_err(|error| ErrorInfo::new("internal", error.to_string()))?;
+        Ok(json!({ "plugins": waiting }))
+    }
+
     /// The full name of tool `tool` of the plugin's server `server`.
     async fn plugin_tool(
         &self,

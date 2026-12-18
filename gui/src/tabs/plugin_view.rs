@@ -296,9 +296,25 @@ fn open_tab(app: &AppWindow) {
             Err(why) => {
                 tab.error = why;
                 tab.phase = FAILED;
+                // The view may not open because the plugin's tools wait to be approved again.
+                crate::plugin_waiting::refresh();
             }
         });
     });
+}
+
+/// Open the tabs that could not open again, as one new tab (their plugin was just approved
+/// again).
+pub fn reopen_failed(app: &AppWindow) {
+    let failed = TABS.with(|tabs| {
+        let mut tabs = tabs.borrow_mut();
+        let before = tabs.len();
+        tabs.retain(|tab| tab.phase != FAILED);
+        before != tabs.len()
+    });
+    if failed {
+        open_tab(app);
+    }
 }
 
 /// Close the tab at `index`; the one beside it is shown. The last tab closed, a new one opens.
