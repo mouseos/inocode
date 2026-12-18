@@ -30,11 +30,12 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
         .and_then(|e| efforts.iter().position(|x| x == e));
     let eff_text = ei.map(|i| effort_label(&efforts[i])).unwrap_or_default();
 
-    // Speed: Standard plus the model's service tiers.
+    // The Fast switch asks for the model's one faster tier.
     let tier_sel: Option<String> = match &st.settings.service_tier {
         Some(t) => t.clone(),
         None => sel.and_then(|m| m.default_service_tier.clone()),
     };
+    let fast_tier = sel.and_then(|m| m.fast_tier());
     let searching = !st.model_filter.trim().is_empty();
     let rail = current_rail(st);
     let providers = rail_providers(st);
@@ -43,7 +44,7 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
         .iter()
         .enumerate()
         .map(|(i, item)| {
-            let (m, kind) = match item {
+            let m = match item {
                 Item::More(open) => {
                     return ModelRow {
                         label: if *open {
@@ -57,56 +58,25 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
                         ..Default::default()
                     };
                 }
-                Item::Model(m, k) => (*m, k),
-            };
-            let label = match kind {
-                Kind::Normal => m.name.clone(),
-                Kind::Fast => format!("{} Fast", m.name),
-                Kind::Daybreak => format!("{} Daybreak", m.name),
-            };
-            // The checked row is the one that matches the model and its mode.
-            let fast_on = m
-                .fast_tier()
-                .map(|t| tier_sel.as_deref() == Some(t))
-                .unwrap_or(false);
-            let mode = if st.settings.daybreak && m.has_daybreak_variant() {
-                Kind::Daybreak
-            } else if fast_on {
-                Kind::Fast
-            } else {
-                Kind::Normal
+                Item::Model(m) => *m,
             };
             let on = sel
                 .map(|s| s.id == m.id && s.provider == m.provider)
-                .unwrap_or(false)
-                && mode == *kind;
+                .unwrap_or(false);
             if on {
                 selected_row = i as i32;
             }
             let (mark, tint) = provider_mark(&providers, &m.provider);
-            // The price and the rank are the model's: the rows of its modes do not repeat them.
-            let normal = *kind == Kind::Normal;
             let enrich = st.enrich.get(&(m.provider.clone(), m.id.clone()));
             ModelRow {
-                label: label.into(),
+                label: m.name.clone().into(),
                 mark: mark.into(),
                 tint,
                 logo: provider_logo(&m.provider).into(),
-                price: if normal {
-                    crate::models_enrich::price_label(enrich)
-                } else {
-                    String::new()
-                }
-                .into(),
-                rank: if normal {
-                    crate::models_enrich::rank_label(st, m)
-                } else {
-                    String::new()
-                }
-                .into(),
+                price: crate::models_enrich::price_label(enrich).into(),
+                rank: crate::models_enrich::rank_label(st, m).into(),
                 selected: on,
                 favorite: is_favorite(st, m),
-                variant: !normal,
                 more: false,
                 expanded: false,
             }
@@ -174,6 +144,20 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
             credit: st.enrich_credits.join(" / ").into(),
             ultra_warning: eff.as_deref() == Some("ultra"),
             can_reset: st.settings.effort.is_some() || st.settings.service_tier.is_some(),
+            fast_shown: fast_tier.is_some(),
+            fast_on: fast_tier.is_some() && tier_sel.as_deref() == fast_tier,
+            fast_note: match sel.map(|m| m.provider.as_str()) {
+                Some("claude") => "サブスクの枠ではなく、利用クレジットから請求されます",
+                _ => "利用枠の消費が増えます",
+            }
+            .into(),
+            daybreak_shown: sel.is_some_and(|m| m.has_daybreak_variant()),
+            daybreak_on: st.settings.daybreak && sel.is_some_and(|m| m.has_daybreak_variant()),
+            badge: sel
+                .and_then(|m| st.enrich.get(&(m.provider.clone(), m.id.clone())))
+                .map(|e| e.badge.clone())
+                .unwrap_or_default()
+                .into(),
             missing: st.models_loaded && sel.is_none(),
         });
 

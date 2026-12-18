@@ -664,6 +664,28 @@ pub const BUILTINS: &[Builtin] = &[
         None,
     ),
     builtin(
+        "fast",
+        "Show or switch the provider's fast speed for this thread (Claude fast mode, \
+         ChatGPT's priority tier), where the model offers it.",
+        &[
+            form("Whether it is on.", &[], Now),
+            sub("on", "Ask for the fast speed.", &[], NextRequest),
+            sub("off", "Ask for the standard speed.", &[], NextRequest),
+        ],
+        None,
+    ),
+    builtin(
+        "daybreak",
+        "Show or switch the Daybreak cyber access program for this thread, where the \
+         ChatGPT model offers it.",
+        &[
+            form("Whether it is on.", &[], Now),
+            sub("on", "Ask for the model's Daybreak program.", &[], NextRequest),
+            sub("off", "Ask for no program.", &[], NextRequest),
+        ],
+        None,
+    ),
+    builtin(
         "roles",
         "The models of the helper roles, or change one.",
         &[form(
@@ -2784,6 +2806,17 @@ impl Core {
                     .await?;
                 json!({ "plan": settings["plan"], "applies": When::NextRequest })
             }
+            (name @ ("fast" | "daybreak"), sub) => {
+                match sub {
+                    Some(sub) => {
+                        let settings = self
+                            .set_thread_settings(thread, &json!({ (name): sub == "on" }))
+                            .await?;
+                        json!({ (name): settings[name], "applies": When::NextRequest })
+                    }
+                    None => json!({ (name): self.thread_settings(thread).await?[name] }),
+                }
+            }
             ("plan", None) => {
                 let items = match store.plan(thread).await? {
                     Some(text) => serde_json::from_str(&text)
@@ -4266,6 +4299,7 @@ mod tests {
         for (name, text) in [
             ("notes", ""),
             ("plan", ""),
+            ("fast", ""),
             ("status", ""),
             ("issues", ""),
             ("goal", "status"),
@@ -4280,6 +4314,8 @@ mod tests {
             ("mode", "full"),
             ("plan", "on"),
             ("plan", "off"),
+            ("fast", "on"),
+            ("daybreak", "off"),
         ] {
             assert_eq!(when(name, text), When::NextRequest, "/{name} {text}");
         }

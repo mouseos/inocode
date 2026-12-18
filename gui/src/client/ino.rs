@@ -494,7 +494,7 @@ struct Asked {
 }
 
 /// Provider, model, effort and plan mode.
-type Told = (Option<String>, Option<String>, Option<String>, bool);
+type Told = (Option<String>, Option<String>, Option<String>, bool, bool, bool);
 
 struct Session<'a, F: Fn(Event)> {
     frames: Frames,
@@ -506,7 +506,7 @@ struct Session<'a, F: Fn(Event)> {
     cwd: &'a mut Option<String>,
     settings: &'a mut Settings,
     ctx: Ctx,
-    /// What the active thread was last told (provider, model, effort, plan).
+    /// What the active thread was last told (provider, model, effort, plan, fast, Daybreak).
     told: Option<Told>,
     /// `thread/subscribe` of the active thread: the request id and the thread.
     sub: Option<(u64, i64)>,
@@ -760,11 +760,15 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             self.settings.model.clone(),
             self.settings.effort.clone(),
             self.settings.plan_mode,
+            matches!(self.settings.service_tier, Some(Some(_))),
+            self.settings.daybreak,
         );
         if self.settings.model.is_none() || self.told.as_ref() == Some(&wanted) {
             return None;
         }
-        let mut p = json!({ "thread_id": thread, "plan": wanted.3 });
+        let mut p = json!({
+            "thread_id": thread, "plan": wanted.3, "fast": wanted.4, "daybreak": wanted.5,
+        });
         if let Some(v) = &wanted.0 {
             p["provider"] = json!(v);
         }
@@ -1264,6 +1268,8 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                         r.get("model").and_then(Value::as_str).map(str::to_string),
                         r.get("effort").and_then(Value::as_str).map(str::to_string),
                         r.get("plan").and_then(Value::as_bool).unwrap_or(false),
+                        r.get("fast").and_then(Value::as_bool).unwrap_or(false),
+                        r.get("daybreak").and_then(Value::as_bool).unwrap_or(false),
                     ));
                     // A thread with nothing in it yet takes the model on the screen; its own answer
                     // is shown once it has it.
@@ -1291,6 +1297,10 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                         sandbox: sandbox.into(),
                         reviewer: reviewer.into(),
                         cwd: self.cwd.clone().unwrap_or_default(),
+                        modes: Some((
+                            r.get("fast").and_then(Value::as_bool).unwrap_or(false),
+                            r.get("daybreak").and_then(Value::as_bool).unwrap_or(false),
+                        )),
                     });
                 }
             }

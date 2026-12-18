@@ -430,7 +430,7 @@ pub(crate) fn register(app: &AppWindow) {
             st.rail = provider.clone();
             st.model_filter.clear();
             st.show_more = true;
-            shown_models(&st).iter().position(|it| matches!(it, Item::Model(m, Kind::Normal) if m.id == id && m.provider == provider))
+            shown_models(&st).iter().position(|it| matches!(it, Item::Model(m) if m.id == id && m.provider == provider))
         });
         if let Some(i) = index {
             app.global::<AppState>().invoke_pick_model(i as i32);

@@ -61,6 +61,7 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             sandbox,
             reviewer,
             cwd,
+            modes,
         } => {
             let mut st = state.borrow_mut();
             st.applied_model = model;
@@ -78,6 +79,14 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
                     Some((id, provider)) => {
                         st.settings.model = Some(id);
                         st.settings.model_provider = Some(provider);
+                        if let Some((fast, daybreak)) = modes {
+                            let visible = visible_models(&st);
+                            let tier = selected_model(&st, &visible)
+                                .and_then(|m| m.fast_tier())
+                                .map(str::to_string);
+                            st.settings.service_tier = tier.filter(|_| fast).map(Some);
+                            st.settings.daybreak = daybreak;
+                        }
                     }
                     None => {
                         st.settings.model = None;

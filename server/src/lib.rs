@@ -1059,6 +1059,8 @@ fn models_payload(id: u64, models: Result<Vec<inocode_core::ModelInfo>, ErrorInf
                         "owned_by": model.owned_by,
                         "reasoning_levels": levels,
                         "default_reasoning": model.default_reasoning,
+                        "speed_tiers": model.speed_tiers,
+                        "access_programs": model.access_programs,
                     })
                 })
                 .collect();

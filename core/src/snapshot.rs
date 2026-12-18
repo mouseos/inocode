@@ -38,7 +38,7 @@ impl FileHistory {
     /// Keeps `path` as it is now, or that it does not exist, unless it was
     /// kept already in this turn.
     pub(crate) async fn keep(&self, store: &Store, path: &Path) -> Result<(), String> {
-        if self.kept.lock().map_or(false, |kept| kept.contains(path)) {
+        if self.kept.lock().is_ok_and(|kept| kept.contains(path)) {
             return Ok(());
         }
         let failed = |error: String| {

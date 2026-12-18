@@ -293,6 +293,7 @@ impl Core {
             model: Some(String::new()),
             effort: None,
             summary: None,
+            ..Default::default()
         };
         Ok((provider.clone(), self.client(&settings, &choice)?))
     }

@@ -183,6 +183,8 @@ component Composer inherits VerticalLayout {
     callback toggle-favorite(int);
     callback pick-model(int);
     callback reset-model;
+    callback toggle-fast(bool);
+    callback toggle-daybreak(bool);
     callback pick-perm(int);
     callback pick-project(int);
     spacing: 8px;
@@ -313,6 +315,8 @@ component Composer inherits VerticalLayout {
                         toggle-favorite(i) => { root.toggle-favorite(i); }
                         pick-model(i) => { root.pick-model(i); }
                         reset => { root.reset-model(); }
+                        toggle-fast(on) => { root.toggle-fast(on); }
+                        toggle-daybreak(on) => { root.toggle-daybreak(on); }
                     }
                     if root.text == "" && root.busy: Rectangle {
                         width: 28px;
@@ -741,6 +745,8 @@ export component Home inherits Rectangle {
                         toggle-favorite(i) => { AppState.toggle-favorite(i); }
                         pick-model(i) => { AppState.pick-model(i); }
                         reset-model => { AppState.reset-model(); }
+                        toggle-fast(on) => { AppState.toggle-fast(on); }
+                        toggle-daybreak(on) => { AppState.toggle-daybreak(on); }
                         pick-perm(i) => { AppState.pick-perm(i); }
                         pick-project(i) => { AppState.pick-project(i); }
                         interrupt => { AppState.interrupt(); }

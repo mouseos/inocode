@@ -107,8 +107,8 @@ impl ModelInfo {
         }
     }
 
-    /// The model has a "Daybreak" variant row: a standard mode plus a Daybreak program.
-    /// Daybreak-only models (no "standard") are listed as plain rows.
+    /// The model can run with or without Daybreak: a standard mode plus a Daybreak program, so
+    /// the Daybreak switch means something. A Daybreak-only model (no "standard") has no switch.
     pub fn has_daybreak_variant(&self) -> bool {
         self.programs.iter().any(|p| p == "standard") && self.daybreak()
     }
@@ -314,6 +314,8 @@ pub enum Event {
         sandbox: String,
         reviewer: String,
         cwd: String,
+        /// The thread's Fast and Daybreak switches, from a server that keeps them per thread.
+        modes: Option<(bool, bool)>,
     },
     Status(String, Level),
     Threads(Vec<ThreadInfo>),

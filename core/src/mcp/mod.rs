@@ -2396,13 +2396,29 @@ pub(crate) async fn connector_states(store: &Store) -> Vec<Value> {
             }
         }
     }
+    let folder = store.files_folder().with_file_name("connector-icons");
+    // The app tools carry no picture; ChatGPT's app list has it. Asked only
+    // for the apps whose picture is not kept yet.
+    let unseen: Vec<String> = apps
+        .values()
+        .filter(|(id, icon, _)| icon.is_none() && !folder.join(icon_file_name("chatgpt", id)).exists())
+        .map(|(id, _, _)| id.clone())
+        .collect();
+    let mut listed_icons = if unseen.is_empty() {
+        HashMap::new()
+    } else {
+        crate::connectors::chatgpt_app_icons(&accounts, &crate::connectors::Hosts::default(), &unseen)
+            .await
+    };
     for (name, (id, icon, tools)) in apps {
         let enabled = config.uses(&[&id, &name]);
-        named.insert(id);
+        let icon = icon.or_else(|| listed_icons.remove(&id));
+        named.insert(id.clone());
         named.insert(name.clone());
         out.push(json!({
             "account": "chatgpt",
             "name": name,
+            "id": id,
             "enabled": enabled,
             "icon": icon,
             "tools": tools,
@@ -2418,14 +2434,17 @@ pub(crate) async fn connector_states(store: &Store) -> Vec<Value> {
     for name in off {
         out.push(json!({ "account": null, "name": name, "enabled": false }));
     }
-    let folder = store.files_folder().with_file_name("connector-icons");
     let saved = futures_util::future::join_all(out.iter().map(|connector| {
         let account = connector["account"].as_str().unwrap_or_default();
-        let file = folder.join(icon_file_name(account, connector["name"].as_str().unwrap_or_default()));
+        // A ChatGPT app is kept by its id: names in other scripts would all
+        // turn into the same underscores.
+        let key = connector["id"].as_str().or(connector["name"].as_str()).unwrap_or_default();
+        let file = folder.join(icon_file_name(account, key));
         let url = connector["icon"].as_str().map(str::to_string);
         async move {
             match url {
                 Some(url) => saved_icon(&file, &url).await,
+                None if file.exists() => Some(file),
                 None => None,
             }
         }

@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Icon, Glyph } from "icons.slint";
-import { IconButton } from "widgets.slint";
+import { IconButton, Switch } from "widgets.slint";
 import { CompareState } from "compare.slint";
 
 // Composer pickers laid out like the desktop client's: an "intelligence" dropdown
@@ -27,13 +27,11 @@ export struct ModelRow {
     tint: color,
     // The provider's logo ("claude", "openai", "anthropic"), or "" for the mark
     logo: string,
-    // "$5/$25", "無料", "3 Theos/回", "サブスク内" or "—"; "総合 4位" or "—" (both empty on a mode's row)
+    // "$5/$25", "無料", "3 Theos/回", "サブスク内" or "—"; "総合 4位" or "—"
     price: string,
     rank: string,
     selected: bool,
     favorite: bool,
-    // "{name} Fast" or "{name} Daybreak": a mode of the model above
-    variant: bool,
     more: bool,
     expanded: bool,
 }
@@ -80,6 +78,15 @@ export struct IntelligenceState {
     missing: bool,
     ultra-warning: bool,
     can-reset: bool,
+    // The chosen model offers the fast speed / a Daybreak program, and whether it is asked for
+    fast-shown: bool,
+    fast-on: bool,
+    // What the fast speed costs, shown while it is on
+    fast-note: string,
+    daybreak-shown: bool,
+    daybreak-on: bool,
+    // The badge the provider's model list gives the chosen model (Claude's CVP state)
+    badge: string,
 }
 
 export struct PermState {
@@ -250,7 +257,7 @@ component ModelListRow inherits Rectangle {
         spacing: 8px;
         Rectangle {
             width: 16px;
-            if !root.item.variant: ProviderMark {
+            ProviderMark {
                 width: 16px;
                 height: 16px;
                 mark: root.item.mark;
@@ -282,14 +289,13 @@ component ModelListRow inherits Rectangle {
         }
         Rectangle {
             width: 18px;
-            if !root.item.variant: Icon {
+            Icon {
                 text: root.item.favorite ? "\u{e838}" : "\u{e83a}";
                 font-size: 14px;
                 color: root.item.favorite ? Theme.warning : sa.has-hover ? Theme.fg : Theme.fg-tertiary;
                 opacity: root.item.favorite || ta.has-hover || sa.has-hover || root.highlighted ? 1 : 0;
             }
             sa := TouchArea {
-                enabled: !root.item.variant;
                 mouse-cursor: pointer;
                 clicked => { root.star(); }
             }
@@ -311,6 +317,8 @@ export component IntelligenceMenu inherits Rectangle {
     callback pick-sort(int);
     callback toggle-favorite(int);
     callback reset;
+    callback toggle-fast(bool);
+    callback toggle-daybreak(bool);
 
     public function open() {
         root.opened();
@@ -667,6 +675,49 @@ export component IntelligenceMenu inherits Rectangle {
                                         color: Theme.warning;
                                         font-size: 11px;
                                         wrap: word-wrap;
+                                    }
+                                    if root.state.badge != "": Rectangle {
+                                        height: 24px;
+                                        HorizontalLayout {
+                                            padding-left: 8px;
+                                            alignment: start;
+                                            Rectangle {
+                                                border-radius: 4px;
+                                                border-width: 1px;
+                                                border-color: Theme.accent;
+                                                width: bt.preferred-width + 10px;
+                                                height: 18px;
+                                                y: 3px;
+                                                bt := Text { text: root.state.badge; color: Theme.accent; font-size: 11px; vertical-alignment: center; }
+                                            }
+                                        }
+                                    }
+                                    if root.state.fast-shown || root.state.daybreak-shown: Rectangle { height: 1px; background: Theme.border; }
+                                    if root.state.fast-shown: Rectangle {
+                                        height: 28px;
+                                        HorizontalLayout {
+                                            padding-left: 8px;
+                                            padding-right: 8px;
+                                            spacing: 6px;
+                                            Text { text: "Fast"; color: Theme.fg; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; }
+                                            Switch { y: 6px; on: root.state.fast-on; toggled(on) => { root.toggle-fast(on); } }
+                                        }
+                                    }
+                                    if root.state.fast-shown && root.state.fast-on: Text {
+                                        text: root.state.fast-note;
+                                        color: Theme.warning;
+                                        font-size: 11px;
+                                        wrap: word-wrap;
+                                    }
+                                    if root.state.daybreak-shown: Rectangle {
+                                        height: 28px;
+                                        HorizontalLayout {
+                                            padding-left: 8px;
+                                            padding-right: 8px;
+                                            spacing: 6px;
+                                            Text { text: "Daybreak"; color: Theme.fg; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; }
+                                            Switch { y: 6px; on: root.state.daybreak-on; toggled(on) => { root.toggle-daybreak(on); } }
+                                        }
                                     }
                                 }
                             }

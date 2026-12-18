@@ -2248,6 +2248,7 @@ impl Core {
                 model: Some(chosen.model.clone()),
                 effort: chosen.effort.clone(),
                 summary: None,
+                ..Default::default()
             };
             let llm = match self.client(settings, &choice) {
                 Ok(llm) => llm,
@@ -2318,6 +2319,7 @@ impl Core {
                 model,
                 effort: agent.effort.clone(),
                 summary: None,
+                ..Default::default()
             };
             let llm = match self.client(settings, &choice) {
                 Ok(llm) => llm,

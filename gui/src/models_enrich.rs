@@ -47,6 +47,8 @@ pub(crate) struct Enrich {
     pub(crate) billing: String,
     /// The Theos one request costs (DeepAI), when it is said and not free.
     pub(crate) theos: Option<String>,
+    /// The badge the provider's model list gives the model (Claude's CVP state); empty when none.
+    pub(crate) badge: String,
 }
 
 /// The orders of the picker's 「並び」 menu: (the use the list is sorted by, label). None keeps the
@@ -223,6 +225,11 @@ pub(crate) fn parse(v: &Value) -> Parsed {
                 speed,
                 billing: billing.to_string(),
                 theos,
+                badge: m
+                    .pointer("/badge/message")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string(),
             },
         );
     }
@@ -529,7 +536,7 @@ mod tests {
         shown_models(st)
             .iter()
             .filter_map(|it| match it {
-                Item::Model(m, _) => Some(m.id.clone()),
+                Item::Model(m) => Some(m.id.clone()),
                 Item::More(_) => None,
             })
             .collect()

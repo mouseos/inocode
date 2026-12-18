@@ -49,6 +49,11 @@ const USAGE_BODY_MAX_BYTES: usize = 512 * 1024;
 /// Bound for spending a ChatGPT rate-limit reset credit (Codex's
 /// `RATE_LIMIT_RESET_REQUEST_TIMEOUT`; docs/evidence/settings-screen.md).
 const RESET_CREDIT_TIMEOUT: Duration = Duration::from_secs(10);
+/// The Daybreak programs in the order one is chosen, as the request names
+/// them.
+const DAYBREAK_PROGRAMS: [&str; 2] = ["daybreak_blue", "daybreak_red"];
+/// The beta Claude Code sends with `speed: "fast"`.
+const FAST_MODE_BETA: &str = "fast-mode-2026-02-01";
 const CLAUDE_USAGE_BETA: &str = "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14,context-management-2025-06-27,prompt-caching-scope-2026-01-05";
 /// The ChatGPT backend filters `/models` by a required `client_version`
 /// parameter; asking as a client newer than any release shows the whole
@@ -133,8 +138,8 @@ pub struct Llm {
     config: LlmConfig,
     /// Whether this client speaks to DeepAI.
     deepai: bool,
-    /// The configured model's catalog default effort, looked up once.
-    catalog_effort: tokio::sync::OnceCell<Option<crate::reasoning::Effort>>,
+    /// The configured model's entry in the ChatGPT model list, looked up once.
+    catalog_entry: tokio::sync::OnceCell<Option<ModelInfo>>,
     /// The configured model's context window, looked up once.
     catalog_window: tokio::sync::OnceCell<Option<u64>>,
     /// The configured model's output limit, looked up once.
@@ -157,6 +162,17 @@ pub struct Llm {
     route: Option<crate::pool::Route>,
     /// See [`Llm::with_token_url`].
     token_url: Option<String>,
+    /// See [`Llm::with_modes`].
+    modes: Modes,
+}
+
+/// How a thread asks its model to run besides the reasoning: the provider's
+/// fast speed, and the cyber access program of a ChatGPT model
+/// (docs/evidence/model-switches.md).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Modes {
+    pub fast: bool,
+    pub daybreak: bool,
 }
 
 /// Why an attempt to start an answer on one account failed.
@@ -199,7 +215,7 @@ impl Llm {
             client,
             config,
             deepai,
-            catalog_effort: tokio::sync::OnceCell::new(),
+            catalog_entry: tokio::sync::OnceCell::new(),
             catalog_window: tokio::sync::OnceCell::new(),
             catalog_output: tokio::sync::OnceCell::new(),
             bytes_per_token: std::sync::Mutex::new(std::collections::HashMap::new()),
@@ -208,7 +224,15 @@ impl Llm {
             account: None,
             route: None,
             token_url: None,
+            modes: Modes::default(),
         })
+    }
+
+    /// Asks for `modes` in every request; a model of another provider kind
+    /// ignores the ones it has no field for.
+    pub fn with_modes(mut self, modes: Modes) -> Self {
+        self.modes = modes;
+        self
     }
 
     /// Chooses the account of a sign-in kind per request from its
@@ -328,13 +352,41 @@ impl Llm {
     /// Claude Code reads them (`/api/model_selector/cc`); empty for other
     /// providers or when they cannot be read.
     pub(crate) async fn claude_badges(&self) -> HashMap<String, Value> {
-        if self.config.auth != AuthKind::ClaudeOauth {
-            return HashMap::new();
-        }
-        let Ok(credential) = self.credential().await else {
+        let Some(list) = self.claude_selector().await else {
             return HashMap::new();
         };
-        let Ok(response) = self
+        let mut badges = claude_badges_of(&list);
+        let refused = CYBER_VERIFICATION
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .as_ref()
+            .and_then(cvp_badge);
+        if let Some(badge) = refused {
+            for model in claude_selector_models(&list) {
+                if let Some(id) = model.get("id").and_then(Value::as_str) {
+                    badges.entry(id.to_string()).or_insert_with(|| badge.clone());
+                }
+            }
+        }
+        badges
+    }
+
+    /// The models Claude's served model list offers fast mode for.
+    async fn claude_fast_models(&self) -> std::collections::HashSet<String> {
+        self.claude_selector()
+            .await
+            .map(|list| claude_fast_of(&list))
+            .unwrap_or_default()
+    }
+
+    /// The model list Claude serves to Claude Code's terminal client;
+    /// `None` without a Claude sign-in or when it cannot be read.
+    async fn claude_selector(&self) -> Option<Value> {
+        if self.config.auth != AuthKind::ClaudeOauth {
+            return None;
+        }
+        let credential = self.credential().await.ok()?;
+        let response = self
             .client
             .get(format!(
                 "{}/api/model_selector/{CLAUDE_SURFACE}",
@@ -346,18 +398,12 @@ impl Llm {
             .header("anthropic-client-platform", "claude_code_cli")
             .send()
             .await
-        else {
-            return HashMap::new();
-        };
+            .ok()?;
         if !response.status().is_success() {
-            return HashMap::new();
+            return None;
         }
-        read_bounded_body(response)
-            .await
-            .ok()
-            .and_then(|body| serde_json::from_str(&body).ok())
-            .map(|list: Value| claude_badges_of(&list))
-            .unwrap_or_default()
+        let body = read_bounded_body(response).await.ok()?;
+        serde_json::from_str(&body).ok()
     }
 
     pub(crate) fn model(&self) -> &str {
@@ -544,6 +590,8 @@ impl Llm {
                 (&aliased_conversation, aliased_tools.as_slice())
             };
             let mut body = request_body(format, &self.config, effort, conversation, tools, output)?;
+            let program = self.cyber_program().await;
+            apply_modes(&mut body, format, self.modes.fast, program.as_deref());
             if format == ProviderKind::Anthropic {
                 if let Some(limit) = self.output_limit().await {
                     crate::reasoning::raise_anthropic_max(&mut body, limit);
@@ -957,21 +1005,48 @@ impl Llm {
         if let Some(effort) = self.config.reasoning.effort {
             return effort;
         }
-        let catalog = if self.config.auth == AuthKind::GptOauth {
-            *self
-                .catalog_effort
-                .get_or_init(|| async {
-                    let models = self.models().await.ok()?;
-                    let model = models
-                        .into_iter()
-                        .find(|model| model.id == self.config.model)?;
-                    crate::reasoning::Effort::parse(&model.default_reasoning?)
-                })
-                .await
-        } else {
-            None
+        self.chatgpt_entry()
+            .await
+            .and_then(|model| crate::reasoning::Effort::parse(model.default_reasoning.as_deref()?))
+            .unwrap_or(crate::reasoning::FALLBACK_EFFORT)
+    }
+
+    /// The configured model's entry in the ChatGPT model list; `None` for
+    /// other kinds and when the list cannot be read or lacks the model.
+    async fn chatgpt_entry(&self) -> Option<&ModelInfo> {
+        if self.config.auth != AuthKind::GptOauth {
+            return None;
+        }
+        self.catalog_entry
+            .get_or_init(|| async {
+                let models = self.models().await.ok()?;
+                models
+                    .into_iter()
+                    .find(|model| model.id == self.config.model)
+            })
+            .await
+            .as_ref()
+    }
+
+    /// The cyber access program to ask for, as the ChatGPT model list offers
+    /// them for the model: with Daybreak on, the first of `daybreak_blue` and
+    /// `daybreak_red`; with it off, `standard`; a model offered only Daybreak
+    /// programs gets its Daybreak program either way. `None` when the list
+    /// names no programs for the model.
+    async fn cyber_program(&self) -> Option<String> {
+        let offered = self.chatgpt_entry().await?.access_programs.as_ref()?;
+        // The model list may write a program as `daybreakBlue` or `daybreak_blue`.
+        let has = |name: &str| {
+            offered
+                .iter()
+                .any(|offer| offer.replace('_', "").eq_ignore_ascii_case(&name.replace('_', "")))
         };
-        catalog.unwrap_or(crate::reasoning::FALLBACK_EFFORT)
+        let daybreak = DAYBREAK_PROGRAMS.into_iter().find(|program| has(program));
+        match (self.modes.daybreak, has("standard")) {
+            (false, true) => Some("standard"),
+            _ => daybreak,
+        }
+        .map(str::to_string)
     }
 
     /// Input tokens the configured model accepts, as its provider's model
@@ -1155,18 +1230,19 @@ impl Llm {
             let mut copy = body.clone();
             copy["system"] = Value::Array(system);
             identified = Some(copy);
-            let beta = match crate::reasoning::anthropic_beta(&destination, summary) {
-                Some(extra) => format!("{},{extra}", crate::oauth::CLAUDE_CODE_BETA),
-                None => crate::oauth::CLAUDE_CODE_BETA.to_string(),
-            };
+            let beta = std::iter::once(crate::oauth::CLAUDE_CODE_BETA.to_string())
+                .chain(anthropic_betas(&destination, summary, body))
+                .collect::<Vec<_>>()
+                .join(",");
             request = request
                 .bearer_auth(&credential.access)
                 .header("anthropic-beta", beta);
             signed_in = Some(credential);
         } else {
             request = request.header("x-api-key", key);
-            if let Some(beta) = crate::reasoning::anthropic_beta(&destination, summary) {
-                request = request.header("anthropic-beta", beta);
+            let betas = anthropic_betas(&destination, summary, body);
+            if !betas.is_empty() {
+                request = request.header("anthropic-beta", betas.join(","));
             }
         }
         let request = request
@@ -1499,7 +1575,16 @@ impl Llm {
                 format!("invalid discovery payload: {error}"),
             )
         })?;
-        models_from_json(&value)
+        let mut models = models_from_json(&value)?;
+        if self.config.auth == AuthKind::ClaudeOauth {
+            let fast = self.claude_fast_models().await;
+            for model in &mut models {
+                if fast.contains(&model.id) {
+                    model.speed_tiers = Some(vec!["fast".into()]);
+                }
+            }
+        }
+        Ok(models)
     }
 }
 
@@ -1841,6 +1926,37 @@ fn request_body(
     Ok(Value::Object(body))
 }
 
+/// The betas a Messages request needs besides the sign-in's: the reasoning
+/// display's, and fast mode's when the body asks for the fast speed.
+fn anthropic_betas(
+    destination: &crate::reasoning::Destination,
+    summary: crate::reasoning::Summary,
+    body: &Value,
+) -> Vec<String> {
+    crate::reasoning::anthropic_beta(destination, summary)
+        .map(str::to_string)
+        .into_iter()
+        .chain((body.get("speed").is_some()).then(|| FAST_MODE_BETA.to_string()))
+        .collect()
+}
+
+/// Puts `modes` in a request body: Claude's `speed`, the Responses
+/// `service_tier` and the ChatGPT cyber access program.
+fn apply_modes(body: &mut Value, format: ProviderKind, fast: bool, program: Option<&str>) {
+    match format {
+        ProviderKind::Anthropic if fast => body["speed"] = json!("fast"),
+        ProviderKind::Responses => {
+            if fast {
+                body["service_tier"] = json!("priority");
+            }
+            if let Some(program) = program {
+                body["access_programs"] = json!({ "cyber": program });
+            }
+        }
+        _ => {}
+    }
+}
+
 /// One request to a model as it is logged: when, for what, to whom, what it
 /// cost in tokens and how long it took (docs/evidence/usage-log.md).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1987,20 +2103,67 @@ fn speed_tiers_of(item: &Value) -> Option<Vec<String>> {
 /// The model list Claude serves to Claude Code's terminal client.
 const CLAUDE_SURFACE: &str = "cc";
 
-/// The `badge` of each model of a served model list, by model id.
-fn claude_badges_of(list: &Value) -> HashMap<String, Value> {
-    let configs = list
-        .get("model_selector_config")
-        .and_then(Value::as_array)
-        .map(Vec::as_slice)
-        .unwrap_or_default();
-    configs
-        .iter()
-        .find(|config| config.get("id").and_then(Value::as_str) == Some(CLAUDE_SURFACE))
-        .and_then(|config| config.get("models"))
+/// The models of the terminal client's surface in a served model list.
+fn claude_selector_models(list: &Value) -> &[Value] {
+    list.get("model_selector_config")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
+        .find(|config| config.get("id").and_then(Value::as_str) == Some(CLAUDE_SURFACE))
+        .and_then(|config| config.get("models"))
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+}
+
+/// The models of a served model list that offer fast mode: a `fast_mode`
+/// that is not `false` or `null`, or `fast_mode` among the `capabilities`.
+fn claude_fast_of(list: &Value) -> std::collections::HashSet<String> {
+    claude_selector_models(list)
+        .iter()
+        .filter(|model| {
+            let field = model
+                .get("fast_mode")
+                .is_some_and(|value| !matches!(value, Value::Null | Value::Bool(false)));
+            let capability = model
+                .get("capabilities")
+                .and_then(Value::as_array)
+                .is_some_and(|names| names.iter().any(|name| name == "fast_mode"));
+            field || capability
+        })
+        .filter_map(|model| Some(model.get("id")?.as_str()?.to_string()))
+        .collect()
+}
+
+/// The Cyber Verification Program state the latest Claude refusal of this
+/// process reported (`stop_details.cyber_verification`).
+static CYBER_VERIFICATION: std::sync::Mutex<Option<Value>> = std::sync::Mutex::new(None);
+
+/// The badge a refusal's `cyber_verification` state stands for, in the
+/// words of Claude's apps: tier `c` Defense, `b` Red Team, `a` Specialized
+/// (docs/evidence/model-catalog.md); `None` for a state it does not know.
+fn cvp_badge(state: &Value) -> Option<Value> {
+    let message = match state.get("type").and_then(Value::as_str)? {
+        "active" => match state.get("tier").and_then(Value::as_str)? {
+            "c" => "CVP: Defense Access",
+            "b" => "CVP: Red Team Access",
+            "a" => "CVP: Specialized Access",
+            _ => return None,
+        },
+        "inactive" => match state.get("reason").and_then(Value::as_str) {
+            Some("not_assigned_but_organization_approved") => "CVP: 組織は承認済み・役割なし",
+            Some("retention_off") => "CVP: 無効（保持がオフ）",
+            _ => "CVP: 未登録",
+        },
+        _ => return None,
+    };
+    Some(json!({ "message": message, "source": "refusal" }))
+}
+
+/// The `badge` of each model of a served model list, by model id.
+fn claude_badges_of(list: &Value) -> HashMap<String, Value> {
+    claude_selector_models(list)
+        .iter()
         .filter_map(|model| {
             let id = model.get("id")?.as_str()?;
             let badge = model.get("badge").filter(|badge| badge.is_object())?;
@@ -2814,6 +2977,11 @@ fn anthropic_event(data: &str, turn: &mut TurnBuilder) -> Result<AnthropicEvent,
             {
                 turn.report_usage(None, Some(output), None);
             }
+            if let Some(state) = value.pointer("/delta/stop_details/cyber_verification") {
+                *CYBER_VERIFICATION
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner()) = Some(state.clone());
+            }
             if let Some(reason) = value
                 .get("delta")
                 .and_then(|delta| delta.get("stop_reason"))
@@ -3463,6 +3631,59 @@ mod tests {
         assert_eq!(badges.len(), 1);
         assert_eq!(badges["claude-opus-5-5"]["message"], "CVP: Defense Access");
         assert!(claude_badges_of(&serde_json::json!({})).is_empty());
+    }
+
+    #[test]
+    fn a_refusals_cyber_verification_names_the_cvp_badge() {
+        let badge = |state: Value| cvp_badge(&state).map(|badge| badge["message"].clone());
+        assert_eq!(
+            badge(serde_json::json!({"type": "active", "tier": "c"})).unwrap(),
+            "CVP: Defense Access"
+        );
+        assert_eq!(
+            badge(serde_json::json!({"type": "inactive", "reason": "organization_not_approved"}))
+                .unwrap(),
+            "CVP: 未登録"
+        );
+        assert_eq!(
+            badge(serde_json::json!({"type": "inactive",
+                "reason": "not_assigned_but_organization_approved"}))
+            .unwrap(),
+            "CVP: 組織は承認済み・役割なし"
+        );
+        assert!(badge(serde_json::json!({"type": "active", "tier": "z"})).is_none());
+        assert!(badge(serde_json::json!({})).is_none());
+    }
+
+    #[test]
+    fn claudes_model_list_tells_the_models_with_fast_mode() {
+        let list = serde_json::json!({"model_selector_config": [
+            {"id": "ccd", "models": [{"id": "claude-haiku-5-5", "fast_mode": true}]},
+            {"id": "cc", "models": [
+                {"id": "claude-opus-5-5", "fast_mode": {"enabled": true}},
+                {"id": "claude-fable-5-2", "capabilities": ["effort", "fast_mode"]},
+                {"id": "claude-sonnet-5-5", "fast_mode": false},
+                {"id": "claude-haiku-5-5", "fast_mode": null}
+            ]}
+        ]});
+        let mut fast: Vec<String> = claude_fast_of(&list).into_iter().collect();
+        fast.sort();
+        assert_eq!(fast, ["claude-fable-5-2", "claude-opus-5-5"]);
+    }
+
+    #[test]
+    fn the_modes_go_into_the_request_of_each_format() {
+        let mut claude = serde_json::json!({});
+        apply_modes(&mut claude, ProviderKind::Anthropic, true, Some("daybreakBlue"));
+        assert_eq!(claude, serde_json::json!({"speed": "fast"}));
+        let mut gpt = serde_json::json!({});
+        apply_modes(&mut gpt, ProviderKind::Responses, true, Some("daybreakBlue"));
+        assert_eq!(gpt["service_tier"], "priority");
+        assert_eq!(gpt["access_programs"], serde_json::json!({"cyber": "daybreakBlue"}));
+        let mut off = serde_json::json!({});
+        apply_modes(&mut off, ProviderKind::Responses, false, None);
+        apply_modes(&mut off, ProviderKind::OpenAi, true, Some("daybreakBlue"));
+        assert_eq!(off, serde_json::json!({}));
     }
 
     #[test]

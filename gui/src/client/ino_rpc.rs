@@ -121,6 +121,7 @@ fn enrich_from_catalog(catalog: &Value) -> Value {
                 "scores": scores,
                 "price": price,
                 "contextWindow": m["context_window"],
+                "badge": m["badge"],
             });
             if let Some(n) = m.get("theos_per_request").and_then(Value::as_str) {
                 entry["theos"] =
@@ -1466,6 +1467,12 @@ pub(super) fn models_in_codex_shape(
                 "defaultReasoningEffort": m.get("default_reasoning").and_then(Value::as_str).unwrap_or("medium"),
                 "isDefault": default_model.is_some_and(|(_, d)| d == id),
                 "hidden": false,
+                // The fast speed is the one tier the picker's Fast switch asks for.
+                "serviceTiers": m.get("speed_tiers").and_then(Value::as_array)
+                    .filter(|tiers| tiers.iter().any(|t| t == "fast"))
+                    .map(|_| json!([{ "id": "priority", "name": "Fast", "description": "" }]))
+                    .unwrap_or_else(|| json!([])),
+                "availableAccessPrograms": { "cyber": m.get("access_programs").cloned().unwrap_or(json!([])) },
             }))
         })
         .collect();

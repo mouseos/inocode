@@ -117,8 +117,8 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         }
         let mut switch_thread = false;
         change(&app, &h, |st| {
-            let Some((m, kind)) = shown_models(st).get(i as usize).and_then(|it| match it {
-                Item::Model(m, k) => Some(((*m).clone(), *k)),
+            let Some(m) = shown_models(st).get(i as usize).and_then(|it| match it {
+                Item::Model(m) => Some((*m).clone()),
                 Item::More(_) => None,
             }) else {
                 return;
@@ -130,14 +130,11 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             st.settings.model = Some(m.id.clone());
             st.settings.model_provider = Some(m.provider.clone());
             crate::gui_prefs::save_last_model(&m.id, &m.provider);
-            // Each row picks one mode: Daybreak on for the Daybreak row, Fast for the Fast row,
-            // and the normal row turns both off.
-            st.settings.daybreak = kind == Kind::Daybreak;
-            st.settings.service_tier = match (kind, m.fast_tier()) {
-                (Kind::Fast, Some(t)) => Some(Some(t.to_string())),
-                _ if matches!(st.settings.service_tier, Some(Some(_))) => Some(None),
-                _ => st.settings.service_tier.clone(),
-            };
+            // The Fast and Daybreak switches stay on only for a model that offers them.
+            st.settings.daybreak &= m.has_daybreak_variant();
+            if m.fast_tier().is_none() && matches!(st.settings.service_tier, Some(Some(_))) {
+                st.settings.service_tier = Some(None);
+            }
             if !st
                 .settings
                 .effort
@@ -232,7 +229,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             // The rail stays where it is, even when the last starred model loses its star.
             let rail = current_rail(&st);
             let key = match shown_models(&st).get(i as usize) {
-                Some(Item::Model(m, _)) => (m.provider.clone(), m.id.clone()),
+                Some(Item::Model(m)) => (m.provider.clone(), m.id.clone()),
                 _ => return,
             };
             match st.favorites.iter().position(|f| *f == key) {
@@ -278,6 +275,25 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
                 st.settings.effort = Some(e.clone());
             }
         });
+    });
+    let weak = app.as_weak();
+    let h = handle.clone();
+    app.global::<AppState>().on_toggle_fast(move |on| {
+        let Some(app) = weak.upgrade() else { return };
+        change(&app, &h, |st| {
+            let visible = visible_models(st);
+            let tier = selected_model(st, &visible)
+                .and_then(|m| m.fast_tier())
+                .map(str::to_string);
+            st.settings.service_tier = Some(tier.filter(|_| on));
+        });
+    });
+    let weak = app.as_weak();
+    let h = handle.clone();
+    app.global::<AppState>().on_toggle_daybreak(move |on| {
+        let Some(app) = weak.upgrade() else { return };
+        change(&app, &h, |st| st.settings.daybreak = on);
+        h.send(Command::SetDaybreak(on));
     });
     let weak = app.as_weak();
     let h = handle.clone();

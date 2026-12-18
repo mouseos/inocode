@@ -859,6 +859,7 @@ pub(super) fn applied(result: &Value) -> Event {
         sandbox: text("/sandbox/type"),
         reviewer: text("/approvalsReviewer"),
         cwd: text("/cwd"),
+        modes: None,
     }
 }
 

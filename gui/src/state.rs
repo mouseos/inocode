@@ -125,13 +125,6 @@ pub(crate) fn visible_models(st: &State) -> Vec<&ModelInfo> {
     all
 }
 
-#[derive(Clone, Copy, PartialEq)]
-pub(crate) enum Kind {
-    Normal,
-    Fast,
-    Daybreak,
-}
-
 /// The reasoning steps of a model: its own, else the standard three (a model that does not say which
 /// it has can still be asked for one; nothing is hidden).
 pub(crate) fn efforts_of(m: &ModelInfo) -> Vec<String> {
@@ -140,9 +133,9 @@ pub(crate) fn efforts_of(m: &ModelInfo) -> Vec<String> {
     m.efforts.clone()
 }
 
-/// A row of the model list: a model in one mode, or the 「もっと見る」 row (true: open).
+/// A row of the model list: a model, or the 「もっと見る」 row (true: open).
 pub(crate) enum Item<'a> {
-    Model(&'a ModelInfo, Kind),
+    Model(&'a ModelInfo),
     More(bool),
 }
 
@@ -202,9 +195,7 @@ pub(crate) fn current_rail(st: &State) -> String {
 }
 
 /// The picker's rows: the models of the provider (or the starred ones) the rail shows, or every
-/// provider's that match the search. A model that offers Fast and/or Daybreak gets "{name} Fast" and
-/// "{name} Daybreak" rows right under its own; each row picks one mode. The models found only by
-/// probing newer client versions come after a 「もっと見る」 row. A chosen order sorts the rows, the
+/// provider's that match the search. The models found only by probing newer client versions come after a 「もっと見る」 row. A chosen order sorts the rows, the
 /// unknown last.
 pub(crate) fn shown_models(st: &State) -> Vec<Item<'_>> {
     let q = st.model_filter.trim().to_lowercase();
@@ -234,25 +225,11 @@ pub(crate) fn shown_models(st: &State) -> Vec<Item<'_>> {
     } else {
         hits.into_iter().partition(|m| m.min_version.is_none())
     };
-    fn push<'a>(rows: &mut Vec<Item<'a>>, m: &'a ModelInfo) {
-        rows.push(Item::Model(m, Kind::Normal));
-        if m.fast_tier().is_some() {
-            rows.push(Item::Model(m, Kind::Fast));
-        }
-        if m.has_daybreak_variant() {
-            rows.push(Item::Model(m, Kind::Daybreak));
-        }
-    }
-    let mut rows = Vec::new();
-    for m in main {
-        push(&mut rows, m);
-    }
+    let mut rows: Vec<Item> = main.into_iter().map(Item::Model).collect();
     if !more.is_empty() {
         rows.push(Item::More(st.show_more));
         if st.show_more {
-            for m in more {
-                push(&mut rows, m);
-            }
+            rows.extend(more.into_iter().map(Item::Model));
         }
     }
     rows

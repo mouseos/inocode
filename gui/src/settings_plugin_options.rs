@@ -247,7 +247,7 @@ fn typed_value(setting: &Value, text: &str) -> Result<Option<Value>, String> {
         "number" => text
             .parse::<f64>()
             .ok()
-            .and_then(|n| serde_json::Number::from_f64(n))
+            .and_then(serde_json::Number::from_f64)
             .map(|n| Some(Value::Number(n)))
             .ok_or_else(|| "数を入れてください".to_string()),
         _ => Ok(Some(Value::String(text.to_string()))),

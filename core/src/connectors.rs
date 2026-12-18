@@ -185,6 +185,50 @@ pub(crate) async fn servers(store: &Path, hosts: &Hosts) -> Vec<Server> {
     servers
 }
 
+/// The pictures ChatGPT shows for its apps `ids`, by app id, as Codex reads
+/// them (`POST {chatgpt}/ps/apps/batch`, `icon_url`); empty when they
+/// cannot be read.
+pub(crate) async fn chatgpt_app_icons(
+    store: &Path,
+    hosts: &Hosts,
+    ids: &[String],
+) -> std::collections::HashMap<String, String> {
+    let mut icons = std::collections::HashMap::new();
+    let Ok(headers) = Account::ChatGpt.headers(store).await else {
+        return icons;
+    };
+    let url = format!("{}/ps/apps/batch", hosts.chatgpt.trim_end_matches('/'));
+    // The endpoint takes at most 100 ids at a time.
+    for chunk in ids.chunks(100) {
+        let response = reqwest::Client::new()
+            .post(&url)
+            .headers(headers.clone())
+            .header("OAI-Product-Sku", "codex")
+            .json(&serde_json::json!({ "app_ids": chunk, "include_tools": false }))
+            .timeout(LIST_TIMEOUT)
+            .send()
+            .await;
+        let Ok(mut response) = response else { break };
+        if !response.status().is_success() {
+            break;
+        }
+        let Ok(Some(body)) = crate::llm::read_capped(&mut response, 4 * 1024 * 1024).await else {
+            break;
+        };
+        let Ok(list) = serde_json::from_slice::<serde_json::Value>(&body) else {
+            break;
+        };
+        for app in list["apps"].as_array().into_iter().flatten() {
+            if let (Some(id), Some(icon)) = (app["id"].as_str(), app["icon_url"].as_str()) {
+                if icon.starts_with("https://") {
+                    icons.insert(id.to_string(), icon.to_string());
+                }
+            }
+        }
+    }
+    icons
+}
+
 /// claude.ai's connectors, each reached through the proxy.
 async fn claude(store: &Path, hosts: &Hosts) -> Result<Vec<Server>, String> {
     let client = reqwest::Client::new();

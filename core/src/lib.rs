@@ -908,6 +908,13 @@ struct ThreadChoice {
     /// [`plan_mode`] reads and writes.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     plan: bool,
+    /// The provider's fast speed (docs/evidence/model-switches.md).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    fast: bool,
+    /// The model's Daybreak cyber access program, for ChatGPT models that
+    /// offer one (docs/evidence/model-switches.md).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    daybreak: bool,
 }
 
 /// A provider, model and reasoning to make a client for.
@@ -917,6 +924,8 @@ struct Choice {
     model: Option<String>,
     effort: Option<String>,
     summary: Option<String>,
+    fast: bool,
+    daybreak: bool,
 }
 
 impl Choice {
@@ -933,6 +942,8 @@ impl Choice {
                 .or_else(|| default.model.clone().filter(|_| same_provider)),
             effort: thread.effort.clone().or_else(|| default.effort.clone()),
             summary: thread.summary.clone().or_else(|| default.summary.clone()),
+            fast: thread.fast,
+            daybreak: thread.daybreak,
         }
     }
 
@@ -944,6 +955,7 @@ impl Choice {
                 model: role.model.clone(),
                 effort: role.effort.clone(),
                 summary: self.summary.clone(),
+                ..Self::default()
             }
         } else {
             Self {
@@ -951,6 +963,7 @@ impl Choice {
                 model: role.model.clone().or_else(|| self.model.clone()),
                 effort: role.effort.clone().or_else(|| self.effort.clone()),
                 summary: self.summary.clone(),
+                ..Self::default()
             }
         }
     }
@@ -1165,6 +1178,8 @@ impl Core {
             &summary,
             &key_digest,
             idle.as_secs(),
+            choice.fast,
+            choice.daybreak,
         ))
         .map_err(|error| ErrorInfo::new("internal", error.to_string()))?;
         if let Some(client) = self.clients_lock().get(&key) {
@@ -1197,7 +1212,11 @@ impl Core {
                 .with_codex_client_version(provider.client_version.clone())
                 .with_stream_idle(idle)?
                 .with_route(route)
-                .with_token_url(self.logins.token_url(provider.kind)),
+                .with_token_url(self.logins.token_url(provider.kind))
+                .with_modes(llm::Modes {
+                    fast: choice.fast,
+                    daybreak: choice.daybreak,
+                }),
         );
         Ok(self.clients_lock().entry(key).or_insert(client).clone())
     }
@@ -1405,6 +1424,7 @@ impl Core {
                 summary: default.summary,
                 mode: None,
                 plan: false,
+                ..Default::default()
             };
             let text = serde_json::to_string(&chosen)
                 .map_err(|error| ErrorInfo::new("internal", error.to_string()))?;
@@ -1936,12 +1956,15 @@ impl Core {
             "summary": choice.summary,
             "mode": chosen.mode.unwrap_or_else(|| turn::Mode::default().as_str().to_string()),
             "plan": chosen.plan,
+            "fast": chosen.fast,
+            "daybreak": chosen.daybreak,
         }))
     }
 
     /// Changes what `thread` runs on: the fields of `patch` among
     /// `provider`, `model`, `effort`, `summary` and `mode`, `null` returning
-    /// a field to `default`, and `plan` (`true`, `false` or `null` for off). A new provider without a model gets the
+    /// a field to `default`, and `plan`, `fast` and `daybreak` (`true`,
+    /// `false` or `null` for off). A new provider without a model gets the
     /// provider's default model. A running turn uses the new model from its
     /// next request on.
     pub async fn set_thread_settings(
@@ -1959,11 +1982,16 @@ impl Core {
         let settings = self.settings().await?;
         let mut chosen = self.thread_choice(thread).await?;
         for (name, value) in patch.iter().filter(|(name, _)| *name != "thread_id") {
-            if name == "plan" {
-                chosen.plan = match value {
+            if let Some(switch) = match name.as_str() {
+                "plan" => Some(&mut chosen.plan),
+                "fast" => Some(&mut chosen.fast),
+                "daybreak" => Some(&mut chosen.daybreak),
+                _ => None,
+            } {
+                *switch = match value {
                     Value::Bool(on) => *on,
                     Value::Null => false,
-                    _ => return Err(invalid("\"plan\" must be true, false or null".into())),
+                    _ => return Err(invalid(format!("\"{name}\" must be true, false or null"))),
                 };
                 continue;
             }
