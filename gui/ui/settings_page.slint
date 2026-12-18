@@ -31,6 +31,9 @@ export struct SRow {
     opts: [string],
     // The index of the current choice in opts (kind 3)
     cur: int,
+    // A picture before the title, or else a round letter (badge); neither when both are empty
+    icon: image,
+    badge: string,
 }
 
 // A group of rows: a heading row (kind 6) starts the next one.
@@ -150,6 +153,8 @@ component Rows inherits VerticalLayout {
             for r[i] in g.rows: Row {
                 label: r.title;
                 sub: r.desc;
+                icon: r.icon;
+                badge: r.badge;
                 value: r.kind == 4 && SettingsPageState.recording-id == r.id ? "キーを押してください…" : (r.kind == 0 || r.kind == 4) ? r.value : "";
                 value-color: r.kind == 4 && SettingsPageState.recording-id == r.id ? Theme.accent : Theme.fg-secondary;
                 clickable: false;

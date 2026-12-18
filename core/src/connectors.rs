@@ -100,6 +100,8 @@ pub(crate) struct Server {
     pub account: Account,
     /// Headers sent with every request besides the account's.
     pub headers: Vec<(String, String)>,
+    /// The picture the account shows for the connector (claude.ai's `icon_url`).
+    pub icon: Option<String>,
 }
 
 /// Whether the store at `store` holds a sign-in for `account` that the
@@ -155,6 +157,8 @@ struct Connector {
     id: String,
     #[serde(default)]
     display_name: Option<String>,
+    #[serde(default)]
+    icon_url: Option<String>,
 }
 
 /// The connector servers of the accounts signed in at `store`: claude.ai's
@@ -175,6 +179,7 @@ pub(crate) async fn servers(store: &Path, hosts: &Hosts) -> Vec<Server> {
             url: format!("{}/wham/apps", hosts.chatgpt.trim_end_matches('/')),
             account: Account::ChatGpt,
             headers: Vec::new(),
+            icon: None,
         });
     }
     servers
@@ -266,6 +271,7 @@ async fn claude(store: &Path, hosts: &Hosts) -> Result<Vec<Server>, String> {
             url: format!("{proxy}/v1/mcp/{}", connector.id),
             account: Account::Claude,
             headers: vec![("x-mcp-client-session-id".into(), session_id())],
+            icon: connector.icon_url.filter(|url| url.starts_with("https://")),
         })
         .collect())
 }

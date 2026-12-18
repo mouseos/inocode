@@ -2359,10 +2359,17 @@ pub(crate) async fn connector_states(store: &Store) -> Vec<Value> {
         let enabled = config.uses(&[&server.name, &short]);
         named.insert(server.name.clone());
         named.insert(short.clone());
-        out.push(json!({ "account": "claude", "name": short, "enabled": enabled }));
+        out.push(json!({
+            "account": "claude",
+            "name": short,
+            "enabled": enabled,
+            "icon": server.icon,
+            "tool_prefix": tool_name(&server.name, ""),
+        }));
     }
     let kept = store.mcp().lock().await.clone();
-    let mut apps: BTreeMap<String, String> = BTreeMap::new();
+    // name → (id, the picture its tools carry, its tools' full names)
+    let mut apps: BTreeMap<String, (String, Option<String>, Vec<String>)> = BTreeMap::new();
     if let Some(tools) = kept.filter(|_| chatgpt) {
         for served in tools.servers.iter().filter(|served| served.connector) {
             let listed = served.slot.listing.lock().expect("listing lock").0.tools.clone();
@@ -2374,16 +2381,32 @@ pub(crate) async fn connector_states(store: &Store) -> Vec<Value> {
                 };
                 if let Some(id) = field("connector_id") {
                     let name = field("connector_name").unwrap_or_else(|| id.clone());
-                    apps.insert(name, id);
+                    let app = apps.entry(name).or_insert_with(|| (id, None, Vec::new()));
+                    if app.1.is_none() {
+                        app.1 = tool
+                            .pointer("/icons/0/src")
+                            .and_then(Value::as_str)
+                            .filter(|url| url.starts_with("https://"))
+                            .map(str::to_string);
+                    }
+                    if let Some(original) = tool.get("name").and_then(Value::as_str) {
+                        app.2.push(tool_name(&served.name, original));
+                    }
                 }
             }
         }
     }
-    for (name, id) in apps {
+    for (name, (id, icon, tools)) in apps {
         let enabled = config.uses(&[&id, &name]);
         named.insert(id);
         named.insert(name.clone());
-        out.push(json!({ "account": "chatgpt", "name": name, "enabled": enabled }));
+        out.push(json!({
+            "account": "chatgpt",
+            "name": name,
+            "enabled": enabled,
+            "icon": icon,
+            "tools": tools,
+        }));
     }
     let mut off: Vec<&String> = config
         .connectors
@@ -2395,8 +2418,61 @@ pub(crate) async fn connector_states(store: &Store) -> Vec<Value> {
     for name in off {
         out.push(json!({ "account": null, "name": name, "enabled": false }));
     }
+    let folder = store.files_folder().with_file_name("connector-icons");
+    let saved = futures_util::future::join_all(out.iter().map(|connector| {
+        let account = connector["account"].as_str().unwrap_or_default();
+        let file = folder.join(icon_file_name(account, connector["name"].as_str().unwrap_or_default()));
+        let url = connector["icon"].as_str().map(str::to_string);
+        async move {
+            match url {
+                Some(url) => saved_icon(&file, &url).await,
+                None => None,
+            }
+        }
+    }))
+    .await;
+    for (connector, file) in out.iter_mut().zip(saved) {
+        connector["icon_file"] = json!(file.map(|file| file.display().to_string()));
+    }
     out
 }
+
+/// The file a connector's picture is kept in: one per account and name,
+/// since ChatGPT's picture addresses are signed anew each listing.
+fn icon_file_name(account: &str, name: &str) -> String {
+    let safe: String = name
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' })
+        .collect();
+    format!("{account}-{safe}.png")
+}
+
+/// The picture at `url`, kept at `file` as a 32-pixel PNG: read from the
+/// file when it is there, else fetched once. `None` when it cannot be had.
+async fn saved_icon(file: &Path, url: &str) -> Option<PathBuf> {
+    if file.is_file() {
+        return Some(file.to_path_buf());
+    }
+    let response = reqwest::Client::new()
+        .get(url)
+        .timeout(Duration::from_secs(10))
+        .send()
+        .await
+        .ok()?
+        .error_for_status()
+        .ok()?;
+    let body = response.bytes().await.ok()?;
+    if body.len() > ICON_BYTES {
+        return None;
+    }
+    let picture = image::load_from_memory(&body).ok()?.thumbnail(32, 32);
+    std::fs::create_dir_all(file.parent()?).ok()?;
+    picture.save_with_format(file, image::ImageFormat::Png).ok()?;
+    Some(file.to_path_buf())
+}
+
+/// The largest connector picture fetched.
+const ICON_BYTES: usize = 1 << 20;
 
 /// Turns the account connector `name` off or back on for inocode only;
 /// the servers start anew at their next use.

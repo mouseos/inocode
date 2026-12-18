@@ -69,6 +69,8 @@ export struct Message {
     debate: Debate,
     // An answer's output tokens and speed ("81 トークン · 45 tok/s"), when known
     stats: string,
+    // A tool row of an account connector's tool: the connector's picture
+    icon: image,
 }
 
 // チャット画面の状態とコールバックをここに集約する。Rust は app.global::<AppState>() で触り、

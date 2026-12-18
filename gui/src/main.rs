@@ -28,6 +28,7 @@ mod nav;
 mod os_notify;
 mod palette;
 mod plugin_waiting;
+mod connector_icons;
 mod panel_data;
 mod projects;
 mod prompts;

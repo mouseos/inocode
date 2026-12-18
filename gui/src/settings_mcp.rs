@@ -424,7 +424,10 @@ fn connector_rows() -> Vec<SRow> {
                     _ => "オフにしたもの",
                 };
                 let on = c.get("enabled").and_then(Value::as_bool).unwrap_or(true);
-                out.push(row(&format!("mcpconn:{name}"), name, account, "", 1, on));
+                let mut r = row(&format!("mcpconn:{name}"), name, account, "", 1, on);
+                r.icon = crate::connector_icons::load(s(c, "icon_file"));
+                r.badge = name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default().into();
+                out.push(r);
             }
         }
     }
@@ -548,6 +551,9 @@ pub fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>) -> boo
                     .cloned()
                     .unwrap_or_default()
             });
+            if let Ok(list) = &listed {
+                crate::connector_icons::learn(list);
+            }
             let pages = result
                 .as_ref()
                 .ok()

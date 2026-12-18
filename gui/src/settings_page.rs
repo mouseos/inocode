@@ -191,6 +191,8 @@ pub(crate) fn row(id: &str, title: &str, desc: &str, value: &str, kind: i32, on:
         on,
         opts: ModelRc::from(Rc::new(VecModel::<SharedString>::default())),
         cur: 0,
+        icon: Default::default(),
+        badge: Default::default(),
     }
 }
 

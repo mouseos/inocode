@@ -49,6 +49,8 @@ export component ToolRow inherits VerticalLayout {
     in property <[DiffRow]> diff;
     in property <int> index;
     in property <bool> running: false;
+    // The picture of the connector whose tool it is
+    in property <image> icon;
     // The body as Markdown (a plan)
     in property <[MdRow]> blocks;
     property <bool> open: AppState.tools-open;
@@ -60,6 +62,15 @@ export component ToolRow inherits VerticalLayout {
         HorizontalLayout {
             spacing: 2px;
             if root.running: Pulse { }
+            if root.icon.width > 0: VerticalLayout {
+                alignment: center;
+                padding-right: 4px;
+                Image {
+                    source: root.icon;
+                    width: 14px;
+                    height: 14px;
+                }
+            }
             Text {
                 text: root.text;
                 color: Theme.fg-secondary;

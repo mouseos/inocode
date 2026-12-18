@@ -201,6 +201,7 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             crate::chat_actions::after_history(app);
             crate::reply::number_all(app);
             crate::thread_stats::refresh(app);
+            crate::connector_icons::apply(app);
         }
         Event::AnswerStats(label) => {
             crate::stream::flush(app);
@@ -261,6 +262,7 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
                     },
                 );
             });
+            crate::connector_icons::apply(app);
             app.invoke_scroll_bottom(true);
         }
         Event::ToolDelta { id, delta } => {
@@ -368,6 +370,7 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             crate::chat_actions::on_rpc(app, &tag, &result);
             crate::coding::on_rpc(app, &tag, &result);
             crate::plugin_waiting::on_rpc(app, &tag, &result);
+            crate::connector_icons::on_rpc(app, &tag, &result);
             crate::reply::on_rpc(app, &tag, &result);
             crate::chat_cmds::on_rpc(app, &tag, &result);
             crate::cards::on_rpc(app, &tag, &result);

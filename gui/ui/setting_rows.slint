@@ -135,6 +135,9 @@ export component Row inherits Rectangle {
     in property <bool> separator: true;
     // A dot before the label: "ok", "warn" or "off"; "" for none
     in property <string> tone: "";
+    // A picture before the label, or else a round letter
+    in property <image> icon;
+    in property <string> badge: "";
     in property <color> value-color: Theme.fg-secondary;
     callback clicked;
 
@@ -157,6 +160,27 @@ export component Row inherits Rectangle {
                     height: 8px;
                     border-radius: 4px;
                     background: root.tone == "ok" ? #3fb950 : root.tone == "warn" ? Theme.warning : Theme.fg-tertiary;
+                }
+            }
+        }
+        if root.icon.width > 0 || root.badge != "": VerticalLayout {
+            alignment: center;
+            if root.icon.width > 0: Image {
+                source: root.icon;
+                width: 20px;
+                height: 20px;
+            }
+            if root.icon.width == 0: Rectangle {
+                width: 20px;
+                height: 20px;
+                border-radius: 10px;
+                background: Theme.hover;
+                Text {
+                    text: root.badge;
+                    font-size: 11px;
+                    color: Theme.fg-secondary;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
                 }
             }
         }
