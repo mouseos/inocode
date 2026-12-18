@@ -33,6 +33,8 @@ struct Data {
     enabled: Vec<(String, bool)>,
     /// connectors/list の応答。None は読み込み中、Err は読めなかった理由。
     connectors: Option<Result<Vec<Value>, String>>,
+    /// 公式の追加ページ(connectors/list の add)
+    add_pages: Value,
 }
 
 thread_local! {
@@ -339,6 +341,13 @@ pub fn action(app: &AppWindow, id: &str) -> bool {
         }
         return true;
     }
+    if let Some(account) = id.strip_prefix("mcpconnadd:") {
+        let page = D.with(|d| s(&d.borrow().add_pages, account).to_string());
+        if page.starts_with("https://") {
+            open_url(&page);
+        }
+        return true;
+    }
     if let Some(name) = id.strip_prefix("mcpdel:") {
         write(&format!("mcp_servers.{name}"), Value::Null);
         return true;
@@ -375,6 +384,18 @@ fn connector_rows() -> Vec<SRow> {
             false,
         ),
     ];
+    for (account, title) in [("claude", "Claude にコネクターを追加"), ("chatgpt", "ChatGPT にアプリを追加")] {
+        if D.with(|d| d.borrow().add_pages.get(account).is_some()) {
+            out.push(row(
+                &format!("mcpconnadd:{account}"),
+                title,
+                "公式のページを開きます。追加したものはこの一覧に出ます。",
+                "開く",
+                2,
+                false,
+            ));
+        }
+    }
     let listed = D.with(|d| d.borrow().connectors.clone());
     match listed {
         None => out.push(row("", "読み込み中…", "", "", 0, false)),
@@ -527,7 +548,17 @@ pub fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>) -> boo
                     .cloned()
                     .unwrap_or_default()
             });
-            D.with(|d| d.borrow_mut().connectors = Some(listed.map_err(Clone::clone)));
+            let pages = result
+                .as_ref()
+                .ok()
+                .and_then(|v| v.get("add"))
+                .cloned()
+                .unwrap_or_default();
+            D.with(|d| {
+                let mut d = d.borrow_mut();
+                d.connectors = Some(listed.map_err(Clone::clone));
+                d.add_pages = pages;
+            });
             if crate::settings_page::mcp_shown(app) {
                 rpc("spage.mcp", "mcpServerStatus/list", json!({}));
             }

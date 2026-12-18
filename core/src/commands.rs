@@ -1218,6 +1218,12 @@ pub const BUILTINS: &[Builtin] = &[
                 Now,
             ),
             sub(
+                "add",
+                "The official pages where the accounts add connectors.",
+                &[],
+                Now,
+            ),
+            sub(
                 "off",
                 "Stop using a connector in inocode; the account keeps it.",
                 &[arg("name", Text)],
@@ -3196,6 +3202,7 @@ impl Core {
                 self.set_connector(&json!({ "name": value(0), "enabled": sub == "on" }))
                     .await?
             }
+            ("connectors", Some("add")) => self.connector_pages(),
             ("connectors", _) => self.connectors().await?,
             ("init", _) => {
                 self.needs_folder(thread).await?;

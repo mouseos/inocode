@@ -2326,6 +2326,16 @@ pub(crate) async fn sign_in_request(
     })
 }
 
+/// The official pages where a Claude or ChatGPT account adds connectors.
+/// inocode cannot add them itself: Claude's own app adds through claude.ai's
+/// session, which inocode's sign-in does not have.
+pub(crate) fn connector_pages() -> Value {
+    json!({
+        "claude": "https://claude.ai/customize/connectors",
+        "chatgpt": "https://chatgpt.com/apps",
+    })
+}
+
 /// The accounts' connectors, each with whether inocode uses it (the
 /// `connectors` of `mcp.json`): claude.ai's as the account lists them,
 /// ChatGPT's apps as their server listed them when the servers last

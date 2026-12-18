@@ -2915,7 +2915,15 @@ impl Core {
     /// `connectors/list`: the accounts' connectors, each with whether
     /// inocode uses it.
     pub async fn connectors(&self) -> Result<Value, ErrorInfo> {
-        Ok(json!({ "connectors": mcp::connector_states(self.store()?).await }))
+        Ok(json!({
+            "connectors": mcp::connector_states(self.store()?).await,
+            "add": mcp::connector_pages(),
+        }))
+    }
+
+    /// `/connectors add`: the official pages where the accounts add connectors.
+    pub fn connector_pages(&self) -> Value {
+        json!({ "add": mcp::connector_pages() })
     }
 
     /// `connectors/set {name, enabled}`: turns an account connector off or
