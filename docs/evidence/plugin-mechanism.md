@@ -48,7 +48,7 @@
   - 作ったもの：`connectors/list`（CUI の `/connectors` も）の各項目に `icon`（URL）、`icon_file`（`~/.inocode/connector-icons/<account>-<名前>.png`。初回に取って 32 ピクセルの PNG にして残し、次からはそれを使う）、claude.ai は `tool_prefix`、ChatGPT は `tools`（道具の正式名）。GUI は設定の節の各行の左に 20px（無いものは頭文字の丸）、会話の道具の行（`mcp__…`）に 14px で出す。知らない `mcp__` の道具の行があると、1 分に 1 回まで一覧を読み直す。関連ソース：`core/src/connectors.rs`、`core/src/mcp/mod.rs` の `saved_icon`、`gui/src/connector_icons.rs`、`gui/ui/setting_rows.slint`、`gui/ui/chat_items.slint`。
   - 確かめたこと：CUI で 6 個の PNG が保存され、GUI の設定に 6 個のアイコンと Claude Docs の「C」の丸が出た。テスト `a_tool_row_names_its_mcp_tool`。
   - 会話の行（ユーザーの許可「使ってよい」で claude-haiku-5-5 を 1 ターン）：Notion の `notion-get-self` を呼ぶよう頼むと、道具の行「mcp__claude_ai_Notion__notion-get-self — 完了」の先頭に Notion のアイコンが出た。先に DeepAI の無料モデル（Beam Contributor）で同じことを頼んだときは、tool_search を 9 回ほど繰り返すだけで道具を呼ばなかった（原因は調べていない）。
-  - 確かめていないこと：ChatGPT の app のアイコン（サーバーを起動していない）。
+  - ChatGPT の app（実測）：設定のプロバイダーに gpt-oauth を足し、サインインし直してから MCP を起動すると、`/connectors` に 9 個の app が出た。`wham/apps` の道具 480 個を一時的に書き出して調べると、どの道具にも `icons` はなく、`_meta` は `connector_id`・`connector_name`・`connector_description`・`link_id` などだけだった。このため ChatGPT の app は、設定では頭文字の丸になり、会話の行にはアイコンが出ない。
 - 公式の追加ページを開くボタン（2026-12-18）：
   - ユーザーの答え：追加の作り方を聞いた質問に「Claude guiから追加できたんだけど」、続けて「追加は普通にブラウザから、オンオフは設定からできるか」。公式の追加ページを開くボタンを付けるかの質問に「付ける」。根拠の状態は UNSUPPORTED_APPROVED。
   - 調べたこと（作業者）：Claude デスクトップ（19.39161.1.0）の app.asar の文字列では、コネクターの追加は claude.ai の画面と claude.ai のサインインで呼ぶ API（`/api/organizations/…/mcp/…`、`mcp-registry`）で行っている。inocode の Claude のサインインでは呼べないので、inocode の中で追加はしない。Codex は ChatGPT の app の一覧（`/connectors/directory/list`）を出し、追加は `https://chatgpt.com/apps/<slug>/<id>` を開くだけ（`codex-rs/connectors/src/lib.rs`）。
