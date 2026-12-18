@@ -1208,9 +1208,29 @@ pub const BUILTINS: &[Builtin] = &[
     ),
     builtin(
         "connectors",
-        "The Claude and ChatGPT connectors of the signed-in accounts.",
-        &[form("The connectors.", &[], Now)],
-        None,
+        "The Claude and ChatGPT connectors of the signed-in accounts, and turning one off or \
+         on for inocode only.",
+        &[
+            sub(
+                "list",
+                "The connectors, each with whether inocode uses it.",
+                &[],
+                Now,
+            ),
+            sub(
+                "off",
+                "Stop using a connector in inocode; the account keeps it.",
+                &[arg("name", Text)],
+                Now,
+            ),
+            sub(
+                "on",
+                "Use a connector turned off in inocode again.",
+                &[arg("name", Text)],
+                Now,
+            ),
+        ],
+        Some("list"),
     ),
     builtin(
         "init",
@@ -3172,24 +3192,11 @@ impl Core {
                     None => unreachable!("{method} is a sign-in request"),
                 }
             }
-            ("connectors", _) => {
-                let servers = crate::connectors::servers(
-                    &crate::connectors::store_beside(store),
-                    &crate::connectors::Hosts::default(),
-                )
-                .await;
-                let listed: Vec<Value> = servers
-                    .iter()
-                    .map(|server| {
-                        let account = match server.account {
-                            crate::connectors::Account::Claude => "claude",
-                            crate::connectors::Account::ChatGpt => "chatgpt",
-                        };
-                        json!({ "name": server.name, "url": server.url, "account": account })
-                    })
-                    .collect();
-                json!({ "connectors": listed })
+            ("connectors", Some(sub @ ("on" | "off"))) => {
+                self.set_connector(&json!({ "name": value(0), "enabled": sub == "on" }))
+                    .await?
             }
+            ("connectors", _) => self.connectors().await?,
             ("init", _) => {
                 self.needs_folder(thread).await?;
                 return Ok(Ran::Turn(TurnStart {

@@ -333,6 +333,31 @@ pub fn remove(path: &Path, name: &str) -> Result<bool, String> {
     Ok(removed)
 }
 
+/// Turns the account connector `names` off (or back on) in the
+/// `connectors` of `mcp.json` at `path`, keeping the rest of the file; the
+/// account's own setting is left as it is.
+pub fn set_connector(path: &Path, names: &[&str], on: bool) -> Result<String, String> {
+    let mut file = written(path)?;
+    let object = file
+        .as_object_mut()
+        .ok_or_else(|| format!("{} is not a JSON object", path.display()))?;
+    let connectors = object
+        .entry("connectors")
+        .or_insert_with(|| json!({}))
+        .as_object_mut()
+        .ok_or_else(|| format!("\"connectors\" of {} is not an object", path.display()))?;
+    for name in names {
+        connectors.remove(*name);
+    }
+    if !on {
+        connectors.insert(names[0].to_string(), json!({ "enabled": false }));
+    }
+    if connectors.is_empty() {
+        object.remove("connectors");
+    }
+    save(path, &file)
+}
+
 fn save(path: &Path, file: &Value) -> Result<String, String> {
     let text = serde_json::to_string_pretty(file).map_err(|error| error.to_string())?;
     if let Some(folder) = path.parent() {
@@ -502,6 +527,21 @@ pub fn write_project(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_connector_is_turned_off_and_on_keeping_the_rest_of_the_file() {
+        let home = tempfile::tempdir().expect("home");
+        let path = home.path().join("mcp.json");
+        std::fs::write(&path, r#"{"mcpServers": {"a": {"command": "x"}}}"#).expect("file");
+        set_connector(&path, &["Gmail", "claude.ai Gmail"], false).expect("off");
+        let file = written(&path).expect("read");
+        assert_eq!(file["connectors"], json!({"Gmail": {"enabled": false}}));
+        assert_eq!(file["mcpServers"]["a"]["command"], "x");
+        set_connector(&path, &["Gmail", "claude.ai Gmail"], true).expect("on");
+        let file = written(&path).expect("read");
+        assert!(file.get("connectors").is_none());
+        assert_eq!(file["mcpServers"]["a"]["command"], "x");
+    }
 
     #[test]
     fn the_plugins_of_claude_code_and_codex_are_found_and_installed_on_or_off() {

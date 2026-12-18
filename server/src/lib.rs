@@ -714,6 +714,8 @@ async fn dispatch(
         | "plugins/preview"
         | "plugins/approve"
         | "plugins/waiting"
+        | "connectors/list"
+        | "connectors/set"
         | "plugins/settings/get"
         | "plugins/settings/set"
         | "plugins/command/run"
@@ -1186,7 +1188,11 @@ async fn thread_request(
             Ok(thread) => core.trust_hooks(thread).await,
             Err(error) => Err(error),
         },
-        method if method.starts_with("plugins/") || method.starts_with("folders/") => {
+        method
+            if method.starts_with("plugins/")
+                || method.starts_with("folders/")
+                || method.starts_with("connectors/") =>
+        {
             plugin_request(&request, &core).await
         }
         method if method.starts_with("fs/") => {
@@ -1411,6 +1417,11 @@ async fn plugin_request(request: &Request, core: &Arc<Core>) -> Result<Value, Er
         "plugins/disable" => core.enable_plugin(text("plugin")?, false).await,
         "plugins/approve" => core.approve_plugin(text("plugin")?).await,
         "plugins/waiting" => core.waiting_plugins().await,
+        "connectors/list" => core.connectors().await,
+        "connectors/set" => {
+            core.set_connector(request.params.as_ref().unwrap_or(&Value::Null))
+                .await
+        }
         "plugins/settings/get" => core.plugin_settings(text("plugin")?).await,
         "plugins/settings/set" => {
             let value = request

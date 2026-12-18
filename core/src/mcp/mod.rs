@@ -2326,6 +2326,83 @@ pub(crate) async fn sign_in_request(
     })
 }
 
+/// The accounts' connectors, each with whether inocode uses it (the
+/// `connectors` of `mcp.json`): claude.ai's as the account lists them,
+/// ChatGPT's apps as their server listed them when the servers last
+/// started, and those turned off that neither shows now (`account` null).
+pub(crate) async fn connector_states(store: &Store) -> Vec<Value> {
+    let config = configured(&store.files_folder().with_file_name("mcp.json"));
+    let accounts = crate::connectors::store_beside(store);
+    let mut out = Vec::new();
+    let mut named: HashSet<String> = HashSet::new();
+    let mut chatgpt = false;
+    for server in crate::connectors::servers(&accounts, &crate::connectors::Hosts::default()).await {
+        if server.account != crate::connectors::Account::Claude {
+            chatgpt = true;
+            continue;
+        }
+        let short = server
+            .name
+            .strip_prefix("claude.ai ")
+            .unwrap_or(&server.name)
+            .to_string();
+        let enabled = config.uses(&[&server.name, &short]);
+        named.insert(server.name.clone());
+        named.insert(short.clone());
+        out.push(json!({ "account": "claude", "name": short, "enabled": enabled }));
+    }
+    let kept = store.mcp().lock().await.clone();
+    let mut apps: BTreeMap<String, String> = BTreeMap::new();
+    if let Some(tools) = kept.filter(|_| chatgpt) {
+        for served in tools.servers.iter().filter(|served| served.connector) {
+            let listed = served.slot.listing.lock().expect("listing lock").0.tools.clone();
+            for tool in listed.iter().filter(|tool| added_by_person(tool)) {
+                let field = |key: &str| {
+                    tool.pointer(&format!("/_meta/{key}"))
+                        .and_then(Value::as_str)
+                        .map(str::to_string)
+                };
+                if let Some(id) = field("connector_id") {
+                    let name = field("connector_name").unwrap_or_else(|| id.clone());
+                    apps.insert(name, id);
+                }
+            }
+        }
+    }
+    for (name, id) in apps {
+        let enabled = config.uses(&[&id, &name]);
+        named.insert(id);
+        named.insert(name.clone());
+        out.push(json!({ "account": "chatgpt", "name": name, "enabled": enabled }));
+    }
+    let mut off: Vec<&String> = config
+        .connectors
+        .iter()
+        .filter(|(name, setting)| !setting.enabled && !named.contains(*name))
+        .map(|(name, _)| name)
+        .collect();
+    off.sort();
+    for name in off {
+        out.push(json!({ "account": null, "name": name, "enabled": false }));
+    }
+    out
+}
+
+/// Turns the account connector `name` off or back on for inocode only;
+/// the servers start anew at their next use.
+pub(crate) async fn set_connector(store: &Store, name: &str, on: bool) -> Result<(), String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("requires a connector's name; /connectors lists them".into());
+    }
+    let short = name.strip_prefix("claude.ai ").unwrap_or(name);
+    let long = format!("claude.ai {short}");
+    let path = store.files_folder().with_file_name("mcp.json");
+    crate::import::set_connector(&path, &[short, &long], on)?;
+    store.forget_mcp().await;
+    Ok(())
+}
+
 /// The servers of `config`, of the plugins installed under `plugins` and the
 /// connectors of the accounts signed in at `accounts`, started.
 #[cfg(test)]

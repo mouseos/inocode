@@ -2912,6 +2912,26 @@ impl Core {
         Ok(json!({ "plugins": waiting }))
     }
 
+    /// `connectors/list`: the accounts' connectors, each with whether
+    /// inocode uses it.
+    pub async fn connectors(&self) -> Result<Value, ErrorInfo> {
+        Ok(json!({ "connectors": mcp::connector_states(self.store()?).await }))
+    }
+
+    /// `connectors/set {name, enabled}`: turns an account connector off or
+    /// back on for inocode only; the account's own setting stays.
+    pub async fn set_connector(&self, params: &Value) -> Result<Value, ErrorInfo> {
+        let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
+        let enabled = params
+            .get("enabled")
+            .and_then(Value::as_bool)
+            .ok_or_else(|| ErrorInfo::new("invalid_params", "requires \"enabled\", true or false"))?;
+        mcp::set_connector(self.store()?, name, enabled)
+            .await
+            .map_err(|error| ErrorInfo::new("connectors", error))?;
+        Ok(json!({ "name": name.trim(), "enabled": enabled }))
+    }
+
     /// The full name of tool `tool` of the plugin's server `server`.
     async fn plugin_tool(
         &self,

@@ -31,6 +31,8 @@ struct Data {
     logging_in: Vec<String>,
     /// config.toml の mcp_servers.<名前>.enabled(書いていなければ有効)
     enabled: Vec<(String, bool)>,
+    /// connectors/list の応答。None は読み込み中、Err は読めなかった理由。
+    connectors: Option<Result<Vec<Value>, String>>,
 }
 
 thread_local! {
@@ -154,6 +156,7 @@ pub fn rows(v: &Value) -> Vec<SRow> {
         ));
     }
 
+    out.extend(connector_rows());
     out.push(row("", "サーバーを追加する", "", "", 6, false));
     let f = D.with(|d| {
         let d = d.borrow();
@@ -358,8 +361,65 @@ pub fn action(app: &AppWindow, id: &str) -> bool {
     false
 }
 
+/// 「アカウントのコネクター」の節: Claude と ChatGPT のアカウントに追加したコネクターを、inocode の中だけで
+/// 使うかどうか(mcp.json の connectors。アカウントの設定は変えない)。
+fn connector_rows() -> Vec<SRow> {
+    let mut out = vec![
+        row("", "アカウントのコネクター", "", "", 6, false),
+        row(
+            "",
+            "オフにしたコネクターは inocode だけで使いません。公式アプリとアカウントの設定は変わりません。",
+            "",
+            "",
+            0,
+            false,
+        ),
+    ];
+    let listed = D.with(|d| d.borrow().connectors.clone());
+    match listed {
+        None => out.push(row("", "読み込み中…", "", "", 0, false)),
+        Some(Err(why)) => out.push(row(
+            "",
+            &format!("コネクターを読み込めませんでした: {}", crate::errmsg::short(&why)),
+            "",
+            "",
+            0,
+            false,
+        )),
+        Some(Ok(list)) if list.is_empty() => out.push(row(
+            "",
+            "サインインしたアカウントのコネクターはありません",
+            "",
+            "",
+            0,
+            false,
+        )),
+        Some(Ok(list)) => {
+            for c in &list {
+                let name = s(c, "name");
+                let account = match s(c, "account") {
+                    "claude" => "Claude",
+                    "chatgpt" => "ChatGPT",
+                    _ => "オフにしたもの",
+                };
+                let on = c.get("enabled").and_then(Value::as_bool).unwrap_or(true);
+                out.push(row(&format!("mcpconn:{name}"), name, account, "", 1, on));
+            }
+        }
+    }
+    out
+}
+
 /// スイッチの行(有効・無効)。
 pub fn toggle(id: &str, on: bool) -> bool {
+    if let Some(name) = id.strip_prefix("mcpconn:") {
+        rpc(
+            "spage.mcp.connset",
+            "connectors/set",
+            json!({ "name": name, "enabled": on }),
+        );
+        return true;
+    }
     let Some(name) = id.strip_prefix("mcpen:") else {
         return false;
     };
@@ -402,8 +462,10 @@ pub fn text(id: &str, value: &str) -> bool {
     true
 }
 
-/// 画面を開く・読み直す: 設定(有効か)を読んでから、サーバーの一覧を引く。
+/// 画面を開く・読み直す: 設定(有効か)を読んでから、サーバーの一覧を引く。コネクターの一覧も読み直す。
 pub fn start() {
+    D.with(|d| d.borrow_mut().connectors = None);
+    rpc("spage.mcp.conn", "connectors/list", json!({}));
     rpc(
         "spage.mcp.conf",
         "config/read",
@@ -451,6 +513,33 @@ pub fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>) -> boo
                     app,
                     &format!(
                         "MCP サーバーを保存できませんでした: {}",
+                        crate::errmsg::short(e)
+                    ),
+                    2,
+                ),
+            }
+            true
+        }
+        "spage.mcp.conn" => {
+            let listed = result.as_ref().map(|v| {
+                v.get("connectors")
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default()
+            });
+            D.with(|d| d.borrow_mut().connectors = Some(listed.map_err(Clone::clone)));
+            if crate::settings_page::mcp_shown(app) {
+                rpc("spage.mcp", "mcpServerStatus/list", json!({}));
+            }
+            true
+        }
+        "spage.mcp.connset" => {
+            match result {
+                Ok(_) => rpc("spage.mcp.conn", "connectors/list", json!({})),
+                Err(e) => status(
+                    app,
+                    &format!(
+                        "コネクターを切り替えられませんでした: {}",
                         crate::errmsg::short(e)
                     ),
                     2,

@@ -210,13 +210,18 @@ pub(crate) fn choice(id: &str, title: &str, value: &str, opts: Vec<String>) -> S
 
 /// Reads the MCP page again when it is the one that is open.
 pub(crate) fn refresh_mcp(app: &AppWindow) {
+    if mcp_shown(app) {
+        crate::settings_mcp::start();
+    }
+}
+
+/// Whether the MCP servers page is the one open.
+pub(crate) fn mcp_shown(app: &AppWindow) -> bool {
     let (open, section) = (
         app.global::<SettingsPageState>().get_open(),
         DATA.with(|d| d.borrow().section),
     );
-    if open && nav().get(section).map(|s| s.0) == Some(S::Mcp) {
-        crate::settings_mcp::start();
-    }
+    open && nav().get(section).map(|s| s.0) == Some(S::Mcp)
 }
 
 /// Whether the plugins page is the one open.
