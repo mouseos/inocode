@@ -687,6 +687,8 @@ pub(super) const SAME_SHAPE: &[&str] = &[
     "params/write",
     "settings/get",
     "settings/set",
+    "plugins/settings/get",
+    "plugins/settings/set",
 ];
 
 /// The server's notices and the screens' names for them; their content is the event's `params`.

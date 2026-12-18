@@ -2987,8 +2987,13 @@ impl Core {
                 )
                 .await
                 {
-                    Some(Ok(text)) => Ok(json!({ "plugin": plugin, "text": text })),
-                    Some(Err(error)) => Err(ErrorInfo::new("plugins", error)),
+                    Some(Ok(text)) => Ok(json!({
+                        "plugin": plugin,
+                        "text": plugin_host::unmark_untrusted(&text),
+                    })),
+                    Some(Err(error)) => {
+                        Err(ErrorInfo::new("plugins", plugin_host::unmark_untrusted(&error)))
+                    }
                     None => Err(ErrorInfo::new("plugins", format!("no tool {name}"))),
                 }
             }

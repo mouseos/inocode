@@ -719,7 +719,6 @@ async fn dispatch(
         | "plugins/background/list"
         | "plugins/background/start"
         | "plugins/background/stop"
-        | "plugins/view/send"
         | "folders/trust"
         | "folders/trusted"
         | "fs/readFile"
@@ -785,6 +784,13 @@ async fn dispatch(
                 Arc::clone(core),
                 queue.clone(),
             ));
+            true
+        }
+        "plugins/view/send" => {
+            // On the read loop, so a view gets the screen's messages in the
+            // order they were sent: a press and its release run as separate
+            // tasks would race.
+            thread_request(request, stream_id, Arc::clone(core), queue.clone()).await;
             true
         }
         "cancel" => cancel(request, stream_id, queue, in_flight).await,

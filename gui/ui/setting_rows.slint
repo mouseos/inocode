@@ -138,7 +138,7 @@ export component Row inherits Rectangle {
     in property <color> value-color: Theme.fg-secondary;
     callback clicked;
 
-    height: max(56px, col.preferred-height + 24px);
+    height: max(56px, col.preferred-height + 24px, controls.preferred-height + 16px);
     background: ta.has-hover && root.clickable ? Theme.hover : transparent;
     ta := TouchArea {
         enabled: root.clickable;
@@ -187,7 +187,7 @@ export component Row inherits Rectangle {
             overflow: elide;
             horizontal-stretch: 0;
         }
-        VerticalLayout {
+        controls := VerticalLayout {
             alignment: center;
             horizontal-stretch: 0;
             @children

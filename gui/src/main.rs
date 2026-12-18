@@ -33,6 +33,7 @@ mod prompts;
 mod reply;
 mod settings_mcp;
 mod settings_page;
+mod settings_plugin_options;
 mod settings_plugins;
 mod settings_roles;
 mod side_panel;

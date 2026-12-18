@@ -43,7 +43,6 @@ const FROM_SCREEN: &[&str] = &[
     "paused",
     "context.select",
     "context.cancel",
-    "browsing-data.clear",
 ];
 /// What a plugin may send about one of its views (5.5).
 const FROM_PLUGIN: &[&str] = &[
@@ -55,7 +54,7 @@ const FROM_PLUGIN: &[&str] = &[
     "a11y.update",
     "status",
     "context.menu",
-    "browsing-data.cleared",
+    "view.title",
 ];
 
 /// Where a plugin's channel is.

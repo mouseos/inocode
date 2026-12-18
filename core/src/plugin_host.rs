@@ -285,6 +285,18 @@ pub(crate) fn mark_untrusted(text: &str, source: &str) -> String {
     )
 }
 
+/// `text` without the marks [`mark_untrusted`] put around it, for a
+/// result the person reads rather than the model; other text is as given.
+pub(crate) fn unmark_untrusted(text: &str) -> &str {
+    let inner = || {
+        let rest = text.strip_prefix("<untrusted-content id=\"")?;
+        let id = &rest[..rest.find('"')?];
+        let (_, body) = rest.split_once(">\n")?;
+        body.strip_suffix(&format!("\n</untrusted-content id=\"{id}\">"))
+    };
+    inner().unwrap_or(text)
+}
+
 /// What a plugin may do in a folder the person does not trust: its
 /// manifest's `workspaceTrust.untrusted` (docs/plugin-spec.md, candidate
 /// 16). Nothing when it says nothing, as in VS Code.
@@ -781,6 +793,58 @@ fn sensitive(setting: &Value) -> bool {
     setting.get("sensitive") == Some(&Value::Bool(true))
 }
 
+/// The values a string setting may take, when its `enum` names them.
+fn choices(setting: &Value) -> Option<Vec<&str>> {
+    setting
+        .get("enum")?
+        .as_array()
+        .map(|items| items.iter().filter_map(Value::as_str).collect())
+}
+
+/// Checks the manifest's `enum` and `enumItemLabels` of its settings: the
+/// values of a string setting, and as many names for people as values.
+pub(crate) fn check_settings(manifest: &Value) -> Result<(), String> {
+    for (key, setting) in declared(manifest) {
+        let Some(values) = setting.get("enum") else {
+            if setting.get("enumItemLabels").is_some() {
+                return Err(format!("the setting {key} has enumItemLabels but no enum"));
+            }
+            continue;
+        };
+        let strings = |list: &Value| {
+            list.as_array()
+                .filter(|items| !items.is_empty() && items.iter().all(Value::is_string))
+                .map(Vec::len)
+        };
+        let count = strings(values)
+            .ok_or_else(|| format!("the enum of the setting {key} must be a list of strings"))?;
+        if !matches!(
+            setting.get("type").and_then(Value::as_str),
+            None | Some("string")
+        ) {
+            return Err(format!("the setting {key} has an enum but is not a string"));
+        }
+        if let Some(labels) = setting.get("enumItemLabels") {
+            if strings(labels) != Some(count) {
+                return Err(format!(
+                    "the enumItemLabels of the setting {key} must be {count} strings, one per value"
+                ));
+            }
+        }
+        if let Some(default) = setting.get("default") {
+            if !values
+                .as_array()
+                .is_some_and(|items| items.contains(default))
+            {
+                return Err(format!(
+                    "the default of the setting {key} is not one of its enum"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn read_values(plugins: &Path) -> Map<String, Value> {
     std::fs::read_to_string(settings_file(plugins))
         .ok()
@@ -821,6 +885,11 @@ pub(crate) fn settings_listing(plugins: &Path, plugin: &Installed) -> Result<Val
                 "description": setting.get("description"),
                 "sensitive": sensitive(&setting),
             });
+            for list in ["enum", "enumItemLabels"] {
+                if let Some(items) = setting.get(list) {
+                    shown[list] = items.clone();
+                }
+            }
             match sensitive(&setting) {
                 true => shown["set"] = json!(secrets.contains_key(&key)),
                 false => {
@@ -879,6 +948,14 @@ pub(crate) fn set_setting(
                 .and_then(Value::as_str)
                 .unwrap_or("string")
         ));
+    }
+    if let (Some(allowed), Some(text)) = (choices(setting), value.as_str()) {
+        if !allowed.contains(&text) {
+            return Err(format!(
+                "setting {key} must be one of: {}",
+                allowed.join(", ")
+            ));
+        }
     }
     let id = plugin.id();
     match sensitive(setting) {
@@ -1326,6 +1403,54 @@ mod tests {
         set_setting(plugins, &plugin, "strict", Value::Null).expect("remove");
         forget(plugins, &plugin.id(), None, true, false).expect("forget");
         assert!(read_values(plugins).is_empty());
+    }
+
+    #[test]
+    fn the_marks_come_off_a_result_the_person_reads() {
+        let marked = mark_untrusted("Deleted 3 cookies.\nSecond line", "p@m");
+        assert_eq!(unmark_untrusted(&marked), "Deleted 3 cookies.\nSecond line");
+        assert_eq!(unmark_untrusted("plain"), "plain");
+        let other = marked.replace("</untrusted-content id=\"", "</untrusted-content id=\"x");
+        assert_eq!(unmark_untrusted(&other), other);
+    }
+
+    #[test]
+    fn a_setting_with_an_enum_takes_only_its_values() {
+        let engine = json!({"type": "string", "enum": ["google", "bing"],
+                            "enumItemLabels": ["Google", "Bing"], "default": "google"});
+        let manifest = |setting: Value| json!({"settings": {"searchEngine": setting}});
+        assert!(check_settings(&manifest(engine.clone())).is_ok());
+        assert!(check_settings(&manifest(json!({"type": "string"}))).is_ok());
+        for wrong in [
+            json!({"type": "string", "enum": []}),
+            json!({"type": "string", "enum": ["a", 1]}),
+            json!({"type": "number", "enum": ["a"]}),
+            json!({"type": "string", "enum": ["a", "b"], "enumItemLabels": ["A"]}),
+            json!({"type": "string", "enumItemLabels": ["A"]}),
+            json!({"type": "string", "enum": ["a"], "default": "b"}),
+        ] {
+            assert!(check_settings(&manifest(wrong.clone())).is_err(), "{wrong}");
+        }
+
+        let temp = tempfile::tempdir().expect("temp");
+        let plugins = temp.path();
+        let root = plugins.join("installed/test/tool");
+        std::fs::create_dir_all(root.join(".inocode-plugin")).expect("folder");
+        std::fs::write(
+            root.join(crate::plugins::INOCODE_MANIFEST),
+            json!({"apiVersion": 1, "settings": {"searchEngine": engine}}).to_string(),
+        )
+        .expect("manifest");
+        let plugin = Installed::all(plugins).pop().expect("installed");
+        let refused = set_setting(plugins, &plugin, "searchEngine", json!("yahoo"))
+            .expect_err("not in the enum");
+        assert!(refused.contains("google, bing"), "{refused}");
+        set_setting(plugins, &plugin, "searchEngine", json!("bing")).expect("set");
+        let listed = settings_listing(plugins, &plugin).expect("listing");
+        let shown = &listed["settings"][0];
+        assert_eq!(shown["enum"], json!(["google", "bing"]));
+        assert_eq!(shown["enumItemLabels"], json!(["Google", "Bing"]));
+        assert_eq!(shown["value"], "bing");
     }
 
     #[test]

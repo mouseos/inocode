@@ -351,7 +351,9 @@
 }
 ```
 
+- 文字の設定は `enum`（選べる値）と `enumItemLabels`（人に見せる名前）を持てる。ホストは選択の欄で描き、ほかの値は断る（VS Code の `contributes.configuration` と同じ、公式）。例：`"searchEngine": {"type": "string", "enum": ["google", "bing"], "enumItemLabels": ["Google", "Bing"], "default": "google"}`。
 - **ホストの動き：**
+  - GUI は設定画面のプラグインの所に、CUI は `/plugins settings`・`/plugins set` で出す。
   - 値は、`sensitive` でなければ inocode の設定ファイルに、`sensitive` なら OS の資格情報の保管場所に置く（Claude Code の `userConfig` と同じ考え方、公式）。
   - プラグインには、起動時の環境変数（`INOCODE_PLUGIN_OPTION_<KEY>`、案）で渡す。`mcpServers` の `args` やシェルの文字列に `${settings.KEY}` を埋め込むことは断る（文字列の読み直しによる注入を防ぐ、Claude Code と同じ、公式）。
   - 説明書に秘密の値そのものを書くことは断る（Codex の `clientSecret` の扱いと同じ、公式）。
@@ -744,7 +746,6 @@
 | `paused` | `{"instance": 7, "paused": true}` | ホストが承認などを出していて、画面への入力を止めているとき（5.7） |
 | `context.select` | `{"instance": 7, "command": 100}` | `context.menu` の項目を人が選んだとき |
 | `context.cancel` | `{"instance": 7}` | `context.menu` を選ばずに閉じたとき |
-| `browsing-data.clear` | `{"instance": 7}` | 人がブラウザーの Cookie とキャッシュを消すと選んだとき（ブラウザーのプラグインだけ） |
 
 ### 5.5 プラグインからホストへ
 
@@ -759,10 +760,11 @@
 | `a11y.update` | `{"instance": 7, "root": 1, "focus": 42, "nodes": [{"id": 42, "role": "button", "name": "送信", "bounds": [10, 10, 80, 24], "children": []}]}` | 読み上げ用の木が変わったとき（AccessKit の形に寄せる案） |
 | `status` | `{"instance": 7, "text": "example.com を読み込み中"}` | 枠の題の横に添える文（ホストが描く。長さに上限） |
 | `context.menu` | `{"instance": 7, "x": 120, "y": 48, "items": [{"command": 100, "label": "戻る", "enabled": true}, {"separator": true}]}` | ページで右クリックされたとき。ホストがメニューを描き、`context.select` か `context.cancel` で答える |
-| `browsing-data.cleared` | `{"instance": 7, "cookies": 12}` | `browsing-data.clear` を終えたとき（`cookies` は消した数、消せなかったら -1） |
+| `view.title` | `{"instance": 7, "title": "天気 - Yahoo!検索"}` | その画面の名前が変わったとき。ホストは画面のタブの名前に使う（長さに上限） |
 
 - プラグインから、画面を開く・前に出す・大きさを変えるメッセージは出せない。画面が開くのは、人が開いたときか、人が承認した道具の呼び出しの結果のときだけ（候補 9）。
 - CEF の `<select>` などのポップアップは、プラグインが同じ絵の中に合成する（ホストの外に窓を出させない、案）。
+- ホストは、同じ画面の開いた 1 枚ごと（`instance`）にタブを描く。名前は `view.title`、来るまでは説明書の `title`。「＋」は `args` なしの `view.open`、タブの × は `view.close`。タブの列の「⋯」には、説明書の `menus` のうち `place` が `view/<画面の id>/title` の命令を出す（候補 11）。タブの中身（ブラウザーなら戻る・進む・更新・アドレス欄）はプラグインが描く（VS Code の簡易ブラウザーと同じ分け方。2026-12-18 のユーザーの選択「タブは本体、中はプラグイン」、`docs/evidence/browser-basics.md`）。
 - 右クリックのメニューは、ホストが自分の部品で描く（`context.menu`）。開発者ツール（F12、メニューの「検証」）だけは、CEF が別のウィンドウで開く（2026-12-18 のユーザーの選択）。
 - 読み上げ：プラグインから来た木を、Slint が使う AccessKit の木に足す公開の API があるかは未確認（`panel-plugins.md`）。
 - 日本語入力：Slint から変換中の文字を受け取り、外部の絵の上で候補の窓の位置を指定できるかは未確認（`panel-plugins.md`）。

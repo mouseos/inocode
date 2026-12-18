@@ -1,4 +1,4 @@
-//! 画面タブ (チーム / 設定) の登録。ブラウザーは右の作業域のタブ (src/tabs/browser.rs)。
+//! 画面タブ (チーム / 設定) の登録。プラグインの frames の画面は右の作業域のタブ (src/tabs/plugin_view.rs)。
 //!
 //! 各タブは自分のファイル (src/tabs/<name>.rs と ui/tabs/<name>.slint) だけを編集して実装する。
 //! 新しいタブを足すときは、ここ (mod 宣言と TABS) と ui/tabs.slint の 2 か所を直す。
@@ -10,8 +10,8 @@ use slint::ComponentHandle;
 use std::rc::Rc;
 
 mod accounts;
-pub(crate) mod browser;
 pub(crate) mod kb;
+pub(crate) mod plugin_view;
 mod settings;
 mod stats;
 pub(crate) use stats::estimate_label;
@@ -69,7 +69,7 @@ pub fn install(app: &AppWindow, host: &Host) {
     for tab in &TABS {
         (tab.install)(app, host);
     }
-    browser::install(app, host);
+    plugin_view::install(app, host);
     stats::install(app, host);
     kb::install(app, host);
     goal::install(app, host);

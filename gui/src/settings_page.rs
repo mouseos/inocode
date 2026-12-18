@@ -200,7 +200,7 @@ fn described(mut r: SRow, desc: &str) -> SRow {
     r
 }
 
-fn choice(id: &str, title: &str, value: &str, opts: Vec<String>) -> SRow {
+pub(crate) fn choice(id: &str, title: &str, value: &str, opts: Vec<String>) -> SRow {
     let few = opts.len() <= 3 && opts.iter().map(|o| o.chars().count()).sum::<usize>() <= 12;
     let mut r = row(id, title, "", value, if few { 7 } else { 3 }, false);
     r.cur = opts.iter().position(|o| o == value).unwrap_or(0) as i32;
@@ -219,13 +219,18 @@ pub(crate) fn refresh_mcp(app: &AppWindow) {
     }
 }
 
-/// Reads the plugins again when that page is open.
-pub(crate) fn refresh_plugins(app: &AppWindow) {
+/// Whether the plugins page is the one open.
+pub(crate) fn plugins_shown(app: &AppWindow) -> bool {
     let (open, section) = (
         app.global::<SettingsPageState>().get_open(),
         DATA.with(|d| d.borrow().section),
     );
-    if open && nav().get(section).map(|s| s.0) == Some(S::Plugins) {
+    open && nav().get(section).map(|s| s.0) == Some(S::Plugins)
+}
+
+/// Reads the plugins again when that page is open.
+pub(crate) fn refresh_plugins(app: &AppWindow) {
+    if plugins_shown(app) {
         rpc(
             "spage.plugins",
             "plugin/list",
@@ -654,6 +659,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             "mcp-reload" => rpc("spage.mcp.reload", "config/mcpServer/reload", json!({})),
             a if crate::settings_mcp::action(&app, a) => {}
             a if crate::settings_plugins::action(&app, a) => {}
+            a if crate::settings_plugin_options::action(&app, a) => {}
             "memory-reset" => crate::sidebar::ask_request(
                 &app,
                 "spage.memory.reset",
@@ -678,6 +684,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     st.on_row_toggle(|id, on| {
         if crate::settings_mcp::toggle(id.as_str(), on)
             || crate::settings_plugins::toggle(id.as_str(), on)
+            || crate::settings_plugin_options::toggle(id.as_str(), on)
         {
             return;
         }
@@ -705,7 +712,9 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         if crate::settings_mcp::choose(&app, id.as_str(), index) {
             return;
         }
-        if crate::settings_roles::choose(id.as_str(), index) {
+        if crate::settings_roles::choose(id.as_str(), index)
+            || crate::settings_plugin_options::choose(id.as_str(), index)
+        {
             return;
         }
         if id == "scheme" {
@@ -721,9 +730,12 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             }
         }
     });
-    st.on_row_text(|id, text| {
+    let weak = app.as_weak();
+    st.on_row_text(move |id, text| {
+        let Some(app) = weak.upgrade() else { return };
         let _ = crate::settings_mcp::text(id.as_str(), text.as_str())
-            || crate::settings_plugins::text(id.as_str(), text.as_str());
+            || crate::settings_plugins::text(id.as_str(), text.as_str())
+            || crate::settings_plugin_options::text(&app, id.as_str(), text.as_str());
     });
     let weak = app.as_weak();
     st.on_record(move |id, key, ctrl, shift, alt| {
@@ -784,6 +796,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         || crate::settings_roles::on_rpc(app, tag, result)
         || crate::settings_mcp::on_rpc(app, tag, result)
         || crate::settings_plugins::on_rpc(app, tag, result)
+        || crate::settings_plugin_options::on_rpc(app, tag, result)
     {
         return;
     }
@@ -922,7 +935,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
             set_rows(app, rows);
         }
         "spage.mcp" => set_rows(app, crate::settings_mcp::rows(v)),
-        "spage.plugins" => set_rows(app, crate::settings_plugins::rows(v)),
+        "spage.plugins" => set_rows(app, crate::settings_plugin_options::rows(v)),
         "spage.mcp.reload" => load(app, current as i32),
         "spage.skills" => {
             let mut rows = Vec::new();

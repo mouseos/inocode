@@ -1069,6 +1069,25 @@ pub const BUILTINS: &[Builtin] = &[
                 &[arg("plugin", Text)],
                 Now,
             ),
+            sub(
+                "settings",
+                "The settings an inocode plugin declares, with their values, as name@catalog.",
+                &[arg("plugin", Text)],
+                Now,
+            ),
+            sub(
+                "set",
+                "Set a setting of an inocode plugin, as name@catalog: the value is read as JSON \
+                 (null removes it), else as text.",
+                &[arg("plugin", Text), arg("key", Text), arg("value", Text)],
+                Now,
+            ),
+            sub(
+                "run",
+                "Run a command an inocode plugin declares, as name@catalog and the command's id.",
+                &[arg("plugin", Text), arg("command", Text)],
+                Now,
+            ),
         ],
         Some("list"),
     ),
@@ -1827,6 +1846,12 @@ fn builtin_entry(command: &'static Builtin) -> Value {
         "available": command.unavailable.is_none(),
         "reason": command.unavailable,
     })
+}
+
+/// A plugin setting's value as typed: JSON when it reads as JSON, else the
+/// text itself.
+fn setting_value(text: &str) -> Value {
+    serde_json::from_str(text).unwrap_or_else(|_| Value::String(text.to_string()))
 }
 
 /// The values of `args` in `text`, in order: each takes one word, the last
@@ -3036,6 +3061,21 @@ impl Core {
                 self.enable_plugin(value(0).unwrap_or_default(), sub == "enable")
                     .await?
             }
+            ("plugins", Some("settings")) => {
+                self.plugin_settings(value(0).unwrap_or_default()).await?
+            }
+            ("plugins", Some("set")) => {
+                self.set_plugin_setting(
+                    value(0).unwrap_or_default(),
+                    value(1).unwrap_or_default(),
+                    setting_value(value(2).unwrap_or_default()),
+                )
+                .await?
+            }
+            ("plugins", Some("run")) => {
+                self.run_plugin_command(value(0).unwrap_or_default(), value(1).unwrap_or_default())
+                    .await?
+            }
             ("plugins", _) => self.install_plugin(value(0).unwrap_or_default()).await?,
             ("skills", Some(sub)) => {
                 let named = value(0).unwrap_or_default().trim_start_matches('/');
@@ -4142,6 +4182,26 @@ mod tests {
         assert!(choose(delete, "").is_err());
         assert!(choose(delete, "confirm").is_ok());
         assert!(choose(builtin_named("plan").unwrap(), "extra").is_err());
+    }
+
+    #[test]
+    fn a_plugin_setting_is_set_with_json_or_text() {
+        let plugins = builtin_named("plugins").unwrap();
+        let (form, values) = choose(plugins, "set tool@x homePage about:blank").unwrap();
+        assert_eq!(form.sub, Some("set"));
+        assert_eq!(values, ["tool@x", "homePage", "about:blank"]);
+        assert!(choose(plugins, "set tool@x homePage").is_err());
+        let (form, values) = choose(plugins, "run tool@x tool.clearBrowsingData").unwrap();
+        assert_eq!((form.sub, values.len()), (Some("run"), 2));
+        assert_eq!(
+            choose(plugins, "settings tool@x").unwrap().0.sub,
+            Some("settings")
+        );
+        assert_eq!(setting_value("about:blank"), json!("about:blank"));
+        assert_eq!(setting_value("true"), json!(true));
+        assert_eq!(setting_value("[\"a.example\"]"), json!(["a.example"]));
+        assert_eq!(setting_value("null"), Value::Null);
+        assert_eq!(setting_value("two words"), json!("two words"));
     }
 
     #[test]

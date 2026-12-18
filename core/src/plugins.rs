@@ -1467,6 +1467,7 @@ impl Installed {
             ));
         }
         crate::plugin_host::check_providers(&manifest)?;
+        crate::plugin_host::check_settings(&manifest)?;
         if let Some(Value::Object(settings)) = manifest.get("settings") {
             if let Some((key, _)) = settings.iter().find(|(_, setting)| {
                 setting.get("sensitive") == Some(&Value::Bool(true))
