@@ -46,5 +46,6 @@
   - 一覧の各行は幅が足りないため、バッジのコロンの前（「CVP」）だけを出し、選択画面の幅を 552px から 600px に広げた（作業者の判断）。入力欄下のモデル名の横と推論の強さの下には全文を出す。
   - アカウント欄は、使用中の Claude アカウントにだけ出す。モデル一覧は使用中のアカウントで読むため、他のアカウントの CVP は分からない。一覧の行は副題の後ろ、詳細は「サイバー検証」の行。
   - 確認（本物のサーバー、画面写し）：Claude のスレッドで、一覧の Mythos 5.2・5.1、Sonnet 5.5・5、Opus 5.5・5 の行に「CVP」、入力欄下に「Claude Opus 5.5 中」と「CVP: Defense Access」、設定の Claude の画面のアカウント行の副題に「CVP: Defense Access」が出た。アカウントの詳細画面は撮っていない。
+- **Daybreak の対応モデルの表示（2026-12-19、ユーザーの指示）：** ユーザーが「Daybreakも同様に対応モデル出すべき」と言った（UNSUPPORTED_APPROVED、ユーザーの指示による）。ChatGPT が Daybreak のプログラムを返すモデルの一覧の行に「Daybreak」を出す。確認（本物のサーバー、画面写し）：GPT-6-Sol、GPT-6-Luna、GPT-5.6-Sol、GPT-5.6-Terra の行に出て、GPT-6.3-Astra などには出なかった。
   - このため GUI は、スレッドを開いたときにサーバーが覚えている Fast・Daybreak を読み込むようにした（`gui/src/events.rs` の `Event::Applied`）。
 - 本物のモデルには Fast・Daybreak のリクエストを送っていない。Claude の Fast は利用クレジットから請求されるため。GPT の Fast と Daybreak を ChatGPT が受け付けるかは未検証。

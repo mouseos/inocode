@@ -77,12 +77,14 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
                 logo: provider_logo(&m.provider).into(),
                 price: crate::models_enrich::price_label(enrich).into(),
                 rank: crate::models_enrich::rank_label(st, m).into(),
-                // The list is narrow: the badge's name before its colon ("CVP" of "CVP: Defense Access").
-                badge: enrich
-                    .and_then(|e| e.badge.split(':').next())
-                    .unwrap_or_default()
-                    .trim()
-                    .into(),
+                // The list is narrow: the badge's name before its colon ("CVP" of "CVP: Defense Access");
+                // a model ChatGPT offers a Daybreak program for is marked so.
+                badge: match enrich.and_then(|e| e.badge.split(':').next()).map(str::trim) {
+                    Some(name) if !name.is_empty() => name,
+                    _ if m.daybreak() => "Daybreak",
+                    _ => "",
+                }
+                .into(),
                 selected: on,
                 favorite: is_favorite(st, m),
                 more: false,
