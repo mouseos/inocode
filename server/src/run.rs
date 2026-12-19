@@ -124,10 +124,98 @@ pub(super) async fn run(
     if request.prompt.trim().is_empty() {
         return Err(invalid(format!("no instruction; {USAGE}")));
     }
+    let Server {
+        mut connection,
+        here: _here,
+    } = server(port, sandbox_flag).await?;
+    let thread = match request.thread {
+        Some(thread) => thread,
+        None => {
+            let project = match request.project.take() {
+                Some(project) => project,
+                None => std::env::current_dir()?,
+            };
+            let project = std::fs::canonicalize(&project).map_err(|error| {
+                io::Error::other(format!("the project folder {}: {error}", project.display()))
+            })?;
+            let project = plain_path(project);
+            let answer = call(
+                &mut connection,
+                1,
+                json!({"id": 1, "method": "thread/start",
+                       "params": {"project": project.to_string_lossy()}}),
+            )
+            .await?;
+            result(answer, "thread/start")?["thread_id"]
+                .as_i64()
+                .ok_or_else(|| io::Error::other("thread/start gave no thread"))?
+        }
+    };
+    let before = waiting_plugins(&mut connection).await;
+    tell_waiting(&before, &[]);
+    let ended = turn(&mut connection, thread, &request).await?;
+    // Servers that started during the turn may have found changed tools.
+    tell_waiting(&waiting_plugins(&mut connection).await, &before);
+    match ended {
+        Ended::Completed => Ok(()),
+        Ended::Stopped(why) => Err(io::Error::other(why)),
+    }
+}
+
+/// The plugins whose changed tools wait for the person to approve them
+/// again; none when the server cannot say.
+async fn waiting_plugins(connection: &mut Connection) -> Vec<Value> {
+    const WAITING: u64 = 3;
+    let request = json!({"id": WAITING, "method": "plugins/waiting", "params": {}});
+    call(connection, WAITING, request)
+        .await
+        .and_then(|answer| result(answer, "plugins/waiting"))
+        .ok()
+        .and_then(|result| result["plugins"].as_array().cloned())
+        .unwrap_or_default()
+}
+
+/// Tells the person, on stderr, of the waiting plugins not in `told`.
+fn tell_waiting(waiting: &[Value], told: &[Value]) {
+    for plugin in waiting.iter().filter(|plugin| !told.contains(plugin)) {
+        eprintln!("{}", waiting_notice(plugin));
+    }
+}
+
+fn waiting_notice(plugin: &Value) -> String {
+    let id = plugin["plugin"].as_str().unwrap_or_default();
+    let parts: Vec<String> = [("added", "追加"), ("removed", "削除"), ("changed", "変更")]
+        .iter()
+        .filter_map(|(key, label)| {
+            let names: Vec<&str> = plugin[*key]
+                .as_array()?
+                .iter()
+                .filter_map(Value::as_str)
+                .collect();
+            (!names.is_empty()).then(|| format!("{label}: {}", names.join(", ")))
+        })
+        .collect();
+    format!(
+        "{id} の道具が変わりました（{}）。承認するまで使いません。承認するには: \
+         inocode-server run \"/plugins approve {id}\"",
+        parts.join("、")
+    )
+}
+
+/// A connection to the server of this database, and, when none ran, the
+/// one started in this process for it (it stops when this is dropped).
+pub(super) struct Server {
+    pub(super) connection: Connection,
+    here: Option<(std::fs::File, tokio::sync::oneshot::Sender<()>)>,
+}
+
+/// Connects to the server that runs on this database, or starts one in this
+/// process when none does.
+pub(super) async fn server(port: u16, sandbox_flag: Option<bool>) -> io::Result<Server> {
     let folder = super::home_folder()?;
     std::fs::create_dir_all(&folder)?;
     let lock = super::try_lock_database(&folder.join("inocode.db.lock"))?;
-    let (port, token, _server) = match lock {
+    let (port, token, here) = match lock {
         // Another process serves this database: ask it.
         None => {
             let token =
@@ -141,34 +229,24 @@ pub(super) async fn run(
             (port, token, Some((lock, stop)))
         }
     };
-    let mut connection = connect(port, &token).await?;
-    let thread = match request.thread {
-        Some(thread) => thread,
-        None => {
-            let project = match request.project.take() {
-                Some(project) => project,
-                None => std::env::current_dir()?,
-            };
-            let project = std::fs::canonicalize(&project).map_err(|error| {
-                io::Error::other(format!("the project folder {}: {error}", project.display()))
-            })?;
-            let answer = call(
-                &mut connection,
-                1,
-                json!({"id": 1, "method": "thread/start",
-                       "params": {"project": project.to_string_lossy()}}),
-            )
-            .await?;
-            result(answer, "thread/start")?["thread_id"]
-                .as_i64()
-                .ok_or_else(|| io::Error::other("thread/start gave no thread"))?
-        }
-    };
-    let ended = turn(&mut connection, thread, &request).await?;
-    match ended {
-        Ended::Completed => Ok(()),
-        Ended::Stopped(why) => Err(io::Error::other(why)),
-    }
+    let connection = connect(port, &token).await?;
+    Ok(Server { connection, here })
+}
+
+/// `method` with `params` on `server`, as a request of its own.
+pub(super) async fn ask(
+    server: &mut Server,
+    id: u64,
+    method: &str,
+    params: Value,
+) -> io::Result<Value> {
+    let answer = call(
+        &mut server.connection,
+        id,
+        json!({"id": id, "method": method, "params": params}),
+    )
+    .await?;
+    result(answer, method)
 }
 
 /// Starts the server in this process on a loopback port of its own, with a
@@ -215,24 +293,50 @@ enum Ended {
     Stopped(String),
 }
 
+/// `path` without the `\\?\` prefix Windows' canonicalize puts before it, so the project has
+/// the name the GUI and the shells use for it (a shell started there shows the prefix too).
+fn plain_path(path: std::path::PathBuf) -> std::path::PathBuf {
+    let text = path.to_string_lossy();
+    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        return std::path::PathBuf::from(format!(r"\\{rest}"));
+    }
+    match text.strip_prefix(r"\\?\") {
+        Some(rest) if rest.as_bytes().get(1) == Some(&b':') => std::path::PathBuf::from(rest),
+        _ => path,
+    }
+}
+
 /// Runs the turn, declining every question put to the person, and writes
 /// its answer, or with `--json` its events, to standard output.
-async fn turn(connection: &mut Connection, thread: i64, request: &Request) -> io::Result<Ended> {
-    const TURN: u64 = 2;
+/// The request that runs the instruction: a slash command (`/notes`) as
+/// `command/run`, which answers at once or starts a turn, else `turn/start`.
+fn first_request(id: u64, thread: i64, request: &Request) -> Value {
+    let text = request.prompt.trim();
+    if text.starts_with('/') {
+        return json!({"id": id, "method": "command/run",
+                      "params": {"thread_id": thread, "text": text}});
+    }
     let mut params = json!({"thread_id": thread, "prompt": request.prompt});
     if let Some(mode) = &request.mode {
         params["mode"] = json!(mode);
     }
+    json!({"id": id, "method": "turn/start", "params": params})
+}
+
+async fn turn(connection: &mut Connection, thread: i64, request: &Request) -> io::Result<Ended> {
+    const TURN: u64 = 2;
+    let first = first_request(TURN, thread, request);
+    let method = first["method"].as_str().unwrap_or_default().to_string();
     connection
         .1
-        .write_json(
-            TURN,
-            &json!({"id": TURN, "method": "turn/start", "params": params}),
-        )
+        .write_json(TURN, &first)
         .await
         .map_err(io::Error::other)?;
     let mut answers = TURN;
     let mut last_answer = String::new();
+    // The output tokens and speed of the turn's latest request, and of the answer it wrote.
+    let mut pending_stats: Option<String> = None;
+    let mut last_stats: Option<String> = None;
     let mut stdout = io::stdout();
     loop {
         let (from, event): (u64, Value) =
@@ -247,15 +351,39 @@ async fn turn(connection: &mut Connection, thread: i64, request: &Request) -> io
         if let Some(error) = event.get("error").filter(|error| !error.is_null()) {
             if event.get("event").is_none() {
                 return Ok(Ended::Stopped(format!(
-                    "turn/start: {}",
+                    "{method}: {}",
                     error["message"].as_str().unwrap_or("failed")
                 )));
             }
         }
+        // A command that answers at once (`/notes`): its answer is the output.
+        if event.get("event").is_none() {
+            if let Some(answer) = event.get("result") {
+                if !request.json {
+                    writeln!(stdout, "{}", serde_json::to_string_pretty(answer)?)?;
+                }
+                return Ok(Ended::Completed);
+            }
+        }
         match event["event"].as_str().unwrap_or_default() {
+            "usage" => {
+                let tokens = &event["tokens"];
+                if tokens["purpose"] == "turn" {
+                    pending_stats = tokens["output"]
+                        .as_u64()
+                        .filter(|output| *output > 0)
+                        .map(|output| answer_stats(output, tokens["output_per_second"].as_f64()));
+                }
+            }
             "message" => {
-                if let Some(text) = assistant_text(&event["message"]["message"]["body"]) {
+                let body = &event["message"]["message"]["body"];
+                let stats = match body["role"] == "assistant" {
+                    true => pending_stats.take(),
+                    false => None,
+                };
+                if let Some(text) = assistant_text(body) {
                     last_answer = text;
+                    last_stats = stats;
                 }
             }
             "elicitation" => {
@@ -283,6 +411,9 @@ async fn turn(connection: &mut Connection, thread: i64, request: &Request) -> io
             "completed" => {
                 if !request.json {
                     writeln!(stdout, "{last_answer}")?;
+                    if let Some(stats) = &last_stats {
+                        eprintln!("({stats})");
+                    }
                     if let Some(questions) = event["questions"].as_array() {
                         for question in questions {
                             eprintln!("question left for the person: {question}");
@@ -305,6 +436,15 @@ async fn turn(connection: &mut Connection, thread: i64, request: &Request) -> io
     }
 }
 
+/// The line for one answer, as the GUI writes it under the answer: its output tokens and, when
+/// known, its speed.
+fn answer_stats(output: u64, per_second: Option<f64>) -> String {
+    match per_second.filter(|rate| *rate > 0.0) {
+        Some(rate) => format!("{output} トークン · {} tok/s", rate.round() as u64),
+        None => format!("{output} トークン"),
+    }
+}
+
 /// The text of an assistant message's body, if it has any.
 fn assistant_text(body: &Value) -> Option<String> {
     if body["role"] != "assistant" {
@@ -322,6 +462,16 @@ fn assistant_text(body: &Value) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_waiting_plugin_is_told_with_its_tools_and_the_command() {
+        let plugin = json!({"plugin": "web@cat", "added": ["clear", "save"], "removed": [], "changed": ["open"]});
+        assert_eq!(
+            waiting_notice(&plugin),
+            "web@cat の道具が変わりました（追加: clear, save、変更: open）。承認するまで使いません。\
+             承認するには: inocode-server run \"/plugins approve web@cat\""
+        );
+    }
 
     #[test]
     fn the_flags_and_the_instruction_are_read_in_any_order() {
@@ -342,6 +492,41 @@ mod tests {
         );
         assert!(parse(words(&["--mode", "yolo"])).is_err());
         assert!(parse(words(&["--thread"])).is_err());
+    }
+
+    #[test]
+    fn a_slash_command_is_run_as_a_command_and_anything_else_as_a_turn() {
+        let request = |prompt: &str| Request {
+            prompt: prompt.into(),
+            mode: Some("auto".into()),
+            ..Request::default()
+        };
+        let command = first_request(2, 7, &request(" /issues list"));
+        assert_eq!(command["method"], "command/run");
+        assert_eq!(
+            command["params"],
+            json!({"thread_id": 7, "text": "/issues list"})
+        );
+        let turn = first_request(2, 7, &request("fix the build"));
+        assert_eq!(turn["method"], "turn/start");
+        assert_eq!(
+            turn["params"],
+            json!({"thread_id": 7, "prompt": "fix the build", "mode": "auto"})
+        );
+    }
+
+    #[test]
+    fn a_canonical_windows_path_loses_its_prefix() {
+        use std::path::PathBuf;
+        assert_eq!(
+            plain_path(PathBuf::from(r"\\?\D:\work\inocode")),
+            PathBuf::from(r"D:\work\inocode")
+        );
+        assert_eq!(
+            plain_path(PathBuf::from(r"\\?\UNC\host\share\x")),
+            PathBuf::from(r"\\host\share\x")
+        );
+        assert_eq!(plain_path(PathBuf::from("/home/a")), PathBuf::from("/home/a"));
     }
 
     #[test]

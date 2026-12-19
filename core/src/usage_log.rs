@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use rusqlite::params;
+use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
 
 use crate::store::{store_error, SessionId, Store};
@@ -40,16 +40,17 @@ pub struct HourStats {
 }
 
 /// One logged request as read back.
-struct Row {
-    at: i64,
-    provider: String,
-    model: String,
-    input: Option<i64>,
-    output: Option<i64>,
-    cached: Option<i64>,
-    first_output_ms: Option<i64>,
-    duration_ms: i64,
-    outcome: String,
+pub(crate) struct Row {
+    pub at: i64,
+    pub session: Option<i64>,
+    pub provider: String,
+    pub model: String,
+    pub input: Option<i64>,
+    pub output: Option<i64>,
+    pub cached: Option<i64>,
+    pub first_output_ms: Option<i64>,
+    pub duration_ms: i64,
+    pub outcome: String,
 }
 
 impl Store {
@@ -112,34 +113,90 @@ impl Store {
         since_ms: u64,
         utc_offset_minutes: i64,
     ) -> Result<Vec<ModelStats>, ErrorInfo> {
-        let rows = self
-            .read(Duration::from_secs(30), move |db| {
-                let mut statement = db
-                    .prepare_cached(
-                        "SELECT at, provider, model, input, output, cached, first_output_ms,
-                                duration_ms, outcome
-                         FROM requests WHERE at >= ?1 ORDER BY at",
-                    )
-                    .map_err(store_error)?;
-                let rows = statement
-                    .query_map([since_ms as i64], |row| {
-                        Ok(Row {
-                            at: row.get(0)?,
-                            provider: row.get(1)?,
-                            model: row.get(2)?,
-                            input: row.get(3)?,
-                            output: row.get(4)?,
-                            cached: row.get(5)?,
-                            first_output_ms: row.get(6)?,
-                            duration_ms: row.get(7)?,
-                            outcome: row.get(8)?,
-                        })
-                    })
-                    .map_err(store_error)?;
-                rows.collect::<Result<Vec<_>, _>>().map_err(store_error)
-            })
-            .await?;
+        let rows = self.request_rows(since_ms as i64, None).await?;
         Ok(summarize(rows, utc_offset_minutes))
+    }
+
+    /// The requests since `since_ms`, of the thread `session` alone when
+    /// given, oldest first.
+    pub(crate) async fn request_rows(
+        &self,
+        since_ms: i64,
+        session: Option<SessionId>,
+    ) -> Result<Vec<Row>, ErrorInfo> {
+        self.read(Duration::from_secs(30), move |db| {
+            let mut statement = db
+                .prepare_cached(
+                    "SELECT at, session_id, provider, model, input, output, cached,
+                            first_output_ms, duration_ms, outcome
+                     FROM requests WHERE at >= ?1 AND (?2 IS NULL OR session_id = ?2)
+                     ORDER BY at",
+                )
+                .map_err(store_error)?;
+            let rows = statement
+                .query_map(params![since_ms, session.map(|session| session.0)], |row| {
+                    Ok(Row {
+                        at: row.get(0)?,
+                        session: row.get(1)?,
+                        provider: row.get(2)?,
+                        model: row.get(3)?,
+                        input: row.get(4)?,
+                        output: row.get(5)?,
+                        cached: row.get(6)?,
+                        first_output_ms: row.get(7)?,
+                        duration_ms: row.get(8)?,
+                        outcome: row.get(9)?,
+                    })
+                })
+                .map_err(store_error)?;
+            rows.collect::<Result<Vec<_>, _>>().map_err(store_error)
+        })
+        .await
+    }
+
+    /// The request that wrote each answer of `session` stored at the times
+    /// `created`: the latest request of a turn sent after the message before
+    /// the answer was stored and before the answer was (requests are not tied
+    /// to messages when logged; docs/evidence/answer-speed.md).
+    pub(crate) async fn answer_requests(
+        &self,
+        session: SessionId,
+        created: Vec<i64>,
+    ) -> Result<Vec<Option<Row>>, ErrorInfo> {
+        self.read(Duration::from_secs(30), move |db| {
+            let mut statement = db
+                .prepare_cached(
+                    "SELECT at, output, first_output_ms, duration_ms, outcome FROM requests
+                     WHERE session_id = ?1 AND purpose = 'turn' AND at < ?2
+                       AND at > (SELECT COALESCE(MAX(created), 0) FROM messages
+                                 WHERE session_id = ?1 AND created < ?2)
+                     ORDER BY at DESC LIMIT 1",
+                )
+                .map_err(store_error)?;
+            created
+                .into_iter()
+                .map(|created| {
+                    statement
+                        .query_row(params![session.0, created], |row| {
+                            Ok(Row {
+                                at: row.get(0)?,
+                                session: Some(session.0),
+                                provider: String::new(),
+                                model: String::new(),
+                                input: None,
+                                output: row.get(1)?,
+                                cached: None,
+                                first_output_ms: row.get(2)?,
+                                duration_ms: row.get(3)?,
+                                outcome: row.get(4)?,
+                            })
+                        })
+                        .optional()
+                        .map_err(store_error)
+                })
+                .collect()
+        })
+        .await
     }
 
     /// The median speed and wait for the first text of `model`'s completed
@@ -164,6 +221,7 @@ impl Store {
                     .query_map(params![model, since, SPEED_REQUESTS], |row| {
                         Ok(Row {
                             at: row.get(0)?,
+                            session: None,
                             provider: String::new(),
                             model: String::new(),
                             input: None,
@@ -189,7 +247,7 @@ impl Store {
 /// Requests a model's speed is measured over.
 const SPEED_REQUESTS: i64 = 500;
 
-fn summarize(rows: Vec<Row>, utc_offset_minutes: i64) -> Vec<ModelStats> {
+pub(crate) fn summarize(rows: Vec<Row>, utc_offset_minutes: i64) -> Vec<ModelStats> {
     let mut groups: BTreeMap<(String, String), Vec<Row>> = BTreeMap::new();
     for row in rows {
         groups
@@ -250,14 +308,14 @@ fn summarize(rows: Vec<Row>, utc_offset_minutes: i64) -> Vec<ModelStats> {
 
 /// The hour of the day of `at_ms` in the time zone `offset` minutes ahead
 /// of UTC.
-fn hour_of(at_ms: i64, offset_minutes: i64) -> u8 {
+pub(crate) fn hour_of(at_ms: i64, offset_minutes: i64) -> u8 {
     let minutes = at_ms.div_euclid(60_000) + offset_minutes;
     (minutes.div_euclid(60).rem_euclid(24)) as u8
 }
 
 /// Output tokens per second of one answer: over the time after its first
 /// text when that is known, else over the whole request.
-fn speed(row: &Row) -> Option<f64> {
+pub(crate) fn speed(row: &Row) -> Option<f64> {
     let output = row.output.filter(|output| *output > 0)? as f64;
     let generating = match row.first_output_ms {
         Some(first) if row.duration_ms > first => row.duration_ms - first,
@@ -266,7 +324,7 @@ fn speed(row: &Row) -> Option<f64> {
     (generating > 0).then(|| output / (generating as f64 / 1000.0))
 }
 
-fn median_speed(rows: &[&Row]) -> Option<f64> {
+pub(crate) fn median_speed(rows: &[&Row]) -> Option<f64> {
     let mut speeds: Vec<f64> = rows.iter().filter_map(|row| speed(row)).collect();
     if speeds.is_empty() {
         return None;
@@ -314,6 +372,63 @@ mod tests {
             duration_ms: duration,
             outcome: "completed",
         }
+    }
+
+    #[tokio::test]
+    async fn each_answer_finds_the_request_that_wrote_it() {
+        use crate::conversation::{AssistantPart, Body, Message, Origin, Speaker, StopReason};
+        let said = |id: &str, person: bool| Message {
+            id: id.into(),
+            body: match person {
+                true => Body::User {
+                    from: Speaker::Person,
+                    parts: vec![id.into()],
+                    images: Vec::new(),
+                },
+                false => Body::Assistant {
+                    origin: Origin {
+                        format: crate::ProviderKind::Anthropic,
+                        model: "m".into(),
+                    },
+                    stop: StopReason::Completed,
+                    parts: vec![AssistantPart::Text { text: id.into() }],
+                },
+            },
+        };
+        let pause = || tokio::time::sleep(std::time::Duration::from_millis(20));
+        let dir = tempfile::tempdir().expect("dir");
+        let store = Store::open(dir.path().join("inocode.db"))
+            .await
+            .expect("store");
+        let session = store.start_session(None, "t").await.expect("session");
+        store.append(session, vec![said("hi", true)]).await.expect("q");
+        pause().await;
+        let sent = crate::store::now() as u64;
+        // A failed try, then the request that answered: the latest one counts.
+        let mut failed = record("m", sent, 0, None, 10);
+        failed.outcome = "failed";
+        store
+            .log_requests(session, &[failed, record("m", sent + 1, 100, Some(500), 1_500)])
+            .await
+            .expect("log");
+        pause().await;
+        store.append(session, vec![said("answer", false)]).await.expect("a");
+        pause().await;
+        // An answer with no logged request since the message before it.
+        store.append(session, vec![said("again", true)]).await.expect("q2");
+        pause().await;
+        store.append(session, vec![said("unlogged", false)]).await.expect("a2");
+
+        let page = store.page(session, None, 10).await.expect("page");
+        let created: Vec<i64> = page.iter().map(|stored| stored.created).collect();
+        let found = store
+            .answer_requests(session, vec![created[1], created[3]])
+            .await
+            .expect("found");
+        let first = found[0].as_ref().expect("the answer's request");
+        assert_eq!(first.output, Some(100));
+        assert_eq!(speed(first), Some(100.0));
+        assert!(found[1].is_none());
     }
 
     #[tokio::test]

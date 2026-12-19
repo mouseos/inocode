@@ -258,6 +258,8 @@ pub(crate) struct Quota {
     pub plan: Option<String>,
     /// The ChatGPT credits and when they were read.
     pub credits: Option<(crate::usage::Credits, u64)>,
+    /// The ChatGPT rate-limit reset credits that can be spent.
+    pub reset_credits: Option<i64>,
     pub updated_ms: u64,
 }
 
@@ -286,6 +288,9 @@ impl Quota {
         }
         if newer.credits.is_some() {
             self.credits = newer.credits.clone();
+        }
+        if newer.reset_credits.is_some() {
+            self.reset_credits = newer.reset_credits;
         }
         if newer.weekly.is_some() {
             self.weekly = newer.weekly;
@@ -320,8 +325,8 @@ impl Quota {
     /// The short window alone is no measure of the account; with no long
     /// window known the score is unknown, unless the short one is spent.
     pub(crate) fn score(&self, now: u64) -> f64 {
-        let long: Vec<f64> = [self.weekly, self.monthly].into_iter().flatten().collect();
-        if long.is_empty() {
+        let long = [self.weekly, self.monthly];
+        if long.iter().all(Option::is_none) {
             return if self.short_spent(now) {
                 EXHAUSTED
             } else {
@@ -329,7 +334,7 @@ impl Quota {
             };
         }
         let short = self.short.filter(|_| !self.short_elapsed(now));
-        long.into_iter().chain(short).fold(0.0, f64::max)
+        long.into_iter().flatten().chain(short).fold(0.0, f64::max)
     }
 
     /// The soonest future reset of the short and weekly windows.
@@ -399,6 +404,7 @@ impl Quota {
             "monthly_resets_at": self.monthly_reset_ms,
             "families": self.families,
             "plan": self.plan,
+            "reset_credits": self.reset_credits,
             "updated": self.updated_ms,
         })
     }
@@ -553,7 +559,13 @@ pub(crate) fn anthropic_headers(header: Header<'_>, now: u64) -> Option<Quota> {
 }
 
 fn family_rejected(header: Header<'_>) -> bool {
-    header("anthropic-ratelimit-unified-7d_oi-status").is_some_and(|s| s.trim() == "rejected")
+    window_rejected(header, "7d_oi")
+}
+
+/// Whether the Anthropic unified `window` reports itself rejected.
+fn window_rejected(header: Header<'_>, window: &str) -> bool {
+    header(&format!("anthropic-ratelimit-unified-{window}-status"))
+        .is_some_and(|status| status.trim() == "rejected")
 }
 
 /// How an Anthropic 429 limits the account (reference `classifyAnthropic429`):
@@ -561,12 +573,8 @@ fn family_rejected(header: Header<'_>) -> bool {
 /// rejected `7d_oi` window the Fable family's, a `Retry-After` or an
 /// allowed unified status a short pause of the account, else unknown.
 pub(crate) fn anthropic_429(header: Header<'_>, now: u64) -> Refusal {
-    let rejected = |window: &str| {
-        header(&format!("anthropic-ratelimit-unified-{window}-status"))
-            .is_some_and(|status| status.trim() == "rejected")
-    };
     let unified = header("anthropic-ratelimit-unified-status");
-    if rejected("5h") || rejected("7d") {
+    if window_rejected(header, "5h") || window_rejected(header, "7d") {
         Refusal::Shared
     } else if family_rejected(header) {
         Refusal::Family
@@ -719,6 +727,7 @@ pub(crate) fn usage_quota(usage: &crate::Usage, now: u64) -> Option<Quota> {
     }
     quota.plan = usage.plan.clone().filter(|plan| !plan.trim().is_empty());
     quota.credits = usage.credits.clone().map(|credits| (credits, now));
+    quota.reset_credits = usage.reset_credits;
     (!quota.is_empty() || quota.plan.is_some()).then_some(quota)
 }
 
@@ -730,13 +739,9 @@ pub(crate) fn refusal_resets(header: Header<'_>) -> Vec<u64> {
         .filter_map(|window| header(&format!("x-codex-{window}-reset-at")))
         .filter_map(|value| reset_ms(&value))
         .collect();
-    let rejected = |window: &str| {
-        header(&format!("anthropic-ratelimit-unified-{window}-status"))
-            .is_some_and(|status| status.trim() == "rejected")
-    };
     let mut any = false;
     for window in ["5h", "7d"] {
-        if rejected(window) {
+        if window_rejected(header, window) {
             any = true;
             resets.extend(
                 header(&format!("anthropic-ratelimit-unified-{window}-reset"))
@@ -1311,6 +1316,8 @@ struct Inner {
     /// The thread each forked thread was made from.
     parents: HashMap<i64, i64>,
     hosts: HashMap<String, Host>,
+    /// The windows last kept for the stats of each provider's account.
+    seen: HashMap<Key, (Option<f64>, Option<f64>)>,
 }
 
 /// Pick the highest priority tier that still has an account with headroom;
@@ -1559,12 +1566,9 @@ impl Inner {
             })
             .map(|member| member.id.clone())
             .collect();
-        let fit: Vec<String> = ids
-            .iter()
-            .filter(|id| !self.model_unfit(ctx, id))
-            .cloned()
-            .collect();
-        let ids = if fit.is_empty() { ids } else { fit };
+        let (fit, unfit): (Vec<String>, Vec<String>) =
+            ids.into_iter().partition(|id| !self.model_unfit(ctx, id));
+        let ids = if fit.is_empty() { unfit } else { fit };
         priority_tier(
             ids,
             |id| ctx.priority(id),
@@ -2905,6 +2909,38 @@ impl Pool {
         self.persist(writes).await;
     }
 
+    /// Keeps the short and weekly windows `quota` shows of `provider`'s
+    /// `account` for the stats, when they changed (docs/evidence/stats.md).
+    pub(crate) fn keep_for_stats(&self, provider: &str, account: &str, quota: &Quota) {
+        let Some(store) = self.store.clone() else {
+            return;
+        };
+        if quota.short.is_none() && quota.weekly.is_none() {
+            return;
+        }
+        let windows = (quota.short, quota.weekly);
+        if self.lock().seen.insert(key(provider, account), windows) == Some(windows) {
+            return;
+        }
+        let snapshot = crate::stats::Snapshot {
+            at: now_ms() as i64,
+            provider: provider.to_string(),
+            account: account.to_string(),
+            short: quota.short,
+            short_reset: quota.short_reset_ms.map(|reset| reset as i64),
+            weekly: quota.weekly,
+            weekly_reset: quota.weekly_reset_ms.map(|reset| reset as i64),
+        };
+        tokio::spawn(async move {
+            if let Err(error) = store.record_snapshot(snapshot).await {
+                eprintln!(
+                    "inocode: the usage windows were not kept: {}",
+                    error.message
+                );
+            }
+        });
+    }
+
     /// Takes in usage windows read from a response or the usage endpoint.
     pub(crate) fn observe(&self, kind: &str, account: &str, quota: Quota) {
         let mut inner = self.lock();
@@ -3060,16 +3096,16 @@ impl Pool {
             .iter()
             .map(|account| {
                 let id = account.id.as_str();
+                let slot = key(ctx.kind, id);
                 let health = inner.health(ctx, id);
-                let quota = inner.quota.get(&key(ctx.kind, id));
+                let quota = inner.quota.get(&slot);
                 let score = inner.score(ctx, id);
                 let active = |time: Option<u64>| time.filter(|time| *time > ctx.now);
                 let scoped: serde_json::Map<String, Value> = inner
                     .scoped
                     .iter()
                     .filter(|((owner, _), refusal)| {
-                        *owner == key(ctx.kind, id)
-                            && refusal.until.max(refusal.avoid_until) > ctx.now
+                        *owner == slot && refusal.until.max(refusal.avoid_until) > ctx.now
                     })
                     .map(|((_, scope), refusal)| {
                         (
@@ -3086,7 +3122,7 @@ impl Pool {
                 let denied: Vec<&String> = inner
                     .denials
                     .iter()
-                    .filter(|((owner, _), until)| *owner == key(ctx.kind, id) && **until > ctx.now)
+                    .filter(|((owner, _), until)| *owner == slot && **until > ctx.now)
                     .map(|((_, model), _)| model)
                     .collect();
                 json!({
@@ -3188,6 +3224,7 @@ impl Route {
             .into_iter()
             .flatten()
         {
+            self.pool.keep_for_stats(&self.provider, account, &quota);
             self.pool.observe(&self.kind, account, quota);
         }
     }
@@ -3981,6 +4018,7 @@ mod tests {
             ],
             theos: None,
             credits: None,
+            reset_credits: None,
         };
         let quota = usage_quota(&usage, NOW).unwrap();
         assert_eq!(
@@ -3995,6 +4033,7 @@ mod tests {
             ],
             theos: None,
             credits: None,
+            reset_credits: None,
         };
         let quota = usage_quota(&usage, NOW).unwrap();
         assert_eq!((quota.short, quota.weekly), (Some(3.0), Some(8.0)));

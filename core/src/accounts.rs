@@ -376,7 +376,7 @@ impl Core {
             .filter(|account| !configured.kind.uses_api_key() || account.has_key)
             .map(pool::Member::of)
             .collect();
-        let model = configured.default_model();
+        let model = configured.default_model().unwrap_or("");
         self.pool
             .peek(&route.ctx(&members, model, pool::now_ms()))
             .await
@@ -461,6 +461,48 @@ impl Core {
                 .map_err(|error| ErrorInfo::new("settings_invalid", error))?;
         }
         Ok(json!({ "removed": account, "kind": target.kind.name() }))
+    }
+
+    /// Signs out of the account `account` names of the settings' provider
+    /// `provider`, or of the one its requests use now: removes it as
+    /// `accounts/remove` does.
+    pub(crate) async fn logout(
+        &self,
+        provider: &str,
+        account: Option<&str>,
+    ) -> Result<Value, ErrorInfo> {
+        let account = match account {
+            Some(account) => account.to_string(),
+            None => self.accounts_list(&json!({ "provider": provider })).await?["accounts"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|account| account["active"] == true)
+                .and_then(|account| account["id"].as_str())
+                .map(str::to_string)
+                .ok_or_else(|| {
+                    ErrorInfo::new(
+                        "invalid_params",
+                        format!(
+                            "{provider} uses no single account; name the account to sign out of"
+                        ),
+                    )
+                })?,
+        };
+        self.remove_account(&json!({ "provider": provider, "account": account }))
+            .await
+    }
+
+    /// `account/logout`: signs out of the account the default provider's
+    /// requests use now.
+    pub async fn account_logout(&self) -> Result<Value, ErrorInfo> {
+        let provider = self.settings().await?.default.provider.ok_or_else(|| {
+            ErrorInfo::new(
+                "provider_unconfigured",
+                "no default provider is set; sign out with accounts/remove",
+            )
+        })?;
+        self.logout(&provider, None).await
     }
 
     /// `accounts/add_key {provider, key, alias?}`: stores another API key of
@@ -691,7 +733,11 @@ impl Core {
                 .filter(|account| !configured.kind.uses_api_key() || account.has_key)
                 .collect();
             let members: Vec<pool::Member> = accounts.iter().map(pool::Member::of).collect();
-            let ctx = route.ctx(&members, configured.default_model(), pool::now_ms());
+            let ctx = route.ctx(
+                &members,
+                configured.default_model().unwrap_or(""),
+                pool::now_ms(),
+            );
             providers.push(self.pool.status(&ctx, &accounts, &route.host).await);
         }
         Ok(json!({ "providers": providers }))

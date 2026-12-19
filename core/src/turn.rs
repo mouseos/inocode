@@ -24,7 +24,7 @@ const RULES_FILE: &str = "AGENTS.md";
 /// Bytes of it given to the model (Codex `DEFAULT_PROJECT_DOC_MAX_BYTES`).
 const RULES_MAX_BYTES: usize = 32 * 1024;
 /// Identical failures of one call after which its result carries a warning.
-const REPEAT_WARNING: u32 = 3;
+pub(crate) const REPEAT_WARNING: u32 = 3;
 /// Characters of a must rule's own words given with a call it blocked.
 const BLOCKED_WORDS_CHARS: usize = 400;
 /// Answers cut at the output limit in a row that are each followed by a
@@ -103,6 +103,10 @@ pub enum TurnEvent {
     /// The model refused the turn: who refused, who answers it and whether
     /// the thread stays on that model (docs/evidence/refusal-fallback.md).
     Refused(serde_json::Value),
+    /// The reviewer refused a call: `{threadId, reviewId, review: {status,
+    /// rationale}, action: {tool, arguments}}`; the person may allow it
+    /// after all by its `reviewId` (docs/evidence/gui-thread-features.md).
+    ReviewDenied(serde_json::Value),
 }
 
 /// Why a turn ended.
@@ -228,6 +232,14 @@ impl TurnUsage {
         self.records.push(stream.record(purpose));
     }
 
+    /// Adds the requests and tokens of `other`, not its records.
+    fn add_totals(&mut self, other: &TurnUsage) {
+        self.requests += other.requests;
+        self.input += other.input;
+        self.output += other.output;
+        self.cached += other.cached;
+    }
+
     pub(crate) fn add(&mut self, usage: Option<TokenUsage>) {
         self.requests += 1;
         if let Some(usage) = usage {
@@ -323,6 +335,33 @@ enum Heard {
     Answer(serde_json::Value),
 }
 
+/// Characters of a stopped call's target the guard notice shows.
+const GUARDED_TARGET_CHARS: usize = 200;
+
+/// What a call a rule stopped was aimed at, for the person: its command,
+/// path or URL when it names one, else its arguments.
+fn guarded_target(arguments: &str) -> String {
+    let parsed: serde_json::Value = serde_json::from_str(arguments).unwrap_or_default();
+    let named = ["command", "cmd", "path", "file_path", "url"]
+        .iter()
+        .find_map(|field| match &parsed[*field] {
+            serde_json::Value::String(text) => Some(text.clone()),
+            serde_json::Value::Array(words) => Some(
+                words
+                    .iter()
+                    .filter_map(serde_json::Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            ),
+            _ => None,
+        });
+    named
+        .unwrap_or_else(|| arguments.to_string())
+        .chars()
+        .take(GUARDED_TARGET_CHARS)
+        .collect()
+}
+
 /// Whether plan mode refuses the call: it changes files, installs, hands
 /// work on, or captures pictures or sound.
 fn plan_refuses(name: &str, arguments: &str) -> bool {
@@ -354,6 +393,12 @@ fn plan_asks(name: &str, arguments: &str) -> bool {
 struct Need {
     reason: String,
     person: bool,
+}
+
+/// The arguments of a call as hooks are given them: their JSON value, or
+/// the text when it is not JSON.
+fn hook_input(arguments: &str) -> serde_json::Value {
+    serde_json::from_str(arguments).unwrap_or_else(|_| serde_json::json!(arguments))
 }
 
 /// Whether the arguments of a call are the ones the person approved: the
@@ -401,6 +446,12 @@ pub struct Models {
     /// The turns refused one after another after which the thread stays
     /// on the model that answered.
     pub stay_after: u32,
+    /// The settings screen's switches and values, read once for the turn.
+    pub tuning: crate::flags::Tuning,
+    /// Where the files `edit`, `edits` and `write` change are kept before
+    /// they change; `None` for a thread without a project and for a
+    /// member's run.
+    pub file_history: Option<std::sync::Arc<crate::snapshot::FileHistory>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -513,11 +564,7 @@ async fn quote(store: &Store, session: SessionId, seq: i64) -> Result<Body, Erro
             "\nIf an answer holds for later work in this project too, propose it with lesson.",
         );
     }
-    Ok(Body::User {
-        from: Speaker::Harness(REPLY_KIND.to_string()),
-        parts: vec![note],
-        images: Vec::new(),
-    })
+    Ok(harness_note(REPLY_KIND, note))
 }
 
 /// Unfinished issues shown when a thread starts, most urgent first.
@@ -549,15 +596,14 @@ async fn open_issues(store: &Store, project: Option<ProjectId>) -> Result<Option
             )
         })
         .collect();
-    Ok(Some(Body::User {
-        from: Speaker::Harness(ISSUES_KIND.to_string()),
-        parts: vec![format!(
+    Ok(Some(harness_note(
+        ISSUES_KIND,
+        format!(
             "Unfinished local issues of this project, most urgent first (the issue tool \
              shows more):\n{}",
             lines.join("\n")
-        )],
-        images: Vec::new(),
-    }))
+        ),
+    )))
 }
 
 /// After a step, the turn goes on or ends with this.
@@ -800,6 +846,11 @@ the format asked for, after the person approves; transcribe turns speech in an a
 file into text through the person's Claude or ChatGPT sign-in, or Google's speech \
 service.\n\
 - exit_plan, offered only in plan mode, presents your plan to the person for approval.\n\
+- delegate, review and debate, offered when the project allows members (other models), \
+work with them: delegate hands a task to a member, review has a member check work, and \
+debate works out a design with a member of another vendor.\n\
+- goal, offered only under a goal, claims that the goal is achieved or cannot be.\n\
+- title proposes a new title for this thread.\n\
 - Tools named mcp__<server>__<tool> come from the MCP servers the person set up.\n\
 - plugin_search finds plugins in the Claude Code and Codex catalogs; plugin_install \
 installs one after the person approves.";
@@ -874,6 +925,8 @@ struct Thread<'a> {
     project: Option<ProjectId>,
     /// The project folder, where commands run.
     folder: Option<PathBuf>,
+    /// Where the files the model changes are kept before they change.
+    file_history: Option<std::sync::Arc<crate::snapshot::FileHistory>>,
     rules: Option<String>,
     cancel: watch::Receiver<bool>,
     /// What is sent, and the stored position of each message in it.
@@ -972,6 +1025,8 @@ struct Thread<'a> {
     hook_stop: Option<String>,
     /// A `Stop` hook already had the turn go on.
     stop_hook_active: bool,
+    /// See [`Models::tuning`].
+    tuning: crate::flags::Tuning,
     /// See [`UsageReport::context_used`].
     context_used: Option<u64>,
 }
@@ -1288,7 +1343,7 @@ impl Thread<'_> {
             .ok()
             .and_then(|settings| crate::settings::Settings::from_value(&settings).ok())
             .is_none_or(|settings| settings.compaction.auto != Some(false));
-        if !auto {
+        if !auto || self.compaction_breaker_tripped().await {
             return Ok(Some(state));
         }
         self.hook(
@@ -1301,6 +1356,15 @@ impl Thread<'_> {
         let compacted = self.compact_due(llm, tools, input, window, usage).await;
         let seq = compacted.as_ref().ok().copied().flatten();
         let _ = self.events.send(TurnEvent::CompactionEnded { seq }).await;
+        crate::team::compaction_event(
+            self.store,
+            self.session,
+            compacted.is_ok(),
+            true,
+            "context window",
+            self.tuning.metrics,
+        )
+        .await;
         self.hook(
             "PostCompact",
             Some("auto"),
@@ -1391,13 +1455,18 @@ impl Thread<'_> {
         let promises = crate::promise::render(self.store, self.session, latest).await?;
         let jobs = shell::render_jobs(&self.store.files_folder().join("logs"), self.session);
         let language = self.language.as_deref().map(crate::language::instruction);
+        let data = crate::plugins::data_folder(self.store);
         let own = crate::plugins::own_skills(&crate::plugins::Folders::of(
             "skills",
-            &crate::plugins::data_folder(self.store),
+            &data,
             crate::plugins::home().as_deref(),
             self.folder.as_deref(),
         ));
-        let skills = crate::plugins::render_skills(&crate::plugins::folder(self.store), &own);
+        let skills = crate::plugins::render_skills(
+            &crate::plugins::folder(self.store),
+            &own,
+            &crate::plugins::skills_off(&data),
+        );
         let mcp = crate::mcp::render_problems(self.store, self.folder.as_deref()).await;
         let goal = self
             .goal
@@ -1463,8 +1532,7 @@ impl Thread<'_> {
                 true,
             );
         }
-        let tool_input = serde_json::from_str::<serde_json::Value>(arguments)
-            .unwrap_or_else(|_| serde_json::json!(arguments));
+        let tool_input = hook_input(arguments);
         let before = self
             .hook(
                 "PreToolUse",
@@ -1509,8 +1577,7 @@ impl Thread<'_> {
             )
             .await;
         }
-        let tool_input = serde_json::from_str::<serde_json::Value>(arguments)
-            .unwrap_or_else(|_| serde_json::json!(arguments));
+        let tool_input = hook_input(arguments);
         let (event, input) = match is_error {
             false => (
                 "PostToolUse",
@@ -1539,6 +1606,17 @@ impl Thread<'_> {
         (text, is_error)
     }
 
+    /// Whether automatic compaction stops: the thread's failed compactions
+    /// in a row reached the settings' limit. The count is read from the
+    /// team screen's events, so without them (`metrics.enabled` off) it
+    /// never trips.
+    async fn compaction_breaker_tripped(&self) -> bool {
+        let limit = self.tuning.compaction_failures;
+        limit > 0
+            && self.tuning.metrics
+            && crate::team::compaction_failures(self.store, self.session).await >= limit
+    }
+
     /// [`Self::answer`] once the hooks before the call let it run.
     #[allow(clippy::too_many_arguments)]
     async fn answer_checked(
@@ -1550,7 +1628,15 @@ impl Thread<'_> {
         arguments: &str,
         usage: &mut TurnUsage,
     ) -> Answer {
-        let decision = match self.store.check(self.project, name, arguments, None).await {
+        let checked = match self.tuning.guard {
+            true => {
+                self.store
+                    .check_in(self.project, Some(self.session), name, arguments, None)
+                    .await
+            }
+            false => Ok(Decision::Allow),
+        };
+        let decision = match checked {
             Ok(decision) => decision,
             Err(error) => {
                 return (
@@ -1562,7 +1648,18 @@ impl Thread<'_> {
         let mut asked_rules = Vec::new();
         match decision {
             Decision::Allow => {}
-            Decision::Block(rules) => return (self.blocked_answer(&rules).await, true),
+            Decision::Block(rules) => {
+                crate::team::guard_fired(
+                    self.store,
+                    self.session,
+                    call_id,
+                    name,
+                    &guarded_target(arguments),
+                    &rules,
+                )
+                .await;
+                return (self.blocked_answer(&rules).await, true);
+            }
             Decision::Ask(rules) => asked_rules = rules,
         }
         if self.plan && plan_refuses(name, arguments) {
@@ -1603,9 +1700,11 @@ impl Thread<'_> {
             cancel: self.cancel.clone(),
             sandboxed: self.sandboxed(),
             seq: self.next_seq,
+            history: self.file_history.as_deref(),
             events: Some(&self.events),
             call_id: Some(call_id),
             shown: &self.shown,
+            tuning: self.tuning,
             sampling: Some(crate::mcp::Sampling {
                 model: llm,
                 usage: &sampled,
@@ -1652,10 +1751,7 @@ impl Thread<'_> {
         let sampled = sampled
             .into_inner()
             .unwrap_or_else(|error| error.into_inner());
-        usage.requests += sampled.requests;
-        usage.input += sampled.input;
-        usage.output += sampled.output;
-        usage.cached += sampled.cached;
+        usage.add_totals(&sampled);
         usage.records.extend(sampled.records);
         answer
     }
@@ -1809,6 +1905,7 @@ impl Thread<'_> {
                 crate::review::Verdict::Deny(why) => {
                     self.denials.0 += 1;
                     self.denials.1 += 1;
+                    self.keep_denial(name, arguments, &why).await;
                     Some((
                         format!(
                             "Denied by the reviewer: {why}. It was not run. Do not retry it or \
@@ -1825,6 +1922,34 @@ impl Thread<'_> {
             };
         }
         self.ask_person(name, arguments, asked_rules, reason).await
+    }
+
+    /// Keeps a call the reviewer refused, so the person can allow it after
+    /// all, and tells the screens (docs/evidence/gui-thread-features.md).
+    async fn keep_denial(&mut self, name: &str, arguments: &str, why: &str) {
+        match self
+            .store
+            .add_denial(self.session, name, arguments, why)
+            .await
+        {
+            Ok(id) => {
+                let arguments = serde_json::from_str(arguments)
+                    .unwrap_or_else(|_| serde_json::Value::String(arguments.to_string()));
+                let _ = self
+                    .events
+                    .send(TurnEvent::ReviewDenied(serde_json::json!({
+                        "threadId": self.session.0.to_string(),
+                        "reviewId": id.to_string(),
+                        "review": {"status": "denied", "rationale": why},
+                        "action": {"tool": name, "arguments": arguments},
+                    })))
+                    .await;
+            }
+            Err(error) => self.warnings.push(format!(
+                "the call the reviewer refused was not kept for the person to allow: {}",
+                error.message
+            )),
+        }
     }
 
     /// Whether the person allowed calls of `name` with these arguments
@@ -1955,8 +2080,7 @@ impl Thread<'_> {
         rules: Vec<NoteId>,
         reason: String,
     ) -> Option<Answer> {
-        let tool_input = serde_json::from_str::<serde_json::Value>(arguments)
-            .unwrap_or_else(|_| serde_json::json!(arguments));
+        let tool_input = hook_input(arguments);
         let decided = self
             .hook(
                 "PermissionRequest",
@@ -2158,6 +2282,11 @@ impl Thread<'_> {
         cancel: &mut watch::Receiver<bool>,
         usage: &mut TurnUsage,
     ) -> Result<(), ErrorInfo> {
+        let sign = match &call {
+            crate::colleague::Call::Colleague(sign) | crate::colleague::Call::Person(sign) => sign,
+        };
+        crate::team::advisor_event(self.store, self.session, sign.event(), self.tuning.metrics)
+            .await;
         match call {
             crate::colleague::Call::Colleague(sign) => {
                 let from = self.advised_from.min(self.conversation.messages.len());
@@ -2199,11 +2328,19 @@ impl Thread<'_> {
         };
         match crate::colleague::advise(&colleague, asked, cancel, usage).await {
             Ok((message, advice)) => {
+                let event = serde_json::json!({
+                    "kind": "advice", "model": colleague.model(), "text": advice,
+                });
+                crate::team::advisor_event(self.store, self.session, event, self.tuning.metrics)
+                    .await;
                 self.record(vec![message]).await?;
                 self.advised_from = self.conversation.messages.len();
                 Ok(Some(advice))
             }
             Err(error) => {
+                let event = serde_json::json!({ "kind": "error", "text": error });
+                crate::team::advisor_event(self.store, self.session, event, self.tuning.metrics)
+                    .await;
                 self.warnings
                     .push(format!("the colleague could not be asked: {error}"));
                 Ok(None)
@@ -2225,12 +2362,8 @@ impl Thread<'_> {
              later message. Go on with work that does not depend on it; if none is left, end \
              your answer and say what you are waiting for."
         );
-        self.record(vec![Body::User {
-            from: Speaker::Harness(ESCALATION_KIND.to_string()),
-            parts: vec![note],
-            images: Vec::new(),
-        }])
-        .await?;
+        self.record(vec![harness_note(ESCALATION_KIND, note)])
+            .await?;
         let options: Vec<serde_json::Value> = options
             .iter()
             .map(|label| serde_json::json!({ "label": label }))
@@ -2272,7 +2405,10 @@ impl Thread<'_> {
         let since = events
             .iter()
             .rposition(|event| {
-                ["in_progress", "advised", "escalated"].contains(&event.event.as_str())
+                matches!(
+                    event.event.as_str(),
+                    "in_progress" | "advised" | "escalated"
+                )
             })
             .map_or(0, |index| index + 1);
         let unfinished: Vec<String> = events[since..]
@@ -2412,10 +2548,11 @@ impl Thread<'_> {
 
     /// What hooks said for the model, as a message of the harness.
     fn hook_note(event: &str, context: &[String]) -> Option<Body> {
-        (!context.is_empty()).then(|| Body::User {
-            from: Speaker::Harness(HOOK_KIND.to_string()),
-            parts: vec![format!("A {event} hook adds:\n{}", context.join("\n\n"))],
-            images: Vec::new(),
+        (!context.is_empty()).then(|| {
+            harness_note(
+                HOOK_KIND,
+                format!("A {event} hook adds:\n{}", context.join("\n\n")),
+            )
         })
     }
 
@@ -2523,12 +2660,8 @@ impl Thread<'_> {
         self.goal_mark = usage.input + usage.output;
         crate::goal::save(self.store, self.session, &goal).await?;
         self.goal = Some(goal);
-        self.record(vec![Body::User {
-            from: Speaker::Harness(crate::goal::GOAL_KIND.to_string()),
-            parts: vec![text],
-            images: Vec::new(),
-        }])
-        .await?;
+        self.record(vec![harness_note(crate::goal::GOAL_KIND, text)])
+            .await?;
         Ok(true)
     }
 
@@ -2545,8 +2678,9 @@ impl Thread<'_> {
             .seqs
             .iter()
             .copied()
-            .zip(self.conversation.messages.iter().cloned())
+            .zip(&self.conversation.messages)
             .filter(|(seq, _)| *seq >= goal.from_seq)
+            .map(|(seq, message)| (seq, message.clone()))
             .collect();
         let checker = self.checker.clone();
         let context = agent_tools::Context {
@@ -2558,9 +2692,11 @@ impl Thread<'_> {
             cancel: self.cancel.clone(),
             sandboxed: self.sandboxed(),
             seq: self.next_seq,
+            history: None,
             events: None,
             call_id: None,
             shown: &self.shown,
+            tuning: self.tuning,
             sampling: None,
         };
         let checked = crate::goal::check(
@@ -2578,15 +2714,12 @@ impl Thread<'_> {
             Some(now) if now.is_active() && now.same_goal(&goal) => goal = now,
             current => {
                 self.goal = current;
-                self.record(vec![Body::User {
-                    from: Speaker::Harness(crate::goal::GOAL_KIND.to_string()),
-                    parts: vec![
-                        "The goal was stopped or replaced while it was checked; the check's \
+                self.record(vec![harness_note(
+                    crate::goal::GOAL_KIND,
+                    "The goal was stopped or replaced while it was checked; the check's \
                          finding was not applied."
-                            .to_string(),
-                    ],
-                    images: Vec::new(),
-                }])
+                        .to_string(),
+                )])
                 .await?;
                 return Ok(false);
             }
@@ -2613,12 +2746,8 @@ impl Thread<'_> {
             }
         };
         self.goal = Some(goal);
-        self.record(vec![Body::User {
-            from: Speaker::Harness(crate::goal::GOAL_KIND.to_string()),
-            parts: vec![text],
-            images: Vec::new(),
-        }])
-        .await?;
+        self.record(vec![harness_note(crate::goal::GOAL_KIND, text)])
+            .await?;
         Ok(goes_on)
     }
 
@@ -2700,7 +2829,7 @@ impl Thread<'_> {
             .entry((name.to_string(), arguments.to_string(), content.clone()))
             .or_insert(0);
         *count += 1;
-        if *count < REPEAT_WARNING {
+        if *count < self.tuning.same_failure_k {
             return (content, true);
         }
         let warning = format!(
@@ -2766,11 +2895,15 @@ impl Thread<'_> {
         };
         let mut runnable = Vec::new();
         for (call, arguments) in calls {
-            match self
-                .store
-                .check(self.project, crate::company::DELEGATE, arguments, None)
-                .await
-            {
+            let checked = match self.tuning.guard {
+                true => {
+                    self.store
+                        .check(self.project, crate::company::DELEGATE, arguments, None)
+                        .await
+                }
+                false => Ok(Decision::Allow),
+            };
+            match checked {
                 Ok(Decision::Allow) => runnable.push((call, arguments)),
                 Ok(Decision::Block(rules)) => {
                     let text = self.blocked_answer(&rules).await;
@@ -2810,6 +2943,7 @@ impl Thread<'_> {
             explorer: self.explorer.clone(),
             checker: self.checker.clone(),
             colleague: self.colleague.clone(),
+            tuning: self.tuning,
             company,
             request: self.request.clone(),
             events: self.events.clone(),
@@ -2850,10 +2984,7 @@ impl Thread<'_> {
                 serde_json::json!({"agent_type": crate::company::DELEGATE, "tool_use_id": call}),
             )
             .await;
-            usage.requests += delegated.usage.requests;
-            usage.input += delegated.usage.input;
-            usage.output += delegated.usage.output;
-            usage.cached += delegated.usage.cached;
+            usage.add_totals(&delegated.usage);
             self.warnings.extend(delegated.warnings);
             answers.insert(call, (delegated.answer, took));
         }
@@ -2941,14 +3072,17 @@ fn drop_cut_calls(body: &mut Body) {
     } = body
     {
         parts.retain(|part| match part {
-            AssistantPart::ToolCall { arguments, .. } => {
-                arguments.trim().is_empty()
-                    || serde_json::from_str::<serde_json::Value>(arguments)
-                        .is_ok_and(|value| value.is_object())
-            }
+            AssistantPart::ToolCall { arguments, .. } => object_arguments(arguments),
             _ => true,
         });
     }
+}
+
+/// Whether call arguments can be sent back to every provider: none, or a
+/// JSON object.
+fn object_arguments(arguments: &str) -> bool {
+    arguments.trim().is_empty()
+        || serde_json::from_str::<serde_json::Value>(arguments).is_ok_and(|value| value.is_object())
 }
 
 /// Makes the model's tool calls storable: a name the providers refuse, an
@@ -3004,16 +3138,16 @@ fn mend_calls(body: &mut Body, conversation: &Conversation) {
                 false => call_id.clone(),
             };
             let mut number = 2;
-            while seen.contains(&format!("{base}_{number}")) {
+            *call_id = loop {
+                let candidate = format!("{base}_{number}");
+                if !seen.contains(&candidate) {
+                    break candidate;
+                }
                 number += 1;
-            }
-            *call_id = format!("{base}_{number}");
+            };
         }
         seen.insert(call_id.clone());
-        let object = arguments.trim().is_empty()
-            || serde_json::from_str::<serde_json::Value>(arguments)
-                .is_ok_and(|value| value.is_object());
-        if !object {
+        if !object_arguments(arguments) {
             *arguments =
                 serde_json::json!({ "unreadable_arguments": arguments.as_str() }).to_string();
         }
@@ -3023,6 +3157,15 @@ fn mend_calls(body: &mut Body, conversation: &Conversation) {
 fn person(text: String) -> Body {
     Body::User {
         from: Speaker::Person,
+        parts: vec![text],
+        images: Vec::new(),
+    }
+}
+
+/// A message of the harness, of the speaker kind `kind`.
+fn harness_note(kind: &str, text: String) -> Body {
+    Body::User {
+        from: Speaker::Harness(kind.to_string()),
         parts: vec![text],
         images: Vec::new(),
     }
@@ -3063,6 +3206,15 @@ pub async fn run(
             thread.colleague = models.colleague;
             thread.refused = models.refused;
             thread.stay_after = models.stay_after;
+            thread.tuning = models.tuning;
+            thread.file_history = models.file_history;
+            if !models.tuning.knowledge {
+                thread.lessons = None;
+            }
+            thread.monitor = crate::colleague::Monitor::new(
+                models.tuning.repeat_n,
+                models.tuning.no_progress_steps,
+            );
             if let Some(company) = &models.company {
                 thread.warnings.extend(company.warnings.iter().cloned());
             }
@@ -3161,6 +3313,7 @@ pub async fn run(
         })
         .collect();
     questions.append(&mut thread.escalations);
+    crate::team::clarifications(store, session, questions.len(), thread.tuning.metrics).await;
     Outcome {
         ending,
         usage,
@@ -3276,7 +3429,7 @@ impl TaskStart {
         if let (Ok(()), Some(goal)) = (&recorded, &self.goal) {
             let outcome = match crate::goal::load(thread.store, thread.session).await {
                 Ok(Some(now)) if now.same_goal(goal) => match now.state {
-                    crate::goal::State::Active => "running",
+                    crate::goal::State::Active | crate::goal::State::Paused => "running",
                     crate::goal::State::Achieved => "achieved",
                     _ => "abandoned",
                 },
@@ -3343,16 +3496,15 @@ pub(crate) async fn aside(
     let mut sent = thread.conversation;
     sent.messages.push(Message {
         id: "aside".to_string(),
-        body: Body::User {
-            from: Speaker::Harness(ASIDE_KIND.to_string()),
-            parts: vec![format!(
+        body: harness_note(
+            ASIDE_KIND,
+            format!(
                 "The person asks a side question while the work may go on. Answer it \
                  from this conversation only, briefly. You cannot use tools for it, so call \
                  none. The question and your answer are not kept in the thread.\n\n\
                  Question: {question}"
-            )],
-            images: Vec::new(),
-        },
+            ),
+        ),
     });
     let started = tokio::select! {
         started = llm.converse(&sent, &tools) => started?,
@@ -3562,6 +3714,8 @@ async fn open<'a>(
         hook_permission: None,
         hook_stop: None,
         stop_hook_active: false,
+        file_history: None,
+        tuning: Default::default(),
     })
 }
 
@@ -3817,11 +3971,7 @@ async fn steps(
         if let Some(state) = state {
             thread.conversation.messages.push(Message {
                 id: "state".to_string(),
-                body: Body::User {
-                    from: Speaker::Harness(crate::conversation::STATE.to_string()),
-                    parts: vec![state],
-                    images: Vec::new(),
-                },
+                body: harness_note(crate::conversation::STATE, state),
             });
         }
         let whole = refusal.before.as_ref().map(|before| {
@@ -3911,11 +4061,7 @@ async fn steps(
             None => Some(next_step(stop, steered, cuts)),
         };
         if step == Some(Step::Resume) {
-            bodies.push(Body::User {
-                from: Speaker::Harness(RESUME_KIND.to_string()),
-                parts: vec![RESUME.to_string()],
-                images: Vec::new(),
-            });
+            bodies.push(harness_note(RESUME_KIND, RESUME.to_string()));
         }
         if let Err(error) = thread.record(bodies).await {
             return Ending::Failed(error);
@@ -3942,11 +4088,7 @@ async fn steps(
                 .await;
             if let Some(why) = said.block {
                 thread.stop_hook_active = true;
-                let note = Body::User {
-                    from: Speaker::Harness(HOOK_KIND.to_string()),
-                    parts: vec![format!("A Stop hook asks you to go on: {why}")],
-                    images: Vec::new(),
-                };
+                let note = harness_note(HOOK_KIND, format!("A Stop hook asks you to go on: {why}"));
                 if let Err(error) = thread.record(vec![note]).await {
                     return Ending::Failed(error);
                 }
@@ -3955,14 +4097,13 @@ async fn steps(
         }
         if over_budget(thread.budget, usage, step.as_ref()) {
             thread.over_budget = true;
-            let note = Body::User {
-                from: Speaker::Harness(BUDGET_KIND.to_string()),
-                parts: vec![format!(
+            let note = harness_note(
+                BUDGET_KIND,
+                format!(
                     "Stopped: this delegated task used up its budget of {} tokens.",
                     thread.budget.unwrap_or_default()
-                )],
-                images: Vec::new(),
-            };
+                ),
+            );
             if let Err(error) = thread.record(vec![note]).await {
                 return Ending::Failed(error);
             }
@@ -4227,6 +4368,20 @@ mod tests {
                 assert!(listed, "{} is not in the tool guide", spec.name);
             }
         }
+        for name in [
+            crate::company::DELEGATE,
+            crate::company::REVIEW,
+            crate::company::DEBATE,
+            crate::goal::GOAL,
+            crate::title::TITLE,
+        ] {
+            assert!(
+                TOOL_GUIDE.contains(&format!("- {name} "))
+                    || TOOL_GUIDE.contains(&format!(" {name} "))
+                    || TOOL_GUIDE.contains(&format!("- {name},")),
+                "{name} is not in the tool guide"
+            );
+        }
         assert!(system_prompt(None, None, None).contains(TOOL_GUIDE));
         assert!(STATE_GUIDE.contains(&format!("<{STATE_TAG}>")));
         assert!(system_prompt(None, None, None).contains(STATE_GUIDE));
@@ -4349,6 +4504,8 @@ mod tests {
         })
         .unwrap();
         crate::company::Company {
+            debates: Default::default(),
+            lead: None,
             members: vec![crate::company::Member {
                 profile: crate::company::Profile {
                     name: "member".into(),
@@ -4357,6 +4514,9 @@ mod tests {
                     model: "member-model".into(),
                     vendor: "p".into(),
                     price: None,
+                    billing: "api",
+                    theos_per_request: None,
+                    ranks: Vec::new(),
                     quality: Vec::new(),
                     tokens_per_second: None,
                 },

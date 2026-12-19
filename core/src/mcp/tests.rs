@@ -589,6 +589,36 @@ fn names_are_made_acceptable_and_results_rendered() {
     );
 }
 
+#[test]
+fn an_image_a_tool_returns_is_shown_to_the_model() {
+    use base64::Engine;
+    let dir = tempfile::tempdir().expect("dir");
+    let mut png = Vec::new();
+    image::DynamicImage::new_rgb8(4, 3)
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .expect("png");
+    let data = base64::engine::general_purpose::STANDARD.encode(&png);
+    let result = json!({"content": [
+        {"type": "text", "text": "The page"},
+        {"type": "image", "data": data, "mimeType": "image/png"},
+        {"type": "image", "data": "AAAA", "mimeType": "image/png"}]});
+    let (text, images) = render_showing(&result, Some(dir.path())).expect("rendered");
+    assert_eq!(images.len(), 1);
+    assert_eq!((images[0].width, images[0].height), (4, 3));
+    assert!(std::path::Path::new(&images[0].path).starts_with(dir.path()));
+    assert_eq!(
+        text,
+        "The page\nImage tool result: 4×3 pixels; shown at 4×3.\n(image of type image/png not shown)"
+    );
+    assert_eq!(
+        render(&result),
+        Ok(
+            "The page\n(image of type image/png not shown)\n(image of type image/png not shown)"
+                .into()
+        )
+    );
+}
+
 /// A stdio server in Python with `add` and `crash`, which ends the
 /// server without answering.
 const CRASHING_SERVER: &str = r#"
@@ -3860,10 +3890,7 @@ async fn a_browser_plugins_results_are_marked_as_text_from_web_pages() {
         .and_then(|rest| rest.split('"').next())
         .expect("an opening mark");
     assert_eq!(id.len(), 16, "{answer}");
-    assert!(
-        answer.contains("source=\"web@catalog\""),
-        "{answer}"
-    );
+    assert!(answer.contains("source=\"web@catalog\""), "{answer}");
     assert!(
         answer.ends_with(&format!("</untrusted-content id=\"{id}\">")),
         "{answer}"
@@ -3961,4 +3988,35 @@ async fn a_plugin_adds_a_model_provider_it_serves_on_this_machine() {
         text.push_str(&piece);
     }
     assert_eq!(text, "hello from example-1");
+}
+
+#[tokio::test]
+async fn a_dropped_connection_closes_the_servers_input_and_lets_it_end_by_itself() {
+    let Some(python) = python() else {
+        eprintln!("skipped: no Python to run the MCP server");
+        return;
+    };
+    let dir = tempfile::tempdir().expect("dir");
+    let script = dir.path().join("server.py");
+    let saved = dir.path().join("saved");
+    std::fs::write(
+        &script,
+        "import pathlib, sys\nfor line in sys.stdin:\n    pass\npathlib.Path(sys.argv[1]).write_text('saved')\n",
+    )
+    .expect("script");
+    let settings: ServerConfig = serde_json::from_value(json!({
+        "command": python,
+        "args": [script.to_string_lossy(), saved.to_string_lossy()],
+    }))
+    .expect("settings");
+    let connection = spawn("saver", python, &settings).expect("spawn");
+    drop(connection);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !saved.exists() && std::time::Instant::now() < deadline {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert!(
+        saved.exists(),
+        "the server ended by itself after its input closed, not killed"
+    );
 }

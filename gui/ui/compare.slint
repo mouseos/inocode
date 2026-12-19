@@ -1,0 +1,436 @@
+import { Theme } from "theme.slint";
+import { Icon, Glyph } from "icons.slint";
+import { IconButton } from "widgets.slint";
+import { Dropdown } from "setting_rows.slint";
+import { ListView } from "std-widgets.slint";
+
+// "モデルを比較": the models as a table (provider and model stay at the left while the other columns
+// scroll sideways), sorted by a click on a heading, narrowed by the filters above it.
+// Design: docs/evidence/model-picker.md.
+
+export struct CmpRow {
+    provider: string,
+    model: string,
+    price: string,
+    rank: string,
+    general: string,
+    coding: string,
+    agentic: string,
+    reasoning: string,
+    ctx: string,
+    speed: string,
+    // The speed was measured by this app (else it is a published value)
+    speed-measured: bool,
+    picked: bool,
+}
+
+export struct CmpChip {
+    label: string,
+    on: bool,
+}
+
+export global CompareState {
+    in-out property <bool> open: false;
+    in property <[CmpRow]> rows;
+    in property <[CmpChip]> provider-chips;
+    in property <bool> free-only: false;
+    in property <[string]> price-options;
+    in property <[string]> rank-options;
+    in property <[string]> code-options;
+    in property <string> price-current;
+    in property <string> rank-current;
+    in property <string> code-current;
+    // The column that orders the rows and the direction (true: descending)
+    in property <string> sort-key: "r";
+    in property <bool> sort-desc: false;
+    in property <string> credit;
+    in property <bool> can-use: false;
+    callback opened;
+    callback sort(string);
+    callback search(string);
+    callback toggle-provider(int);
+    callback toggle-free;
+    callback pick-filter(string, int);
+    callback row-clicked(int);
+    callback use-picked;
+}
+
+// A heading cell: the name, the unit under it, and the arrow of the column that orders the rows.
+component HeadCell inherits Rectangle {
+    in property <string> key;
+    in property <string> title;
+    in property <string> unit;
+    in property <bool> align-right: false;
+    height: 44px;
+    background: Theme.surface;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 2px;
+        alignment: root.align-right ? LayoutAlignment.end : LayoutAlignment.start;
+        VerticalLayout {
+            alignment: center;
+            Text {
+                text: root.title;
+                color: ta.has-hover || CompareState.sort-key == root.key ? Theme.fg : Theme.fg-secondary;
+                font-size: 12px;
+                font-weight: 600;
+                horizontal-alignment: root.align-right ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+            }
+            if root.unit != "": Text {
+                text: root.unit;
+                color: Theme.fg-tertiary;
+                font-size: 10px;
+                horizontal-alignment: root.align-right ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+            }
+        }
+        if CompareState.sort-key == root.key: Icon {
+            width: 14px;
+            text: CompareState.sort-desc ? Glyph.expand-more : Glyph.expand-less;
+            font-size: 14px;
+            color: Theme.fg;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { CompareState.sort(root.key); }
+    }
+}
+
+component Cell inherits Rectangle {
+    in property <string> text;
+    in property <bool> align-right: false;
+    in property <int> weight: 400;
+    in property <bool> muted: false;
+    Text {
+        x: 12px;
+        width: parent.width - 24px;
+        height: parent.height;
+        text: root.text;
+        color: root.text == "—" ? Theme.fg-tertiary : root.muted ? Theme.fg-secondary : Theme.fg;
+        font-size: 13px;
+        font-weight: root.weight;
+        vertical-alignment: center;
+        horizontal-alignment: root.align-right ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+        overflow: elide;
+    }
+}
+
+// The speed with a tag saying where it is from: 実測 (this app's own runs) or 公開 (a published figure).
+component SpeedCell inherits Rectangle {
+    in property <string> text;
+    in property <bool> measured;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 6px;
+        alignment: end;
+        Text {
+            text: root.text;
+            color: root.text == "—" ? Theme.fg-tertiary : root.measured ? Theme.fg : Theme.fg-secondary;
+            font-size: 13px;
+            vertical-alignment: center;
+        }
+        if root.text != "—": VerticalLayout {
+            alignment: center;
+            Rectangle {
+                height: 18px;
+                width: tag.preferred-width + 10px;
+                border-radius: 4px;
+                background: root.measured ? Theme.accent.with-alpha(0.15) : transparent;
+                border-width: root.measured ? 0px : 1px;
+                border-color: Theme.border;
+                tag := Text {
+                    text: root.measured ? "実測" : "公開";
+                    color: root.measured ? Theme.accent : Theme.fg-tertiary;
+                    font-size: 10px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+    }
+}
+
+component FilterChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> on;
+    callback clicked;
+    height: 24px;
+    width: t.preferred-width + 20px;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: root.on ? transparent : Theme.border;
+    background: root.on ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
+    t := Text { text: root.label; color: root.on ? Theme.fg : Theme.fg-secondary; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Button inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: 28px;
+    width: t.preferred-width + 24px;
+    border-radius: Theme.radius-row;
+    opacity: root.enabled ? 1 : 0.4;
+    background: root.primary ? (ta.has-hover && root.enabled ? Theme.fg-secondary : Theme.fg) : (ta.has-hover && root.enabled ? Theme.pressed : Theme.selected);
+    t := Text { text: root.label; color: root.primary ? Theme.surface : Theme.fg; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+    ta := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// A bar that is always visible and scrolls the table: sideways under it, or up and down beside it.
+// `offset` is 0 or negative, as a Flickable's content position.
+component TableBar inherits Rectangle {
+    in property <bool> vertical: false;
+    in property <length> content;
+    in property <length> visible-length;
+    in-out property <length> offset;
+    property <length> track: root.vertical ? root.height : root.width;
+    property <length> room: max(0px, root.content - root.visible-length);
+    property <length> thumb: min(root.track, max(40px, root.track * root.visible-length / max(1px, root.content)));
+    property <length> at: root.room == 0px ? 0px : (root.track - root.thumb) * (-root.offset / root.room);
+    property <length> pressed-offset;
+    visible: root.room > 0px;
+    Rectangle {
+        x: root.vertical ? 3px : root.at;
+        y: root.vertical ? root.at : 3px;
+        width: root.vertical ? 6px : root.thumb;
+        height: root.vertical ? root.thumb : 6px;
+        border-radius: 3px;
+        background: ta.pressed || ta.has-hover ? Theme.fg-secondary : Theme.fg-tertiary;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                root.pressed-offset = root.offset;
+            }
+        }
+        moved => {
+            if self.pressed && root.track > root.thumb {
+                root.offset = max(-root.room, min(0px, root.pressed-offset - (root.vertical ? self.mouse-y - self.pressed-y : self.mouse-x - self.pressed-x) * root.room / (root.track - root.thumb)));
+            }
+        }
+    }
+}
+
+export component CompareModal inherits Rectangle {
+    // The widths of the columns: provider and model are fixed at the left, the rest scrolls.
+    property <length> w-price: 150px;
+    property <length> w-rank: 110px;
+    property <length> w-general: 90px;
+    property <length> w-coding: 110px;
+    property <length> w-agentic: 110px;
+    property <length> w-reasoning: 90px;
+    property <length> w-ctx: 90px;
+    property <length> w-speed: 130px;
+    property <length> w-left: 104px + 190px;
+    property <length> w-right: root.w-price + root.w-rank + root.w-general + root.w-coding + root.w-agentic + root.w-reasoning + root.w-ctx + root.w-speed;
+    // How far the right part is scrolled sideways (0 or negative), shared by the headings, the rows and the bar.
+    property <length> side: 0px;
+
+    background: #00000066;
+    TouchArea { }
+    Rectangle {
+        width: min(1120px, parent.width - 48px);
+        height: min(720px, parent.height - 48px);
+        border-radius: 12px;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 32px;
+        drop-shadow-color: #00000066;
+        VerticalLayout {
+            // title
+            HorizontalLayout {
+                padding-left: 20px;
+                padding-right: 16px;
+                padding-top: 14px;
+                padding-bottom: 8px;
+                Text { text: "モデルを比較"; color: Theme.fg; font-size: 18px; font-family: Theme.font-serif; vertical-alignment: center; horizontal-stretch: 1; }
+                IconButton { glyph: Glyph.close; clicked => { CompareState.open = false; } }
+            }
+            // filters
+            VerticalLayout {
+                padding-left: 20px;
+                padding-right: 20px;
+                padding-bottom: 10px;
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    Rectangle {
+                        width: 200px;
+                        height: 30px;
+                        border-radius: 6px;
+                        background: Theme.selected;
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            spacing: 6px;
+                            Icon { width: 16px; text: Glyph.search; font-size: 14px; color: Theme.fg-tertiary; }
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                fq := TextInput {
+                                    x: 0px;
+                                    y: 0px;
+                                    width: parent.width;
+                                    height: parent.height;
+                                    vertical-alignment: center;
+                                    font-size: 12px;
+                                    color: Theme.fg;
+                                    selection-foreground-color: Theme.fg;
+                                    selection-background-color: #4d8ff566;
+                                    single-line: true;
+                                    edited => { CompareState.search(self.text); }
+                                }
+                                if fq.text == "" && fq.preedit-text == "": Text {
+                                    x: 0px;
+                                    width: parent.width;
+                                    horizontal-alignment: left;
+                                    height: parent.height;
+                                    text: "モデルを検索";
+                                    color: Theme.fg-tertiary;
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                        TouchArea { mouse-cursor: MouseCursor.text; clicked => { fq.focus(); } }
+                    }
+                    for c[i] in CompareState.provider-chips: FilterChip {
+                        label: c.label;
+                        on: c.on;
+                        y: 3px;
+                        clicked => { CompareState.toggle-provider(i); }
+                    }
+                    Rectangle { width: 1px; height: 18px; y: 6px; background: Theme.border; }
+                    FilterChip { y: 3px; label: "無料のみ"; on: CompareState.free-only; clicked => { CompareState.toggle-free(); } }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+                    Text { text: "料金"; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
+                    Dropdown { options: CompareState.price-options; current: CompareState.price-current; selected(i) => { CompareState.pick-filter("price", i); } }
+                    Text { text: "総合順位"; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
+                    Dropdown { options: CompareState.rank-options; current: CompareState.rank-current; selected(i) => { CompareState.pick-filter("rank", i); } }
+                    Text { text: "コーディング"; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
+                    Dropdown { options: CompareState.code-options; current: CompareState.code-current; selected(i) => { CompareState.pick-filter("code", i); } }
+                }
+            }
+            Rectangle { height: 1px; background: Theme.border; }
+            // headings (fixed at the top; their right part follows the sideways scroll of the rows)
+            HorizontalLayout {
+                height: 44px;
+                Rectangle {
+                    width: root.w-left;
+                    HorizontalLayout {
+                        HeadCell { width: 104px; key: "pv"; title: "プロバイダ"; }
+                        HeadCell { width: 190px; key: "n"; title: "モデル"; }
+                    }
+                    Rectangle { x: parent.width - 1px; width: 1px; background: Theme.border; }
+                }
+                headr := Flickable {
+                    content-width: root.w-right;
+                    content-x <=> root.side;
+                    HorizontalLayout {
+                        width: root.w-right;
+                        HeadCell { width: root.w-price; key: "pr"; title: "料金"; unit: "入力 / 出力 ($/100万)"; }
+                        HeadCell { width: root.w-rank; key: "r"; title: "総合順位"; unit: "AA Intelligence"; align-right: true; }
+                        HeadCell { width: root.w-general; key: "g"; title: "一般"; unit: "AA Intelligence"; align-right: true; }
+                        HeadCell { width: root.w-coding; key: "c"; title: "コーディング"; unit: "LiveBench Coding"; align-right: true; }
+                        HeadCell { width: root.w-agentic; key: "a"; title: "エージェント"; unit: "LiveBench Agentic"; align-right: true; }
+                        HeadCell { width: root.w-reasoning; key: "s"; title: "推論"; unit: "GPQA Diamond"; align-right: true; }
+                        HeadCell { width: root.w-ctx; key: "x"; title: "文脈長"; align-right: true; }
+                        HeadCell { width: root.w-speed; key: "v"; title: "速度"; unit: "tok/s"; align-right: true; }
+                    }
+                }
+                Rectangle { width: 12px; }
+            }
+            Rectangle { height: 1px; background: Theme.border; }
+            // rows: ListView makes only the rows on the screen, so a long list stays quick.
+            HorizontalLayout {
+                vertical-stretch: 1;
+                Rectangle {
+                list := ListView {
+                    vertical-scrollbar-policy: ScrollBarPolicy.always-off;
+                    horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+                    for r[i] in CompareState.rows: Rectangle {
+                        height: 34px;
+                        background: r.picked ? Theme.selected : rowta.has-hover ? Theme.hover : Theme.surface;
+                        rowta := TouchArea {
+                            clicked => { CompareState.row-clicked(i); }
+                            double-clicked => { CompareState.row-clicked(i); CompareState.use-picked(); }
+                        }
+                        HorizontalLayout {
+                            Cell { width: 104px; text: r.provider; }
+                            Cell { width: 190px; text: r.model; weight: 500; }
+                            Rectangle {
+                                clip: true;
+                                HorizontalLayout {
+                                    x: root.side;
+                                    width: root.w-right;
+                                    Cell { width: root.w-price; text: r.price; }
+                                    Cell { width: root.w-rank; text: r.rank; align-right: true; }
+                                    Cell { width: root.w-general; text: r.general; align-right: true; }
+                                    Cell { width: root.w-coding; text: r.coding; align-right: true; }
+                                    Cell { width: root.w-agentic; text: r.agentic; align-right: true; }
+                                    Cell { width: root.w-reasoning; text: r.reasoning; align-right: true; }
+                                    Cell { width: root.w-ctx; text: r.ctx; align-right: true; }
+                                    SpeedCell { width: root.w-speed; text: r.speed; measured: r.speed-measured; }
+                                }
+                            }
+                        }
+                        Rectangle { x: root.w-left - 1px; width: 1px; background: Theme.border; }
+                    }
+                }
+                if CompareState.rows.length == 0: Text {
+                    y: 40px;
+                    width: parent.width;
+                    text: "条件に合うモデルはありません";
+                    color: Theme.fg-tertiary;
+                    font-size: 13px;
+                    horizontal-alignment: center;
+                }
+                }
+                TableBar {
+                    width: 12px;
+                    vertical: true;
+                    content: list.content-height;
+                    visible-length: list.visible-height;
+                    offset <=> list.content-y;
+                }
+            }
+            HorizontalLayout {
+                padding-left: root.w-left;
+                padding-right: 12px;
+                TableBar {
+                    height: 12px;
+                    content: root.w-right;
+                    visible-length: headr.width;
+                    offset <=> root.side;
+                }
+            }
+            Rectangle { height: 1px; background: Theme.border; }
+            // footer
+            HorizontalLayout {
+                padding: 12px;
+                padding-left: 20px;
+                padding-right: 20px;
+                spacing: 8px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 2px;
+                    Text { text: "速度の「実測」は、あなたが inocode でそのモデルを使ったときの中央値です。「公開」は OpenRouter で測られた値 (LLMBenchmark) で、実際の速度とずれることがあります。"; color: Theme.fg-secondary; font-size: 11px; overflow: elide; }
+                    Text { text: CompareState.credit; color: Theme.fg-tertiary; font-size: 10px; overflow: elide; }
+                }
+                Button { label: "閉じる"; clicked => { CompareState.open = false; } }
+                Button { label: "このモデルを使う"; primary: true; enabled: CompareState.can-use; clicked => { CompareState.use-picked(); } }
+            }
+        }
+    }
+}

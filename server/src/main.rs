@@ -191,7 +191,10 @@ async fn command(words: Vec<String>, flags: Flags, server: settings::Server) -> 
         }
         Some("models") => models_command(words.next().as_deref()).await,
         Some("usage") => usage_command().await,
-        Some("import") => import::run(words.collect(), &home_folder()?).await,
+        Some("import") => {
+            let port = flags.port.or(server.port).unwrap_or(settings::DEFAULT_PORT);
+            import::run(words.collect(), &home_folder()?, port, flags.sandbox).await
+        }
         Some("run") => {
             let port = flags.port.or(server.port).unwrap_or(settings::DEFAULT_PORT);
             run::run(words.collect(), port, flags.sandbox).await

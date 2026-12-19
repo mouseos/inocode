@@ -69,6 +69,7 @@
 | `/notes vote 〈番号〉 up・down` | 役に立ったかを付ける |
 | `/notes retire 〈番号〉` | 使わない印を付ける（消さずに残す） |
 | `/rules` | プロジェクトのルールの一覧。`/rules import`・`/rules edit 〈番号〉`・`/rules off 〈番号〉` |
+| `/kb` | プロジェクトの知識ベース（概要・ページ・タグ・チェックリスト・禁止の緩和・承認待ち）。画面の知識タブ・根拠タブと同じ中身（`kb-screens.md`） |
 | `/colleague` | 同僚の助言のオンオフ、モデル、これまでの助言 |
 
 ### 承認・質問
@@ -86,6 +87,8 @@
 | `/model [プロバイダ/モデル]` | この会話のモデルを見る・変える。モデルの設定（思考の深さの既定、送る文の翻訳、モデルの言語）もここから |
 | `/effort [深さ]` | 思考の深さを変える |
 | `/roles` | 補助役（レビュー・圧縮・探索・ゴール判定・同僚）のモデルを見る・変える |
+| `/flags [キー on・off]` | 設定画面の実験フラグ（同僚、ルールの判定、教訓と知識のメモ、根拠のメモ、チーム画面の記録）を見る・入り切りする（`flags/*`、`settings-screen.md`） |
+| `/params [キー 値・default]` | 設定画面の調整値（同僚のモデルと検出の回数、自動圧縮を止める連続失敗の回数）を見る・変える・既定に戻す（`params/*`、`settings-screen.md`） |
 | `/providers` | プロバイダの一覧・追加・変更・削除 |
 | `/models` | 使えるモデルの一覧（価格・ベンチマーク・実測の速さ） |
 | `/login [プロバイダ]`・`/logout [アカウント]` | ログイン・ログアウト |
@@ -210,16 +213,19 @@
 | `/models [プロバイダ]` | `models/catalog` |
 | `/login [プロバイダ] [callback・code・device]`・`code 〈番号〉 〈コード〉`・`status 〈番号〉`・`cancel 〈番号〉` | `accounts/login/*`。プロバイダを書かなければこの会話のプロバイダ。結果の `url`（と Muse の `user_code`）を人が開く。`code` は Claude でブラウザがこの機械に戻れないとき。〈番号〉は結果の `login_id` |
 | `/logout [アカウント]` | この会話のプロバイダのアカウントを `accounts/remove` で消す（秘密も消える）。書かなければ、いまそのプロバイダが使っているアカウント |
-| `/accounts`・`list [プロバイダ]`・`use 〈プロバイダ〉 〈アカウント〉`・`pause`・`resume`・`remove 〈プロバイダ〉 〈アカウント〉`・`rename 〈プロバイダ〉 〈アカウント〉 〈別名〉`・`priority 〈プロバイダ〉 〈アカウント〉 〈-100〜100〉`・`clear-cooldown 〈プロバイダ〉 〈アカウント〉`・`strategy 〈プロバイダ〉 〈quota・round-robin・fill-first・reset-first〉`・`status [プロバイダ]` | `accounts/*`・`pool/set`（`strategy`）・`pool/status`（`status`）。アカウントは id か別名で書ける。何も付けなければ `list`。プールの中身は `account-pool.md` |
+| `/accounts`・`list [プロバイダ]`・`use 〈プロバイダ〉 〈アカウント〉`・`pause`・`resume`・`remove 〈プロバイダ〉 〈アカウント〉`・`rename 〈プロバイダ〉 〈アカウント〉 〈別名〉`・`priority 〈プロバイダ〉 〈アカウント〉 〈-100〜100〉`・`clear-cooldown 〈プロバイダ〉 〈アカウント〉`・`strategy 〈プロバイダ〉 〈quota・round-robin・fill-first・reset-first〉`・`status [プロバイダ]`・`reset-credit 〈プロバイダ〉 〈アカウント〉`・`reset-history 〈プロバイダ〉 〈アカウント〉` | `accounts/*`・`pool/set`（`strategy`）・`pool/status`（`status`）・`accounts/resetCredit/*`（ChatGPT のリセット券、`settings-screen.md`）。アカウントは id か別名で書ける。何も付けなければ `list`。プールの中身は `account-pool.md` |
 | `/usage`・`/stats [日数]` | `usage`・`stats/models`。`/stats` の時刻はサーバーの時間帯で数える |
+| `/stats summary・daily・hourly [日数]`・`turns [件数]`・`estimate 〈モデル〉 〈入力〉 〈キャッシュ〉 〈出力〉`・`seed [フォルダ]` | `stats/*`（`stats.md`）。`seed` は終わるまで待つ |
+| `/team`・`status`・`messages`・`metrics [日数]`・`history 〈hour・day〉 [日数]`・`advisor`・`outputs`・`output 〈id〉`・`compaction`・`false-positive [出どころ]`・`resolve #〈ターン〉.〈項目〉` | `team/status`・`messages/*`・`metrics/*`・`advisor/events`・`toolOutput/*`・`compaction/state`（`stats.md`） |
 | `/status` | 会話の概要、モデルとモード、走っているか、この会話の要求のトークンの合計、目標 |
 | `/translate`・`thinking`・`answer`・`service`・`to`・`models [remove …]`・`languages [方式]` | `settings/translation`・`translation/*` |
 | `/devices` | `camera`・`audio` の道具の `list` |
 | `/transcribe 〈ファイル〉 〈サービス〉 [言語]` | `transcribe` の道具。サービスの既定は無いので必須にした |
 | `/plugins`・`search`・`install` | 入っているプラグイン（スキル・MCP サーバー・コマンド）、カタログの検索、入れる |
-| `/skills` | プラグインのスキルと、その呼び名 |
+| `/skills`・`disable 〈スキル〉`・`enable 〈スキル〉` | プラグイン・利用者・プロジェクトのスキルと、その呼び名と入り切り（`enabled`）。切る・戻すは名前か SKILL.md のパスで（`skills/config/write`、`settings-screen.md`） |
 | `/mcp` | `mcp.json` とプラグインの MCP サーバー、起動済みならその道具、コネクタのオンオフ。サーバーは起動しない |
 | `/mcp login 〈サーバー〉`・`/mcp status 〈ログイン〉`・`/mcp logout 〈サーバー〉` | HTTP のサーバーへの OAuth のサインインを始める（開くページ）・終わったか・保存したサインインを消す。`/mcp` が各サーバーのサインインの状態を見せる（`mcp-client.md`） |
+| `/mcp add 〈サーバー〉 〈URL かプログラムと引数〉`・`remove 〈サーバー〉`・`disable 〈サーバー〉`・`enable 〈サーバー〉` | `mcp.json` のサーバーを足す・置き換える・消す・入り切りする（`config/value/write`、`settings-screen.md`） |
 | `/connectors` | サインイン中のアカウントのコネクタ（通信して取る） |
 | `/init`・`/review [観点]` | 決まった指示文でターンを始める（プロジェクトのフォルダが要る） |
 | `/diff` | `git status --short` と `git diff HEAD` |

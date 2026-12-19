@@ -1,0 +1,2202 @@
+//! Client for inocode-server: JSON frames over TCP (README "プロトコル"), opened with the token
+//! the server writes to `~/.inocode/server-token` when it starts. When no server answers on the
+//! port of `~/.inocode/settings.json`, one is started and stopped again with the GUI.
+//!
+//! The screens were written against another server's methods; the ones the inocode server has
+//! are translated here (`translate`), and the others are answered with an error that names them.
+
+use super::ino_rpc::{
+    convert, gui_provider, models_in_codex_shape, server_provider, translate, Conv, Ctx,
+    Translation, NOTICES,
+};
+use super::mock::mock_rpc;
+use super::*;
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
+use std::net::TcpStream;
+use std::path::PathBuf;
+use std::process::{Child, Command as Proc, Stdio};
+use std::sync::mpsc::{self, Receiver};
+use std::time::{Duration, Instant};
+
+const HEADER: usize = 16;
+const MAX_FRAME: usize = 16 * 1024 * 1024;
+const SERVER_START: Duration = Duration::from_secs(30);
+
+pub(crate) fn home() -> PathBuf {
+    let base = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .unwrap_or_default();
+    PathBuf::from(base).join(".inocode")
+}
+
+/// The port of `settings.json` (`server.port`), 8787 when it names none.
+pub(crate) fn port() -> u16 {
+    std::fs::read_to_string(home().join("settings.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|v| v.pointer("/server/port").and_then(Value::as_u64))
+        .and_then(|p| u16::try_from(p).ok())
+        .unwrap_or(8787)
+}
+
+/// `inocode-server` to start: `INOCODE_SERVER`, next to this executable, the build folders of
+/// this workspace, then PATH.
+fn server_binary() -> Result<PathBuf, String> {
+    let name = if cfg!(windows) {
+        "inocode-server.exe"
+    } else {
+        "inocode-server"
+    };
+    if let Some(p) = std::env::var_os("INOCODE_SERVER").map(PathBuf::from) {
+        return if p.is_file() {
+            Ok(p)
+        } else {
+            Err(format!(
+                "INOCODE_SERVER のファイルがありません: {}",
+                p.display()
+            ))
+        };
+    }
+    let mut places = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        for dir in exe.ancestors().skip(1).take(3) {
+            places.push(dir.join(name));
+            places.push(dir.join("release").join(name));
+            places.push(dir.join("debug").join(name));
+        }
+    }
+    if let Some(path) = std::env::var_os("PATH") {
+        places.extend(std::env::split_paths(&path).map(|d| d.join(name)));
+    }
+    places
+        .into_iter()
+        .find(|p| p.is_file())
+        .ok_or_else(|| format!("{name} が見つかりません（INOCODE_SERVER で場所を指定できます）"))
+}
+
+fn start_server() -> Result<Child, String> {
+    let binary = server_binary()?;
+    let mut command = Proc::new(&binary);
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    // The server is a console program: without this, Windows opens a console window for it,
+    // and the commands it runs show in that window.
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    let mut child = command
+        .spawn()
+        .map_err(|e| format!("{} を起動できません: {e}", binary.display()))?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or("サーバーの出力を読み取れません")?;
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut lines = BufReader::new(stdout).lines();
+        let first = lines.next().and_then(Result::ok).unwrap_or_default();
+        let _ = tx.send(first);
+        // Keep reading so the server never blocks on a full pipe.
+        for _ in lines {}
+    });
+    let stderr = child.stderr.take();
+    let (etx, erx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut lines = stderr.map(|e| BufReader::new(e).lines());
+        let first = lines
+            .as_mut()
+            .and_then(|l| l.next())
+            .and_then(Result::ok)
+            .unwrap_or_default();
+        let _ = etx.send(first);
+        for _ in lines.into_iter().flatten() {}
+    });
+    match rx.recv_timeout(SERVER_START) {
+        Ok(line) if line.contains("listening") => Ok(child),
+        Ok(line) => {
+            let _ = child.kill();
+            let said = erx.recv_timeout(Duration::from_secs(2)).unwrap_or_default();
+            Err(format!(
+                "サーバーが起動しませんでした: {}",
+                if said.is_empty() { line } else { said }
+            ))
+        }
+        Err(_) => {
+            let _ = child.kill();
+            Err("サーバーの起動が時間内に終わりませんでした".into())
+        }
+    }
+}
+
+pub(crate) struct Frames {
+    stream: TcpStream,
+    buf: Vec<u8>,
+}
+
+impl Frames {
+    pub(crate) fn connect(port: u16) -> Result<Frames, String> {
+        let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+        let stream =
+            TcpStream::connect_timeout(&addr, Duration::from_secs(2)).map_err(|e| e.to_string())?;
+        let _ = stream.set_nodelay(true);
+        stream
+            .set_read_timeout(Some(POLL))
+            .map_err(|e| e.to_string())?;
+        Ok(Frames {
+            stream,
+            buf: Vec::new(),
+        })
+    }
+
+    pub(crate) fn send(&mut self, id: u64, value: &Value) -> Result<(), String> {
+        let mut frame = vec![0, 0, 0, 0, 1, 0, 0, 0];
+        frame.extend_from_slice(&id.to_be_bytes());
+        serde_json::to_writer(&mut frame, value).map_err(|e| e.to_string())?;
+        let len =
+            u32::try_from(frame.len() - 4).map_err(|_| "送る内容が大きすぎます".to_string())?;
+        frame[..4].copy_from_slice(&len.to_be_bytes());
+        self.stream.write_all(&frame).map_err(|e| e.to_string())
+    }
+
+    /// The JSON frames that arrived within the poll interval.
+    pub(crate) fn poll(&mut self) -> Result<Vec<Value>, String> {
+        let mut chunk = [0u8; 65536];
+        match self.stream.read(&mut chunk) {
+            Ok(0) => return Err("サーバーとの接続が切れました".into()),
+            Ok(n) => self.buf.extend_from_slice(&chunk[..n]),
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
+            Err(e) => return Err(e.to_string()),
+        }
+        let mut out = Vec::new();
+        // The frames read are dropped from the buffer once, after the loop.
+        let mut at = 0;
+        loop {
+            let rest = &self.buf[at..];
+            if rest.len() < HEADER {
+                break;
+            }
+            let len = u32::from_be_bytes([rest[0], rest[1], rest[2], rest[3]]) as usize;
+            if !(12..=MAX_FRAME + 12).contains(&len) {
+                self.buf.drain(..at);
+                return Err("サーバーから不正なフレームを受信しました".into());
+            }
+            let total = len + 4;
+            if rest.len() < total {
+                break;
+            }
+            let kind = rest[4];
+            if kind == 1 {
+                if let Ok(v) = serde_json::from_slice(&rest[HEADER..total]) {
+                    out.push(v);
+                }
+            }
+            at += total;
+        }
+        self.buf.drain(..at);
+        Ok(out)
+    }
+}
+
+fn text_of_parts(parts: Option<&Value>) -> String {
+    parts
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|p| match p {
+            Value::String(s) => Some(s.as_str()),
+            other => other.get("text").and_then(Value::as_str),
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn argument(args: &str, keys: &[&str]) -> String {
+    let v: Value = serde_json::from_str(args).unwrap_or(Value::Null);
+    keys.iter()
+        .find_map(|k| v.get(*k).and_then(Value::as_str))
+        .map(|s| s.lines().map(str::trim).collect::<Vec<_>>().join(" "))
+        .unwrap_or_default()
+}
+
+/// One line for a tool call: what it does, and how it ended (`None` while it runs).
+fn tool_line(name: &str, args: &str, ended: Option<bool>) -> String {
+    let (verb, keys): (&str, &[&str]) = match name {
+        "shell" => ("実行", &["command"]),
+        "job" => ("ジョブ", &["action", "id"]),
+        "read" => ("読み込み", &["path"]),
+        "edit" | "edits" | "write" => ("編集", &["path"]),
+        "find" => ("ファイルを検索", &["pattern", "query"]),
+        "search" => ("ウェブを検索", &["query"]),
+        "fetch" => ("取得", &["url"]),
+        "explore" => ("調査", &["question", "task"]),
+        "recall" => ("記録を検索", &["query"]),
+        "plan" => ("計画を更新", &[]),
+        "ask" => ("質問", &[]),
+        "delegate" => ("委任", &["member", "task"]),
+        "review" => ("レビューを依頼", &["member", "what"]),
+        "debate" => ("議論", &["member", "question"]),
+        _ => (name, &[]),
+    };
+    let what = argument(args, keys);
+    let what: String = what.chars().take(120).collect();
+    let head = if what.is_empty() {
+        verb.to_string()
+    } else {
+        format!("{verb}: {what}")
+    };
+    match ended {
+        None => format!("{head} — 実行中…"),
+        Some(false) => format!("{head} — 完了"),
+        Some(true) => format!("{head} — 失敗"),
+    }
+}
+
+fn pretty(args: &str) -> String {
+    serde_json::from_str::<Value>(args)
+        .ok()
+        .and_then(|v| serde_json::to_string_pretty(&v).ok())
+        .unwrap_or_else(|| args.to_string())
+}
+
+/// A call of an imported conversation that inocode has no tool for, which the importer writes as
+/// the text "(Called name with arguments)": its name and arguments.
+fn imported_call(text: &str) -> Option<(&str, &str)> {
+    let (name, args) = text
+        .strip_prefix("(Called ")?
+        .strip_suffix(')')?
+        .split_once(" with ")?;
+    (!name.is_empty() && !name.contains(char::is_whitespace)).then_some((name, args))
+}
+
+/// The result of such a call, "(The result of name: content)" or "(The failed of name: content)":
+/// its name, whether it failed, and the content.
+fn imported_result(text: &str) -> Option<(&str, bool, &str)> {
+    let (rest, failed) = match text.strip_prefix("(The result of ") {
+        Some(rest) => (rest, false),
+        None => (text.strip_prefix("(The failed of ")?, true),
+    };
+    let (name, content) = rest.strip_suffix(')')?.split_once(": ")?;
+    (!name.is_empty() && !name.contains(char::is_whitespace)).then_some((name, failed, content))
+}
+
+/// The conversation of `thread/read` as rows of the chat.
+pub(super) fn history(messages: &Value) -> Vec<Msg> {
+    let mut out: Vec<Msg> = Vec::new();
+    let mut calls: HashMap<String, (usize, String, String)> = HashMap::new();
+    // Imported calls written as text, still waiting for their result: (row, name, arguments).
+    let mut as_text: Vec<(usize, String, String)> = Vec::new();
+    for item in messages
+        .get("messages")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let seq = item.get("seq").and_then(Value::as_i64).unwrap_or(0);
+        let body = item.pointer("/message/body").unwrap_or(&Value::Null);
+        let row = |id: String, role: &str, text: String, detail: String| Msg {
+            id,
+            role: role.into(),
+            text,
+            detail,
+            turn_id: seq.to_string(),
+            item_index: 0,
+            stats: String::new(),
+        };
+        match body.get("role").and_then(Value::as_str) {
+            Some("user") if body.get("from").and_then(Value::as_str) == Some("person") => {
+                out.push(row(
+                    format!("m{seq}"),
+                    "user",
+                    text_of_parts(body.get("parts")),
+                    String::new(),
+                ));
+            }
+            Some("assistant") => {
+                let mut text = String::new();
+                for (i, part) in body
+                    .get("parts")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .enumerate()
+                {
+                    match part.get("type").and_then(Value::as_str) {
+                        Some("text") => {
+                            let t = part.get("text").and_then(Value::as_str).unwrap_or("");
+                            if let Some((name, args)) = imported_call(t) {
+                                if !text.trim().is_empty() {
+                                    out.push(row(
+                                        format!("m{seq}-{i}"),
+                                        "assistant",
+                                        std::mem::take(&mut text),
+                                        String::new(),
+                                    ));
+                                }
+                                as_text.push((out.len(), name.to_string(), args.to_string()));
+                                out.push(row(
+                                    format!("t{seq}-{i}"),
+                                    "tool",
+                                    tool_line(name, args, None),
+                                    pretty(args),
+                                ));
+                            } else if let Some((name, failed, content)) = imported_result(t) {
+                                if let Some(k) = as_text.iter().position(|(_, n, _)| n == name) {
+                                    let (at, name, args) = as_text.remove(k);
+                                    out[at].text = tool_line(&name, &args, Some(failed));
+                                    out[at].detail = format!("{}\n\n{content}", pretty(&args));
+                                }
+                            } else {
+                                text.push_str(t);
+                            }
+                        }
+                        Some("reasoning") => {
+                            if !text.trim().is_empty() {
+                                out.push(row(
+                                    format!("m{seq}-{i}"),
+                                    "assistant",
+                                    std::mem::take(&mut text),
+                                    String::new(),
+                                ));
+                            }
+                            let t = part.get("text").and_then(Value::as_str).unwrap_or("");
+                            if !t.trim().is_empty() {
+                                out.push(row(
+                                    format!("think{seq}-{i}"),
+                                    "tool",
+                                    "思考しました".into(),
+                                    t.to_string(),
+                                ));
+                            }
+                        }
+                        Some("tool_call") => {
+                            if !text.trim().is_empty() {
+                                out.push(row(
+                                    format!("m{seq}-{i}"),
+                                    "assistant",
+                                    std::mem::take(&mut text),
+                                    String::new(),
+                                ));
+                            }
+                            let call = part
+                                .get("call_id")
+                                .and_then(Value::as_str)
+                                .unwrap_or("")
+                                .to_string();
+                            let name = part
+                                .get("name")
+                                .and_then(Value::as_str)
+                                .unwrap_or("")
+                                .to_string();
+                            let args = part
+                                .get("arguments")
+                                .and_then(Value::as_str)
+                                .unwrap_or("")
+                                .to_string();
+                            let (line, detail) = (tool_line(&name, &args, None), pretty(&args));
+                            calls.insert(call.clone(), (out.len(), name, args));
+                            out.push(row(call, "tool", line, detail));
+                        }
+                        _ => {}
+                    }
+                }
+                if !text.trim().is_empty() {
+                    out.push(row(format!("m{seq}"), "assistant", text, String::new()));
+                }
+                // The answer's tokens and speed go under its last text.
+                if let Some(answer) = item.get("answer") {
+                    let output = answer.get("output").and_then(Value::as_i64).unwrap_or(0);
+                    let turn_id = seq.to_string();
+                    let last = out
+                        .iter_mut()
+                        .rev()
+                        .take_while(|m| m.turn_id == turn_id)
+                        .find(|m| m.role == "assistant");
+                    if let (Some(last), true) = (last, output > 0) {
+                        last.stats = crate::metrics::answer_label(
+                            output,
+                            answer.get("tokensPerSecond").and_then(Value::as_f64),
+                        );
+                    }
+                }
+            }
+            Some("tool_result") => {
+                let call = body.get("call_id").and_then(Value::as_str).unwrap_or("");
+                if let Some((at, name, args)) = calls.get(call) {
+                    let failed = body
+                        .get("is_error")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false);
+                    let content = body.get("content").and_then(Value::as_str).unwrap_or("");
+                    out[*at].text = tool_line(name, args, Some(failed));
+                    out[*at].detail = format!("{}\n\n{content}", pretty(args));
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+#[derive(Clone)]
+enum Pending {
+    Rpc(String, Conv),
+    /// One answer of a `Translation::Gather`: the gather and the answer's place.
+    Part(u64, usize),
+    /// thread/jobs/list of `thread/backgroundTerminals/clean`.
+    StopJobs(String, i64),
+    /// thread/start; the prompt waiting for it, if any.
+    ThreadStart(Option<(String, Vec<Value>)>),
+    ThreadRead(i64),
+    /// thread/list to find an empty thread of the project to open instead of starting one.
+    FindEmpty(String),
+    /// thread/settings of the opened thread; true when it has no messages yet, so the model chosen
+    /// on the screen is given to it rather than taken from it.
+    ThreadSettings(bool),
+    /// thread/settings change before a turn: the prompt to start after it.
+    SettingsThenTurn(String, Vec<Value>),
+    Answer(String),
+    /// command/run of a slash command the screens do not run themselves: its name.
+    Command(String),
+    Defaults,
+    DefaultModels,
+    /// A panel's data, passed on as a notification named after the method.
+    Panel(&'static str),
+    /// A sign-in's progress: what to tell when it ends.
+    LoginStatus(Watched),
+    Ignore,
+}
+
+/// A sign-in the screens wait to hear the end of.
+#[derive(Clone)]
+enum Watched {
+    Account,
+    Mcp(String),
+}
+
+struct Gather {
+    tag: String,
+    conv: Conv,
+    answers: Vec<Option<Result<Value, String>>>,
+}
+
+/// Questions the agent asked with its `ask` tool: answered by a new turn that replies to them.
+struct Asked {
+    thread: i64,
+    seq: i64,
+    questions: Vec<String>,
+}
+
+/// Provider, model, effort and plan mode.
+type Told = (Option<String>, Option<String>, Option<String>, bool, bool, bool);
+
+struct Session<'a, F: Fn(Event)> {
+    frames: Frames,
+    on_event: &'a F,
+    next_id: u64,
+    pending: HashMap<u64, Pending>,
+    active: &'a mut Option<i64>,
+    /// The folder a new thread is started in.
+    cwd: &'a mut Option<String>,
+    settings: &'a mut Settings,
+    ctx: Ctx,
+    /// What the active thread was last told (provider, model, effort, plan, fast, Daybreak).
+    told: Option<Told>,
+    /// `thread/subscribe` of the active thread: the request id and the thread.
+    sub: Option<(u64, i64)>,
+    /// `thread/status/subscribe`.
+    status_sub: Option<u64>,
+    /// A turn of the active thread runs.
+    live: bool,
+    /// The request id of this client's own turn/start, until its turn is seen starting.
+    own: Option<u64>,
+    assistant_open: bool,
+    /// The output tokens and speed of the turn's latest request, for the answer it wrote.
+    pending_answer: Option<String>,
+    thinking: Option<String>,
+    think_count: u32,
+    calls: HashMap<String, (String, String)>,
+    gathers: HashMap<u64, Gather>,
+    /// MCP form questions waiting for their answers, by key.
+    forms: HashMap<String, Value>,
+    asked: HashMap<String, Asked>,
+    /// Sign-ins in progress: login id, what to tell, when to ask next.
+    logins: Vec<(String, Watched, Instant)>,
+}
+
+enum End {
+    Quit,
+    Lost(String),
+}
+
+const LOGIN_POLL: Duration = Duration::from_secs(2);
+
+/// The screens' items besides text (attach.rs): files and images as the server's attachments and
+/// mentions, skills as their command in front of the text.
+fn attachments(text: String, items: &[Value]) -> (String, Value, Value) {
+    let mut files = Vec::new();
+    let mut mentions = Vec::new();
+    let mut skills = Vec::new();
+    for item in items {
+        let path = item.get("path").and_then(Value::as_str).unwrap_or("");
+        match item.get("type").and_then(Value::as_str) {
+            Some("localImage") | Some("image") if !path.is_empty() => {
+                files.push(json!({ "path": path }))
+            }
+            Some("mention") if !path.is_empty() => mentions.push(json!(path)),
+            Some("skill") => {
+                if let Some(name) = item.get("name").and_then(Value::as_str) {
+                    skills.push(format!("/{name}"));
+                }
+            }
+            _ => {}
+        }
+    }
+    let text = if skills.is_empty() || text.starts_with('/') {
+        text
+    } else {
+        format!("{} {text}", skills.join(" "))
+    };
+    (text, Value::Array(files), Value::Array(mentions))
+}
+
+impl<'a, F: Fn(Event)> Session<'a, F> {
+    fn request(&mut self, method: &str, params: Value, kind: Pending) -> Result<u64, String> {
+        self.next_id += 1;
+        let id = self.next_id;
+        self.frames
+            .send(id, &json!({ "id": id, "method": method, "params": params }))?;
+        self.pending.insert(id, kind);
+        Ok(id)
+    }
+
+    fn emit(&self, event: Event) {
+        (self.on_event)(event)
+    }
+
+    fn start(&mut self) -> Result<(), String> {
+        let path = home().join("server-token");
+        let token = std::fs::read_to_string(&path)
+            .map_err(|e| format!("{} を読み取れません: {e}", path.display()))?;
+        self.next_id += 1;
+        let id = self.next_id;
+        self.frames.send(
+            id,
+            &json!({ "id": id, "method": "auth", "params": { "token": token.trim() } }),
+        )?;
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            for v in self.frames.poll()? {
+                if v.get("id").and_then(Value::as_u64) == Some(id) {
+                    if let Some(e) = v.get("error") {
+                        return Err(format!(
+                            "サーバーの認証に失敗しました: {}",
+                            e.get("message").and_then(Value::as_str).unwrap_or("")
+                        ));
+                    }
+                    self.emit(Event::Status("接続済み".into(), Level::Ok));
+                    self.emit(Event::Threads(Vec::new()));
+                    self.status_sub = Some(self.request(
+                        "thread/status/subscribe",
+                        json!({}),
+                        Pending::Ignore,
+                    )?);
+                    self.request("settings/get", json!({}), Pending::Defaults)?;
+                    match *self.active {
+                        Some(t) => self.open(t)?,
+                        None => self.fresh()?,
+                    }
+                    return Ok(());
+                }
+            }
+            if Instant::now() > deadline {
+                return Err("サーバーから認証の応答がありません".into());
+            }
+        }
+    }
+
+    /// Follow what happens in `thread`, whoever starts its turns.
+    fn subscribe(&mut self, thread: i64) -> Result<(), String> {
+        if let Some((old, watched)) = self.sub {
+            if watched == thread {
+                return Ok(());
+            }
+            self.pending.remove(&old);
+            self.request("cancel", json!({ "request_id": old }), Pending::Ignore)?;
+        }
+        if self.live {
+            self.live = false;
+            self.emit(Event::TurnDone { interrupted: false });
+        }
+        let id = self.request(
+            "thread/subscribe",
+            json!({ "thread_id": thread }),
+            Pending::Ignore,
+        )?;
+        self.sub = Some((id, thread));
+        Ok(())
+    }
+
+    fn open(&mut self, thread: i64) -> Result<(), String> {
+        self.open_as(thread, false)
+    }
+
+    fn open_as(&mut self, thread: i64, empty: bool) -> Result<(), String> {
+        self.subscribe(thread)?;
+        self.request(
+            "thread/read",
+            json!({ "thread_id": thread }),
+            Pending::ThreadRead(thread),
+        )?;
+        self.request(
+            "thread/settings",
+            json!({ "thread_id": thread }),
+            Pending::ThreadSettings(empty),
+        )?;
+        self.panels(thread)
+    }
+
+    fn panels(&mut self, thread: i64) -> Result<(), String> {
+        self.request("members/list", json!({}), Pending::Panel("members/list"))?;
+        self.request(
+            "thread/promises",
+            json!({ "thread_id": thread }),
+            Pending::Panel("thread/promises"),
+        )?;
+        self.request(
+            "command/run",
+            json!({ "thread_id": thread, "text": "/notes" }),
+            Pending::Panel("notes"),
+        )?;
+        self.request(
+            "command/run",
+            json!({ "thread_id": thread, "text": "/issues list" }),
+            Pending::Panel("issues"),
+        )?;
+        self.request(
+            "team/status",
+            json!({ "threadId": thread.to_string() }),
+            Pending::Panel("team/status"),
+        )?;
+        Ok(())
+    }
+
+    /// The folder a new thread works in: the one chosen, else the one used last, while it exists.
+    fn project(&self) -> String {
+        let exists = |d: &String| std::path::Path::new(d).is_dir();
+        self.cwd
+            .clone()
+            .filter(exists)
+            .or_else(|| self.settings.cwd.clone().filter(exists))
+            .or_else(|| {
+                std::env::current_dir()
+                    .ok()
+                    .map(|d| d.to_string_lossy().to_string())
+            })
+            .unwrap_or_default()
+    }
+
+    /// Opens an empty thread of the project, or starts one: the screens always have a thread open,
+    /// and a new one each time would fill the list with empty threads.
+    fn fresh(&mut self) -> Result<(), String> {
+        let project = self.project();
+        self.request("thread/list", json!({}), Pending::FindEmpty(project))?;
+        Ok(())
+    }
+
+    fn mode(&self) -> Option<&'static str> {
+        match self.settings.perm? {
+            Perm::Server => None,
+            Perm::Ask => Some("on-request"),
+            Perm::Guardian => Some("auto"),
+            Perm::Full => Some("full"),
+        }
+    }
+
+    fn prompt(&mut self, text: String, items: Vec<Value>) -> Result<(), String> {
+        let Some(thread) = *self.active else {
+            let project = self.project();
+            self.request(
+                "thread/start",
+                json!({ "project": project }),
+                Pending::ThreadStart(Some((text, items))),
+            )?;
+            return Ok(());
+        };
+        if let Some(p) = self.change(thread) {
+            self.request("thread/settings", p, Pending::SettingsThenTurn(text, items))?;
+            return Ok(());
+        }
+        if text.starts_with('/') && items.is_empty() {
+            return self.slash(thread, text);
+        }
+        self.turn_start(thread, text, items, None)
+    }
+
+    /// A slash command of the engine (`/notes`, `/debate …`): it answers at once, or starts a turn
+    /// that streams like any other.
+    fn slash(&mut self, thread: i64, text: String) -> Result<(), String> {
+        let name = text.split_whitespace().next().unwrap_or("").to_string();
+        let id = self.request(
+            "command/run",
+            json!({ "thread_id": thread, "text": text }),
+            Pending::Command(name),
+        )?;
+        self.own = Some(id);
+        Ok(())
+    }
+
+    /// The thread/settings change that gives `thread` the model chosen on the screen, when it was told
+    /// another; the change counts as told from here on.
+    fn change(&mut self, thread: i64) -> Option<Value> {
+        let wanted = (
+            self.settings.model_provider.as_deref().map(server_provider),
+            self.settings.model.clone(),
+            self.settings.effort.clone(),
+            self.settings.plan_mode,
+            matches!(self.settings.service_tier, Some(Some(_))),
+            self.settings.daybreak,
+        );
+        if self.settings.model.is_none() || self.told.as_ref() == Some(&wanted) {
+            return None;
+        }
+        let mut p = json!({
+            "thread_id": thread, "plan": wanted.3, "fast": wanted.4, "daybreak": wanted.5,
+        });
+        if let Some(v) = &wanted.0 {
+            p["provider"] = json!(v);
+        }
+        if let Some(v) = &wanted.1 {
+            p["model"] = json!(v);
+        }
+        if let Some(v) = &wanted.2 {
+            p["effort"] = json!(v);
+        }
+        self.told = Some(wanted);
+        Some(p)
+    }
+
+    fn turn_start(
+        &mut self,
+        thread: i64,
+        text: String,
+        items: Vec<Value>,
+        reply_to: Option<i64>,
+    ) -> Result<(), String> {
+        let (text, files, mentions) = attachments(text, &items);
+        let mut p = json!({ "thread_id": thread, "prompt": text });
+        if files.as_array().is_some_and(|a| !a.is_empty()) {
+            p["attachments"] = files;
+        }
+        if mentions.as_array().is_some_and(|a| !a.is_empty()) {
+            p["mentions"] = mentions;
+        }
+        if let Some(mode) = self.mode() {
+            p["mode"] = json!(mode);
+        }
+        if let Some(seq) = reply_to {
+            p["reply_to"] = json!(seq);
+        }
+        let id = self.request("turn/start", p, Pending::Ignore)?;
+        self.own = Some(id);
+        Ok(())
+    }
+
+    fn rpc(&mut self, tag: String, method: &str, params: &Value) -> Result<(), String> {
+        if mock_rpc(self.on_event, &tag, method, params) {
+            return Ok(());
+        }
+        match translate(method, params, &self.ctx) {
+            Translation::Send(name, p, Conv::StopJobs) => {
+                let thread = p.get("thread_id").and_then(Value::as_i64).unwrap_or(0);
+                self.request(name, p, Pending::StopJobs(tag, thread))?;
+            }
+            Translation::Send(name, p, conv) => {
+                self.request(name, p, Pending::Rpc(tag, conv))?;
+            }
+            Translation::Gather(list, conv) => {
+                self.next_id += 1;
+                let gid = self.next_id;
+                self.gathers.insert(
+                    gid,
+                    Gather {
+                        tag,
+                        conv,
+                        answers: vec![None; list.len()],
+                    },
+                );
+                for (i, (name, p)) in list.into_iter().enumerate() {
+                    self.request(name, p, Pending::Part(gid, i))?;
+                }
+            }
+            Translation::Local(result) => self.emit(Event::Rpc { tag, result }),
+        }
+        Ok(())
+    }
+
+    fn command(&mut self, cmd: Command) -> Result<Option<End>, String> {
+        match cmd {
+            Command::Quit => return Ok(Some(End::Quit)),
+            Command::Reconnect | Command::SwitchTransport => {
+                return Ok(Some(End::Lost("再接続します".into())))
+            }
+            Command::Prompt(text) => self.prompt(text, Vec::new())?,
+            Command::PromptWith(text, items) => self.prompt(text, items)?,
+            Command::NewThread | Command::NewThreadIn(_) => {
+                if let Command::NewThreadIn(dir) = &cmd {
+                    *self.cwd = Some(dir.clone());
+                }
+                *self.active = None;
+                self.told = None;
+                self.fresh()?;
+            }
+            Command::OpenThread(id) => match id.parse::<i64>() {
+                Ok(t) => {
+                    *self.active = Some(t);
+                    // The thread works in its project's folder (the side panel, the composer's @).
+                    if let Some(folder) = self.ctx.projects.get(&t) {
+                        *self.cwd = Some(folder.clone());
+                    }
+                    self.told = None;
+                    self.open(t)?;
+                }
+                Err(_) => self.emit(Event::Error(format!("スレッド ID を読み取れません: {id}"))),
+            },
+            Command::SetSettings(s) => *self.settings = *s,
+            Command::SetDaybreak(_) => {}
+            Command::ApproveDenied => match *self.active {
+                Some(t) => self.rpc(
+                    "slash.approve".into(),
+                    "thread/approveGuardianDeniedActionById",
+                    &json!({ "threadId": t.to_string() }),
+                )?,
+                None => self.emit(Event::Rpc {
+                    tag: "slash.approve".into(),
+                    result: Err("スレッドが開かれていません".into()),
+                }),
+            },
+            Command::Login => self.emit(Event::Status(
+                "アカウント画面からログインしてください".into(),
+                Level::Warn,
+            )),
+            Command::Interrupt => {
+                if let Some(thread) = *self.active {
+                    self.request(
+                        "turn/interrupt",
+                        json!({ "thread_id": thread }),
+                        Pending::Ignore,
+                    )?;
+                }
+            }
+            Command::Steer { key, text } => match (*self.active, self.live) {
+                (Some(thread), true) => {
+                    self.request(
+                        "turn/steer",
+                        json!({ "thread_id": thread, "prompt": text }),
+                        Pending::Rpc(format!("prompt.steer:{key}"), Conv::Steer),
+                    )?;
+                }
+                _ => self.emit(Event::Rpc {
+                    tag: format!("prompt.steer:{key}"),
+                    result: Err("実行中のターンがありません".into()),
+                }),
+            },
+            Command::Approve { key, decision } => {
+                let answer = match decision {
+                    Decision::Accept => json!({ "action": "accept" }),
+                    Decision::AcceptForSession => {
+                        json!({ "action": "accept", "content": { "scope": "thread" } })
+                    }
+                    Decision::AcceptAlways => {
+                        json!({ "action": "accept", "content": { "scope": "project" } })
+                    }
+                    Decision::Decline => json!({ "action": "decline" }),
+                    Decision::Cancel => json!({ "action": "cancel" }),
+                };
+                self.answer(&key, answer)?;
+            }
+            Command::Answer { key, answers } => {
+                if let Some(asked) = self.asked.remove(&key) {
+                    let mut text = String::new();
+                    for (id, values) in &answers {
+                        let question = id
+                            .parse::<usize>()
+                            .ok()
+                            .and_then(|i| asked.questions.get(i))
+                            .cloned()
+                            .unwrap_or_default();
+                        text.push_str(&format!("{question}\n→ {}\n\n", values.join(", ")));
+                    }
+                    self.emit(Event::ApprovalResolved(key));
+                    self.turn_start(
+                        asked.thread,
+                        text.trim_end().to_string(),
+                        Vec::new(),
+                        Some(asked.seq),
+                    )?;
+                } else if let Some(form) = self.forms.remove(&key) {
+                    let content = super::approval::elicitation_result(&form, &answers);
+                    self.answer(&key, json!({ "action": "accept", "content": content }))?;
+                } else {
+                    let content: serde_json::Map<String, Value> = answers
+                        .into_iter()
+                        .map(|(id, mut values)| {
+                            let v = if values.len() == 1 {
+                                json!(values.remove(0))
+                            } else {
+                                json!(values)
+                            };
+                            (id, v)
+                        })
+                        .collect();
+                    self.answer(&key, json!({ "action": "accept", "content": content }))?;
+                }
+            }
+            Command::Rpc {
+                tag,
+                method,
+                params,
+            } => self.rpc(tag, &method, &params)?,
+        }
+        Ok(None)
+    }
+
+    /// `key` is "<thread>:<elicitation>", or "ask:<thread>:<seq>" for the agent's questions.
+    fn answer(&mut self, key: &str, answer: Value) -> Result<(), String> {
+        self.forms.remove(key);
+        if self.asked.remove(key).is_some() {
+            self.emit(Event::ApprovalResolved(key.to_string()));
+            return Ok(());
+        }
+        let mut parts = key.splitn(2, ':');
+        let thread = parts.next().and_then(|t| t.parse::<i64>().ok());
+        let elicitation = parts.next().and_then(|e| e.parse::<u64>().ok());
+        let (Some(thread), Some(elicitation)) = (thread, elicitation) else {
+            self.emit(Event::ApprovalResolved(key.to_string()));
+            return Ok(());
+        };
+        let mut p = answer;
+        p["thread_id"] = json!(thread);
+        p["elicitation"] = json!(elicitation);
+        self.request("turn/answer", p, Pending::Answer(key.to_string()))?;
+        Ok(())
+    }
+
+    fn handle(&mut self, mut v: Value) -> Result<(), String> {
+        let Some(id) = v.get("id").and_then(Value::as_u64) else {
+            return Ok(());
+        };
+        if let Some(event) = v.get("event").and_then(Value::as_str) {
+            if let Some((_, thread)) = self.sub.filter(|(s, _)| *s == id) {
+                self.thread_event(thread, event, &v)?;
+            } else if self.status_sub == Some(id) {
+                self.list_event(event, &v);
+            } else if self.own == Some(id) && event == "failed" {
+                // The turn could not start: its thread's stream has nothing of it.
+                self.own = None;
+                let message = v
+                    .pointer("/error/message")
+                    .and_then(Value::as_str)
+                    .unwrap_or("送信できませんでした");
+                self.emit(Event::Error(message.to_string()));
+                self.emit(Event::TurnDone { interrupted: false });
+            } else if let Some(Pending::Rpc(tag, _)) = self.pending.get(&id) {
+                // A screen's request answered as a stream (thread/btw): its text as it comes, then
+                // its end.
+                let tag = tag.clone();
+                match event {
+                    "delta" => {
+                        let text = v.get("text").and_then(Value::as_str).unwrap_or("");
+                        self.emit(Event::Notify {
+                            method: "rpc/delta".into(),
+                            params: json!({ "tag": tag, "text": text }),
+                        });
+                    }
+                    "completed" => {
+                        let kind = self.pending.remove(&id).unwrap_or(Pending::Ignore);
+                        self.response(kind, Ok(v.get("result").cloned().unwrap_or(Value::Null)))?;
+                    }
+                    "failed" | "cancelled" => {
+                        let kind = self.pending.remove(&id).unwrap_or(Pending::Ignore);
+                        let message = v
+                            .pointer("/error/message")
+                            .and_then(Value::as_str)
+                            .unwrap_or("止まりました");
+                        self.response(kind, Err(message.to_string()))?;
+                    }
+                    _ => {}
+                }
+            }
+            return Ok(());
+        }
+        let Some(kind) = self.pending.remove(&id) else {
+            return Ok(());
+        };
+        let result = match v.get("error") {
+            Some(e) => Err(e
+                .get("message")
+                .and_then(Value::as_str)
+                .unwrap_or("エラー")
+                .to_string()),
+            None => Ok(v.get_mut("result").map(Value::take).unwrap_or(Value::Null)),
+        };
+        self.response(kind, result)
+    }
+
+    fn response(&mut self, kind: Pending, result: Result<Value, String>) -> Result<(), String> {
+        match kind {
+            Pending::Rpc(tag, conv) => {
+                if let (Conv::Login | Conv::McpLogin, Ok(r)) = (conv, &result) {
+                    if let Some(login) = r.get("login_id").and_then(Value::as_str) {
+                        let watched = match conv {
+                            Conv::McpLogin => Watched::Mcp(
+                                r.get("server")
+                                    .and_then(Value::as_str)
+                                    .unwrap_or("")
+                                    .to_string(),
+                            ),
+                            _ => Watched::Account,
+                        };
+                        self.logins
+                            .push((login.to_string(), watched, Instant::now() + LOGIN_POLL));
+                    }
+                }
+                let result = result.and_then(|r| convert(conv, vec![r], &mut self.ctx));
+                self.emit(Event::Rpc { tag, result });
+            }
+            Pending::Part(gid, at) => {
+                let done = match self.gathers.get_mut(&gid) {
+                    Some(g) => {
+                        g.answers[at] = Some(result);
+                        g.answers.iter().all(Option::is_some)
+                    }
+                    None => false,
+                };
+                if done {
+                    if let Some(g) = self.gathers.remove(&gid) {
+                        // Each quote is answered on its own: one that failed is told as failed.
+                        let answers: Result<Vec<Value>, String> = g
+                            .answers
+                            .into_iter()
+                            .map(|a| match (a, g.conv) {
+                                (Some(Err(_)), Conv::Quotes) => Ok(Value::Null),
+                                (a, _) => a.unwrap_or(Ok(Value::Null)),
+                            })
+                            .collect();
+                        let result = answers.and_then(|list| convert(g.conv, list, &mut self.ctx));
+                        self.emit(Event::Rpc { tag: g.tag, result });
+                    }
+                }
+            }
+            Pending::StopJobs(tag, thread) => match result {
+                Ok(r) => {
+                    for job in r
+                        .get("jobs")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                    {
+                        if job.get("running").and_then(Value::as_bool).unwrap_or(false) {
+                            if let Some(j) = job.get("id").and_then(Value::as_u64) {
+                                self.request(
+                                    "thread/jobs/stop",
+                                    json!({ "thread_id": thread, "job_id": j }),
+                                    Pending::Ignore,
+                                )?;
+                            }
+                        }
+                    }
+                    self.emit(Event::Rpc {
+                        tag,
+                        result: Ok(json!({})),
+                    });
+                }
+                Err(e) => self.emit(Event::Rpc {
+                    tag,
+                    result: Err(e),
+                }),
+            },
+            Pending::LoginStatus(watched) => {
+                let r = result.unwrap_or_else(|e| json!({ "status": "failed", "error": e }));
+                let status = r.get("status").and_then(Value::as_str).unwrap_or("");
+                if status == "waiting" {
+                    if let Some(login) = r.get("login_id").and_then(Value::as_str) {
+                        self.logins
+                            .push((login.to_string(), watched, Instant::now() + LOGIN_POLL));
+                    }
+                    return Ok(());
+                }
+                let success = status == "done";
+                let error = r.get("error").cloned().unwrap_or(Value::Null);
+                match watched {
+                    Watched::Account => self.emit(Event::Notify {
+                        method: "inocode/accounts/loginCompleted".into(),
+                        params: json!({ "success": success, "error": error }),
+                    }),
+                    Watched::Mcp(name) => self.emit(Event::Notify {
+                        method: "mcpServer/oauthLogin/completed".into(),
+                        params: json!({ "name": name, "success": success, "error": error }),
+                    }),
+                }
+            }
+            Pending::Defaults => {
+                if let Ok(r) = result {
+                    let provider = r
+                        .pointer("/default/provider")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string();
+                    let model = r
+                        .pointer("/default/model")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string();
+                    if !provider.is_empty() {
+                        self.emit(Event::Account {
+                            logged_in: true,
+                            label: gui_provider(&provider),
+                        });
+                        self.ctx.default_model = Some((provider.clone(), model));
+                        self.request(
+                            "models/list",
+                            json!({ "provider": provider }),
+                            Pending::DefaultModels,
+                        )?;
+                    }
+                }
+            }
+            Pending::DefaultModels => {
+                if let Ok(r) = result {
+                    let mut list =
+                        parse_models(&models_in_codex_shape(&r, self.ctx.default_model.as_ref()));
+                    if let Some((p, _)) = &self.ctx.default_model {
+                        for m in &mut list {
+                            m.provider = gui_provider(p);
+                        }
+                    }
+                    self.settings.programs = list.clone();
+                    self.emit(Event::Models(list));
+                }
+            }
+            Pending::ThreadStart(prompt) => match result {
+                Ok(r) => {
+                    let Some(thread) = r.get("thread_id").and_then(Value::as_i64) else {
+                        return Err("thread/start の応答にスレッドがありません".into());
+                    };
+                    *self.active = Some(thread);
+                    self.told = None;
+                    self.subscribe(thread)?;
+                    self.emit(Event::ThreadActive {
+                        id: thread.to_string(),
+                        title: String::new(),
+                    });
+                    self.emit(Event::Threads(Vec::new()));
+                    self.request(
+                        "thread/settings",
+                        json!({ "thread_id": thread }),
+                        Pending::ThreadSettings(true),
+                    )?;
+                    if prompt.is_none() {
+                        self.emit(Event::History(Vec::new()));
+                    }
+                    self.panels(thread)?;
+                    if let Some((text, items)) = prompt {
+                        self.prompt(text, items)?;
+                    }
+                }
+                Err(e) => self.emit(Event::Error(format!("スレッドを始められません: {e}"))),
+            },
+            Pending::FindEmpty(project) => {
+                let empty = result.as_ref().ok().and_then(|r| {
+                    r.get("threads")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .find(|t| {
+                            t.get("messages").and_then(Value::as_i64) == Some(0)
+                                && t.get("project").and_then(Value::as_str)
+                                    == Some(project.as_str())
+                        })
+                        .and_then(|t| t.get("thread_id").and_then(Value::as_i64))
+                });
+                match empty {
+                    Some(t) => {
+                        *self.active = Some(t);
+                        self.ctx.titles.insert(t, String::new());
+                        self.open_as(t, true)?;
+                    }
+                    None => {
+                        self.request(
+                            "thread/start",
+                            json!({ "project": project }),
+                            Pending::ThreadStart(None),
+                        )?;
+                    }
+                }
+            }
+            Pending::ThreadRead(thread) => match result {
+                Ok(r) => {
+                    let title = self
+                        .ctx
+                        .titles
+                        .get(&thread)
+                        .cloned()
+                        .filter(|t| !t.is_empty())
+                        .unwrap_or_else(|| "(無題)".into());
+                    self.emit(Event::ThreadActive {
+                        id: thread.to_string(),
+                        title,
+                    });
+                    self.emit(Event::History(history(&r)));
+                }
+                Err(e) => self.emit(Event::Error(format!("スレッドを開けません: {e}"))),
+            },
+            Pending::ThreadSettings(empty) => {
+                if let Ok(r) = result {
+                    let text = |k: &str| r.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+                    self.told = Some((
+                        r.get("provider")
+                            .and_then(Value::as_str)
+                            .map(str::to_string),
+                        r.get("model").and_then(Value::as_str).map(str::to_string),
+                        r.get("effort").and_then(Value::as_str).map(str::to_string),
+                        r.get("plan").and_then(Value::as_bool).unwrap_or(false),
+                        r.get("fast").and_then(Value::as_bool).unwrap_or(false),
+                        r.get("daybreak").and_then(Value::as_bool).unwrap_or(false),
+                    ));
+                    // A thread with nothing in it yet takes the model on the screen; its own answer
+                    // is shown once it has it.
+                    if empty {
+                        if let (Some(thread), true) = (*self.active, self.settings.model.is_some())
+                        {
+                            if let Some(p) = self.change(thread) {
+                                self.request("thread/settings", p, Pending::ThreadSettings(false))?;
+                                return Ok(());
+                            }
+                        }
+                    }
+                    // The screens read the mode as the other server's policy, sandbox and reviewer.
+                    let (approval, sandbox, reviewer) = match text("mode").as_str() {
+                        "on-request" => ("on-request", "workspaceWrite", ""),
+                        "auto" => ("on-request", "workspaceWrite", "auto_review"),
+                        "full" => ("never", "dangerFullAccess", ""),
+                        "" => ("", "", ""),
+                        _ => ("untrusted", "readOnly", ""),
+                    };
+                    self.emit(Event::Applied {
+                        model: text("model"),
+                        effort: text("effort"),
+                        approval: approval.into(),
+                        sandbox: sandbox.into(),
+                        reviewer: reviewer.into(),
+                        cwd: self.cwd.clone().unwrap_or_default(),
+                        modes: Some((
+                            r.get("fast").and_then(Value::as_bool).unwrap_or(false),
+                            r.get("daybreak").and_then(Value::as_bool).unwrap_or(false),
+                        )),
+                    });
+                }
+            }
+            Pending::SettingsThenTurn(text, items) => {
+                if let Err(e) = &result {
+                    self.emit(Event::Error(format!("モデルの設定を変更できません: {e}")));
+                    self.told = None;
+                    self.emit(Event::TurnDone { interrupted: false });
+                    return Ok(());
+                }
+                if let Some(thread) = *self.active {
+                    if text.starts_with('/') && items.is_empty() {
+                        self.slash(thread, text)?;
+                    } else {
+                        self.turn_start(thread, text, items, None)?;
+                    }
+                }
+            }
+            Pending::Answer(key) => {
+                if let Err(e) = result {
+                    self.emit(Event::Error(format!("回答を送信できません: {e}")));
+                }
+                self.emit(Event::ApprovalResolved(key));
+            }
+            Pending::Command(name) => {
+                self.own = None;
+                match result {
+                    Ok(mut shown) => {
+                        if let Some(fields) = shown.as_object_mut() {
+                            fields.remove("command");
+                        }
+                        let detail = serde_json::to_string_pretty(&shown).unwrap_or_default();
+                        self.emit(Event::Note {
+                            id: format!("command-{}", self.next_id),
+                            text: name,
+                            detail,
+                        });
+                    }
+                    Err(e) => self.emit(Event::Error(format!("{name}: {e}"))),
+                }
+                self.emit(Event::TurnDone { interrupted: false });
+            }
+            Pending::Panel(method) => {
+                if let Ok(params) = result {
+                    self.emit(Event::Notify {
+                        method: method.into(),
+                        params,
+                    });
+                }
+            }
+            Pending::Ignore => {}
+        }
+        Ok(())
+    }
+
+    /// Asks how each sign-in in progress stands, when its time has come.
+    fn poll_logins(&mut self) -> Result<(), String> {
+        let now = Instant::now();
+        let (due, wait): (Vec<_>, Vec<_>) = std::mem::take(&mut self.logins)
+            .into_iter()
+            .partition(|(_, _, at)| *at <= now);
+        self.logins = wait;
+        for (login, watched, _) in due {
+            let method = match watched {
+                Watched::Account => "accounts/login/status",
+                Watched::Mcp(_) => "mcp/login/status",
+            };
+            self.request(
+                method,
+                json!({ "login_id": login }),
+                Pending::LoginStatus(watched),
+            )?;
+        }
+        Ok(())
+    }
+
+    fn end_thinking(&mut self) {
+        if let Some(id) = self.thinking.take() {
+            self.emit(Event::Tool {
+                id,
+                text: "思考しました".into(),
+                detail: String::new(),
+            });
+        }
+    }
+
+    fn begin_turn(&mut self) {
+        self.own = None;
+        self.assistant_open = false;
+        self.thinking = None;
+        if !self.live {
+            self.live = true;
+            self.emit(Event::TurnStarted);
+        }
+    }
+
+    /// A change to the list of threads, or a thread's status (`thread/status/subscribe`).
+    fn list_event(&mut self, event: &str, v: &Value) {
+        let thread = v
+            .get("thread_id")
+            .and_then(Value::as_i64)
+            .map(|t| t.to_string())
+            .unwrap_or_default();
+        let method = match event {
+            "status" | "thread_created" => "thread/status/changed",
+            "thread_renamed" => {
+                if let (Ok(t), Some(title)) = (
+                    thread.parse::<i64>(),
+                    v.get("title").and_then(Value::as_str),
+                ) {
+                    self.ctx.titles.insert(t, title.to_string());
+                }
+                "thread/name/updated"
+            }
+            "thread_archived" => "thread/archived",
+            "thread_unarchived" => "thread/unarchived",
+            "thread_deleted" => "thread/deleted",
+            _ => {
+                self.notice(event, v);
+                return;
+            }
+        };
+        let mut params = json!({ "threadId": thread });
+        if let Some(title) = v.get("title") {
+            params["name"] = title.clone();
+        }
+        self.emit(Event::Notify {
+            method: method.into(),
+            params,
+        });
+    }
+
+    /// Passes a server notice on under the screens' name for it.
+    fn notice(&self, event: &str, v: &Value) {
+        if let Some((_, method)) = NOTICES.iter().find(|(name, _)| *name == event) {
+            let params = v.get("params").cloned().unwrap_or(Value::Null);
+            self.emit(Event::Notify {
+                method: (*method).into(),
+                params,
+            });
+        }
+    }
+
+    /// An event of the active thread (`thread/subscribe`).
+    fn thread_event(&mut self, thread: i64, event: &str, v: &Value) -> Result<(), String> {
+        match event {
+            "status" => {
+                let status = v.get("status").and_then(Value::as_str).unwrap_or("idle");
+                if status != "idle" && !self.live {
+                    self.begin_turn();
+                }
+            }
+            "turn_started" => self.begin_turn(),
+            "delta" => {
+                self.end_thinking();
+                if !self.assistant_open {
+                    self.assistant_open = true;
+                    self.emit(Event::AssistantStart);
+                }
+                if let Some(text) = v.get("text").and_then(Value::as_str) {
+                    self.emit(Event::Delta(text.to_string()));
+                }
+            }
+            "thinking" => {
+                let text = v
+                    .get("text")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                let id = match &self.thinking {
+                    Some(id) => id.clone(),
+                    None => {
+                        self.think_count += 1;
+                        let id = format!("think-{thread}-{}", self.think_count);
+                        self.thinking = Some(id.clone());
+                        self.emit(Event::Tool {
+                            id: id.clone(),
+                            text: "思考しています…".into(),
+                            detail: String::new(),
+                        });
+                        id
+                    }
+                };
+                self.emit(Event::ToolDelta { id, delta: text });
+            }
+            "message" => {
+                let body = v.pointer("/message/message/body").unwrap_or(&Value::Null);
+                match body.get("role").and_then(Value::as_str) {
+                    Some("assistant") => {
+                        self.end_thinking();
+                        self.assistant_open = false;
+                        let pending = self.pending_answer.take();
+                        let wrote = body
+                            .get("parts")
+                            .and_then(Value::as_array)
+                            .into_iter()
+                            .flatten()
+                            .any(|part| {
+                                part.get("type").and_then(Value::as_str) == Some("text")
+                                    && part
+                                        .get("text")
+                                        .and_then(Value::as_str)
+                                        .is_some_and(|text| !text.trim().is_empty())
+                            });
+                        if let Some(label) = pending.filter(|_| wrote) {
+                            self.emit(Event::AnswerStats(label));
+                        }
+                        for part in body
+                            .get("parts")
+                            .and_then(Value::as_array)
+                            .into_iter()
+                            .flatten()
+                        {
+                            if part.get("type").and_then(Value::as_str) == Some("tool_call") {
+                                let call = part
+                                    .get("call_id")
+                                    .and_then(Value::as_str)
+                                    .unwrap_or("")
+                                    .to_string();
+                                let name = part
+                                    .get("name")
+                                    .and_then(Value::as_str)
+                                    .unwrap_or("")
+                                    .to_string();
+                                let args = part
+                                    .get("arguments")
+                                    .and_then(Value::as_str)
+                                    .unwrap_or("")
+                                    .to_string();
+                                self.emit(Event::Tool {
+                                    id: call.clone(),
+                                    text: tool_line(&name, &args, None),
+                                    detail: pretty(&args),
+                                });
+                                if name == "plan" {
+                                    if let Some(items) = serde_json::from_str::<Value>(&args)
+                                        .ok()
+                                        .and_then(|a| a.get("items").cloned())
+                                    {
+                                        self.emit(Event::Notify { method: "gui/plan".into(), params: json!({ "threadId": thread.to_string(), "plan": items }) });
+                                    }
+                                }
+                                self.calls.insert(call, (name, args));
+                            }
+                        }
+                    }
+                    Some("tool_result") => {
+                        let call = body
+                            .get("call_id")
+                            .and_then(Value::as_str)
+                            .unwrap_or("")
+                            .to_string();
+                        let (name, args) = self
+                            .calls
+                            .get(&call)
+                            .map_or(("", ""), |(n, a)| (n.as_str(), a.as_str()));
+                        let failed = body
+                            .get("is_error")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false);
+                        let content = body.get("content").and_then(Value::as_str).unwrap_or("");
+                        self.emit(Event::Tool {
+                            id: call,
+                            text: tool_line(&name, &args, Some(failed)),
+                            detail: format!("{}\n\n{content}", pretty(&args)),
+                        });
+                    }
+                    _ => {}
+                }
+            }
+            "elicitation" => self.elicitation(thread, v.get("elicitation").unwrap_or(&Value::Null)),
+            "answered" => {
+                if let Some(id) = v.get("elicitation").and_then(Value::as_u64) {
+                    let key = format!("{thread}:{id}");
+                    self.forms.remove(&key);
+                    self.emit(Event::ApprovalResolved(key));
+                }
+            }
+            "usage" => {
+                let t = v.get("tokens").unwrap_or(&Value::Null);
+                let n = |p: &str| t.pointer(p).and_then(Value::as_i64).unwrap_or(0);
+                let (used, window) = (n("/context_used"), n("/context_window"));
+                let percent = if window > 0 {
+                    (used * 100 / window) as i32
+                } else {
+                    0
+                };
+                let text = if window > 0 {
+                    format!("{used} / {window} トークン")
+                } else {
+                    format!("{used} トークン")
+                };
+                self.emit(Event::Usage { percent, text });
+                let (input, cached, output) =
+                    (n("/total/input"), n("/total/cached"), n("/total/output"));
+                self.emit(Event::TokenSplit {
+                    input,
+                    cached,
+                    output,
+                    total: input + output,
+                });
+                self.emit(Event::TokenTotals {
+                    total: input + output,
+                    last_total: n("/input") + n("/output"),
+                    last_output: n("/output"),
+                });
+                if t.get("purpose").and_then(Value::as_str) == Some("turn") {
+                    self.pending_answer = t
+                        .get("output")
+                        .and_then(Value::as_i64)
+                        .filter(|output| *output > 0)
+                        .map(|output| {
+                            crate::metrics::answer_label(
+                                output,
+                                t.get("output_per_second").and_then(Value::as_f64),
+                            )
+                        });
+                }
+            }
+            "title_updated" => {
+                let title = v
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                self.ctx.titles.insert(thread, title.clone());
+                self.emit(Event::Notify {
+                    method: "thread/name/updated".into(),
+                    params: json!({ "threadId": thread.to_string(), "name": title }),
+                });
+            }
+            "compaction_started" => self.emit(Event::Note {
+                id: format!("compact-{thread}"),
+                text: "会話を要約しています…".into(),
+                detail: String::new(),
+            }),
+            "compaction_ended" => self.emit(Event::Note {
+                id: format!("compact-{thread}"),
+                text: "会話を要約しました".into(),
+                detail: String::new(),
+            }),
+            "diff" => {
+                let d = v.get("diff").unwrap_or(&Value::Null);
+                let files: Vec<String> = d
+                    .get("files")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .map(|f| {
+                        let n = |k: &str| f.get(k).and_then(Value::as_i64).unwrap_or(0);
+                        format!(
+                            "{} (+{} -{})",
+                            f.get("path").and_then(Value::as_str).unwrap_or(""),
+                            n("added"),
+                            n("removed")
+                        )
+                    })
+                    .collect();
+                if !files.is_empty() {
+                    let mut detail = files.join("\n");
+                    if let Some(text) = d.get("text").and_then(Value::as_str) {
+                        detail = format!("{detail}\n\n{text}");
+                    }
+                    if d.get("truncated").and_then(Value::as_bool).unwrap_or(false) {
+                        detail.push_str("\n（長いため省略）");
+                    }
+                    self.emit(Event::Note {
+                        id: format!("turn-diff-{thread}"),
+                        text: format!("{} 件のファイルを編集しました", files.len()),
+                        detail,
+                    });
+                }
+            }
+            "refused" => {
+                let r = v.get("result").unwrap_or(&Value::Null);
+                let detail = serde_json::to_string_pretty(r).unwrap_or_default();
+                self.emit(Event::Note {
+                    id: format!("refused-{thread}-{}", self.next_id),
+                    text: "自動承認レビューが操作をブロックしました（/approve で許可できます）"
+                        .into(),
+                    detail,
+                });
+            }
+            "helper" => {
+                // A debate's speeches, as the engine runs them; other helpers show in their tool row.
+                let r = v.get("result").unwrap_or(&Value::Null);
+                if r.get("helper").and_then(Value::as_str) == Some("debate") {
+                    let call = r.get("call_id").and_then(Value::as_str).unwrap_or("");
+                    let step = r.get("step").cloned().unwrap_or(Value::Null);
+                    self.emit(Event::Notify { method: "debate/step".into(), params: json!({ "threadId": thread.to_string(), "callId": call, "step": step }) });
+                }
+            }
+            "delegated" => {
+                let r = v.get("result").unwrap_or(&Value::Null);
+                let member = r.get("member").and_then(Value::as_str).unwrap_or("");
+                let to = r
+                    .get("thread_id")
+                    .map(|t| t.to_string())
+                    .unwrap_or_default();
+                self.emit(Event::Note {
+                    id: format!("delegated-{thread}-{to}"),
+                    text: format!("{member} に任せました（スレッド {to}）"),
+                    detail: String::new(),
+                });
+                self.emit(Event::Threads(Vec::new()));
+            }
+            "hook" => {
+                let text = v.get("text").and_then(Value::as_str).unwrap_or("");
+                if !text.trim().is_empty() {
+                    self.emit(Event::Note {
+                        id: format!("hook-{thread}-{}", self.next_id),
+                        text: "フックの通知".into(),
+                        detail: text.to_string(),
+                    });
+                }
+            }
+            "background" => {
+                let r = v.get("result").unwrap_or(&Value::Null);
+                self.emit(Event::Note {
+                    id: format!("background-{thread}-{}", self.next_id),
+                    text: "バックグラウンドタスクの通知".into(),
+                    detail: serde_json::to_string_pretty(r).unwrap_or_default(),
+                });
+            }
+            "queue" => self.emit(Event::Notify {
+                method: "thread/queue/changed".into(),
+                params: json!({ "threadId": thread.to_string() }),
+            }),
+            "jobs" => self.emit(Event::Notify {
+                method: "thread/backgroundTerminals/changed".into(),
+                params: json!({ "threadId": thread.to_string() }),
+            }),
+            "rewound" | "lagged" => {
+                self.request(
+                    "thread/read",
+                    json!({ "thread_id": thread }),
+                    Pending::ThreadRead(thread),
+                )?;
+            }
+            "thread_renamed" => {
+                let title = v
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                self.ctx.titles.insert(thread, title.clone());
+                self.emit(Event::ThreadActive {
+                    id: thread.to_string(),
+                    title,
+                });
+            }
+            "thread_deleted" => {
+                self.sub = None;
+                if *self.active == Some(thread) {
+                    *self.active = None;
+                    self.fresh()?;
+                }
+            }
+            "turn_ended" => {
+                let reason = v
+                    .get("reason")
+                    .and_then(Value::as_str)
+                    .unwrap_or("completed");
+                self.end_thinking();
+                self.assistant_open = false;
+                match reason {
+                    "failed" => {
+                        let message = v
+                            .pointer("/error/message")
+                            .and_then(Value::as_str)
+                            .unwrap_or("失敗しました");
+                        self.emit(Event::Error(message.to_string()));
+                    }
+                    "length" => self.emit(Event::Error(
+                        "回答が出力の上限に達したため停止しました".into(),
+                    )),
+                    _ => {}
+                }
+                for w in v
+                    .get("warnings")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                {
+                    let text = w
+                        .as_str()
+                        .map(str::to_string)
+                        .unwrap_or_else(|| w.to_string());
+                    self.emit(Event::Note {
+                        id: format!("warn-{thread}-{}", self.next_id),
+                        text,
+                        detail: String::new(),
+                    });
+                }
+                self.ask(thread, v.get("questions").unwrap_or(&Value::Null));
+                if self.live {
+                    self.live = false;
+                    self.emit(Event::TurnDone {
+                        interrupted: reason == "cancelled",
+                    });
+                }
+                self.emit(Event::Threads(Vec::new()));
+                self.panels(thread)?;
+            }
+            _ => self.notice(event, v),
+        }
+        Ok(())
+    }
+
+    fn elicitation(&mut self, thread: i64, q: &Value) {
+        let id = q.get("id").and_then(Value::as_u64).unwrap_or(0);
+        let key = format!("{thread}:{id}");
+        let mode = q.get("mode").and_then(Value::as_str).unwrap_or("");
+        if let Some(items) = super::approval::elicitation_questions(q) {
+            self.forms.insert(key.clone(), q.clone());
+            self.emit(Event::Questions { key, items });
+            return;
+        }
+        let (title, detail) = match mode {
+            "approval" => {
+                let tool = q.get("tool").and_then(Value::as_str).unwrap_or("");
+                let args = q.get("arguments").and_then(Value::as_str).unwrap_or("");
+                let reason = q.get("reason").and_then(Value::as_str).unwrap_or("");
+                (
+                    tool_line(tool, args, None).replace(" — 実行中…", "") + " を許可しますか",
+                    format!("{}\n\n{reason}", pretty(args)),
+                )
+            }
+            "plan" => (
+                "この計画で進めますか".to_string(),
+                q.get("plan")
+                    .map(|p| {
+                        p.as_str()
+                            .map(str::to_string)
+                            .unwrap_or_else(|| p.to_string())
+                    })
+                    .unwrap_or_default(),
+            ),
+            "url" => (
+                q.get("message")
+                    .and_then(Value::as_str)
+                    .unwrap_or("ページを開いて続けてください")
+                    .to_string(),
+                q.get("url")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string(),
+            ),
+            _ => (
+                q.get("message")
+                    .and_then(Value::as_str)
+                    .unwrap_or("回答が必要です")
+                    .to_string(),
+                serde_json::to_string_pretty(q).unwrap_or_default(),
+            ),
+        };
+        let lines = detail
+            .lines()
+            .map(|l| (l.to_string(), 0))
+            .collect::<Vec<_>>();
+        let long = lines.len() > 12;
+        self.emit(Event::Approval(ApprovalInfo {
+            key,
+            thread: thread.to_string(),
+            title,
+            detail,
+            summary: String::new(),
+            lines,
+            long,
+            simple: mode != "approval",
+            persist_always: mode == "approval",
+        }));
+    }
+
+    /// The questions of the agent's `ask` tool, at the end of its turn.
+    fn ask(&mut self, thread: i64, questions: &Value) {
+        for entry in questions.as_array().into_iter().flatten() {
+            let Some(seq) = entry.get("seq").and_then(Value::as_i64) else {
+                continue;
+            };
+            let list: Vec<&Value> = entry
+                .get("questions")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().collect())
+                .unwrap_or_default();
+            if list.is_empty() {
+                continue;
+            }
+            let key = format!("ask:{thread}:{seq}");
+            let items: Vec<QuestionInfo> = list
+                .iter()
+                .enumerate()
+                .map(|(i, q)| QuestionInfo {
+                    id: i.to_string(),
+                    header: String::new(),
+                    question: q
+                        .get("question")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string(),
+                    options: q
+                        .get("options")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|o| {
+                            o.get("label")
+                                .and_then(Value::as_str)
+                                .or_else(|| o.as_str())
+                                .map(str::to_string)
+                        })
+                        .collect(),
+                    secret: false,
+                })
+                .collect();
+            let questions = items.iter().map(|q| q.question.clone()).collect();
+            self.asked.insert(
+                key.clone(),
+                Asked {
+                    thread,
+                    seq,
+                    questions,
+                },
+            );
+            self.emit(Event::Questions { key, items });
+        }
+    }
+
+    fn run(&mut self, rx: &Receiver<Command>) -> End {
+        if let Err(e) = self.start() {
+            return End::Lost(e);
+        }
+        loop {
+            loop {
+                match rx.try_recv() {
+                    Ok(cmd) => match self.command(cmd) {
+                        Ok(Some(end)) => return end,
+                        Ok(None) => {}
+                        Err(e) => return End::Lost(e),
+                    },
+                    Err(mpsc::TryRecvError::Empty) => break,
+                    Err(mpsc::TryRecvError::Disconnected) => return End::Quit,
+                }
+            }
+            if let Err(e) = self.poll_logins() {
+                return End::Lost(e);
+            }
+            match self.frames.poll() {
+                Ok(values) => {
+                    for v in values {
+                        if let Err(e) = self.handle(v) {
+                            return End::Lost(e);
+                        }
+                    }
+                }
+                Err(e) => return End::Lost(e),
+            }
+        }
+    }
+}
+
+pub(super) fn supervise(rx: Receiver<Command>, on_event: impl Fn(Event)) {
+    let mut active: Option<i64> = None;
+    let mut cwd: Option<String> = None;
+    let mut settings = Settings::default();
+    let mut child: Option<Child> = None;
+    let mut attempt: u32 = 0;
+    loop {
+        on_event(Event::Transport("TCP".into()));
+        on_event(Event::Status(
+            if attempt == 0 {
+                "接続中…".into()
+            } else {
+                format!("再接続中 ({attempt})…")
+            },
+            Level::Info,
+        ));
+        let port = port();
+        let frames = Frames::connect(port).or_else(|first| {
+            if child
+                .as_mut()
+                .is_some_and(|c| c.try_wait().ok().flatten().is_none())
+            {
+                return Err(first);
+            }
+            child = Some(start_server()?);
+            Frames::connect(port)
+        });
+        let end = match frames {
+            Ok(frames) => {
+                let mut session = Session {
+                    frames,
+                    on_event: &on_event,
+                    next_id: 0,
+                    pending: HashMap::new(),
+                    active: &mut active,
+                    cwd: &mut cwd,
+                    settings: &mut settings,
+                    ctx: Ctx::default(),
+                    told: None,
+                    sub: None,
+                    status_sub: None,
+                    live: false,
+                    own: None,
+                    assistant_open: false,
+                    pending_answer: None,
+                    thinking: None,
+                    think_count: 0,
+                    calls: HashMap::new(),
+                    gathers: HashMap::new(),
+                    forms: HashMap::new(),
+                    asked: HashMap::new(),
+                    logins: Vec::new(),
+                };
+                let end = session.run(&rx);
+                if session.live {
+                    on_event(Event::TurnDone { interrupted: true });
+                }
+                attempt = 0;
+                end
+            }
+            Err(e) => End::Lost(e),
+        };
+        match end {
+            End::Quit => break,
+            End::Lost(reason) => {
+                attempt += 1;
+                let delay = Duration::from_secs((1u64 << attempt.min(4)).min(10));
+                on_event(Event::Status(
+                    format!("未接続: {reason} ({}秒後に再接続)", delay.as_secs()),
+                    Level::Error,
+                ));
+                let deadline = Instant::now() + delay;
+                let mut quit = false;
+                while Instant::now() < deadline {
+                    match rx.recv_timeout(Duration::from_millis(100)) {
+                        Ok(Command::Quit) | Err(mpsc::RecvTimeoutError::Disconnected) => {
+                            quit = true;
+                            break;
+                        }
+                        Ok(Command::Reconnect) | Ok(Command::SwitchTransport) => break,
+                        Ok(Command::Prompt(_)) | Ok(Command::PromptWith(..)) => {
+                            on_event(Event::Error("未接続のため送信できません".into()))
+                        }
+                        Ok(Command::Rpc {
+                            tag,
+                            method,
+                            params,
+                        }) => {
+                            if !mock_rpc(&on_event, &tag, &method, &params) {
+                                on_event(Event::Rpc {
+                                    tag,
+                                    result: Err("未接続です".into()),
+                                });
+                            }
+                        }
+                        Ok(_) | Err(mpsc::RecvTimeoutError::Timeout) => {}
+                    }
+                }
+                if quit {
+                    break;
+                }
+            }
+        }
+    }
+    if let Some(mut c) = child {
+        let _ = c.kill();
+        let _ = c.wait();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_imported_call_written_as_text_is_shown_as_a_tool_row() {
+        let read = json!({"messages": [
+            {"seq": 1, "message": {"body": {"role": "assistant", "parts": [
+                {"type": "text", "text": "(Called mcp__ghidra__list_instances with {})"},
+                {"type": "text", "text": "(Called apply_patch with *** Begin Patch)"},
+                {"type": "text", "text": "(The result of mcp__ghidra__list_instances: {\"count\": 0})"},
+                {"type": "text", "text": "(The failed of apply_patch: rejected)"},
+                {"type": "text", "text": "接続できています。"}]}}}
+        ]});
+        let rows = history(&read);
+        let shown: Vec<(&str, &str)> = rows
+            .iter()
+            .map(|m| (m.role.as_str(), m.text.as_str()))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("tool", tool_line("mcp__ghidra__list_instances", "{}", Some(false)).as_str()),
+                ("tool", tool_line("apply_patch", "*** Begin Patch", Some(true)).as_str()),
+                ("assistant", "接続できています。"),
+            ]
+        );
+        assert!(rows[0].detail.ends_with("{\"count\": 0}"));
+        assert_eq!(imported_call("(Called x)"), None);
+        assert_eq!(imported_call("(Called two words with {})"), None);
+    }
+
+    #[test]
+    fn a_thread_read_becomes_chat_rows() {
+        let read = json!({"messages": [
+            {"seq": 1, "message": {"body": {"role": "user", "from": "person", "parts": ["hello を出して"]}}},
+            {"seq": 2, "message": {"body": {"role": "assistant", "parts": [
+                {"type": "text", "text": "実行します。"},
+                {"type": "tool_call", "call_id": "c1", "name": "shell", "arguments": "{\"command\": \"echo hello\"}"}]}}},
+            {"seq": 3, "message": {"body": {"role": "tool_result", "call_id": "c1", "name": "shell", "content": "hello", "is_error": false}}},
+            {"seq": 4, "message": {"body": {"role": "user", "from": "harness", "parts": ["<inocode-state>"]}}},
+            {"seq": 5, "message": {"body": {"role": "assistant", "parts": [
+                {"type": "reasoning", "text": "考え中"}, {"type": "text", "text": "終わりました。"}]}}}
+        ]});
+        let rows = history(&read);
+        let shown: Vec<(&str, &str)> = rows
+            .iter()
+            .map(|m| (m.role.as_str(), m.text.as_str()))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("user", "hello を出して"),
+                ("assistant", "実行します。"),
+                ("tool", "実行: echo hello — 完了"),
+                ("tool", "思考しました"),
+                ("assistant", "終わりました。"),
+            ]
+        );
+        assert!(rows[2].detail.ends_with("hello"));
+    }
+
+    #[test]
+    fn threads_and_models_are_given_in_the_shape_the_screens_read() {
+        let list = json!({"threads": [{"thread_id": 3, "project": "D:\\w", "title": "改名", "created": 5000, "last_activity": 9000, "status": "running"}]});
+        let mut ctx = Ctx::default();
+        let shaped = convert(Conv::Threads, vec![list.clone()], &mut ctx).unwrap();
+        let threads = parse_threads(&shaped);
+        assert_eq!(threads[0].id, "3");
+        assert_eq!(threads[0].title, "改名");
+        assert_eq!(threads[0].cwd, "D:\\w");
+        assert_eq!(threads[0].status, 1);
+        assert_eq!(
+            convert(Conv::Projects, vec![list], &mut ctx).unwrap()["data"][0]["roots"][0]["path"],
+            "D:\\w"
+        );
+        let models = json!({"models": [{"id": "glm", "display_name": null, "reasoning_levels": ["low", "high"], "default_reasoning": null}]});
+        ctx.default_model = Some(("deepai".into(), "glm".into()));
+        let parsed = parse_models(&convert(Conv::Models, vec![models], &mut ctx).unwrap());
+        assert_eq!(parsed[0].id, "glm");
+        assert_eq!(parsed[0].efforts, ["low", "high"]);
+        assert!(parsed[0].is_default);
+    }
+
+    #[test]
+    fn frames_are_sent_with_the_sixteen_byte_header() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let mut frames = Frames::connect(port).unwrap();
+        let (mut peer, _) = listener.accept().unwrap();
+        frames.send(7, &json!({"id": 7})).unwrap();
+        let mut header = [0u8; 16];
+        peer.read_exact(&mut header).unwrap();
+        assert_eq!(u32::from_be_bytes(header[..4].try_into().unwrap()), 8 + 12);
+        assert_eq!(header[4..8], [1, 0, 0, 0]);
+        assert_eq!(u64::from_be_bytes(header[8..].try_into().unwrap()), 7);
+        // Two frames in one read, the second split across reads.
+        let a = br#"{"id":1}"#;
+        let b = br#"{"id":2,"event":"started"}"#;
+        let frame = |p: &[u8]| {
+            let mut f = ((p.len() + 12) as u32).to_be_bytes().to_vec();
+            f.extend_from_slice(&[1, 0, 0, 0]);
+            f.extend_from_slice(&1u64.to_be_bytes());
+            f.extend_from_slice(p);
+            f
+        };
+        let mut bytes = frame(a);
+        let second = frame(b);
+        bytes.extend_from_slice(&second[..10]);
+        peer.write_all(&bytes).unwrap();
+        let mut got = Vec::new();
+        for _ in 0..50 {
+            got.extend(frames.poll().unwrap());
+            if !got.is_empty() {
+                break;
+            }
+        }
+        peer.write_all(&second[10..]).unwrap();
+        for _ in 0..50 {
+            got.extend(frames.poll().unwrap());
+            if got.len() == 2 {
+                break;
+            }
+        }
+        assert_eq!(
+            got,
+            [json!({"id": 1}), json!({"id": 2, "event": "started"})]
+        );
+    }
+}

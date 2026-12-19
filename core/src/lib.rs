@@ -28,14 +28,17 @@ mod explore;
 mod fetch;
 pub mod files;
 mod find;
+mod flags;
 mod git;
 pub mod goal;
 mod gui_requests;
+mod gui_thread;
 pub mod hidden_input;
 pub mod history_lessons;
 mod hooks;
 pub mod import;
 pub mod import_history;
+mod kb;
 mod language;
 mod llm;
 mod mcp;
@@ -52,6 +55,7 @@ mod queue;
 mod read;
 pub mod reasoning;
 pub mod remote_password;
+mod reset_credit;
 mod review;
 pub mod rules;
 mod rules_import;
@@ -59,6 +63,9 @@ pub mod sandbox;
 pub mod secrets;
 pub mod settings;
 mod shell;
+pub mod stats;
+pub mod team;
+pub mod views;
 mod worktree;
 pub use shell::{complete_utf8, JobInfo, JobLog, JobWatch};
 mod snapshot;
@@ -66,6 +73,7 @@ mod sse;
 pub mod store;
 mod store_groups;
 pub mod store_imports;
+mod store_marks;
 mod store_pool;
 mod store_threads;
 mod title;
@@ -81,7 +89,7 @@ pub use usage::{Usage, UsageWindow};
 
 pub use llm::{
     ChatStream, JsonOutput, Llm, LlmConfig, ModelInfo, Piece, ProviderKind, RequestRecord,
-    TokenUsage, DEFAULT_BASE_URL, DEFAULT_MAX_TOKENS, DEFAULT_MODEL,
+    TokenUsage, DEFAULT_BASE_URL, DEFAULT_MAX_TOKENS,
 };
 
 use std::collections::HashMap;
@@ -374,6 +382,10 @@ pub struct EventPayload {
     /// One request's usage, the turn's totals and the context (`usage`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tokens: Option<Value>,
+    /// What a notice, an [`Activity::Notify`] or a refused call tells the
+    /// screens (docs/evidence/stats.md).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub params: Option<Value>,
 }
 
 fn translation_service(name: &str) -> Result<translate::Service, ErrorInfo> {
@@ -613,6 +625,14 @@ impl EventPayload {
         Self::new(id, kind)
     }
 
+    /// An event carrying the `params` the screens read.
+    pub fn notify(id: u64, event: &'static str, params: Value) -> Self {
+        Self {
+            params: Some(params),
+            ..Self::new(id, event)
+        }
+    }
+
     /// What is left of a running turn's task by the estimate.
     pub fn estimate(id: u64, estimate: &estimate::Estimate) -> Self {
         Self {
@@ -685,6 +705,17 @@ impl EventPayload {
             diff: None,
             plan: None,
             tokens: None,
+            params: None,
+        }
+    }
+
+    /// A notice named `event` carrying `params`, about `thread` when the
+    /// subscription is not of that thread alone (docs/evidence/stats.md).
+    pub fn notice(id: u64, event: &'static str, thread: Option<SessionId>, params: Value) -> Self {
+        Self {
+            thread_id: thread.map(|thread| thread.0),
+            params: Some(params),
+            ..Self::new(id, event)
         }
     }
 }
@@ -754,7 +785,18 @@ pub enum Activity {
     /// the lessons of an imported thread, finished or failed
     /// (docs/evidence/gui-protocol.md).
     Background(Value),
+    /// A notice for the GUI: of the thread it is sent with, or of no thread
+    /// when sent with [`NO_THREAD`] (docs/evidence/stats.md).
+    Notice(&'static str, Value),
+    /// What the screens are told beside the threads' own activity, sent as
+    /// the event `event` with `params` on `thread/status/subscribe`: a
+    /// thread marked read or moved to a section, a terminal's output
+    /// (docs/evidence/gui-thread-features.md).
+    Notify { event: &'static str, params: Value },
 }
+
+/// The thread a notice of no thread is sent with; thread ids start at 1.
+pub const NO_THREAD: SessionId = SessionId(0);
 
 /// A change to the list of threads, for the subscriptions
 /// (docs/evidence/thread-operations.md).
@@ -866,6 +908,13 @@ struct ThreadChoice {
     /// [`plan_mode`] reads and writes.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     plan: bool,
+    /// The provider's fast speed (docs/evidence/model-switches.md).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    fast: bool,
+    /// The model's Daybreak cyber access program, for ChatGPT models that
+    /// offer one (docs/evidence/model-switches.md).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    daybreak: bool,
 }
 
 /// A provider, model and reasoning to make a client for.
@@ -875,6 +924,8 @@ struct Choice {
     model: Option<String>,
     effort: Option<String>,
     summary: Option<String>,
+    fast: bool,
+    daybreak: bool,
 }
 
 impl Choice {
@@ -891,6 +942,8 @@ impl Choice {
                 .or_else(|| default.model.clone().filter(|_| same_provider)),
             effort: thread.effort.clone().or_else(|| default.effort.clone()),
             summary: thread.summary.clone().or_else(|| default.summary.clone()),
+            fast: thread.fast,
+            daybreak: thread.daybreak,
         }
     }
 
@@ -902,6 +955,7 @@ impl Choice {
                 model: role.model.clone(),
                 effort: role.effort.clone(),
                 summary: self.summary.clone(),
+                ..Self::default()
             }
         } else {
             Self {
@@ -909,6 +963,7 @@ impl Choice {
                 model: role.model.clone().or_else(|| self.model.clone()),
                 effort: role.effort.clone().or_else(|| self.effort.clone()),
                 summary: self.summary.clone(),
+                ..Self::default()
             }
         }
     }
@@ -942,6 +997,8 @@ pub struct Core {
     /// Held while a queue changes or its first message is sent, so no
     /// message is lost or sent twice.
     queue_lock: tokio::sync::Mutex<()>,
+    /// The debates of the threads, kept across turns.
+    debates: Arc<company::Debates>,
 }
 
 impl Default for Core {
@@ -981,6 +1038,7 @@ impl Core {
             pool: Arc::new(pool::Pool::new(None)),
             activity: tokio::sync::broadcast::channel(ACTIVITY_KEPT).0,
             queue_lock: tokio::sync::Mutex::new(()),
+            debates: Arc::default(),
         }
     }
 
@@ -1014,11 +1072,10 @@ impl Core {
     async fn settings(&self) -> Result<settings::Settings, ErrorInfo> {
         match &self.store {
             Some(store) => {
-                let mut settings = settings::Settings::load(
-                    &store.files_folder().with_file_name("settings.json"),
-                )
-                .await
-                .map_err(|error| ErrorInfo::new("settings_invalid", error))?;
+                let mut settings =
+                    settings::Settings::load(&store.files_folder().with_file_name("settings.json"))
+                        .await
+                        .map_err(|error| ErrorInfo::new("settings_invalid", error))?;
                 let mut providers = settings.providers.take().unwrap_or_default();
                 plugin_host::add_providers(&mut providers, &plugins::folder(store));
                 settings.providers = (!providers.is_empty()).then_some(providers);
@@ -1079,7 +1136,15 @@ impl Core {
         let model = choice
             .model
             .clone()
-            .unwrap_or_else(|| provider.default_model().to_string());
+            .or_else(|| provider.default_model().map(str::to_string))
+            .ok_or_else(|| {
+                ErrorInfo::new(
+                    "model_missing",
+                    format!(
+                        "no model is chosen for the provider {id}: pick one from its model list (/model)"
+                    ),
+                )
+            })?;
         let effort = choice
             .effort
             .clone()
@@ -1113,6 +1178,8 @@ impl Core {
             &summary,
             &key_digest,
             idle.as_secs(),
+            choice.fast,
+            choice.daybreak,
         ))
         .map_err(|error| ErrorInfo::new("internal", error.to_string()))?;
         if let Some(client) = self.clients_lock().get(&key) {
@@ -1145,7 +1212,11 @@ impl Core {
                 .with_codex_client_version(provider.client_version.clone())
                 .with_stream_idle(idle)?
                 .with_route(route)
-                .with_token_url(self.logins.token_url(provider.kind)),
+                .with_token_url(self.logins.token_url(provider.kind))
+                .with_modes(llm::Modes {
+                    fast: choice.fast,
+                    daybreak: choice.daybreak,
+                }),
         );
         Ok(self.clients_lock().entry(key).or_insert(client).clone())
     }
@@ -1253,7 +1324,8 @@ impl Core {
         // while the turn runs.
         let reviewer =
             self.role_client(&settings, conversation, roles.review.as_ref(), &current)?;
-        let colleague = match &roles.colleague {
+        let tuning = self.tuning().await?;
+        let colleague = match roles.colleague.as_ref().filter(|_| tuning.advisor) {
             Some(role) => Some(self.client(&settings, &conversation.role(role))?),
             None => None,
         };
@@ -1292,6 +1364,8 @@ impl Core {
                 .as_ref()
                 .and_then(|refused| refused.stay_after)
                 .unwrap_or(settings::DEFAULT_STAY_AFTER),
+            tuning,
+            file_history: None,
         })
     }
 
@@ -1350,6 +1424,7 @@ impl Core {
                 summary: default.summary,
                 mode: None,
                 plan: false,
+                ..Default::default()
             };
             let text = serde_json::to_string(&chosen)
                 .map_err(|error| ErrorInfo::new("internal", error.to_string()))?;
@@ -1377,6 +1452,41 @@ impl Core {
         store.page(thread, before, limit).await
     }
 
+    /// For each of `messages` of `thread`: an answer's output tokens and
+    /// tokens per second (`usage_log::speed`) as `{output, tokensPerSecond}`,
+    /// `None` for other messages and for an answer no logged request wrote
+    /// (docs/evidence/answer-speed.md).
+    pub async fn answer_stats(
+        &self,
+        thread: SessionId,
+        messages: &[StoredMessage],
+    ) -> Result<Vec<Option<Value>>, ErrorInfo> {
+        let answers: Vec<i64> = messages
+            .iter()
+            .filter(|stored| matches!(stored.message.body, conversation::Body::Assistant { .. }))
+            .map(|stored| stored.created)
+            .collect();
+        let mut found = self
+            .store()?
+            .answer_requests(thread, answers)
+            .await?
+            .into_iter();
+        Ok(messages
+            .iter()
+            .map(|stored| {
+                if !matches!(stored.message.body, conversation::Body::Assistant { .. }) {
+                    return None;
+                }
+                let row = found.next().flatten()?;
+                let output = row.output.filter(|output| *output > 0)?;
+                Some(json!({
+                    "output": output,
+                    "tokensPerSecond": usage_log::speed(&row),
+                }))
+            })
+            .collect())
+    }
+
     /// Sets the goal of `thread`, replacing any earlier one; the turns from
     /// now on keep going until the checker finds it achieved or impossible,
     /// or a limit stops it (docs/evidence/goal-command.md).
@@ -1400,7 +1510,7 @@ impl Core {
         let goal = goal::Goal::new(objective, check, rounds, tokens, from_seq)?;
         let replaced = goal::load(store, thread).await?;
         goal::save(store, thread, &goal).await?;
-        if let Some(replaced) = replaced.filter(goal::Goal::is_active) {
+        if let Some(replaced) = replaced.filter(goal::Goal::is_open) {
             store
                 .end_goal_task(thread, replaced.from_seq, "abandoned")
                 .await?;
@@ -1424,7 +1534,7 @@ impl Core {
         let Some(mut goal) = self.goal(thread).await? else {
             return Ok(None);
         };
-        if goal.is_active() {
+        if goal.is_open() {
             goal.state = goal::State::Stopped;
             goal.reason = "stopped by the person".to_string();
             goal::save(store, thread, &goal).await?;
@@ -1598,20 +1708,20 @@ impl Core {
         Ok(fork)
     }
 
-    /// Copies the files of `thread`'s project before a turn; nothing for a
-    /// thread without a project.
+    /// Records the start of a turn of `thread`, whose files the model
+    /// changes are kept from then on; nothing for a thread without a
+    /// project. The kept files of old turns are let go.
     async fn take_snapshot(&self, thread: SessionId) -> Result<Option<TurnCopy>, ErrorInfo> {
         let store = self.store()?;
-        let Some((project, folder)) = store.session_project(thread).await? else {
+        let Some((_, folder)) = store.session_project(thread).await? else {
             return Ok(None);
         };
-        let (copies, folder) = (self.snapshots(project), std::path::PathBuf::from(folder));
-        let tree = snapshot::take(&copies, &folder).await?;
-        let seq = store.add_snapshot(thread, tree.clone()).await?;
+        let seq = store.add_snapshot(thread).await?;
+        snapshot::trim(store, thread).await?;
         Ok(Some(TurnCopy {
-            copies,
-            folder,
-            tree,
+            store: store.clone(),
+            thread,
+            folder: std::path::PathBuf::from(folder),
             seq,
         }))
     }
@@ -1632,32 +1742,18 @@ impl Core {
         let no_copy = || {
             ErrorInfo::new(
                 "no_snapshot",
-                "no copy of the project's files was taken before this turn",
+                "no file of the project was kept before this turn",
             )
         };
-        let (project, folder) = store.session_project(thread).await?.ok_or_else(no_copy)?;
-        let (at, tree, next) = store
+        let (_, folder) = store.session_project(thread).await?.ok_or_else(no_copy)?;
+        let at = store
             .snapshot_span(thread, seq)
             .await?
             .ok_or_else(no_copy)?;
-        let (copies, folder) = (self.snapshots(project), std::path::PathBuf::from(folder));
-        let diff = match next {
-            Some(next) => snapshot::diff_trees(&copies, &folder, &tree, &next).await?,
-            None => snapshot::diff(&copies, &folder, &tree).await?,
-        };
+        let diff = snapshot::diff(store, thread, std::path::Path::new(&folder), at).await?;
         let mut value = diff_value(at, diff);
         value["thread_id"] = json!(thread.0);
         Ok(value)
-    }
-
-    /// Where the copies of `project`'s files are kept.
-    fn snapshots(&self, project: store::ProjectId) -> std::path::PathBuf {
-        self.store
-            .as_ref()
-            .map(|store| store.files_folder())
-            .unwrap_or_default()
-            .join("snapshots")
-            .join(format!("project-{}", project.0))
     }
 
     /// Puts the files of `thread`'s project back as they were before the
@@ -1668,20 +1764,15 @@ impl Core {
         let no_copy = || {
             ErrorInfo::new(
                 "no_snapshot",
-                format!("no copy of the project's files was taken before message {seq}"),
+                format!("no file of the project was kept before message {seq}"),
             )
         };
-        let (project, folder) = store.session_project(thread).await?.ok_or_else(no_copy)?;
-        let tree = store
+        store.session_project(thread).await?.ok_or_else(no_copy)?;
+        let turn = store
             .snapshot_before(thread, seq)
             .await?
             .ok_or_else(no_copy)?;
-        snapshot::restore(
-            &self.snapshots(project),
-            std::path::Path::new(&folder),
-            &tree,
-        )
-        .await
+        snapshot::restore(store, thread, turn).await
     }
 
     /// `thread/rewind`: deletes the person's message numbered `seq` and
@@ -1814,6 +1905,13 @@ impl Core {
         }
     }
 
+    /// Adds what the person says to the debate of `thread`, read before its
+    /// next speech, as a reply to the numbered line `reply_to` of its talk
+    /// when given; `false` when no debate of that thread is going on.
+    pub fn debate_say(&self, thread: SessionId, text: String, reply_to: Option<usize>) -> bool {
+        self.debates.say(thread, text, reply_to)
+    }
+
     /// Adds `text` to the running turn of `thread`; `false` when none runs.
     pub fn steer(&self, thread: SessionId, text: String) -> bool {
         self.turns
@@ -1858,12 +1956,15 @@ impl Core {
             "summary": choice.summary,
             "mode": chosen.mode.unwrap_or_else(|| turn::Mode::default().as_str().to_string()),
             "plan": chosen.plan,
+            "fast": chosen.fast,
+            "daybreak": chosen.daybreak,
         }))
     }
 
     /// Changes what `thread` runs on: the fields of `patch` among
     /// `provider`, `model`, `effort`, `summary` and `mode`, `null` returning
-    /// a field to `default`, and `plan` (`true`, `false` or `null` for off). A new provider without a model gets the
+    /// a field to `default`, and `plan`, `fast` and `daybreak` (`true`,
+    /// `false` or `null` for off). A new provider without a model gets the
     /// provider's default model. A running turn uses the new model from its
     /// next request on.
     pub async fn set_thread_settings(
@@ -1881,11 +1982,16 @@ impl Core {
         let settings = self.settings().await?;
         let mut chosen = self.thread_choice(thread).await?;
         for (name, value) in patch.iter().filter(|(name, _)| *name != "thread_id") {
-            if name == "plan" {
-                chosen.plan = match value {
+            if let Some(switch) = match name.as_str() {
+                "plan" => Some(&mut chosen.plan),
+                "fast" => Some(&mut chosen.fast),
+                "daybreak" => Some(&mut chosen.daybreak),
+                _ => None,
+            } {
+                *switch = match value {
                     Value::Bool(on) => *on,
                     Value::Null => false,
-                    _ => return Err(invalid("\"plan\" must be true, false or null".into())),
+                    _ => return Err(invalid(format!("\"{name}\" must be true, false or null"))),
                 };
                 continue;
             }
@@ -2186,8 +2292,10 @@ impl Core {
             {
                 continue;
             }
+            // Listing needs no model, as in `all_models`.
             let choice = Choice {
                 provider: Some(id.clone()),
+                model: Some(String::new()),
                 ..Choice::default()
             };
             let built = async {
@@ -2809,6 +2917,57 @@ impl Core {
         Ok(json!({ "plugin": plugin, "approved": true }))
     }
 
+    /// The installed inocode plugins whose servers listed tools the person
+    /// has not approved, with the tools added, removed and changed.
+    pub async fn waiting_plugins(&self) -> Result<Value, ErrorInfo> {
+        let root = plugins::folder(self.store()?);
+        let waiting = tokio::task::spawn_blocking(move || {
+            plugins::Installed::all(&root)
+                .iter()
+                .filter_map(|plugin| {
+                    let changes = plugin_host::waiting_tools(plugin.root())?;
+                    Some(json!({
+                        "plugin": plugin.id(),
+                        "added": changes.added,
+                        "removed": changes.removed,
+                        "changed": changes.changed,
+                    }))
+                })
+                .collect::<Vec<_>>()
+        })
+        .await
+        .map_err(|error| ErrorInfo::new("internal", error.to_string()))?;
+        Ok(json!({ "plugins": waiting }))
+    }
+
+    /// `connectors/list`: the accounts' connectors, each with whether
+    /// inocode uses it.
+    pub async fn connectors(&self) -> Result<Value, ErrorInfo> {
+        Ok(json!({
+            "connectors": mcp::connector_states(self.store()?).await,
+            "add": mcp::connector_pages(),
+        }))
+    }
+
+    /// `/connectors add`: the official pages where the accounts add connectors.
+    pub fn connector_pages(&self) -> Value {
+        json!({ "add": mcp::connector_pages() })
+    }
+
+    /// `connectors/set {name, enabled}`: turns an account connector off or
+    /// back on for inocode only; the account's own setting stays.
+    pub async fn set_connector(&self, params: &Value) -> Result<Value, ErrorInfo> {
+        let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
+        let enabled = params
+            .get("enabled")
+            .and_then(Value::as_bool)
+            .ok_or_else(|| ErrorInfo::new("invalid_params", "requires \"enabled\", true or false"))?;
+        mcp::set_connector(self.store()?, name, enabled)
+            .await
+            .map_err(|error| ErrorInfo::new("connectors", error))?;
+        Ok(json!({ "name": name.trim(), "enabled": enabled }))
+    }
+
     /// The full name of tool `tool` of the plugin's server `server`.
     async fn plugin_tool(
         &self,
@@ -2830,6 +2989,45 @@ impl Core {
             ))
         })
         .await
+    }
+
+    /// Opens the `frames` view `view` of an inocode plugin at `size`
+    /// (width and height in physical pixels, and their ratio to logical
+    /// ones), starting the server that draws it if it waits for its first
+    /// use (docs/plugin-spec.md, 5).
+    pub async fn open_plugin_view(
+        &self,
+        plugin: &str,
+        view: &str,
+        size: (u32, u32, f64),
+        args: Value,
+    ) -> Result<views::Opened, ErrorInfo> {
+        let view_owned = view.to_string();
+        let (plugin, server) = self
+            .installed_plugin(plugin, move |_, plugin| {
+                plugin_host::frames_server(&plugin, &view_owned).map(|server| (plugin.id(), server))
+            })
+            .await?;
+        let failed = |error: String| ErrorInfo::new("plugins", error);
+        mcp::start_plugin_server(self.store()?, &plugin, &server)
+            .await
+            .map_err(failed)?;
+        views::open(&plugin, &server, view, size, args)
+            .await
+            .map_err(failed)
+    }
+
+    /// Sends the screen's `message` to the plugin of the open view
+    /// `instance`.
+    pub fn send_to_view(&self, instance: u64, message: Value) -> Result<Value, ErrorInfo> {
+        views::send(instance, message)
+            .map(|()| json!({}))
+            .map_err(|error| ErrorInfo::new("plugins", error))
+    }
+
+    /// Closes the open view `instance`.
+    pub fn close_view(&self, instance: u64) {
+        views::close(instance);
     }
 
     /// Runs one of an inocode plugin's commands as the person's action: a
@@ -2868,8 +3066,13 @@ impl Core {
                 )
                 .await
                 {
-                    Some(Ok(text)) => Ok(json!({ "plugin": plugin, "text": text })),
-                    Some(Err(error)) => Err(ErrorInfo::new("plugins", error)),
+                    Some(Ok(text)) => Ok(json!({
+                        "plugin": plugin,
+                        "text": plugin_host::unmark_untrusted(&text),
+                    })),
+                    Some(Err(error)) => {
+                        Err(ErrorInfo::new("plugins", plugin_host::unmark_untrusted(&error)))
+                    }
                     None => Err(ErrorInfo::new("plugins", format!("no tool {name}"))),
                 }
             }
@@ -3164,12 +3367,15 @@ impl Core {
         let activity = self.activity.clone();
         let changed = Arc::new(tokio::sync::Notify::new());
         let files_may_change = Arc::clone(&changed);
+        let tool_may_have_changed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let marks_change = Arc::clone(&tool_may_have_changed);
         let tee = tokio::spawn(async move {
             let mut open = std::collections::HashSet::new();
             while let Some(event) = teeing.recv().await {
                 if let TurnEvent::Message { message, .. } = &event {
                     if let conversation::Body::ToolResult { name, .. } = &message.body {
                         if !leaves_files(name) {
+                            marks_change.store(true, std::sync::atomic::Ordering::SeqCst);
                             files_may_change.notify_one();
                         }
                     }
@@ -3205,11 +3411,21 @@ impl Core {
             Ok(copy) => (None, copy),
             Err(error) => (Some(error), None),
         };
+        models.file_history = copy
+            .as_ref()
+            .map(|copy| Arc::new(snapshot::FileHistory::new(thread, copy.seq)));
         // The diff is made beside the turn, so the model does not wait for
         // it; the last one is made once the turn's calls are done.
         let (finish, finished) = tokio::sync::oneshot::channel();
-        let differ =
-            copy.map(|copy| tokio::spawn(send_diffs(copy, changed, finished, teed.clone())));
+        let differ = copy.map(|copy| {
+            tokio::spawn(send_diffs(
+                copy,
+                changed,
+                tool_may_have_changed,
+                finished,
+                teed.clone(),
+            ))
+        });
         // The turn stops on its connection's cancel or on `turn/interrupt`
         // from any connection.
         let (stop, stopped) = watch::channel(false);
@@ -3275,8 +3491,8 @@ impl Core {
         let _ = tee.await;
         if let Some(error) = snapshot {
             outcome.warnings.push(format!(
-                "the project's files were not copied before this turn, so they cannot be put \
-                 back to how they were before it: {}",
+                "the files changed in this turn will not be kept, so they cannot be put back \
+                 to how they were before it: {}",
                 error.message
             ));
         }
@@ -3383,12 +3599,19 @@ impl Core {
         if let Some(models) = listed {
             return Ok(models.iter().map(|id| listed_model(id)).collect());
         }
+        // Listing needs no model; the list is where one is chosen from.
+        let mut choice = choice;
+        choice.model.get_or_insert_with(String::new);
         self.client(&settings, &choice)?.models().await
     }
 
     /// The default account's usage.
     pub async fn usage(&self) -> Result<Usage, ErrorInfo> {
-        self.default_client().await?.usage().await
+        // Reading the usage needs no model.
+        let settings = self.settings().await?;
+        let mut choice = Choice::of(&ThreadChoice::default(), &settings.default);
+        choice.model.get_or_insert_with(String::new);
+        self.client(&settings, &choice)?.usage().await
     }
 }
 
@@ -3535,9 +3758,9 @@ fn fork_end(messages: &[StoredMessage], cut: ForkCut, seq: i64) -> Result<i64, E
 /// are kept, the project's folder, the copy's tree, and the number of the
 /// turn's first message.
 struct TurnCopy {
-    copies: std::path::PathBuf,
+    store: Store,
+    thread: SessionId,
     folder: std::path::PathBuf,
-    tree: String,
     seq: i64,
 }
 
@@ -3574,10 +3797,13 @@ fn diff_value(seq: i64, diff: snapshot::Diff) -> Value {
 /// Sends the turn's diff as a [`TurnEvent::Diff`] each time `changed` is
 /// notified and once more when `finished` fires, whenever it differs from
 /// the last one sent; a diff with no file is not sent while none was. A
-/// diff that cannot be made is skipped.
+/// diff that cannot be made is skipped. A turn that ran no tool that can
+/// change files (`tool_may_have_changed` never set) sends none: what changed
+/// in the folder meanwhile was changed by someone else.
 async fn send_diffs(
     copy: TurnCopy,
     changed: Arc<tokio::sync::Notify>,
+    tool_may_have_changed: Arc<std::sync::atomic::AtomicBool>,
     mut finished: tokio::sync::oneshot::Receiver<()>,
     events: mpsc::Sender<TurnEvent>,
 ) {
@@ -3588,7 +3814,13 @@ async fn send_diffs(
             _ = &mut finished => true,
             () = changed.notified() => false,
         };
-        if let Ok(diff) = snapshot::diff(&copy.copies, &copy.folder, &copy.tree).await {
+        if !tool_may_have_changed.load(std::sync::atomic::Ordering::SeqCst) {
+            if last {
+                return;
+            }
+            continue;
+        }
+        if let Ok(diff) = snapshot::diff(&copy.store, copy.thread, &copy.folder, copy.seq).await {
             let same = sent
                 .as_ref()
                 .map_or(diff.files.is_empty(), |sent| *sent == diff);
@@ -3623,6 +3855,55 @@ fn poisoned_turns() -> ErrorInfo {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The changes of a turn, as `send_diffs` reports them when the turn
+    /// ends: a file kept in the turn has changed.
+    async fn diffs_at_the_end(tool_ran: bool) -> Vec<TurnEvent> {
+        let base = tempfile::tempdir().expect("dir");
+        let store = Store::open(base.path().join("inocode.db"))
+            .await
+            .expect("store");
+        let thread = store.start_session(None, "t").await.expect("thread");
+        let folder = base.path().join("project");
+        std::fs::create_dir_all(&folder).expect("project");
+        std::fs::write(folder.join("a.txt"), "one").expect("write");
+        let seq = store.add_snapshot(thread).await.expect("turn");
+        snapshot::FileHistory::new(thread, seq)
+            .keep(&store, &folder.join("a.txt"))
+            .await
+            .expect("keep");
+        std::fs::write(folder.join("a.txt"), "changed").expect("write");
+        let copy = TurnCopy {
+            store,
+            thread,
+            folder,
+            seq,
+        };
+        let (finish, finished) = tokio::sync::oneshot::channel();
+        let (events, mut sent) = mpsc::channel(8);
+        let flag = Arc::new(std::sync::atomic::AtomicBool::new(tool_ran));
+        let differ = tokio::spawn(send_diffs(
+            copy,
+            Arc::new(tokio::sync::Notify::new()),
+            flag,
+            finished,
+            events,
+        ));
+        finish.send(()).expect("finish");
+        differ.await.expect("differ");
+        let mut out = Vec::new();
+        while let Ok(event) = sent.try_recv() {
+            out.push(event);
+        }
+        out
+    }
+
+    #[tokio::test]
+    async fn a_turn_that_ran_no_file_tool_reports_no_edited_files() {
+        assert!(diffs_at_the_end(false).await.is_empty());
+        let reported = diffs_at_the_end(true).await;
+        assert!(matches!(reported.as_slice(), [TurnEvent::Diff(_)]));
+    }
 
     fn request(id: u64, method: &str, params: Option<Value>) -> Request {
         Request {

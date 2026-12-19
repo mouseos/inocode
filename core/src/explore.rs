@@ -13,7 +13,7 @@ use crate::conversation::{
 };
 use crate::rules::Decision;
 use crate::turn::TurnUsage;
-use crate::{find, read, Llm};
+use crate::{fetch, find, read, web_search, Llm};
 
 pub(crate) const EXPLORE: &str = "explore";
 /// Requests the explorer makes for one question at most.
@@ -75,12 +75,14 @@ pub(crate) async fn run(
 }
 
 /// A helper that only reads: its instructions, what it is told on its last
-/// round, its name in errors, and the purpose its requests are logged as.
+/// round, its name in errors, the purpose its requests are logged as, and
+/// whether it may also search the web and fetch pages.
 pub(crate) struct Helper {
     pub system: &'static str,
     pub last_round: &'static str,
     pub name: &'static str,
     pub purpose: &'static str,
+    pub web: bool,
 }
 
 const EXPLORER: Helper = Helper {
@@ -88,6 +90,7 @@ const EXPLORER: Helper = Helper {
     last_round: LAST_ROUND,
     name: "the explorer",
     purpose: EXPLORE,
+    web: false,
 };
 
 /// Has `llm` answer `question` as `helper`, with `find` and `read` only.
@@ -99,17 +102,45 @@ pub(crate) async fn read_only(
     question: String,
     usage: &mut TurnUsage,
 ) -> Result<(String, usize), String> {
+    read_only_in(llm, context, helper, &mut Vec::new(), question, usage).await
+}
+
+/// [`read_only`] that goes on with the helper's own earlier conversation in
+/// `history`, which gets the question, the helper's steps and its answer.
+pub(crate) async fn read_only_in(
+    llm: &Llm,
+    context: &Context<'_>,
+    helper: &Helper,
+    history: &mut Vec<Message>,
+    question: String,
+    usage: &mut TurnUsage,
+) -> Result<(String, usize), String> {
     let shown_steps = Steps { context, helper };
     shown_steps
         .send(serde_json::json!({"kind": "started", "question": question}))
         .await;
-    let answered = read_rounds(llm, context, helper, question, usage, &shown_steps).await;
+    history.push(message(Body::User {
+        from: Speaker::Person,
+        parts: vec![question],
+        images: Vec::new(),
+    }));
+    let mut conversation = Conversation {
+        system: Some(helper.system.to_string()),
+        messages: std::mem::take(history),
+    };
+    let answered = read_rounds(llm, context, helper, &mut conversation, usage, &shown_steps).await;
+    *history = conversation.messages;
     let ended = match &answered {
         Ok((answer, _)) => serde_json::json!({"kind": "ended", "answer": answer}),
         Err(error) => serde_json::json!({"kind": "ended", "error": error}),
     };
     shown_steps.send(ended).await;
     answered
+}
+
+/// Shows the screens a step of `helper` that `read_only` does not send itself.
+pub(crate) async fn show(context: &Context<'_>, helper: &Helper, step: serde_json::Value) {
+    Steps { context, helper }.send(step).await;
 }
 
 /// Characters of a helper's tool result shown to the screens; the helper
@@ -139,19 +170,19 @@ async fn read_rounds(
     llm: &Llm,
     context: &Context<'_>,
     helper: &Helper,
-    question: String,
+    conversation: &mut Conversation,
     usage: &mut TurnUsage,
     steps: &Steps<'_, '_>,
 ) -> Result<(String, usize), String> {
     let mut reads = 0;
-    let tools = vec![find::spec(), read::spec()];
-    let mut conversation = Conversation {
-        system: Some(helper.system.to_string()),
-        messages: vec![message(Body::User {
-            from: Speaker::Person,
-            parts: vec![question],
-            images: Vec::new(),
-        })],
+    let mut tools = vec![find::spec(), read::spec()];
+    if helper.web {
+        tools.extend([web_search::spec(), fetch::spec()]);
+    }
+    let allowed = |name: &str| {
+        name == find::FIND
+            || name == read::READ
+            || (helper.web && (name == web_search::SEARCH || name == fetch::FETCH))
     };
     let mut cancel = context.cancel.clone();
     for round in 0..=ROUNDS {
@@ -162,7 +193,7 @@ async fn read_rounds(
                 images: Vec::new(),
             }));
         }
-        let body = request(llm, helper, &conversation, &tools, &mut cancel, usage).await?;
+        let body = request(llm, helper, conversation, &tools, &mut cancel, usage).await?;
         let Body::Assistant { stop, parts, .. } = &body else {
             unreachable!("a stream assembles an assistant turn");
         };
@@ -186,11 +217,12 @@ async fn read_rounds(
                     _ => None,
                 })
                 .collect();
-            let text = text.trim();
+            let text = text.trim().to_string();
+            conversation.messages.push(message(body));
             return if text.is_empty() {
                 Err(format!("{} gave no answer", helper.name))
             } else {
-                Ok((text.to_string(), reads))
+                Ok((text, reads))
             };
         }
         let stop = *stop;
@@ -224,9 +256,14 @@ async fn read_rounds(
                     "Not run: the call was cut off at the output limit.".to_string(),
                     true,
                 )
-            } else if name != find::FIND && name != read::READ {
+            } else if !allowed(&name) {
+                let names: Vec<&str> = tools.iter().map(|tool| tool.name.as_str()).collect();
+                let (last, rest) = names.split_last().expect("a helper has tools");
                 (
-                    format!("Not run: only find and read are available, not {name}."),
+                    format!(
+                        "Not run: only {} and {last} are available, not {name}.",
+                        rest.join(", ")
+                    ),
                     true,
                 )
             } else if let Err(refusal) = permitted(context, &name, &arguments).await {
@@ -274,11 +311,16 @@ async fn read_rounds(
 /// it run without asking, since a helper cannot ask the person, and only
 /// inside the project and the thread's own files.
 async fn permitted(context: &Context<'_>, name: &str, arguments: &str) -> Result<(), String> {
-    match context
-        .store
-        .check(context.project, name, arguments, None)
-        .await
-    {
+    let checked = match context.tuning.guard {
+        true => {
+            context
+                .store
+                .check(context.project, name, arguments, None)
+                .await
+        }
+        false => Ok(Decision::Allow),
+    };
+    match checked {
         Ok(Decision::Allow) => {}
         Ok(Decision::Block(_)) => return Err("Blocked by a project rule.".into()),
         Ok(Decision::Ask(_)) => {
@@ -301,7 +343,10 @@ async fn permitted(context: &Context<'_>, name: &str, arguments: &str) -> Result
     }
 }
 
-/// One request: the assistant turn it produced, or why there is none.
+/// One request: the assistant turn it produced, or why there is none. A
+/// debater's answer that breaks off after it started is asked once more, so
+/// that one broken answer does not end the whole debate
+/// (docs/evidence/debate.md).
 async fn request(
     llm: &Llm,
     helper: &Helper,
@@ -310,30 +355,34 @@ async fn request(
     cancel: &mut watch::Receiver<bool>,
     usage: &mut TurnUsage,
 ) -> Result<Body, String> {
-    let started = tokio::select! {
-        started = llm.converse(conversation, tools) => started,
-        () = crate::turn::cancelled(cancel) => return Err(stopped(helper)),
-    };
-    let mut stream =
-        started.map_err(|error| format!("{} failed: {}", helper.name, error.message))?;
+    let mut again = helper.purpose == crate::company::DEBATE;
     loop {
-        tokio::select! {
-            next = stream.next() => match next {
-                Ok(Some(_)) => {}
-                Ok(None) => break,
-                Err(error) => {
+        let started = tokio::select! {
+            started = llm.converse(conversation, tools) => started,
+            () = crate::turn::cancelled(cancel) => return Err(stopped(helper)),
+        };
+        let mut stream =
+            started.map_err(|error| format!("{} failed: {}", helper.name, error.message))?;
+        let broken = loop {
+            tokio::select! {
+                next = stream.next() => match next {
+                    Ok(Some(_)) => {}
+                    Ok(None) => break None,
+                    Err(error) => break Some(error.message),
+                },
+                () = crate::turn::cancelled(cancel) => {
                     usage.add_stream(&stream, helper.purpose);
-                    return Err(format!("{} failed: {}", helper.name, error.message));
+                    return Err(stopped(helper));
                 }
-            },
-            () = crate::turn::cancelled(cancel) => {
-                usage.add_stream(&stream, helper.purpose);
-                return Err(stopped(helper));
             }
+        };
+        usage.add_stream(&stream, helper.purpose);
+        match broken {
+            None => return Ok(stream.assistant()),
+            Some(_) if again => again = false,
+            Some(message) => return Err(format!("{} failed: {}", helper.name, message)),
         }
     }
-    usage.add_stream(&stream, helper.purpose);
-    Ok(stream.assistant())
 }
 
 fn stopped(helper: &Helper) -> String {

@@ -7,7 +7,9 @@
 //! installed, on or off as there; one inocode has at another version is
 //! replaced only when the person says so. `import history` lists the
 //! conversations of Claude Code and Codex and makes a thread of each one
-//! the person chooses by number.
+//! the person chooses by number; then it analyses the ones the person
+//! chooses, drawing failures, rules, ways that worked and the project's
+//! overview as candidates.
 
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -15,13 +17,18 @@ use std::path::{Path, PathBuf};
 use inocode_core::import::{self, Found};
 use serde_json::Value;
 
-pub(crate) async fn run(words: Vec<String>, data: &Path) -> io::Result<()> {
+pub(crate) async fn run(
+    words: Vec<String>,
+    data: &Path,
+    port: u16,
+    sandbox_flag: Option<bool>,
+) -> io::Result<()> {
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
     let project = match words.as_slice() {
         ["mcp"] => None,
         ["mcp", "--project", folder] => Some(PathBuf::from(folder)),
         ["plugins"] => return plugins(data),
-        ["history"] => return history(data).await,
+        ["history"] => return history(data, port, sandbox_flag).await,
         _ => {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -154,7 +161,7 @@ fn plugins(data: &Path) -> io::Result<()> {
     Ok(())
 }
 
-async fn history(data: &Path) -> io::Result<()> {
+async fn history(data: &Path, port: u16, sandbox_flag: Option<bool>) -> io::Result<()> {
     use inocode_core::import_history;
     let home = home().ok_or_else(|| io::Error::other("no home folder"))?;
     let store = inocode_core::store::Store::open(data.join("inocode.db"))
@@ -199,6 +206,19 @@ async fn history(data: &Path) -> io::Result<()> {
     io::stdin().lock().read_line(&mut answer)?;
     let chosen = chosen(answer.trim(), found.len()).map_err(io::Error::other)?;
     let mut made = 0;
+    let mut threads: Vec<Option<i64>> = vec![None; found.len()];
+    for (thread, key) in store
+        .imported_threads()
+        .await
+        .map_err(|error| io::Error::other(error.message))?
+    {
+        if let Some(at) = found
+            .iter()
+            .position(|c| (c.harness.id().to_string(), c.id.clone()) == key)
+        {
+            threads[at] = Some(thread.0);
+        }
+    }
     for index in chosen {
         let conversation = &found[index];
         let key = (
@@ -212,12 +232,82 @@ async fn history(data: &Path) -> io::Result<()> {
         match import_history::import(&store, conversation).await {
             Ok(thread) => {
                 println!("{}: thread {}", index + 1, thread.0);
+                threads[index] = Some(thread.0);
                 made += 1;
             }
             Err(error) => println!("{}: not imported: {}", index + 1, error.message),
         }
     }
     println!("{made} conversations imported");
+    analyse(&threads, port, sandbox_flag).await
+}
+
+/// Asks which imported conversations to analyse and with which model, and
+/// draws from each its failures, rules, ways that worked and overview, as
+/// candidates for the knowledge tab.
+async fn analyse(threads: &[Option<i64>], port: u16, sandbox_flag: Option<bool>) -> io::Result<()> {
+    if threads.iter().all(Option::is_none) {
+        return Ok(());
+    }
+    print!(
+        "Numbers to analyse for failures, rules, ways and the overview (such as 1,3,5-9), all, or nothing to stop: "
+    );
+    io::stdout().flush()?;
+    let mut answer = String::new();
+    io::stdin().lock().read_line(&mut answer)?;
+    let picked: Vec<usize> = chosen(answer.trim(), threads.len())
+        .map_err(io::Error::other)?
+        .into_iter()
+        .filter(|index| {
+            let imported = threads[*index].is_some();
+            if !imported {
+                println!("{}: not imported, not analysed", index + 1);
+            }
+            imported
+        })
+        .collect();
+    if picked.is_empty() {
+        return Ok(());
+    }
+    print!("Model (provider/model, or nothing for each thread's own): ");
+    io::stdout().flush()?;
+    let mut model = String::new();
+    io::stdin().lock().read_line(&mut model)?;
+    let model = Some(model.trim().to_string()).filter(|model| !model.is_empty());
+    let mut server = crate::run::server(port, sandbox_flag).await?;
+    let mut found = [0u64; 4];
+    for (number, index) in picked.iter().enumerate() {
+        let thread = threads[*index].unwrap_or_default();
+        let asked = crate::run::ask(
+            &mut server,
+            number as u64 + 1,
+            "thread/extract",
+            serde_json::json!({ "thread_id": thread, "extract": true, "model": model }),
+        )
+        .await;
+        match asked {
+            Ok(drawn) => {
+                let n = |key: &str| drawn[key].as_u64().unwrap_or(0);
+                let counts = [n("lessons"), n("rules"), n("procedures"), n("overviews")];
+                for (sum, count) in found.iter_mut().zip(counts) {
+                    *sum += count;
+                }
+                println!(
+                    "{}: failures {}, rules {}, ways {}, overview {}",
+                    index + 1,
+                    counts[0],
+                    counts[1],
+                    counts[2],
+                    counts[3]
+                );
+            }
+            Err(error) => println!("{}: not analysed: {error}", index + 1),
+        }
+    }
+    println!(
+        "candidates for the knowledge tab: failures {}, rules {}, ways {}, overview {}",
+        found[0], found[1], found[2], found[3]
+    );
     Ok(())
 }
 

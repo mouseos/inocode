@@ -62,6 +62,7 @@
 | [colleague-review.md](colleague-review.md) | 別のモデルの同僚が作業に口を出す仕組み（行き詰まりを規則で見つけたときの助言。同僚の選び方などの調査） | 行き詰まったときの助言：RESEARCH_SUPPORTED（査読前のみ）。選び方などは研究なし | 行き詰まったときの同僚は実装済み（`core/src/colleague.rs`）。選び方・issue の記録は未実装 |
 | [explore-subagent.md](explore-subagent.md) | 読むだけの探索役 `explore`（場所と行だけを返す） | RESEARCH_SUPPORTED（査読前のみ） | 実装済み（`core/src/explore.rs`） |
 | [model-catalog.md](model-catalog.md) | モデルの一覧の価格・ベンチマーク・実測の速さ、選び方の研究 | 一覧：UNSUPPORTED_APPROVED。自動の割り振り：未実装 | 一覧は実装済み（`core/src/catalog.rs`、`models/catalog`） |
+| [model-picker.md](model-picker.md) | モデルのピッカー（T3 Code の形、並び）と「モデルを比較」の表 | UNSUPPORTED_APPROVED | `gui/ui/pickers.slint`、`gui/ui/compare.slint` |
 | [usage-log.md](usage-log.md) | 使用量のログとモデルごとの速さ（tok/s、最初の文字までの時間、キャッシュ、時間帯） | UNSUPPORTED_APPROVED | 実装済み（`core/src/usage_log.rs`、`stats/models`） |
 | [goal-command.md](goal-command.md) | goal コマンド（目標の達成まで自動で続ける） | UNSUPPORTED_APPROVED | 実装済み（`core/src/goal.rs`、`goal/set`・`goal/read`・`goal/stop`） |
 | [plugin-mechanism.md](plugin-mechanism.md) | Claude・ChatGPT のサインインで使うコネクタとプラグイン（仕組み、実装） | UNSUPPORTED_APPROVED | コネクタは実装済み（`core/src/connectors.rs`、`core/src/mcp/mod.rs`）。プラグインのストアと読み込みは作業中 |
@@ -111,7 +112,9 @@
 | [message-queue.md](message-queue.md) | ターンの間に並べた文を、ターンが終わるたびに次のターンとして送る列（`thread/queue/*`、購読の `queue`） | UNSUPPORTED_APPROVED | `core/src/queue.rs`、`core/src/store_threads.rs`（`queue` 表）、`server/src/lib.rs`（`queue_request`） |
 | [input-attachments.md](input-attachments.md) | 人のメッセージに画像・PDF・文字のファイルを添える（`turn/start` の `attachments`。画像はそのまま見せ、画像を読めないモデルは断る） | UNSUPPORTED_APPROVED | `core/src/attach.rs`、`core/src/conversation.rs`（`Body::User` の `images`）、`core/src/lib.rs`（`turn_prompt`） |
 | [plan-mode.md](plan-mode.md) | プランモード：ファイルを変えずに調べ、`exit_plan` の計画を人が承認したら、そのまま実装へ（`thread/settings` の `plan`、`/plan on`・`off`、`plan` の問い、`plan_mode` のイベント） | UNSUPPORTED_APPROVED | `core/src/plan_mode.rs`、`core/src/turn.rs`（`plan_refuses`・`plan_asks`・`exit_plan`）、`core/src/lib.rs`（`ThreadChoice::plan`） |
+| [kb-screens.md](kb-screens.md) | 画面の知識ベース（概要・ページ・タグ・索引・チェックリスト・禁止事項とその緩和、`kb/*`、購読の `kb_changed`、`/kb`）。失敗の記録・候補・禁止事項は既存の教訓・候補・ルール | UNSUPPORTED_APPROVED | `core/src/kb.rs`、`core/src/rules.rs`（`check_in`）、`server/src/lib.rs` |
 | [file-mentions.md](file-mentions.md) | @ で指したファイルの中身を渡す（大きいものは頭だけ、`turn/start` の `mentions`）と、補完のためのパスの検索（`files/search`） | UNSUPPORTED_APPROVED | `core/src/attach.rs`、`core/src/find.rs`（`fuzzy_paths`）、`core/src/lib.rs`（`search_files`） |
+| [settings-screen.md](settings-screen.md) | 設定画面とアカウント画面の要求：`mcp.json` のサーバーの追加・削除・入り切り（`config/value/write`）、スキルの入り切り（`skills/config/write`）、既定のプロバイダーのログアウト（`account/logout`）、ChatGPT のリセット券（`accounts/resetCredit/*`）、今ある動作だけの実験フラグと調整値（`flags/*`・`params/*`） | UNSUPPORTED_APPROVED | `core/src/gui_requests.rs`、`core/src/reset_credit.rs`、`core/src/mcp/mod.rs`、`core/src/plugins.rs`、`core/src/flags.rs`、`core/src/commands.rs` |
 
 ## 状態の判定
 

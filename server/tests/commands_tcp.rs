@@ -762,9 +762,10 @@ async fn records_of_the_agent_are_shown_and_changed_by_commands() {
         assert_eq!(promises["result"]["items"], json!([]));
         let none = command(&mut client, 14, thread, "/promise remove 1").await;
         assert_eq!(none["error"]["code"], "invalid_arguments");
-        // Calls are approved when the turn asks; there is no command for it.
+        // Calls are approved when the turn asks; /approve only allows a call
+        // the reviewer refused.
         let approve = command(&mut client, 15, thread, "/approve").await;
-        assert_eq!(approve["error"]["code"], "unknown_command");
+        assert_eq!(approve["error"]["code"], "invalid_params");
         let questions = command(&mut client, 16, thread, "/answer").await;
         assert_eq!(questions["result"]["questions"], json!([]));
         let colleague = command(&mut client, 17, thread, "/colleague").await;
@@ -1418,6 +1419,11 @@ async fn conversations_of_other_harnesses_are_listed_and_imported_as_threads() {
         assert_eq!(conversation["harness"], "claude-code");
         assert_eq!(conversation["first"], "fix the build please");
         assert_eq!(conversation["imported"], false);
+        assert_eq!(conversation["thread_id"], Value::Null);
+        assert!(
+            conversation["size_bytes"].as_u64().unwrap_or(0) > 0,
+            "{conversation}"
+        );
 
         let wanted = json!({"conversations": [{"harness": "claude-code", "id": id}]});
         let imported = call(
@@ -1446,6 +1452,7 @@ async fn conversations_of_other_harnesses_are_listed_and_imported_as_threads() {
         )
         .await;
         assert_eq!(mine(&listed)["imported"], true);
+        assert_eq!(mine(&listed)["thread_id"], thread);
         let read = call(
             &mut client,
             6,

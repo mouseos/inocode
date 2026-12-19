@@ -1,0 +1,68 @@
+{
+  "method": "inocode/stats/summary",
+  "request": {
+    "days": 3,
+    "model": null,
+    "provider": null
+  },
+  "response": {
+    "days": 3,
+    "models": [
+      {
+        "model": "gpt-5.6-luna",
+        "provider": "openai",
+        "requests": 412,
+        "tokens": {
+          "uncachedInput": 1200000,
+          "cachedInput": 900000,
+          "output": 80000,
+          "reasoning": 21000
+        },
+        "quotaUsed": {
+          "primaryPercent": 12.0,
+          "secondaryPercent": 3.0
+        },
+        "quotaPerMillion": {
+          "uncachedInput": {
+            "primaryPercent": 3.1,
+            "secondaryPercent": 0.8
+          },
+          "cachedInput": {
+            "primaryPercent": 0.3,
+            "secondaryPercent": 0.08
+          },
+          "output": {
+            "primaryPercent": 22.0,
+            "secondaryPercent": 5.5
+          }
+        },
+        "avgTokensPerSecond": 62.4,
+        "insufficient": false
+      },
+      {
+        "model": "gpt-5.6-sol",
+        "provider": "openai",
+        "requests": 9,
+        "tokens": {
+          "uncachedInput": 300000,
+          "cachedInput": 0,
+          "output": 20000,
+          "reasoning": 0
+        },
+        "quotaUsed": {
+          "primaryPercent": 9.0,
+          "secondaryPercent": 2.0
+        },
+        "quotaPerMillion": null,
+        "avgTokensPerSecond": 38.0,
+        "insufficient": true
+      }
+    ],
+    "quotaIsUpperBound": true,
+    "usedElsewhere": {
+      "primaryPercent": 1.5,
+      "secondaryPercent": 0.2
+    }
+  },
+  "_doc": "inocode/stats/summary (primary = 5-hour window, secondary = weekly)"
+}

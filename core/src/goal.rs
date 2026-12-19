@@ -38,6 +38,9 @@ const CHECK_WAIT_SECONDS: u64 = 600;
 #[serde(rename_all = "snake_case")]
 pub enum State {
     Active,
+    /// Set aside by the person: no work goes on until it is resumed
+    /// (docs/evidence/gui-thread-features.md).
+    Paused,
     Achieved,
     Impossible,
     /// Ended by a limit, by no progress, or by the person.
@@ -130,6 +133,11 @@ impl Goal {
 
     pub fn is_active(&self) -> bool {
         self.state == State::Active
+    }
+
+    /// Whether it has not ended: active or paused.
+    pub fn is_open(&self) -> bool {
+        matches!(self.state, State::Active | State::Paused)
     }
 
     /// Whether `other` is this goal as stored at another time, not a goal
@@ -283,6 +291,7 @@ const CHECKER: Helper = Helper {
     last_round: LAST_ROUND,
     name: "the checker",
     purpose: "goal_check",
+    web: false,
 };
 
 /// What the checker is asked: the goal, its points, the claim, the check
@@ -863,9 +872,11 @@ mod tests {
                 cancel: cancel.clone(),
                 sandboxed: false,
                 seq: 1,
+                history: None,
                 shown: &shown,
                 events: None,
                 call_id: None,
+                tuning: Default::default(),
                 sampling: None,
             };
             let mut goal = Goal::new(objective, None, None, None, 1).expect("goal");

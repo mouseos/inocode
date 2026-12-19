@@ -2,7 +2,7 @@
 //!
 //! The server owns the transport: it accepts connections, decodes JSON request
 //! frames, and dispatches them to [`inocode_core::Core`]. Immediate methods
-//! (`ping`, `echo`, `cancel`, `turn/steer`) are answered with a response
+//! (`ping`, `echo`, `cancel`, `turn/steer`, `debate/say`) are answered with a response
 //! frame; `chat` and `turn/start` run in their own task and report progress
 //! as `started`, `delta`, `message` (turns only), `completed`, `failed`, and
 //! `cancelled` events. `cancel` also interrupts a turn, and `turn/interrupt`
@@ -41,6 +41,8 @@ use tokio_tungstenite::tungstenite::http::StatusCode;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::WebSocketStream;
+
+mod gui_thread;
 
 /// The answer to request `id`: its result, or the error it ended with.
 macro_rules! reply {
@@ -608,16 +610,7 @@ async fn dispatch(
                 },
                 (Err(error), _) | (_, Err(error)) => ResponseBody::Error { error },
             };
-            let response = Response {
-                id: Some(request.id),
-                body,
-            };
-            send(
-                queue,
-                stream_id,
-                serde_json::to_value(response).unwrap_or(Value::Null),
-            )
-            .await
+            respond(queue, stream_id, request.id, body).await
         }
         "turn/interrupt" => {
             let body = match request.thread() {
@@ -626,34 +619,29 @@ async fn dispatch(
                 },
                 Err(error) => ResponseBody::Error { error },
             };
-            let response = Response {
-                id: Some(request.id),
-                body,
-            };
-            send(
-                queue,
-                stream_id,
-                serde_json::to_value(response).unwrap_or(Value::Null),
-            )
-            .await
+            respond(queue, stream_id, request.id, body).await
         }
-        "turn/steer" => {
-            let body = match (request.thread(), request.prompt()) {
-                (Ok(thread), Ok(prompt)) => ResponseBody::Result {
-                    result: json!({ "accepted": core.steer(thread, prompt.to_string()) }),
+        "turn/steer" | "debate/say" => {
+            let reply_to = match request.method.as_str() {
+                "debate/say" => request.reply_to(),
+                _ => Ok(None),
+            };
+            let body = match (request.thread(), request.prompt(), reply_to) {
+                (Ok(thread), Ok(prompt), Ok(reply_to)) => ResponseBody::Result {
+                    result: json!({ "accepted": match request.method.as_str() {
+                        "debate/say" => core.debate_say(
+                            thread,
+                            prompt.to_string(),
+                            reply_to.and_then(|at| usize::try_from(at).ok()),
+                        ),
+                        _ => core.steer(thread, prompt.to_string()),
+                    } }),
                 },
-                (Err(error), _) | (_, Err(error)) => ResponseBody::Error { error },
+                (Err(error), _, _) | (_, Err(error), _) | (_, _, Err(error)) => {
+                    ResponseBody::Error { error }
+                }
             };
-            let response = Response {
-                id: Some(request.id),
-                body,
-            };
-            send(
-                queue,
-                stream_id,
-                serde_json::to_value(response).unwrap_or(Value::Null),
-            )
-            .await
+            respond(queue, stream_id, request.id, body).await
         }
         "thread/start"
         | "thread/read"
@@ -698,6 +686,9 @@ async fn dispatch(
         | "plugins/disable"
         | "plugins/preview"
         | "plugins/approve"
+        | "plugins/waiting"
+        | "connectors/list"
+        | "connectors/set"
         | "plugins/settings/get"
         | "plugins/settings/set"
         | "plugins/command/run"
@@ -747,6 +738,9 @@ async fn dispatch(
         | "accounts/priority"
         | "accounts/clear_cooldown"
         | "accounts/add_key"
+        | "accounts/resetCredit/consume"
+        | "accounts/resetCredit/history"
+        | "account/logout"
         | "pool/get"
         | "pool/set"
         | "pool/reset_affinity"
@@ -766,6 +760,13 @@ async fn dispatch(
                 Arc::clone(core),
                 queue.clone(),
             ));
+            true
+        }
+        "plugins/view/send" => {
+            // On the read loop, so a view gets the screen's messages in the
+            // order they were sent: a press and its release run as separate
+            // tasks would race.
+            thread_request(request, stream_id, Arc::clone(core), queue.clone()).await;
             true
         }
         "cancel" => cancel(request, stream_id, queue, in_flight).await,
@@ -830,12 +831,34 @@ async fn dispatch(
         | "mcp/list"
         | "mcp/restart"
         | "mcp/project/allow"
+        | "config/value/write"
+        | "skills/config/write"
+        | "flags/read"
+        | "flags/write"
+        | "params/read"
+        | "params/write"
         | "import/mcp/list"
         | "import/mcp"
         | "import/plugins/list"
         | "import/plugins"
         | "thread/plan"
-        | "thread/promises" => {
+        | "thread/promises"
+        | "stats/summary"
+        | "stats/hourly"
+        | "stats/daily"
+        | "stats/turns"
+        | "stats/estimate"
+        | "stats/seedFromCodexHistory"
+        | "metrics/summary"
+        | "metrics/history"
+        | "metrics/markFalsePositive"
+        | "advisor/events"
+        | "toolOutput/list"
+        | "toolOutput/read"
+        | "messages/list"
+        | "messages/resolve"
+        | "compaction/state"
+        | "team/status" => {
             // Store reads and file work, off the read loop like the thread
             // requests (docs/evidence/gui-protocol.md).
             let (id, core, queue) = (request.id, Arc::clone(core), queue.clone());
@@ -847,6 +870,28 @@ async fn dispatch(
             });
             true
         }
+        method if method.starts_with("kb/") => {
+            // The project knowledge base is in the store: off the read loop
+            // like the other screen requests (docs/evidence/kb-screens.md).
+            let (id, core, queue) = (request.id, Arc::clone(core), queue.clone());
+            let method = request.method.clone();
+            let params = request.params.clone().unwrap_or_else(|| json!({}));
+            tokio::spawn(async move {
+                let payload = reply!(id, core.kb_request(&method, &params).await);
+                let _ = send(&queue, stream_id, payload).await;
+            });
+            true
+        }
+        method if gui_thread::METHODS.contains(&method) => {
+            // Terminals, the store, plugin files and git: off the read loop
+            // like the thread requests.
+            let (id, core, queue) = (request.id, Arc::clone(core), queue.clone());
+            tokio::spawn(async move {
+                let payload = reply!(id, gui_thread::gui_request(request, &core).await);
+                let _ = send(&queue, stream_id, payload).await;
+            });
+            true
+        }
         "thread/titles/subscribe" => watch_titles(request, stream_id, core, queue, in_flight).await,
         "thread/subscribe" | "thread/status/subscribe" => {
             watch_threads(request, stream_id, core, queue, in_flight).await
@@ -854,6 +899,7 @@ async fn dispatch(
         "thread/jobs/watch" => watch_job(request, stream_id, core, queue, in_flight).await,
         "thread/btw" => ask_aside(request, stream_id, core, queue, in_flight).await,
         "fs/watch" => watch_path(request, stream_id, queue, in_flight).await,
+        "plugins/view/open" => watch_view(request, stream_id, core, queue, in_flight).await,
         "fs/unwatch" => unwatch(request, stream_id, queue, in_flight).await,
         "models/catalog" => {
             // Fetches prices and scores: off the read loop, like discovery.
@@ -986,6 +1032,8 @@ fn models_payload(id: u64, models: Result<Vec<inocode_core::ModelInfo>, ErrorInf
                         "owned_by": model.owned_by,
                         "reasoning_levels": levels,
                         "default_reasoning": model.default_reasoning,
+                        "speed_tiers": model.speed_tiers,
+                        "access_programs": model.access_programs,
                     })
                 })
                 .collect();
@@ -1037,6 +1085,9 @@ async fn settings_request(
             "accounts/priority" => core.set_account_priority(&params).await,
             "accounts/clear_cooldown" => core.clear_account_cooldown(&params).await,
             "accounts/add_key" => core.add_key(&params).await,
+            "accounts/resetCredit/consume" => core.reset_credit_consume(&params).await,
+            "accounts/resetCredit/history" => core.reset_credit_history(&params).await,
+            "account/logout" => core.account_logout().await,
             "pool/get" => core.pool_get(&params).await,
             "pool/set" => core.pool_set(&params).await,
             "pool/reset_affinity" => core.pool_reset_affinity(&params).await,
@@ -1112,7 +1163,11 @@ async fn thread_request(
             Ok(thread) => core.trust_hooks(thread).await,
             Err(error) => Err(error),
         },
-        method if method.starts_with("plugins/") || method.starts_with("folders/") => {
+        method
+            if method.starts_with("plugins/")
+                || method.starts_with("folders/")
+                || method.starts_with("connectors/") =>
+        {
             plugin_request(&request, &core).await
         }
         method if method.starts_with("fs/") => {
@@ -1336,6 +1391,12 @@ async fn plugin_request(request: &Request, core: &Arc<Core>) -> Result<Value, Er
         "plugins/enable" => core.enable_plugin(text("plugin")?, true).await,
         "plugins/disable" => core.enable_plugin(text("plugin")?, false).await,
         "plugins/approve" => core.approve_plugin(text("plugin")?).await,
+        "plugins/waiting" => core.waiting_plugins().await,
+        "connectors/list" => core.connectors().await,
+        "connectors/set" => {
+            core.set_connector(request.params.as_ref().unwrap_or(&Value::Null))
+                .await
+        }
         "plugins/settings/get" => core.plugin_settings(text("plugin")?).await,
         "plugins/settings/set" => {
             let value = request
@@ -1357,6 +1418,21 @@ async fn plugin_request(request: &Request, core: &Arc<Core>) -> Result<Value, Er
                 .await
         }
         "plugins/background/stop" => Ok(core.stop_plugin_background(text("plugin")?, text("id")?)),
+        "plugins/view/send" => {
+            let params = request.params.as_ref();
+            let instance = params
+                .and_then(|params| params.get("instance"))
+                .and_then(Value::as_u64)
+                .ok_or_else(|| {
+                    ErrorInfo::new("invalid_params", "requires an \"instance\" number")
+                })?;
+            let message = params
+                .and_then(|params| params.get("message"))
+                .filter(|message| message.is_object())
+                .cloned()
+                .ok_or_else(|| ErrorInfo::new("invalid_params", "requires a \"message\" object"))?;
+            core.send_to_view(instance, message)
+        }
         "folders/trust" => {
             let trusted = request
                 .params
@@ -1601,6 +1677,134 @@ async fn watch_path(
     true
 }
 
+/// `plugins/view/open {plugin, view, width, height, scale?, args?}`: opens
+/// an inocode plugin's `frames` view (docs/plugin-spec.md, 5); `started`
+/// carries its `instance`, and each message the plugin sends about it
+/// comes as a `view` event whose `result` is that message. `lagged` says
+/// some were dropped. It ends with `failed` when the plugin stops, and
+/// closes the view when cancelled.
+async fn watch_view(
+    request: Request,
+    stream_id: u64,
+    core: &Arc<Core>,
+    queue: &mpsc::Sender<Outgoing>,
+    in_flight: &InFlight,
+) -> bool {
+    let id = request.id;
+    let params = request.params.clone().unwrap_or_else(|| json!({}));
+    let text = |name: &str| {
+        params[name].as_str().ok_or_else(|| {
+            ErrorInfo::new("invalid_params", format!("requires a \"{name}\" string"))
+        })
+    };
+    let pixels = |name: &str| {
+        params[name]
+            .as_u64()
+            .and_then(|value| u32::try_from(value).ok())
+            .filter(|value| *value > 0)
+            .ok_or_else(|| {
+                ErrorInfo::new(
+                    "invalid_params",
+                    format!("requires a positive \"{name}\" number"),
+                )
+            })
+    };
+    let opened = match (
+        text("plugin"),
+        text("view"),
+        pixels("width"),
+        pixels("height"),
+    ) {
+        (Ok(plugin), Ok(view), Ok(width), Ok(height)) => {
+            let scale = params["scale"]
+                .as_f64()
+                .filter(|scale| *scale > 0.0)
+                .unwrap_or(1.0);
+            let args = match &params["args"] {
+                Value::Null => json!({}),
+                args => args.clone(),
+            };
+            core.open_plugin_view(plugin, view, (width, height, scale), args)
+                .await
+        }
+        (Err(error), ..) | (_, Err(error), ..) | (.., Err(error), _) | (.., Err(error)) => {
+            Err(error)
+        }
+    };
+    let opened = match opened {
+        Ok(opened) => opened,
+        Err(error) => {
+            return send_event(queue, stream_id, EventPayload::failed(id, error))
+                .await
+                .is_ok()
+        }
+    };
+    let mut pending = in_flight.lock().await;
+    if pending.contains_key(&id) {
+        drop(pending);
+        core.close_view(opened.instance);
+        let error = ErrorInfo::new("duplicate_id", "request id is already in flight");
+        let event = EventPayload::failed(id, error);
+        return send_event(queue, stream_id, event).await.is_ok();
+    }
+    let (cancel_tx, cancel_rx) = watch::channel(false);
+    pending.insert(id, Generation::Running(cancel_tx));
+    drop(pending);
+    let (core, queue, in_flight) = (Arc::clone(core), queue.clone(), Arc::clone(in_flight));
+    tokio::spawn(async move {
+        use inocode_core::views::State;
+        use tokio::sync::broadcast::error::RecvError;
+        let mut cancelled = cancel_rx;
+        let inocode_core::views::Opened {
+            instance,
+            mut events,
+            mut state,
+        } = opened;
+        let mut opening = EventPayload::started(id);
+        opening.result = Some(json!({ "instance": instance }));
+        let terminal = 'relay: {
+            match deliver(&queue, stream_id, opening, &mut cancelled).await {
+                Delivery::Sent => {}
+                Delivery::ConnectionGone => break 'relay None,
+                Delivery::Cancelled => break 'relay Some(Terminal::Cancelled),
+            }
+            loop {
+                let event = tokio::select! {
+                    message = events.recv() => match message {
+                        Ok(message) if message["instance"] == instance => {
+                            let mut event = EventPayload::named(id, "view");
+                            event.result = Some(message);
+                            event
+                        }
+                        Ok(_) => continue,
+                        Err(RecvError::Lagged(_)) => EventPayload::named(id, "lagged"),
+                        Err(RecvError::Closed) => break 'relay Some(Terminal::Failed(
+                            ErrorInfo::new("plugins", "the plugin of the view stopped"),
+                        )),
+                    },
+                    _ = state.wait_for(|state| *state == State::Closed) => {
+                        break 'relay Some(Terminal::Failed(
+                            ErrorInfo::new("plugins", "the plugin of the view stopped"),
+                        ))
+                    }
+                    _ = cancelled.changed() => break 'relay Some(Terminal::Cancelled),
+                };
+                match deliver(&queue, stream_id, event, &mut cancelled).await {
+                    Delivery::Sent => {}
+                    Delivery::ConnectionGone => break 'relay None,
+                    Delivery::Cancelled => break 'relay Some(Terminal::Cancelled),
+                }
+            }
+        };
+        core.close_view(instance);
+        match terminal {
+            Some(terminal) => settle(id, stream_id, &queue, &in_flight, cancelled, terminal).await,
+            None => abandon(&in_flight, id).await,
+        }
+    });
+    true
+}
+
 /// `fs/unwatch {watch_id}`: stops the `fs/watch` of that request id on this
 /// connection, as `cancel` does.
 async fn unwatch(
@@ -1627,12 +1831,7 @@ async fn unwatch(
         }
         Err(error) => ResponseBody::Error { error },
     };
-    let response = Response {
-        id: Some(request.id),
-        body,
-    };
-    let payload = serde_json::to_value(response).unwrap_or(Value::Null);
-    send(queue, stream_id, payload).await
+    respond(queue, stream_id, request.id, body).await
 }
 
 /// `thread/btw {thread_id, question}`: a side question answered from the
@@ -1965,11 +2164,35 @@ async fn screen_request(method: &str, params: &Value, core: &Core) -> Result<Val
         }
         "mcp/restart" => core.mcp_restart().await,
         "mcp/project/allow" => core.mcp_project_allow(params).await,
+        "config/value/write" => core.config_value_write(params).await,
+        "skills/config/write" => core.skills_config_write(params).await,
+        // The settings screen's switches and values (docs/evidence/settings-screen.md).
+        "flags/read" => core.flags_read().await,
+        "flags/write" => core.flags_write(params).await,
+        "params/read" => core.params_read().await,
+        "params/write" => core.params_write(params).await,
         "import/mcp/list" => core.import_mcp_list(params).await,
         "import/mcp" => core.import_mcp(params).await,
         "import/plugins/list" => core.import_plugins_list().await,
         "import/plugins" => core.import_plugins(params).await,
         "thread/plan" => core.thread_plan(thread()?).await,
+        // The screens of stats and the team (docs/evidence/stats.md).
+        "stats/summary" => core.stats_summary(params).await,
+        "stats/hourly" => core.stats_hourly(params).await,
+        "stats/daily" => core.stats_daily(params).await,
+        "stats/turns" => core.stats_turns(params).await,
+        "stats/estimate" => core.stats_estimate(params).await,
+        "stats/seedFromCodexHistory" => core.seed_codex_history(params).await,
+        "metrics/summary" => core.metrics_summary(params).await,
+        "metrics/history" => core.metrics_history(params).await,
+        "metrics/markFalsePositive" => core.mark_false_positive(params).await,
+        "advisor/events" => core.advisor_events(params).await,
+        "toolOutput/list" => core.tool_output_list(params).await,
+        "toolOutput/read" => core.tool_output_read(params).await,
+        "messages/list" => core.messages_list(params).await,
+        "messages/resolve" => core.messages_resolve(params).await,
+        "compaction/state" => core.compaction_state(params).await,
+        "team/status" => core.team_status(params).await,
         _ => core.thread_promises(thread()?).await,
     }
 }
@@ -2231,12 +2454,18 @@ async fn read_thread(request: &Request, core: &Core) -> Result<Value, ErrorInfo>
                 )
             })?,
     };
-    let messages: Vec<Value> = core
-        .read_thread(thread, before, limit as usize)
-        .await?
+    let stored = core.read_thread(thread, before, limit as usize).await?;
+    let answers = core.answer_stats(thread, &stored).await?;
+    let messages: Vec<Value> = stored
         .into_iter()
-        .map(|stored| {
-            json!({ "seq": stored.seq, "created": stored.created, "message": stored.message })
+        .zip(answers)
+        .map(|(stored, answer)| {
+            let mut message =
+                json!({ "seq": stored.seq, "created": stored.created, "message": stored.message });
+            if let Some(answer) = answer {
+                message["answer"] = answer;
+            }
+            message
         })
         .collect();
     Ok(json!({ "messages": messages, "imported": core.thread_import(thread).await? }))
@@ -2781,6 +3010,14 @@ async fn relay_threads(
                             (None, Activity::Changed(change)) => {
                                 EventPayload::thread_change(id, Some(of), &change)
                             }
+                            (None, Activity::Notice(event, params))
+                                if of == inocode_core::NO_THREAD =>
+                            {
+                                EventPayload::notice(id, event, None, params)
+                            }
+                            (None, Activity::Notify { event, params }) => {
+                                EventPayload::notify(id, event, params)
+                            }
                             (None, _) => continue,
                             (Some(watched), _) if watched != of => continue,
                             (Some(_), Activity::Changed(ThreadChange::Deleted)) => {
@@ -2815,6 +3052,10 @@ async fn relay_threads(
                             (Some(_), Activity::Jobs(jobs)) => EventPayload::jobs(id, &jobs),
                             (Some(_), Activity::Background(work)) => {
                                 EventPayload::carrying(id, "background", work)
+                            }
+                            (Some(_), Activity::Notify { .. }) => continue,
+                            (Some(_), Activity::Notice(event, params)) => {
+                                EventPayload::notice(id, event, None, params)
                             }
                         },
                         Err(RecvError::Lagged(_)) => EventPayload::named(id, "lagged"),
@@ -2864,6 +3105,9 @@ fn turn_event(id: u64, event: TurnEvent) -> EventPayload {
         TurnEvent::Diff(diff) => EventPayload::diff(id, diff),
         TurnEvent::PlanMode(on) => EventPayload::plan_mode(id, on),
         TurnEvent::Refused(refused) => EventPayload::carrying(id, "refused", refused),
+        TurnEvent::ReviewDenied(denied) => {
+            EventPayload::notify(id, "item_autoApprovalReview_completed", denied)
+        }
     }
 }
 
@@ -3287,7 +3531,7 @@ async fn cancel(
     queue: &mpsc::Sender<Outgoing>,
     in_flight: &InFlight,
 ) -> bool {
-    let response = match request.cancel_target() {
+    let body = match request.cancel_target() {
         Ok(target) => {
             // The entry stays in the registry either way: freeing the id is the
             // generation task's job, once its terminal event has been queued.
@@ -3295,20 +3539,29 @@ async fn cancel(
                 Some(Generation::Running(cancel_tx)) => cancel_tx.send(true).is_ok(),
                 Some(Generation::Settling) | None => false,
             };
-            Response {
-                id: Some(request.id),
-                body: ResponseBody::Result {
-                    result: json!({ "cancelled": cancelled }),
-                },
+            ResponseBody::Result {
+                result: json!({ "cancelled": cancelled }),
             }
         }
-        Err(error) => Response {
-            id: Some(request.id),
-            body: ResponseBody::Error { error },
-        },
+        Err(error) => ResponseBody::Error { error },
     };
-    let payload = serde_json::to_value(response).unwrap_or(Value::Null);
-    send(queue, stream_id, payload).await
+    respond(queue, stream_id, request.id, body).await
+}
+
+/// Sends the response to request `id`.
+async fn respond(
+    queue: &mpsc::Sender<Outgoing>,
+    stream_id: u64,
+    id: u64,
+    body: ResponseBody,
+) -> bool {
+    let response = Response { id: Some(id), body };
+    send(
+        queue,
+        stream_id,
+        serde_json::to_value(response).unwrap_or(Value::Null),
+    )
+    .await
 }
 
 async fn send(queue: &mpsc::Sender<Outgoing>, stream_id: u64, payload: Value) -> bool {

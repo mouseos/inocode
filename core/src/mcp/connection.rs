@@ -608,7 +608,7 @@ pub(super) enum Transport {
 pub(super) struct Pipe {
     writer: Writer,
     pub(super) pending: Pending,
-    /// Ended when the connection is dropped.
+    /// Asked to end, and killed if it does not, when the connection is dropped.
     pub(super) child: Option<Box<tokio::process::Child>>,
 }
 
@@ -631,15 +631,13 @@ fn probed(answer: Result<Value, Fault>) -> Probed {
         Err(Fault::Stopped | Fault::NotRunning) => Probed::Stopped,
         Err(fault @ (Fault::Other(_) | Fault::Broken)) => Probed::Failed(fault),
         Err(fault) => match fault.rpc() {
-            Some(rpc) if rpc.code == UNSUPPORTED_VERSION => {
-                let supported = rpc
-                    .data
+            Some(rpc) if rpc.code == UNSUPPORTED_VERSION => chosen(
+                rpc.data
                     .get("supported")
                     .and_then(Value::as_array)
-                    .cloned()
-                    .unwrap_or_default();
-                chosen(&supported, Value::Null)
-            }
+                    .map_or(&[], Vec::as_slice),
+                Value::Null,
+            ),
             Some(rpc) if rpc.modern() => Probed::Failed(fault),
             _ => Probed::Legacy,
         },
@@ -1116,7 +1114,7 @@ impl Connection {
         self.finish_initialize(result).await
     }
 
-    async fn finish_initialize(&self, answer: Value) -> Result<(), Fault> {
+    async fn finish_initialize(&self, mut answer: Value) -> Result<(), Fault> {
         let version = answer
             .get("protocolVersion")
             .and_then(Value::as_str)
@@ -1132,9 +1130,13 @@ impl Connection {
         }
         self.notify("notifications/initialized", Value::Null)
             .await?;
-        let capabilities = answer.get("capabilities").cloned().unwrap_or(Value::Null);
-        *self.capabilities.lock().expect("capabilities lock") = capabilities.clone();
-        if let (Some(level), Some(_)) = (&self.log_level, capabilities.get("logging")) {
+        let capabilities = answer
+            .get_mut("capabilities")
+            .map_or(Value::Null, Value::take);
+        let logging = capabilities.get("logging").is_some();
+        let listen = tells_changes(&capabilities);
+        *self.capabilities.lock().expect("capabilities lock") = capabilities;
+        if let (Some(level), true) = (&self.log_level, logging) {
             let id = self.next_id();
             let set = self
                 .exchange(
@@ -1152,7 +1154,7 @@ impl Connection {
             }
         }
         if let Transport::Http(http) = &self.transport {
-            if tells_changes(&capabilities) {
+            if listen {
                 http.listen_legacy();
             }
         }
@@ -1211,7 +1213,7 @@ impl Connection {
                 Some(cursor) => json!({"cursor": cursor}),
                 None => json!({}),
             };
-            let page = self.request(method, params).await?;
+            let mut page = self.request(method, params).await?;
             let ttl = page
                 .get("ttlMs")
                 .and_then(Value::as_f64)
@@ -1219,12 +1221,9 @@ impl Connection {
             if let Some(ttl) = ttl {
                 fresh = Some(fresh.map_or(ttl, |known| known.min(ttl)));
             }
-            items.extend(
-                page.get(key)
-                    .and_then(Value::as_array)
-                    .cloned()
-                    .unwrap_or_default(),
-            );
+            if let Some(Value::Array(page_items)) = page.get_mut(key).map(Value::take) {
+                items.extend(page_items);
+            }
             match page.get("nextCursor").and_then(Value::as_str) {
                 // A cursor given twice would list the same pages forever.
                 Some(next) if seen.insert(next.to_string()) => cursor = Some(next.to_string()),
@@ -1262,13 +1261,34 @@ fn initialize_params() -> Value {
     })
 }
 
+/// How long a server whose input was closed is given to end by itself
+/// before it is killed. The MCP lifecycle asks for "a reasonable time"
+/// (docs/evidence/mcp-client.md).
+const STOP_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
 impl Drop for Connection {
     fn drop(&mut self) {
         match &mut self.transport {
             Transport::Pipe(pipe) => {
-                if let Some(child) = pipe.child.as_mut() {
+                let Some(mut child) = pipe.child.take() else {
+                    return;
+                };
+                // As the MCP lifecycle's shutdown for stdio: close the
+                // server's input, wait for it to end, and kill it only if
+                // it does not. A server killed at once loses what it had
+                // not yet saved, such as a browser's newest cookies.
+                let Ok(runtime) = tokio::runtime::Handle::try_current() else {
                     let _ = child.start_kill();
-                }
+                    return;
+                };
+                let writer = pipe.writer.clone();
+                runtime.spawn(async move {
+                    *writer.lock().await = Box::new(tokio::io::sink());
+                    if tokio::time::timeout(STOP_WAIT, child.wait()).await.is_err() {
+                        let _ = child.start_kill();
+                        let _ = child.wait().await;
+                    }
+                });
             }
             Transport::Http(http) => http.end(),
         }

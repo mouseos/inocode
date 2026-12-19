@@ -1,0 +1,294 @@
+import { Theme } from "../theme.slint";
+import { Spinner } from "std-widgets.slint";
+import { IconButton } from "../widgets.slint";
+import { Glyph } from "../icons.slint";
+import { MenuItem, MenuRow } from "../menus.slint";
+
+// 右の作業域の、プラグインの frames の画面。上の帯は本体が描くタブ(開いた 1 枚ごと)、その下にプラグインが
+// 描いた絵を貼る。タブの中身はプラグインが描く(docs/plugin-spec.md 5.5)。
+// このファイルと src/tabs/plugin_view.rs。
+
+export struct ViewTab {
+    title: string,
+    active: bool,
+}
+
+export global PluginViewState {
+    in property <[ViewTab]> tabs;
+    // 選んでいるタブの状態。0 開いていない、1 開いている途中、2 表示中、3 失敗
+    in property <int> phase: 0;
+    in property <string> error;
+    in property <image> frame;
+    // プラグインの `cursor` の shape
+    in property <string> cursor: "default";
+    // 変換の候補の窓を出す位置(画面の中の物理ピクセル。プラグインの `ime.state`)
+    in property <length> ime-x;
+    in property <length> ime-y;
+    in property <length> ime-h: 16px;
+    // 絵を貼る領域の大きさ。PluginViewTab が書く。
+    in-out property <length> view-w;
+    in-out property <length> view-h;
+    callback new-tab();
+    callback select-tab(int);
+    callback close-tab(int);
+    // x, y は領域の中の論理座標。mods は押している修飾キーを空白で区切ったもの(ctrl alt shift meta)。
+    callback pointer(kind: string, button: string, x: length, y: length, mods: string);
+    callback wheel(x: length, y: length, dx: length, dy: length, mods: string);
+    callback key(down: bool, text: string, mods: string, repeat: bool) -> bool;
+    callback focused(on: bool);
+    callback preedit(text: string);
+    callback commit(text: string);
+    // 画面の右クリックのメニュー(プラグインの `context.menu`)。x, y は領域の中の論理座標。
+    in-out property <bool> page-menu-open: false;
+    in property <length> page-menu-x;
+    in property <length> page-menu-y;
+    in property <[MenuItem]> page-menu-items;
+    // 選んだ項目の id(空なら選ばずに閉じた)
+    callback page-menu-pick(string);
+    // タブの帯の右端の「⋯」: プラグインが `view/<画面の id>/title` に置いた命令。空なら出さない。
+    in-out property <bool> menu-open: false;
+    in property <[MenuItem]> menu-items;
+    callback menu-pick(string);
+    // 命令の結果など、帯の下に出す一行
+    in-out property <string> note;
+}
+
+export component PluginViewTab inherits Rectangle {
+    pure function mods(m: KeyboardModifiers) -> string {
+        (m.control ? "ctrl " : "") + (m.alt ? "alt " : "") + (m.shift ? "shift " : "") + (m.meta ? "meta" : "")
+    }
+    pure function button(b: PointerEventButton) -> string {
+        b == PointerEventButton.left ? "left" : b == PointerEventButton.right ? "right"
+            : b == PointerEventButton.middle ? "middle" : ""
+    }
+    VerticalLayout {
+        HorizontalLayout {
+            height: 30px;
+            padding-left: 8px;
+            padding-right: 8px;
+            padding-top: 3px;
+            padding-bottom: 3px;
+            spacing: 2px;
+            // Every tab gets the same share of the strip, at most 200px, at least 24px.
+            for tab[i] in PluginViewState.tabs: Rectangle {
+                min-width: 24px;
+                preferred-width: 200px;
+                max-width: 200px;
+                horizontal-stretch: 1;
+                border-radius: Theme.radius-row;
+                background: tab.active ? Theme.selected : ta.has-hover ? Theme.hover : transparent;
+                ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { PluginViewState.select-tab(i); }
+                }
+                // The × of a tab too narrow for it is left out, as a browser does, unless it is shown.
+                property <bool> closable: tab.active || self.width >= 64px;
+                Text {
+                    x: 8px;
+                    width: parent.width - (parent.closable ? 32px : 12px);
+                    text: tab.title;
+                    overflow: elide;
+                    color: tab.active ? Theme.fg : Theme.fg-secondary;
+                    font-size: 12px;
+                    font-weight: tab.active ? 600 : 400;
+                    vertical-alignment: center;
+                }
+                if closable: IconButton {
+                    x: parent.width - self.width - 2px;
+                    glyph: Glyph.close;
+                    icon-size: 12px;
+                    box-size: 22px;
+                    clicked => { PluginViewState.close-tab(i); }
+                }
+            }
+            IconButton {
+                glyph: Glyph.add;
+                icon-size: 16px;
+                clicked => { PluginViewState.new-tab(); }
+            }
+            Rectangle { horizontal-stretch: 0.001; }
+            if PluginViewState.menu-items.length > 0: IconButton {
+                glyph: Glyph.more-horiz;
+                selected: PluginViewState.menu-open;
+                clicked => { PluginViewState.menu-open = !PluginViewState.menu-open; }
+            }
+        }
+        if PluginViewState.note != "": HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 8px;
+            spacing: 4px;
+            Text {
+                horizontal-stretch: 1;
+                text: PluginViewState.note;
+                color: Theme.fg-secondary;
+                font-size: 12px;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+            IconButton {
+                glyph: Glyph.close;
+                icon-size: 12px;
+                box-size: 22px;
+                clicked => { PluginViewState.note = ""; }
+            }
+        }
+        view := Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+            if PluginViewState.phase == 2: Image {
+                width: parent.width;
+                height: parent.height;
+                source: PluginViewState.frame;
+                image-fit: fill;
+            }
+            if PluginViewState.phase == 2: TouchArea {
+                mouse-cursor: PluginViewState.cursor == "pointer" ? MouseCursor.pointer
+                    : PluginViewState.cursor == "text" ? MouseCursor.text
+                    : PluginViewState.cursor == "wait" ? MouseCursor.wait
+                    : PluginViewState.cursor == "progress" ? MouseCursor.progress
+                    : PluginViewState.cursor == "crosshair" ? MouseCursor.crosshair
+                    : PluginViewState.cursor == "move" ? MouseCursor.move
+                    : PluginViewState.cursor == "help" ? MouseCursor.help
+                    : PluginViewState.cursor == "not-allowed" ? MouseCursor.not-allowed
+                    : PluginViewState.cursor == "grab" ? MouseCursor.grab
+                    : PluginViewState.cursor == "grabbing" ? MouseCursor.grabbing
+                    : PluginViewState.cursor == "ew-resize" ? MouseCursor.ew-resize
+                    : PluginViewState.cursor == "ns-resize" ? MouseCursor.ns-resize
+                    : PluginViewState.cursor == "none" ? MouseCursor.none
+                    : MouseCursor.default;
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down {
+                        keys.focus();
+                        PluginViewState.pointer("down", button(e.button), self.mouse-x, self.mouse-y, mods(e.modifiers));
+                    } else if e.kind == PointerEventKind.up {
+                        PluginViewState.pointer("up", button(e.button), self.mouse-x, self.mouse-y, mods(e.modifiers));
+                    }
+                }
+                moved => {
+                    PluginViewState.pointer("move", "", self.mouse-x, self.mouse-y, "");
+                }
+                changed has-hover => {
+                    if !self.has-hover {
+                        PluginViewState.pointer("leave", "", self.mouse-x, self.mouse-y, "");
+                    }
+                }
+                scroll-event(e) => {
+                    PluginViewState.wheel(self.mouse-x, self.mouse-y, e.delta-x, e.delta-y, mods(e.modifiers));
+                    accept
+                }
+            }
+            // キーと日本語入力の受け口。変換の候補の窓が、画面の入力欄のそばに出るように置く。
+            keys := TextInput {
+                x: PluginViewState.ime-x;
+                y: PluginViewState.ime-y;
+                width: 1px;
+                height: PluginViewState.ime-h;
+                color: transparent;
+                selection-background-color: transparent;
+                selection-foreground-color: transparent;
+                single-line: true;
+                key-pressed(e) => {
+                    PluginViewState.key(true, e.text, mods(e.modifiers), e.repeat) ? EventResult.accept : EventResult.reject
+                }
+                key-released(e) => {
+                    PluginViewState.key(false, e.text, mods(e.modifiers), e.repeat) ? EventResult.accept : EventResult.reject
+                }
+                changed has-focus => { PluginViewState.focused(self.has-focus); }
+                changed preedit-text => { PluginViewState.preedit(self.preedit-text); }
+                edited => {
+                    if self.text != "" {
+                        PluginViewState.commit(self.text);
+                        self.text = "";
+                    }
+                }
+            }
+            if PluginViewState.phase == 1: Spinner { indeterminate: true; width: 24px; height: 24px; }
+            if PluginViewState.phase == 3: Text {
+                x: 8px;
+                y: 8px;
+                width: parent.width - 16px;
+                text: PluginViewState.error;
+                color: Theme.danger;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+        }
+    }
+    if PluginViewState.page-menu-open: Rectangle {
+        TouchArea {
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down {
+                    PluginViewState.page-menu-open = false;
+                    PluginViewState.page-menu-pick("");
+                }
+            }
+        }
+        Rectangle {
+            x: max(4px, min(view.absolute-position.x - root.absolute-position.x + PluginViewState.page-menu-x, root.width - self.width - 4px));
+            y: max(4px, min(view.absolute-position.y - root.absolute-position.y + PluginViewState.page-menu-y, root.height - self.height - 4px));
+            width: 224px;
+            height: min(page-col.preferred-height + 8px, root.height - 8px);
+            border-radius: 10px;
+            background: Theme.composer;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 16px;
+            drop-shadow-color: #00000033;
+            TouchArea { }
+            Flickable {
+                content-height: page-col.preferred-height + 8px;
+                page-col := VerticalLayout {
+                    width: parent.width;
+                    padding: 4px;
+                    for item in PluginViewState.page-menu-items: MenuRow {
+                        item: item;
+                        picked => {
+                            PluginViewState.page-menu-open = false;
+                            PluginViewState.page-menu-pick(item.id);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if PluginViewState.menu-open: Rectangle {
+        TouchArea {
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down {
+                    PluginViewState.menu-open = false;
+                }
+            }
+        }
+        Rectangle {
+            x: root.width - self.width - 8px;
+            y: 30px;
+            width: 240px;
+            height: min(bar-col.preferred-height + 8px, root.height - 8px);
+            border-radius: 10px;
+            background: Theme.composer;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 16px;
+            drop-shadow-color: #00000033;
+            TouchArea { }
+            bar-col := VerticalLayout {
+                padding: 4px;
+                for item in PluginViewState.menu-items: MenuRow {
+                    item: item;
+                    picked => {
+                        PluginViewState.menu-open = false;
+                        PluginViewState.menu-pick(item.id);
+                    }
+                }
+            }
+        }
+    }
+    Timer {
+        interval: 33ms;
+        running: true;
+        triggered => {
+            PluginViewState.view-w = view.width;
+            PluginViewState.view-h = view.height;
+        }
+    }
+}

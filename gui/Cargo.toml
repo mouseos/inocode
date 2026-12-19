@@ -1,0 +1,28 @@
+[package]
+name = "inocode-desktop"
+version = "0.1.0"
+edition = "2021"
+build = "build.rs"
+
+[dependencies]
+slint = { version = "=1.18.1", default-features = false, features = ["std", "backend-winit", "renderer-software", "compat-1-2", "unstable-winit-030"] }
+tungstenite = { version = "0", default-features = false, features = ["handshake"] }
+serde_json = "1"
+rfd = { version = "0.15", default-features = false }
+arboard = { version = "3", default-features = false, features = ["image-data"] }
+png = "0.18"
+pulldown-cmark = { version = "0.13", default-features = false }
+
+# rfd needs one dialog backend on Linux and BSD.
+[target.'cfg(any(target_os = "linux", target_os = "freebsd", target_os = "dragonfly", target_os = "netbsd", target_os = "openbsd"))'.dependencies]
+rfd = { version = "0.15", default-features = false, features = ["gtk3"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Memory", "Win32_UI_WindowsAndMessaging"] }
+
+# The browser tab reads the frames a plugin draws into shared memory (shm_open).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[build-dependencies]
+slint-build = "=1.18.1"

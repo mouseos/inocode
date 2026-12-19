@@ -163,15 +163,7 @@ pub fn to_chat_completions(
             Body::User { parts, images, .. } => {
                 let mut text = parts.join("\n\n");
                 let mut shown = Vec::new();
-                for image in images {
-                    match image.data_url() {
-                        Ok(url) => shown.push(json!({
-                            "type": "image_url",
-                            "image_url": { "url": url },
-                        })),
-                        Err(missing) => text.push_str(&format!("\n{missing}")),
-                    }
-                }
+                chat_images(images, &mut text, &mut shown);
                 let mut content = vec![json!({ "type": "text", "text": text })];
                 content.append(&mut shown);
                 messages.push(json!({ "role": "user", "content": content }));
@@ -226,15 +218,7 @@ pub fn to_chat_completions(
                 ..
             } => {
                 let mut content = content.clone();
-                for image in images {
-                    match image.data_url() {
-                        Ok(url) => pending_images.push(json!({
-                            "type": "image_url",
-                            "image_url": { "url": url },
-                        })),
-                        Err(missing) => content.push_str(&format!("\n{missing}")),
-                    }
-                }
+                chat_images(images, &mut content, &mut pending_images);
                 messages.push(json!({
                     "role": "tool",
                     "tool_call_id": call_id,
@@ -248,6 +232,23 @@ pub fn to_chat_completions(
     let mut fields = Map::new();
     fields.insert("messages".into(), Value::Array(messages));
     Ok(fields)
+}
+
+/// Adds `images` to `shown` as Chat Completions `image_url` parts; each one
+/// that is gone is named at the end of `text` instead.
+fn chat_images(images: &[Image], text: &mut String, shown: &mut Vec<Value>) {
+    for image in images {
+        match image.data_url() {
+            Ok(url) => shown.push(json!({
+                "type": "image_url",
+                "image_url": { "url": url },
+            })),
+            Err(missing) => {
+                text.push('\n');
+                text.push_str(&missing);
+            }
+        }
+    }
 }
 
 /// Adds the images of the tool results just before as one user message.

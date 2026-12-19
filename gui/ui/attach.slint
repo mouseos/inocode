@@ -1,0 +1,210 @@
+import { Theme } from "theme.slint";
+import { Icon, Glyph } from "icons.slint";
+import { IconButton } from "widgets.slint";
+
+export struct AttachItem {
+    id: string,
+    label: string,
+    // "image", "file" or "skill"
+    kind: string,
+    // The picture itself (an image that could be read): shown as a thumbnail
+    thumb: image,
+    has-thumb: bool,
+}
+
+export struct SuggestRow {
+    id: string,
+    label: string,
+    sub: string,
+}
+
+// Attachments, @ mentions and slash commands of the composer. Rust: src/attach.rs.
+export global AttachState {
+    in property <[AttachItem]> items;
+    // The picture shown large (a click on a thumbnail, in the composer or in the chat)
+    in-out property <bool> preview-open: false;
+    in-out property <image> preview-image;
+    // Suggestions above the composer: "mention" (@) or "slash" (/).
+    in property <string> suggest-kind;
+    in property <[SuggestRow]> suggestions;
+    // The row of the suggestions the arrow keys are on (Enter takes it).
+    in-out property <int> suggest-index: 0;
+
+    // The composer text changed (for the @ and / popups).
+    callback text-changed(string);
+    callback remove(string);
+    callback pick-suggestion(string);
+    // Tab: put the suggestion in the composer (a command is not run; Enter runs it).
+    callback complete-suggestion(string);
+    // The "+" button: window position for the popup menu.
+    callback open-plus(length, length);
+    // "別のフォルダを選択…" in the work-place chip.
+    callback choose-folder;
+    // Ctrl+V: true when the clipboard held a picture and it was attached.
+    callback paste-image() -> bool;
+    // Files dropped on the window.
+    callback files-dropped(data-transfer);
+}
+
+// A picture attached: its thumbnail, with an x at the corner; a click shows it large.
+component AttachThumb inherits Rectangle {
+    in property <AttachItem> a;
+    width: 56px;
+    height: 56px;
+    border-radius: 10px;
+    background: Theme.hover;
+    clip: true;
+    Image {
+        width: parent.width;
+        height: parent.height;
+        source: root.a.thumb;
+        image-fit: ImageFit.cover;
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { AttachState.preview-image = root.a.thumb; AttachState.preview-open = true; }
+    }
+    Rectangle {
+        x: parent.width - 22px;
+        y: 3px;
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
+        background: #000000a0;
+        Icon { text: Glyph.close; font-size: 12px; color: #ffffff; }
+        TouchArea { mouse-cursor: pointer; clicked => { AttachState.remove(root.a.id); } }
+    }
+}
+
+// A file or a skill attached: its name with an x.
+component AttachPill inherits Rectangle {
+    in property <AttachItem> a;
+    height: 24px;
+    width: lbl.preferred-width + 62px;
+    border-radius: 12px;
+    background: Theme.hover;
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 2px;
+        spacing: 4px;
+        Icon {
+            width: 14px;
+            text: root.a.kind == "skill" ? Glyph.extension : root.a.kind == "image" ? Glyph.category : Glyph.file;
+            font-size: 13px;
+            color: Theme.fg-secondary;
+        }
+        lbl := Text {
+            text: root.a.label;
+            color: Theme.fg;
+            font-size: 12px;
+            vertical-alignment: center;
+            overflow: elide;
+            max-width: 180px;
+        }
+        IconButton { glyph: Glyph.close; box-size: 20px; icon-size: 12px; y: 2px; clicked => { AttachState.remove(root.a.id); } }
+    }
+}
+
+// A file that was sent with a message: the pill of the composer, without its x.
+export component SentPill inherits Rectangle {
+    in property <string> label;
+    height: 24px;
+    width: lbl.preferred-width + 40px;
+    border-radius: 12px;
+    background: Theme.hover;
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 4px;
+        Icon { width: 14px; text: Glyph.file; font-size: 13px; color: Theme.fg-secondary; }
+        lbl := Text { text: root.label; color: Theme.fg; font-size: 12px; vertical-alignment: center; overflow: elide; max-width: 220px; }
+    }
+}
+
+export component AttachChips inherits HorizontalLayout {
+    spacing: 6px;
+    alignment: start;
+    for a in AttachState.items: HorizontalLayout {
+        if a.has-thumb: AttachThumb { a: a; }
+        if !a.has-thumb: VerticalLayout {
+            alignment: center;
+            AttachPill { a: a; }
+        }
+    }
+}
+
+// A picture shown large over the window; a click or the x closes it.
+export component ImagePreview inherits Rectangle {
+    background: #000000cc;
+    TouchArea { clicked => { AttachState.preview-open = false; } }
+    Image {
+        x: 48px;
+        y: 48px;
+        width: parent.width - 96px;
+        height: parent.height - 96px;
+        source: AttachState.preview-image;
+        image-fit: ImageFit.contain;
+    }
+    Rectangle {
+        x: parent.width - 52px;
+        y: 12px;
+        width: 32px;
+        height: 32px;
+        border-radius: 16px;
+        background: #ffffff26;
+        Icon { text: Glyph.close; font-size: 18px; color: #ffffff; }
+        TouchArea { mouse-cursor: pointer; clicked => { AttachState.preview-open = false; } }
+    }
+}
+
+export component SuggestList inherits Rectangle {
+    // At most 8 rows, then it scrolls; the list opens upward over the chat and does not push the
+    // composer.
+    property <int> idx: AttachState.suggest-index;
+    height: min(col.preferred-height + 8px, 8 * 28px + 8px);
+    border-radius: 10px;
+    background: Theme.composer;
+    border-width: 1px;
+    border-color: Theme.border;
+    clip: true;
+    changed idx => {
+        // keep the row in view
+        if (root.idx * 28px + flick.viewport-y < 0px) {
+            flick.viewport-y = -(root.idx * 28px);
+        } else if ((root.idx + 1) * 28px + flick.viewport-y > root.height - 8px) {
+            flick.viewport-y = -((root.idx + 1) * 28px - (root.height - 8px));
+        }
+    }
+    flick := Flickable {
+      viewport-height: col.preferred-height + 8px;
+      col := VerticalLayout {
+        padding: 4px;
+        for s[i] in AttachState.suggestions: Rectangle {
+            height: 28px;
+            border-radius: 6px;
+            background: (sa.has-hover || i == AttachState.suggest-index) ? Theme.hover : transparent;
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 8px;
+                Text {
+                    text: s.label;
+                    color: Theme.fg;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                Text {
+                    text: s.sub;
+                    color: Theme.fg-tertiary;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+            }
+            sa := TouchArea { mouse-cursor: pointer; clicked => { AttachState.pick-suggestion(s.id); } }
+        }
+      }
+    }
+}

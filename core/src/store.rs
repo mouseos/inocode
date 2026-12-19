@@ -5,6 +5,7 @@
 //! sources: docs/evidence/project-memory.md.
 
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -18,7 +19,7 @@ pub use crate::store_pool::{PoolBinding, PoolCooldown};
 pub use crate::store_threads::{Queued, SessionUsage, ThreadSummary};
 use crate::ErrorInfo;
 
-const SCHEMA_VERSION: i64 = 20;
+const SCHEMA_VERSION: i64 = 25;
 /// Tool results above this size are stored once in `blobs` and referenced.
 const BLOB_THRESHOLD: usize = 16 * 1024;
 /// Text indexed per message; the rest stays readable but unsearchable.
@@ -353,7 +354,7 @@ CREATE INDEX delegations_parent ON delegations(parent);
 "#;
 
 /// The copy of the project's files taken before the turn whose messages
-/// begin at `seq` (docs/evidence/file-snapshots.md).
+/// begin at `seq`; replaced by `SCHEMA_V25`.
 const SCHEMA_V15: &str = r#"
 CREATE TABLE snapshots(
     session_id INTEGER NOT NULL,
@@ -426,11 +427,157 @@ CREATE TABLE imports(
 CREATE UNIQUE INDEX imports_origin ON imports(source, origin);
 "#;
 
+/// A project's knowledge base: its overview, its pages and every version
+/// of them, its checklists by role, and the person's relaxations of its
+/// rules (docs/evidence/kb-screens.md).
+const SCHEMA_V21: &str = r#"
+CREATE TABLE kb_overviews(
+    project_id INTEGER PRIMARY KEY REFERENCES projects(id),
+    text TEXT NOT NULL,
+    rev INTEGER NOT NULL,
+    updated INTEGER NOT NULL
+);
+CREATE TABLE kb_pages(
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id),
+    title TEXT NOT NULL,
+    confirmed INTEGER NOT NULL,
+    deleted INTEGER
+);
+CREATE UNIQUE INDEX kb_pages_title ON kb_pages(project_id, title) WHERE deleted IS NULL;
+CREATE TABLE kb_page_revs(
+    page_id INTEGER NOT NULL REFERENCES kb_pages(id),
+    rev INTEGER NOT NULL,
+    body TEXT NOT NULL,
+    author TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY(page_id, rev)
+) WITHOUT ROWID;
+CREATE TABLE kb_checklist(
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id),
+    role TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    at_when TEXT NOT NULL,
+    check_by TEXT NOT NULL,
+    origin TEXT,
+    done INTEGER NOT NULL DEFAULT 0,
+    done_at INTEGER
+);
+CREATE INDEX kb_checklist_role ON kb_checklist(project_id, role, position);
+CREATE TABLE kb_relaxations(
+    id INTEGER PRIMARY KEY,
+    rule_id INTEGER NOT NULL REFERENCES notes(id),
+    scope TEXT NOT NULL,
+    effect TEXT NOT NULL,
+    allow TEXT NOT NULL,
+    author TEXT NOT NULL,
+    session_id INTEGER,
+    since_seq INTEGER,
+    at INTEGER NOT NULL,
+    revoked_at INTEGER
+);
+CREATE INDEX kb_relaxations_rule ON kb_relaxations(rule_id);
+"#;
+
+/// The usage windows of accounts as they were seen, to tell how much of a
+/// window tokens take, and what happened in threads that the team screen
+/// counts: rule stops, the colleague, compactions, questions and marks
+/// (docs/evidence/stats.md).
+const SCHEMA_V22: &str = r#"
+CREATE TABLE usage_snapshots(
+    id INTEGER PRIMARY KEY,
+    at INTEGER NOT NULL,
+    provider TEXT NOT NULL,
+    account TEXT NOT NULL,
+    short REAL,
+    short_reset INTEGER,
+    weekly REAL,
+    weekly_reset INTEGER,
+    source TEXT NOT NULL
+);
+CREATE INDEX usage_snapshots_at ON usage_snapshots(at);
+CREATE TABLE team_events(
+    id INTEGER PRIMARY KEY,
+    at INTEGER NOT NULL,
+    session_id INTEGER,
+    kind TEXT NOT NULL,
+    data TEXT NOT NULL
+);
+CREATE INDEX team_events_at ON team_events(at);
+CREATE INDEX team_events_session ON team_events(session_id, kind);
+"#;
+
+/// The rate-limit reset credits this app asked to spend, by the request
+/// id sent with each, and the backend's answer (`code`, `NULL` while it is
+/// not known) or why there was none (docs/evidence/settings-screen.md).
+const SCHEMA_V23: &str = r#"
+CREATE TABLE reset_credit_spends(
+    operation TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    account TEXT NOT NULL,
+    created INTEGER NOT NULL,
+    code TEXT,
+    failure TEXT
+);
+CREATE INDEX reset_credit_spends_account ON reset_credit_spends(kind, account, created);
+"#;
+
+/// What the person marks on threads, and the calls the reviewer refused
+/// (docs/evidence/gui-thread-features.md): sections that threads are put
+/// in, such as "Pinned"; how far each thread was read, with the threads
+/// that exist now taken as read; and each refusal, to be allowed later.
+const SCHEMA_V24: &str = r#"
+CREATE TABLE sections(
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    created INTEGER NOT NULL
+);
+ALTER TABLE sessions ADD COLUMN section_id INTEGER REFERENCES sections(id);
+ALTER TABLE sessions ADD COLUMN read_seq INTEGER;
+ALTER TABLE sessions ADD COLUMN marked_unread INTEGER NOT NULL DEFAULT 0;
+UPDATE sessions SET read_seq =
+    (SELECT COALESCE(MAX(seq), 0) FROM messages WHERE session_id = sessions.id);
+CREATE TABLE review_denials(
+    id INTEGER PRIMARY KEY,
+    session_id INTEGER NOT NULL REFERENCES sessions(id),
+    tool TEXT NOT NULL,
+    arguments TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    created INTEGER NOT NULL,
+    approved INTEGER
+);
+CREATE INDEX review_denials_session ON review_denials(session_id, id);
+"#;
+
+/// The turns of a thread whose files the model changed, and each file as
+/// it was before its first change in a turn, by the SHA-256 of its bytes
+/// (`blob`; `NULL`: it did not exist) (docs/evidence/file-snapshots.md).
+/// The copies of whole project folders taken before are let go.
+const SCHEMA_V25: &str = r#"
+DROP TABLE snapshots;
+CREATE TABLE snapshots(
+    session_id INTEGER NOT NULL,
+    seq INTEGER NOT NULL,
+    created INTEGER NOT NULL,
+    PRIMARY KEY(session_id, seq)
+);
+CREATE TABLE file_backups(
+    session_id INTEGER NOT NULL,
+    seq INTEGER NOT NULL,
+    path TEXT NOT NULL,
+    blob TEXT,
+    created INTEGER NOT NULL,
+    PRIMARY KEY(session_id, seq, path)
+);
+"#;
+
 /// Schema steps; step `i` brings the database to version `i + 1`.
-const MIGRATIONS: [&str; 20] = [
+const MIGRATIONS: [&str; 25] = [
     SCHEMA, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9,
     SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17,
-    SCHEMA_V18, SCHEMA_V19, SCHEMA_V20,
+    SCHEMA_V18, SCHEMA_V19, SCHEMA_V20, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25,
 ];
 
 /// A thread id never given before (`SCHEMA_V10`).
@@ -504,7 +651,7 @@ impl NoteKind {
             Self::Lesson | Self::Procedure | Self::Rule => &["active", "candidate", "retired"],
             Self::Issue => &["open", "in_progress", "blocked", "done", "wontfix"],
             Self::Claim => &["verified", "approved", "assumed", "unverified", "retired"],
-            Self::Knowledge => &["active", "retired"],
+            Self::Knowledge => &["active", "candidate", "retired"],
         }
     }
 }
@@ -603,6 +750,15 @@ pub struct MessageHit {
 pub struct Found<T> {
     pub items: Vec<T>,
     pub truncated: bool,
+}
+
+impl<T> Found<T> {
+    fn none() -> Self {
+        Self {
+            items: Vec::new(),
+            truncated: false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -885,14 +1041,39 @@ impl Store {
     }
 
     pub(crate) async fn waiting(&self, session: SessionId) -> Result<Option<String>, ErrorInfo> {
+        self.session_text(
+            "SELECT questions FROM waiting WHERE session_id = ?1",
+            session,
+        )
+        .await
+    }
+
+    /// The text `sql` reads from the row of `session`, if there is one.
+    async fn session_text(
+        &self,
+        sql: &'static str,
+        session: SessionId,
+    ) -> Result<Option<String>, ErrorInfo> {
         self.read(Duration::from_secs(5), move |db| {
-            db.query_row(
-                "SELECT questions FROM waiting WHERE session_id = ?1",
-                [session.0],
-                |row| row.get(0),
-            )
-            .optional()
-            .map_err(store_error)
+            db.query_row(sql, [session.0], |row| row.get(0))
+                .optional()
+                .map_err(store_error)
+        })
+        .await
+    }
+
+    /// Writes `text` to the row of `session` with `sql`, whose third
+    /// parameter is the time.
+    async fn set_session_text(
+        &self,
+        sql: &'static str,
+        session: SessionId,
+        text: String,
+    ) -> Result<(), ErrorInfo> {
+        self.write(move |db| {
+            db.execute(sql, params![session.0, text, now()])
+                .map(drop)
+                .map_err(store_error)
         })
         .await
     }
@@ -1184,56 +1365,34 @@ impl Store {
 
     /// Replaces the work list of `session` (JSON written by the harness).
     pub async fn set_plan(&self, session: SessionId, items: String) -> Result<(), ErrorInfo> {
-        self.write(move |db| {
-            db.execute(
-                "INSERT INTO plans(session_id, items, updated) VALUES (?1, ?2, ?3)
+        self.set_session_text(
+            "INSERT INTO plans(session_id, items, updated) VALUES (?1, ?2, ?3)
                  ON CONFLICT(session_id) DO UPDATE SET items = ?2, updated = ?3",
-                params![session.0, items, now()],
-            )
-            .map(drop)
-            .map_err(store_error)
-        })
+            session,
+            items,
+        )
         .await
     }
 
     pub async fn plan(&self, session: SessionId) -> Result<Option<String>, ErrorInfo> {
-        self.read(Duration::from_secs(5), move |db| {
-            db.query_row(
-                "SELECT items FROM plans WHERE session_id = ?1",
-                [session.0],
-                |row| row.get(0),
-            )
-            .optional()
-            .map_err(store_error)
-        })
-        .await
+        self.session_text("SELECT items FROM plans WHERE session_id = ?1", session)
+            .await
     }
 
     /// Replaces the goal of `session` (JSON written by the harness).
     pub async fn set_goal(&self, session: SessionId, goal: String) -> Result<(), ErrorInfo> {
-        self.write(move |db| {
-            db.execute(
-                "INSERT INTO goals(session_id, goal, updated) VALUES (?1, ?2, ?3)
+        self.set_session_text(
+            "INSERT INTO goals(session_id, goal, updated) VALUES (?1, ?2, ?3)
                  ON CONFLICT(session_id) DO UPDATE SET goal = ?2, updated = ?3",
-                params![session.0, goal, now()],
-            )
-            .map(drop)
-            .map_err(store_error)
-        })
+            session,
+            goal,
+        )
         .await
     }
 
     pub async fn goal(&self, session: SessionId) -> Result<Option<String>, ErrorInfo> {
-        self.read(Duration::from_secs(5), move |db| {
-            db.query_row(
-                "SELECT goal FROM goals WHERE session_id = ?1",
-                [session.0],
-                |row| row.get(0),
-            )
-            .optional()
-            .map_err(store_error)
-        })
-        .await
+        self.session_text("SELECT goal FROM goals WHERE session_id = ?1", session)
+            .await
     }
 
     /// Replaces what `session` chose to run on (JSON written by the
@@ -1243,28 +1402,20 @@ impl Store {
         session: SessionId,
         settings: String,
     ) -> Result<(), ErrorInfo> {
-        self.write(move |db| {
-            db.execute(
-                "INSERT INTO thread_settings(session_id, settings, updated) VALUES (?1, ?2, ?3)
+        self.set_session_text(
+            "INSERT INTO thread_settings(session_id, settings, updated) VALUES (?1, ?2, ?3)
                  ON CONFLICT(session_id) DO UPDATE SET settings = ?2, updated = ?3",
-                params![session.0, settings, now()],
-            )
-            .map(drop)
-            .map_err(store_error)
-        })
+            session,
+            settings,
+        )
         .await
     }
 
     pub async fn thread_settings(&self, session: SessionId) -> Result<Option<String>, ErrorInfo> {
-        self.read(Duration::from_secs(5), move |db| {
-            db.query_row(
-                "SELECT settings FROM thread_settings WHERE session_id = ?1",
-                [session.0],
-                |row| row.get(0),
-            )
-            .optional()
-            .map_err(store_error)
-        })
+        self.session_text(
+            "SELECT settings FROM thread_settings WHERE session_id = ?1",
+            session,
+        )
         .await
     }
 
@@ -1336,14 +1487,9 @@ impl Store {
         .await
     }
 
-    /// Records `tree`, the copy of the project's files taken before the
-    /// turn of `session` whose messages begin after the latest one, and
-    /// returns the number its first message will have.
-    pub(crate) async fn add_snapshot(
-        &self,
-        session: SessionId,
-        tree: String,
-    ) -> Result<i64, ErrorInfo> {
+    /// Records the start of a turn of `session` whose messages begin after
+    /// the latest one, and returns the number its first message will have.
+    pub(crate) async fn add_snapshot(&self, session: SessionId) -> Result<i64, ErrorInfo> {
         self.write(move |db| {
             let seq: i64 = db
                 .query_row(
@@ -1353,9 +1499,8 @@ impl Store {
                 )
                 .map_err(store_error)?;
             db.execute(
-                "INSERT OR REPLACE INTO snapshots(session_id, seq, tree, created)
-                 VALUES (?1, ?2, ?3, ?4)",
-                params![session.0, seq, tree, now()],
+                "INSERT OR REPLACE INTO snapshots(session_id, seq, created) VALUES (?1, ?2, ?3)",
+                params![session.0, seq, now()],
             )
             .map_err(store_error)?;
             Ok(seq)
@@ -1363,25 +1508,29 @@ impl Store {
         .await
     }
 
-    /// The copy taken before the turn the message numbered `seq` of
-    /// `session` came in (the latest turn's when `None`), as `(the number
-    /// the copy was recorded at, its tree, the tree of the next turn's
-    /// copy)`.
+    /// The number of the first message of the turn of `session` that the
+    /// message numbered `seq` came in (the latest turn when `None`).
     pub(crate) async fn snapshot_span(
         &self,
         session: SessionId,
         seq: Option<i64>,
-    ) -> Result<Option<(i64, String, Option<String>)>, ErrorInfo> {
+    ) -> Result<Option<i64>, ErrorInfo> {
+        self.snapshot_before(session, seq.unwrap_or(i64::MAX)).await
+    }
+
+    /// The number of the first message of the turn the message numbered
+    /// `seq` of `session` came in.
+    pub(crate) async fn snapshot_before(
+        &self,
+        session: SessionId,
+        seq: i64,
+    ) -> Result<Option<i64>, ErrorInfo> {
         self.read(Duration::from_secs(5), move |db| {
             db.query_row(
-                "SELECT s.seq, s.tree,
-                        (SELECT n.tree FROM snapshots n
-                         WHERE n.session_id = s.session_id AND n.seq > s.seq
-                         ORDER BY n.seq LIMIT 1)
-                 FROM snapshots s WHERE s.session_id = ?1 AND s.seq <= ?2
-                 ORDER BY s.seq DESC LIMIT 1",
-                params![session.0, seq.unwrap_or(i64::MAX)],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                "SELECT seq FROM snapshots WHERE session_id = ?1 AND seq <= ?2
+                 ORDER BY seq DESC LIMIT 1",
+                params![session.0, seq],
+                |row| row.get(0),
             )
             .optional()
             .map_err(store_error)
@@ -1389,22 +1538,112 @@ impl Store {
         .await
     }
 
-    /// The copy of the project's files taken before the turn the message
-    /// numbered `seq` of `session` came in.
-    pub(crate) async fn snapshot_before(
+    /// Records `path` as it was before its first change in the turn `seq`
+    /// of `session`; a record already there is kept.
+    pub(crate) async fn add_file_backup(
         &self,
         session: SessionId,
         seq: i64,
-    ) -> Result<Option<String>, ErrorInfo> {
-        self.read(Duration::from_secs(5), move |db| {
-            db.query_row(
-                "SELECT tree FROM snapshots WHERE session_id = ?1 AND seq <= ?2
-                 ORDER BY seq DESC LIMIT 1",
-                params![session.0, seq],
-                |row| row.get(0),
+        path: String,
+        blob: Option<String>,
+    ) -> Result<(), ErrorInfo> {
+        self.write(move |db| {
+            db.execute(
+                "INSERT OR IGNORE INTO file_backups(session_id, seq, path, blob, created)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![session.0, seq, path, blob, now()],
             )
-            .optional()
+            .map(|_| ())
             .map_err(store_error)
+        })
+        .await
+    }
+
+    /// The files kept in the turn `from` of `session` and after it, as
+    /// `(turn, path, blob)` in the order of the turns.
+    pub(crate) async fn file_backups(
+        &self,
+        session: SessionId,
+        from: i64,
+    ) -> Result<Vec<(i64, String, Option<String>)>, ErrorInfo> {
+        self.read(Duration::from_secs(5), move |db| {
+            let mut statement = db
+                .prepare(
+                    "SELECT seq, path, blob FROM file_backups
+                     WHERE session_id = ?1 AND seq >= ?2 ORDER BY seq, path",
+                )
+                .map_err(store_error)?;
+            let rows = statement
+                .query_map(params![session.0, from], |row| {
+                    Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+                })
+                .map_err(store_error)?;
+            rows.collect::<Result<_, _>>().map_err(store_error)
+        })
+        .await
+    }
+
+    /// Lets go of the turns of `session` before its latest `turns` and of
+    /// every thread whose files were last kept more than `age`
+    /// milliseconds ago; whether a kept file was let go.
+    pub(crate) async fn trim_file_backups(
+        &self,
+        session: SessionId,
+        turns: i64,
+        age: i64,
+    ) -> Result<bool, ErrorInfo> {
+        self.write(move |db| {
+            let tx = db.transaction().map_err(store_error)?;
+            let oldest_kept: Option<i64> = tx
+                .query_row(
+                    "SELECT seq FROM snapshots WHERE session_id = ?1
+                     ORDER BY seq DESC LIMIT 1 OFFSET ?2",
+                    params![session.0, turns - 1],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(store_error)?;
+            let mut let_go = 0;
+            if let Some(oldest) = oldest_kept {
+                tx.execute(
+                    "DELETE FROM snapshots WHERE session_id = ?1 AND seq < ?2",
+                    params![session.0, oldest],
+                )
+                .map_err(store_error)?;
+                let_go += tx
+                    .execute(
+                        "DELETE FROM file_backups WHERE session_id = ?1 AND seq < ?2",
+                        params![session.0, oldest],
+                    )
+                    .map_err(store_error)?;
+            }
+            let before = now() - age;
+            let_go += tx
+                .execute(
+                    "DELETE FROM file_backups WHERE session_id IN
+                     (SELECT session_id FROM file_backups GROUP BY session_id
+                      HAVING MAX(created) < ?1)",
+                    [before],
+                )
+                .map_err(store_error)?;
+            tx.commit().map_err(store_error)?;
+            Ok(let_go > 0)
+        })
+        .await
+    }
+
+    /// The kept files some turn still names.
+    pub(crate) async fn file_backup_blobs(
+        &self,
+    ) -> Result<std::collections::HashSet<String>, ErrorInfo> {
+        self.read(Duration::from_secs(5), move |db| {
+            let mut statement = db
+                .prepare("SELECT DISTINCT blob FROM file_backups WHERE blob IS NOT NULL")
+                .map_err(store_error)?;
+            let rows = statement
+                .query_map([], |row| row.get(0))
+                .map_err(store_error)?;
+            rows.collect::<Result<_, _>>().map_err(store_error)
         })
         .await
     }
@@ -1667,10 +1906,7 @@ impl Store {
     /// Notes ranked by BM25 (title, keywords, condition and tags weigh most).
     pub async fn search_notes(&self, query: NoteQuery) -> Result<Found<NoteHit>, ErrorInfo> {
         let Some(matched) = fts_query(&query.text) else {
-            return Ok(Found {
-                items: Vec::new(),
-                truncated: false,
-            });
+            return Ok(Found::none());
         };
         self.read(query.budget, move |db| {
             let mut sql = String::from(
@@ -1767,10 +2003,7 @@ impl Store {
         query: HistoryQuery,
     ) -> Result<Found<MessageHit>, ErrorInfo> {
         let Some(matched) = fts_query(&query.text) else {
-            return Ok(Found {
-                items: Vec::new(),
-                truncated: false,
-            });
+            return Ok(Found::none());
         };
         self.read(query.budget, move |db| {
             let mut statement = db
@@ -1822,10 +2055,7 @@ impl Store {
         budget: Duration,
     ) -> Result<Found<NoteHit>, ErrorInfo> {
         if seeds.is_empty() {
-            return Ok(Found {
-                items: Vec::new(),
-                truncated: false,
-            });
+            return Ok(Found::none());
         }
         self.read(budget, move |db| {
             let deadline = Instant::now() + budget;
@@ -1960,11 +2190,11 @@ fn personalized_pagerank(
         *estimate.entry(node.clone()).or_default() += PPR_ALPHA * mass;
         residual.insert(node.clone(), 0.0);
         let spread = (1.0 - PPR_ALPHA) * mass / neighbors.len() as f64;
-        for neighbor in neighbors.clone() {
+        for neighbor in neighbors {
             let value = residual.entry(neighbor.clone()).or_default();
             *value += spread;
             if *value >= PPR_EPSILON && queued.insert(neighbor.clone()) {
-                queue.push_back(neighbor);
+                queue.push_back(neighbor.clone());
             }
         }
     }
@@ -2096,10 +2326,10 @@ fn indexed_text(message: &Message) -> String {
 }
 
 fn put_blob(db: &Connection, data: &[u8]) -> Result<String, ErrorInfo> {
-    let hash: String = Sha256::digest(data)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
+    let mut hash = String::with_capacity(64);
+    for byte in Sha256::digest(data) {
+        let _ = write!(hash, "{byte:02x}");
+    }
     db.execute(
         "INSERT OR IGNORE INTO blobs(hash, data) VALUES (?1, ?2)",
         params![hash, data],

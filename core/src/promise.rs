@@ -258,9 +258,11 @@ mod tests {
             cancel: receiver,
             sandboxed: false,
             seq: 4,
+            history: None,
             shown: &shown,
             events: None,
             call_id: None,
+            tuning: Default::default(),
             sampling: None,
         };
         let call = |quote: &str, message: i64| {
