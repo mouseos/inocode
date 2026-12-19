@@ -823,7 +823,22 @@ fn iso_secs(t: &str) -> Option<i64> {
     Some((era * 146097 + doe - 719468) * 86400 + hh * 3600 + mm * 60 + ss)
 }
 
-fn card(a: &Value, now: i64) -> AcctCard {
+/// The CVP state of `provider`'s account in use: the badge Claude's model list gives its models
+/// (the catalog is read with the account in use); "" when none is known.
+fn cvp_of(provider: &str) -> String {
+    STATE.with(|s| {
+        s.borrow()
+            .enrich
+            .iter()
+            .filter(|((p, _), _)| p == provider)
+            .map(|(_, e)| e.badge.as_str())
+            .find(|b| b.starts_with("CVP"))
+            .unwrap_or_default()
+            .to_string()
+    })
+}
+
+fn card(a: &Value, now: i64, cvp: &str) -> AcctCard {
     let credit = credit_view(a);
     let kind = s(a, "kind");
     let provider = provider_of(a);
@@ -908,6 +923,7 @@ fn card(a: &Value, now: i64) -> AcctCard {
         badge: badge.into(),
         recover: recover.into(),
         tone: tone.into(),
+        cvp: if in_use { cvp.into() } else { Default::default() },
         in_use,
         enabled: s(a, "state") != "disabled",
         can_reauth: kind != "apiKey"
@@ -959,7 +975,10 @@ fn render(app: &AppWindow) {
         .filter(|a| pid.is_empty() || provider_of(a) == pid)
         .collect();
     let now = now_secs();
-    let cards: Vec<AcctCard> = ordered(&mine).iter().map(|a| card(a, now)).collect();
+    let cards: Vec<AcctCard> = ordered(&mine)
+        .iter()
+        .map(|a| card(a, now, &cvp_of(provider_of(a))))
+        .collect();
     let aid = st.get_account_id().to_string();
     if !aid.is_empty() {
         match cards.iter().find(|c| c.id.as_str() == aid) {
@@ -1460,6 +1479,13 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             crate::model_init::refresh_providers();
         }
     });
+}
+
+/// The model catalog changed: the CVP state of the account in use is drawn again.
+pub(crate) fn on_enrich(app: &AppWindow) {
+    if DATA.with(|d| !d.borrow().accounts.is_empty()) {
+        render(app);
+    }
 }
 
 pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>) {

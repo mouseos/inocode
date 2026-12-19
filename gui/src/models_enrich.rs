@@ -427,6 +427,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         st.enrich_credits = credits;
         refresh_pickers(app, &st);
     });
+    crate::accounts_page::on_enrich(app);
     crate::compare::refresh_if_open(app);
 }
 

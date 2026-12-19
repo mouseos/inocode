@@ -46,6 +46,8 @@ export struct AcctCard {
     recover: string,
     // "ok", "warn" or "off"
     tone: string,
+    // The CVP state Claude's model list gives the account in use ("CVP: Defense Access"), or ""
+    cvp: string,
     in-use: bool,
     enabled: bool,
     can-reauth: bool,
@@ -502,7 +504,7 @@ export component AccountsView inherits Rectangle {
                 if AccountsState.cards.length > 0: Group {
                     for c[i] in AccountsState.cards: Row {
                         label: c.alias;
-                        sub: (c.email != "" ? c.email : c.kind-label);
+                        sub: (c.email != "" ? c.email : c.kind-label) + (c.cvp != "" ? " · " + c.cvp : "");
                         value: c.badge;
                         value-color: c.tone == "warn" ? Theme.warning : c.in-use ? Theme.accent : Theme.fg-secondary;
                         pct: c.bars.length > 0 ? (c.bars[0].remaining ? 100 - c.bars[0].pct : c.bars[0].pct) : -1;
@@ -585,6 +587,7 @@ export component AccountsView inherits Rectangle {
                     if AccountsState.cur.owner != "": Row { label: "所有者"; value: AccountsState.cur.owner; clickable: false; }
                     Row { label: "プロバイダー"; value: AccountsState.provider-name; clickable: false; }
                     Row { label: "認証"; value: AccountsState.cur.plan != "" ? AccountsState.cur.kind-label + " · " + AccountsState.cur.plan : AccountsState.cur.kind-label; clickable: false; }
+                    if AccountsState.cur.cvp != "": Row { label: "サイバー検証"; value: AccountsState.cur.cvp; clickable: false; }
                     Row {
                         label: "状態";
                         sub: AccountsState.cur.recover;

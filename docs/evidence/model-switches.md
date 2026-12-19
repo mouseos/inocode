@@ -42,5 +42,9 @@
   - CUI：スレッド 74（gpt-oauth/gpt-6-sol）で `/fast on`・`/daybreak on` のあと `/fast`・`/daybreak` が `true` を返した。確認のあと両方 `off` に戻した。スレッド 75（claude-oauth/claude-opus-5-5）でも `/fast on` のあと `off` に戻した。
   - `/models`：ChatGPT の 12 個のモデルすべてに `speed_tiers: ["fast"]`（gpt-daybreak-blue-latest だけ空）。`access_programs` は 6.x が `["standard"]`、gpt-6-sol・gpt-6-luna・gpt-5.6 の 3 つが `["standard", "daybreak_blue"]`、gpt-daybreak-blue-latest が `["daybreak_blue"]`。Claude は Mythos 5.2・Fable 5.2・Opus 5.5・Opus 5 に `speed_tiers: ["fast"]`。
   - GUI（画面写しの仕組みでスレッドを開き、モデルの選択を開いた）：gpt-6-sol のスレッドで推論の強さの下に Fast（オン、注記「利用枠の消費が増えます」）と Daybreak（オン）のスイッチが出た。claude-opus-5-5 のスレッドでは「CVP: Defense Access」のバッジと Fast（オン、注記「サブスクの枠ではなく、利用クレジットから請求されます」）が出て、Daybreak は出なかった。画像は `.tmp/model-switches/`（Git の対象外）。
+- **CVP の表示場所（2026-12-19、ユーザーの指示）：** ユーザーが「CVP私は言っているのに出てこないよ」と言い、出す場所として「モデル一覧の各行」「入力欄下のモデル名の横」「設定のアカウント欄」の 3 つを選んだ（UNSUPPORTED_APPROVED、ユーザーの指示による）。
+  - 一覧の各行は幅が足りないため、バッジのコロンの前（「CVP」）だけを出し、選択画面の幅を 552px から 600px に広げた（作業者の判断）。入力欄下のモデル名の横と推論の強さの下には全文を出す。
+  - アカウント欄は、使用中の Claude アカウントにだけ出す。モデル一覧は使用中のアカウントで読むため、他のアカウントの CVP は分からない。一覧の行は副題の後ろ、詳細は「サイバー検証」の行。
+  - 確認（本物のサーバー、画面写し）：Claude のスレッドで、一覧の Mythos 5.2・5.1、Sonnet 5.5・5、Opus 5.5・5 の行に「CVP」、入力欄下に「Claude Opus 5.5 中」と「CVP: Defense Access」、設定の Claude の画面のアカウント行の副題に「CVP: Defense Access」が出た。アカウントの詳細画面は撮っていない。
   - このため GUI は、スレッドを開いたときにサーバーが覚えている Fast・Daybreak を読み込むようにした（`gui/src/events.rs` の `Event::Applied`）。
 - 本物のモデルには Fast・Daybreak のリクエストを送っていない。Claude の Fast は利用クレジットから請求されるため。GPT の Fast と Daybreak を ChatGPT が受け付けるかは未検証。

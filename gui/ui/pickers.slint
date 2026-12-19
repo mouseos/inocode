@@ -30,6 +30,8 @@ export struct ModelRow {
     // "$5/$25", "無料", "3 Theos/回", "サブスク内" or "—"; "総合 4位" or "—"
     price: string,
     rank: string,
+    // The badge the provider's model list gives the model (Claude's CVP state), or ""
+    badge: string,
     selected: bool,
     favorite: bool,
     more: bool,
@@ -164,9 +166,31 @@ component PopupSurface inherits Rectangle {
     drop-shadow-offset-y: 4px;
 }
 
+// A provider's badge of a model (Claude's CVP state) as a small outlined label.
+component BadgePill inherits Rectangle {
+    in property <string> text;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: Theme.accent;
+    preferred-width: bt.preferred-width + 10px;
+    min-width: self.preferred-width;
+    max-width: self.preferred-width;
+    height: 18px;
+    bt := Text {
+        x: 5px;
+        width: parent.width - 10px;
+        text: root.text;
+        color: Theme.accent;
+        font-size: 11px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
 // Trigger chip shared by the dropdowns.
 export component TriggerChip inherits Rectangle {
     in property <string> label;
+    in property <string> badge;
     in property <color> tint: Theme.fg;
     in property <string> glyph;
     callback clicked;
@@ -181,6 +205,7 @@ export component TriggerChip inherits Rectangle {
         alignment: center;
         if root.glyph != "": Icon { width: 16px; text: root.glyph; font-size: 14px; color: root.tint; }
         Text { text: root.label; color: root.tint; font-size: 12px; vertical-alignment: center; }
+        if root.badge != "": VerticalLayout { alignment: center; BadgePill { text: root.badge; } }
         Icon { width: 14px; text: Glyph.expand-more; font-size: 14px; color: Theme.fg-tertiary; }
     }
     ta := TouchArea {
@@ -276,6 +301,7 @@ component ModelListRow inherits Rectangle {
                 overflow: elide;
                 horizontal-stretch: 1;
             }
+            if root.item.badge != "": VerticalLayout { alignment: center; horizontal-stretch: 0; BadgePill { text: root.item.badge; } }
             if root.item.selected: Icon { width: 14px; text: "\u{e5ca}"; font-size: 14px; color: Theme.fg; }
         }
         Text { text: root.item.price; color: Theme.fg-secondary; font-size: 11px; vertical-alignment: center; }
@@ -345,6 +371,7 @@ export component IntelligenceMenu inherits Rectangle {
     width: chip.width;
     chip := TriggerChip {
         label: root.state.loading ? "モデルを読み込み中…" : root.state.trigger;
+        badge: root.state.loading ? "" : root.state.badge;
         tint: root.state.missing ? Theme.warning : Theme.fg;
         clicked => { root.open(); }
     }
@@ -352,7 +379,7 @@ export component IntelligenceMenu inherits Rectangle {
         close-policy: PopupClosePolicy.close-on-click-outside;
         x: root.width - self.width;
         y: -(self.height + 12px);
-        width: 552px;
+        width: 600px;
         height: min(root.body-height + root.footer-height, max(160px, root.absolute-position.y - 16px));
 
         function bring-into-view() {
@@ -681,15 +708,7 @@ export component IntelligenceMenu inherits Rectangle {
                                         HorizontalLayout {
                                             padding-left: 8px;
                                             alignment: start;
-                                            Rectangle {
-                                                border-radius: 4px;
-                                                border-width: 1px;
-                                                border-color: Theme.accent;
-                                                width: bt.preferred-width + 10px;
-                                                height: 18px;
-                                                y: 3px;
-                                                bt := Text { text: root.state.badge; color: Theme.accent; font-size: 11px; vertical-alignment: center; }
-                                            }
+                                            BadgePill { y: 3px; text: root.state.badge; }
                                         }
                                     }
                                     if root.state.fast-shown || root.state.daybreak-shown: Rectangle { height: 1px; background: Theme.border; }
