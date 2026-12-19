@@ -89,6 +89,8 @@ export struct IntelligenceState {
     daybreak-on: bool,
     // The badge the provider's model list gives the chosen model (Claude's CVP state)
     badge: string,
+    // Some row of the list has a badge: the rows keep a column for it
+    badge-column: bool,
 }
 
 export struct PermState {
@@ -263,6 +265,8 @@ component ProviderMark inherits Rectangle {
 component ModelListRow inherits Rectangle {
     in property <ModelRow> item;
     in property <bool> highlighted;
+    // The columns keep one width on every row, so the badges, prices and ranks line up.
+    in property <bool> badge-column;
     callback picked;
     callback star;
     height: 28px;
@@ -301,17 +305,29 @@ component ModelListRow inherits Rectangle {
                 overflow: elide;
                 horizontal-stretch: 1;
             }
-            if root.item.badge != "": VerticalLayout { alignment: center; horizontal-stretch: 0; BadgePill { text: root.item.badge; } }
-            if root.item.selected: Icon { width: 14px; text: "\u{e5ca}"; font-size: 14px; color: Theme.fg; }
+            Icon { width: 14px; text: "\u{e5ca}"; font-size: 14px; color: Theme.fg; opacity: root.item.selected ? 1 : 0; }
         }
-        Text { text: root.item.price; color: Theme.fg-secondary; font-size: 11px; vertical-alignment: center; }
+        if root.badge-column: HorizontalLayout {
+            width: 64px;
+            alignment: start;
+            if root.item.badge != "": VerticalLayout { alignment: center; BadgePill { text: root.item.badge; } }
+        }
         Text {
+            width: 76px;
+            text: root.item.price;
+            color: Theme.fg-secondary;
+            font-size: 11px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Text {
+            width: 84px;
             text: root.item.rank;
             color: Theme.fg-tertiary;
             font-size: 11px;
             vertical-alignment: center;
             horizontal-alignment: right;
-            min-width: root.item.rank == "" ? 0px : 40px;
+            overflow: elide;
         }
         Rectangle {
             width: 18px;
@@ -379,7 +395,7 @@ export component IntelligenceMenu inherits Rectangle {
         close-policy: PopupClosePolicy.close-on-click-outside;
         x: root.width - self.width;
         y: -(self.height + 12px);
-        width: 600px;
+        width: 720px;
         height: min(root.body-height + root.footer-height, max(160px, root.absolute-position.y - 16px));
 
         function bring-into-view() {
@@ -599,6 +615,7 @@ export component IntelligenceMenu inherits Rectangle {
                                     for r[i] in root.state.models: ModelListRow {
                                         item: r;
                                         highlighted: i == root.hi;
+                                        badge-column: root.state.badge-column;
                                         picked => {
                                             root.hi = i;
                                             root.pick-model(i);

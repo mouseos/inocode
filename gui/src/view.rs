@@ -92,6 +92,7 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
             }
         })
         .collect();
+    let badge_column = model_rows.iter().any(|r| !r.badge.is_empty());
     let rail_items: Vec<RailItem> = std::iter::once(RailItem {
         mark: FAVORITES.into(),
         name: "お気に入り".into(),
@@ -168,6 +169,7 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
                 .map(|e| e.badge.clone())
                 .unwrap_or_default()
                 .into(),
+            badge_column,
             missing: st.models_loaded && sel.is_none(),
         });
 
