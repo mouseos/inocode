@@ -49,4 +49,5 @@
 - **Daybreak の対応モデルの表示（2026-12-19、ユーザーの指示）：** ユーザーが「Daybreakも同様に対応モデル出すべき」と言った（UNSUPPORTED_APPROVED、ユーザーの指示による）。ChatGPT が Daybreak のプログラムを返すモデルの一覧の行に「Daybreak」を出す。確認（本物のサーバー、画面写し）：GPT-6-Sol、GPT-6-Luna、GPT-5.6-Sol、GPT-5.6-Terra の行に出て、GPT-6.3-Astra などには出なかった。
 - **一覧の列のそろえ（2026-12-20、ユーザーの指示）：** ユーザーが「バッジ順位サブすく表示など縦でずれるのはUIを損なう」と言った。選択の印・バッジ・価格・順位の列を、すべての行で同じ幅（印 14px、バッジ 64px（一覧のどれかの行にバッジがあるときだけ）、価格 76px、順位 84px）にし、選択画面の幅を 720px にした（幅の値は作業者の判断）。確認（本物のサーバー、画面写し）：Claude・GPT・DeepAI のスレッドで、各列が縦にそろった。
   - このため GUI は、スレッドを開いたときにサーバーが覚えている Fast・Daybreak を読み込むようにした（`gui/src/events.rs` の `Event::Applied`）。
+- **アカウント欄の Daybreak（2026-12-21、ユーザーの指示）：** ユーザーが「GPTのアカウント欄にもDaybreak出して　Claudeも同様に」と言った（UNSUPPORTED_APPROVED、ユーザーの指示による）。使用中のアカウントの副題と詳細の「サイバー検証」の行に、Claude の CVP のバッジがあればそれを、なければその提供元のモデルに Daybreak のプログラムがあるとき「Daybreak」を出す。Claude のモデル一覧は Daybreak のプログラムを返さないため、Claude のアカウントには CVP を出す（「同様に」をこう解釈したのは作業者の判断）。確認（本物のサーバー、画面写し）：OpenAI の画面の使用中のアカウントの副題に「Daybreak」、Claude の画面に「CVP: Defense Access」が出た。Claude はカタログの読み込みに 35 秒では足りず、60 秒待って出た。詳細画面は撮っていない。
 - 本物のモデルには Fast・Daybreak のリクエストを送っていない。Claude の Fast は利用クレジットから請求されるため。GPT の Fast と Daybreak を ChatGPT が受け付けるかは未検証。

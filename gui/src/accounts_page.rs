@@ -823,22 +823,32 @@ fn iso_secs(t: &str) -> Option<i64> {
     Some((era * 146097 + doe - 719468) * 86400 + hh * 3600 + mm * 60 + ss)
 }
 
-/// The CVP state of `provider`'s account in use: the badge Claude's model list gives its models
-/// (the catalog is read with the account in use); "" when none is known.
-fn cvp_of(provider: &str) -> String {
+/// The cyber program of `provider`'s account in use, as its model lists (read with the account in
+/// use) tell it: Claude's CVP badge, else "Daybreak" when ChatGPT offers a model a Daybreak
+/// program; "" when none is known.
+fn cyber_of(provider: &str) -> String {
     STATE.with(|s| {
-        s.borrow()
+        let st = s.borrow();
+        let cvp = st
             .enrich
             .iter()
             .filter(|((p, _), _)| p == provider)
             .map(|(_, e)| e.badge.as_str())
-            .find(|b| b.starts_with("CVP"))
-            .unwrap_or_default()
-            .to_string()
+            .find(|b| b.starts_with("CVP"));
+        match cvp {
+            Some(b) => b.to_string(),
+            None if crate::state::visible_models(&st)
+                .iter()
+                .any(|m| m.provider == provider && m.daybreak()) =>
+            {
+                "Daybreak".to_string()
+            }
+            None => String::new(),
+        }
     })
 }
 
-fn card(a: &Value, now: i64, cvp: &str) -> AcctCard {
+fn card(a: &Value, now: i64, cyber: &str) -> AcctCard {
     let credit = credit_view(a);
     let kind = s(a, "kind");
     let provider = provider_of(a);
@@ -923,7 +933,7 @@ fn card(a: &Value, now: i64, cvp: &str) -> AcctCard {
         badge: badge.into(),
         recover: recover.into(),
         tone: tone.into(),
-        cvp: if in_use { cvp.into() } else { Default::default() },
+        cyber: if in_use { cyber.into() } else { Default::default() },
         in_use,
         enabled: s(a, "state") != "disabled",
         can_reauth: kind != "apiKey"
@@ -977,7 +987,7 @@ fn render(app: &AppWindow) {
     let now = now_secs();
     let cards: Vec<AcctCard> = ordered(&mine)
         .iter()
-        .map(|a| card(a, now, &cvp_of(provider_of(a))))
+        .map(|a| card(a, now, &cyber_of(provider_of(a))))
         .collect();
     let aid = st.get_account_id().to_string();
     if !aid.is_empty() {
@@ -1481,7 +1491,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     });
 }
 
-/// The model catalog changed: the CVP state of the account in use is drawn again.
+/// The model catalog changed: the cyber program of the account in use is drawn again.
 pub(crate) fn on_enrich(app: &AppWindow) {
     if DATA.with(|d| !d.borrow().accounts.is_empty()) {
         render(app);
