@@ -3949,3 +3949,9 @@ msgstr "Cao"
 
 msgid "（名前のない会話）"
 msgstr "(Cuộc trò chuyện không có tên)"
+
+msgid "再サインイン"
+msgstr "Đăng nhập lại"
+
+msgid "{} のアカウント {} のサインインが切れました。サインインし直すまで使えません。"
+msgstr "Phiên đăng nhập của tài khoản {} {} đã hết hạn. Không thể dùng cho đến khi đăng nhập lại."

@@ -485,6 +485,9 @@ msgstr ""
 msgid "{} に写しました。"
 msgstr ""
 
+msgid "{} のアカウント {} のサインインが切れました。サインインし直すまで使えません。"
+msgstr ""
+
 msgid "{} のツール「{}」を実行しますか？"
 msgstr ""
 
@@ -2352,6 +2355,9 @@ msgid "共通知識"
 msgstr ""
 
 msgid "内部通信の電報文"
+msgstr ""
+
+msgid "再サインイン"
 msgstr ""
 
 msgid "再ログイン"

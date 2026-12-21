@@ -3,7 +3,7 @@
 //! protocol: the one that runs on this database, or, when none does, one
 //! started in this process on a loopback port of its own.
 
-use std::io::{self, Read, Write};
+use std::io::{self, IsTerminal, Read, Write};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -159,9 +159,34 @@ pub(super) async fn run(
     };
     let before = waiting_plugins(&mut connection).await;
     tell_waiting(&before, &[]);
-    let ended = turn(&mut connection, thread, &request).await?;
+    let mut told = needing_sign_in(&mut connection).await;
+    tell_sign_in(&told, &[]);
+    let mut ended = turn(&mut connection, thread, &request).await?;
+    if let Ended::Stopped(why) = &ended {
+        if is_sign_in_error(why) {
+            let needing = needing_sign_in(&mut connection).await;
+            let account = needing
+                .iter()
+                .find(|account| why.contains(account["kind"].as_str().unwrap_or("-")))
+                .or(needing.first())
+                .cloned();
+            let target = account
+                .as_ref()
+                .and_then(|account| login_target(account["kind"].as_str().unwrap_or_default()));
+            let person = !request.json && io::stdin().is_terminal() && io::stderr().is_terminal();
+            if let (Some(account), Some(target), true) = (&account, target, person) {
+                eprintln!("{}", sign_in_notice(account));
+                eprintln!("サインインし直します。終わったら同じ指示を送り直します。");
+                super::login_command(Some(target), None).await?;
+                told.retain(|told| told["id"] != account["id"] || told["kind"] != account["kind"]);
+                ended = turn(&mut connection, thread, &request).await?;
+            }
+        }
+    }
     // Servers that started during the turn may have found changed tools.
     tell_waiting(&waiting_plugins(&mut connection).await, &before);
+    // A refresh refused during the turn marks its account.
+    tell_sign_in(&needing_sign_in(&mut connection).await, &told);
     match ended {
         Ended::Completed => Ok(()),
         Ended::Stopped(why) => Err(io::Error::other(why)),
@@ -206,6 +231,60 @@ fn waiting_notice(plugin: &Value) -> String {
          inocode-server run \"/plugins approve {id}\"",
         parts.join("、")
     )
+}
+
+/// The accounts that need a new sign-in; none when the server cannot say.
+async fn needing_sign_in(connection: &mut Connection) -> Vec<Value> {
+    const ACCOUNTS: u64 = 4;
+    let request = json!({"id": ACCOUNTS, "method": "accounts/list", "params": {}});
+    call(connection, ACCOUNTS, request)
+        .await
+        .and_then(|answer| result(answer, "accounts/list"))
+        .ok()
+        .and_then(|result| result["accounts"].as_array().cloned())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|account| account["needs_reauth"] == true)
+        .collect()
+}
+
+/// Tells the person, on stderr, of the accounts in `needing` not in `told`.
+fn tell_sign_in(needing: &[Value], told: &[Value]) {
+    for account in needing.iter().filter(|account| !told.contains(account)) {
+        eprintln!("{}", sign_in_notice(account));
+    }
+}
+
+fn sign_in_notice(account: &Value) -> String {
+    let kind = account["kind"].as_str().unwrap_or_default();
+    let name = ["alias", "email", "id"]
+        .iter()
+        .filter_map(|key| account[*key].as_str())
+        .find(|name| !name.is_empty())
+        .unwrap_or_default();
+    match login_target(kind) {
+        Some(target) => format!(
+            "{kind} のアカウント {name} のサインインが切れました。サインインし直すには: \
+             inocode-server login {target}"
+        ),
+        None => format!("{kind} のアカウント {name} のサインインが切れました。"),
+    }
+}
+
+/// The `login` target that signs the accounts of `kind` in.
+fn login_target(kind: &str) -> Option<&'static str> {
+    match kind {
+        "claude-oauth" => Some("claude"),
+        "gpt-oauth" => Some("gpt"),
+        "deepai" => Some("deepai"),
+        "muse-code" => Some("muse-code"),
+        _ => None,
+    }
+}
+
+/// Whether a turn stopped because a sign-in ran out or was refused.
+fn is_sign_in_error(why: &str) -> bool {
+    why.contains("needs a new sign-in") || why.contains("HTTP 401")
 }
 
 /// A connection to the server of this database, and, when none ran, the
@@ -492,6 +571,22 @@ fn assistant_text(body: &Value) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_account_that_ran_out_is_told_with_its_login_command() {
+        let account = json!({"id": "a1", "alias": null, "email": "me@example.test",
+                             "kind": "claude-oauth", "needs_reauth": true});
+        assert_eq!(
+            sign_in_notice(&account),
+            "claude-oauth のアカウント me@example.test のサインインが切れました。\
+             サインインし直すには: inocode-server login claude"
+        );
+        assert!(is_sign_in_error(
+            "the turn failed: the claude-oauth account a1 was refused and needs a new sign-in"
+        ));
+        assert!(!is_sign_in_error("the turn failed: provider returned HTTP 403: no Theos"));
+        assert_eq!(login_target("apiKey"), None);
+    }
 
     #[test]
     fn a_waiting_plugin_is_told_with_its_tools_and_the_command() {

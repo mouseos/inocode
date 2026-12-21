@@ -722,6 +722,14 @@ export component Home inherits Rectangle {
                     acted => { AppState.plugin-approve(); }
                     dismissed => { AppState.plugin-dismiss(); }
                 }
+                if AppState.signin-notice != "": NoticeBar {
+                    max-width: Theme.composer-max-width;
+                    text: AppState.signin-notice;
+                    action: @tr("再サインイン");
+                    dismiss: @tr("閉じる");
+                    acted => { AppState.signin-act(); }
+                    dismissed => { AppState.signin-dismiss(); }
+                }
                 if PromptState.question-open: QuestionCard { max-width: Theme.composer-max-width; }
                 if PromptState.banner-level != 0: ErrorBanner { max-width: Theme.composer-max-width; }
                 if PromptState.queue.length > 0: QueueList { max-width: Theme.composer-max-width; }

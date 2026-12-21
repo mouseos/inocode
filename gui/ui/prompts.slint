@@ -23,6 +23,8 @@ export global PromptState {
     in property <string> banner-text;
     // 0 none, 1 warning, 2 error
     in property <int> banner-level: 0;
+    // The error came from a sign-in that ran out: the banner offers the sign-in, not a retry.
+    in property <bool> banner-signin: false;
     // The thread's context window use is shown in the panel; this carries the compaction state.
     in property <bool> compacting: false;
 
@@ -31,6 +33,7 @@ export global PromptState {
     // kind: "now" (steer), "edit", "remove", "retry"
     callback queue-act(string, string);
     callback banner-retry;
+    callback banner-signin-act;
     callback banner-close;
     callback compact;
 }
@@ -194,7 +197,8 @@ export component ErrorBanner inherits Rectangle {
             overflow: elide;
             horizontal-stretch: 1;
         }
-        FlatButton { y: 4px; height: 28px; label: @tr("再試行"); clicked => { PromptState.banner-retry(); } }
+        if !PromptState.banner-signin: FlatButton { y: 4px; height: 28px; label: @tr("再試行"); clicked => { PromptState.banner-retry(); } }
+        if PromptState.banner-signin: FlatButton { y: 4px; height: 28px; label: @tr("再サインイン"); clicked => { PromptState.banner-signin-act(); } }
         IconButton { glyph: Glyph.close; box-size: 24px; icon-size: 14px; y: 6px; clicked => { PromptState.banner-close(); } }
     }
 }

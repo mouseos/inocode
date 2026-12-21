@@ -165,6 +165,19 @@ fn refresh(force: bool) {
     );
 }
 
+/// The sign-in again of the account `id` of the list's `kind`, over its stored credential.
+pub(crate) fn reauth(app: &AppWindow, id: &str, kind: &str) {
+    let entry = match kind {
+        "claudeOauth" => "claude",
+        "deepai" => "deepai",
+        _ => "chatgpt",
+    };
+    begin(app, entry);
+    let st = app.global::<AccountsState>();
+    st.set_add_title(crate::i18n::tr("再ログイン").into());
+    DATA.with(|d| d.borrow_mut().reauth_id = Some(id.to_string()));
+}
+
 /// A sign-in entry (ChatGPT, Claude, API key): the same call from the empty page, the add dialog,
 /// the home screen and the sidebar.
 pub(crate) fn begin(app: &AppWindow, kind: &str) {
@@ -1250,17 +1263,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
                     .map(|a| s(a, "kind").to_string())
             })
             .unwrap_or_default();
-        begin(
-            &app,
-            if kind == "claudeOauth" {
-                "claude"
-            } else {
-                "chatgpt"
-            },
-        );
-        let st = app.global::<AccountsState>();
-        st.set_add_title(crate::i18n::tr("再ログイン").into());
-        DATA.with(|d| d.borrow_mut().reauth_id = Some(id.to_string()));
+        reauth(&app, &id, &kind);
     });
     let weak = app.as_weak();
     st.on_remove(move |id| {

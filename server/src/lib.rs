@@ -118,7 +118,8 @@ where
     F: Future<Output = ()> + Send,
 {
     let token: Arc<str> = Arc::from(token);
-    accept(listener, shutdown, move |stream| {
+    let keeper = tokio::spawn(keep_signed_in(Arc::clone(&core)));
+    let served = accept(listener, shutdown, move |stream| {
         let (read_half, write_half) = stream.into_split();
         serve_connection(
             Source::Tcp(FrameReader::new(read_half)),
@@ -127,7 +128,21 @@ where
             Admission::Token(Arc::clone(&token)),
         )
     })
-    .await
+    .await;
+    keeper.abort();
+    served
+}
+
+/// How often [`keep_signed_in`] looks for sign-ins about to expire.
+const SIGN_IN_CHECK: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+
+/// Refreshes the sign-ins about to expire when the server starts and every
+/// [`SIGN_IN_CHECK`] while it runs (docs/evidence/sign-in-watch.md).
+async fn keep_signed_in(core: Arc<Core>) {
+    loop {
+        core.refresh_expiring_sign_ins().await;
+        tokio::time::sleep(SIGN_IN_CHECK).await;
+    }
 }
 
 /// Accepts remote WebSocket connections until `shutdown` completes, then

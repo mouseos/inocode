@@ -32,6 +32,7 @@ mod nav;
 mod os_notify;
 mod palette;
 mod plugin_waiting;
+mod signin_watch;
 mod connector_icons;
 mod panel_data;
 mod projects;

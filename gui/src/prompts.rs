@@ -125,12 +125,25 @@ fn record(app: &AppWindow, answer: Option<String>) {
     }
 }
 
+/// Sends the last message again, unless a turn runs: its messages are retried on their own rows.
+pub(crate) fn resend_last(app: &AppWindow) {
+    clear_banner(app);
+    if app.global::<AppState>().get_busy() {
+        return;
+    }
+    let text = DATA.with(|d| d.borrow().last_prompt.clone());
+    if let (false, Some(h)) = (text.is_empty(), HANDLE.with(|c| c.borrow().clone())) {
+        h.send(Command::Prompt(text));
+    }
+}
+
 pub(crate) fn clear_banner(app: &AppWindow) {
     app.global::<PromptState>().set_banner_level(0);
 }
 
 pub(crate) fn show_banner(app: &AppWindow, text: &str, level: i32) {
     let s = app.global::<PromptState>();
+    s.set_banner_signin(false);
     s.set_banner_text(text.lines().next().unwrap_or(text).into());
     s.set_banner_level(level);
 }
@@ -320,17 +333,9 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         );
     });
     let weak = app.as_weak();
-    let h = handle.clone();
     app.global::<PromptState>().on_banner_retry(move || {
-        let Some(app) = weak.upgrade() else { return };
-        clear_banner(&app);
-        // A running turn takes no new turn: its messages are retried on their own rows.
-        if app.global::<AppState>().get_busy() {
-            return;
-        }
-        let text = DATA.with(|d| d.borrow().last_prompt.clone());
-        if !text.is_empty() {
-            h.send(Command::Prompt(text));
+        if let Some(app) = weak.upgrade() {
+            resend_last(&app);
         }
     });
     let weak = app.as_weak();

@@ -3949,3 +3949,9 @@ msgstr "Tinggi"
 
 msgid "（名前のない会話）"
 msgstr "(Percakapan tanpa nama)"
+
+msgid "再サインイン"
+msgstr "Masuk lagi"
+
+msgid "{} のアカウント {} のサインインが切れました。サインインし直すまで使えません。"
+msgstr "Sesi masuk akun {} {} telah berakhir. Akun ini tidak dapat digunakan sampai Anda masuk lagi."

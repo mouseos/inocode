@@ -292,6 +292,22 @@ impl Core {
         self
     }
 
+    /// Refreshes the Claude and ChatGPT sign-ins that expire within
+    /// [`oauth::REFRESH_AHEAD`] at the token endpoints sign-ins use; the
+    /// accounts whose refresh was refused, as `(store name, account)`, now
+    /// need a new sign-in.
+    pub async fn refresh_expiring_sign_ins(&self) -> Vec<(String, String)> {
+        let Ok(path) = self.credentials_path() else {
+            return Vec::new();
+        };
+        oauth::refresh_expiring(path, oauth::REFRESH_AHEAD, |auth| match auth {
+            oauth::AuthKind::ClaudeOauth => self.logins.token_url(Kind::ClaudeOauth),
+            oauth::AuthKind::GptOauth => self.logins.token_url(Kind::GptOauth),
+            _ => None,
+        })
+        .await
+    }
+
     fn credentials_store(&self) -> Result<Store, ErrorInfo> {
         Store::load(self.credentials_path()?).map_err(store_error)
     }

@@ -679,3 +679,65 @@ async fn live_the_machines_accounts_are_listed_and_used() {
     })
     .await;
 }
+
+#[tokio::test]
+async fn sign_ins_about_to_expire_are_refreshed_and_refused_ones_marked() {
+    let mock = start_mock(|request: &MockRequest| {
+        match request.body["refresh_token"].as_str() {
+            Some("rt-soon") => MockReply::status(
+                200,
+                &json!({"access_token": "at-renewed", "refresh_token": "rt-renewed",
+                        "expires_in": 3600})
+                .to_string(),
+            ),
+            _ => MockReply::status(400, r#"{"error":"invalid_grant"}"#),
+        }
+    })
+    .await;
+    let folder = folder();
+    let core = core_for(&folder, &mock, 0).await;
+    let path = folder.join("auth.json");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_millis() as u64;
+    let mut store = inocode_core::oauth::Store::load(path.clone()).expect("auth store");
+    let mut ids = Vec::new();
+    for (name, expires) in [("soon", 60_000), ("later", 3_600_000), ("revoked", 60_000)] {
+        let signed_in = store
+            .add_signed_in(
+                "claude-oauth",
+                inocode_core::oauth::Credential {
+                    access: format!("at-{name}"),
+                    refresh: format!("rt-{name}"),
+                    expires_at_ms: Some(now + expires),
+                    account_id: Some(format!("uuid-{name}")),
+                    email: Some(format!("{name}@example.test")),
+                    api_key: None,
+                    oauth_access_token: None,
+                },
+            )
+            .expect("add the account");
+        ids.push(signed_in.account);
+    }
+
+    let refused = core.refresh_expiring_sign_ins().await;
+    assert_eq!(refused, vec![("claude-oauth".to_string(), ids[2].clone())]);
+    let store = inocode_core::oauth::Store::load(path).expect("auth store");
+    let access = |id: &str| {
+        store
+            .account_credential("claude-oauth", id)
+            .expect("credential")
+            .access
+            .clone()
+    };
+    assert_eq!(access(&ids[0]), "at-renewed");
+    assert_eq!(access(&ids[1]), "at-later");
+    let needs = |id: &str| {
+        store
+            .accounts("claude-oauth")
+            .iter()
+            .any(|account| account.id == id && account.info.needs_reauth)
+    };
+    assert!(!needs(&ids[0]) && !needs(&ids[1]) && needs(&ids[2]));
+}

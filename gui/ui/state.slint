@@ -110,6 +110,8 @@ export global AppState {
     in property <string> sandbox-action;
     // A plugin whose tools changed waits to be approved again ("" for none).
     in property <string> plugin-notice;
+    // An account whose sign-in ran out ("" for none).
+    in property <string> signin-notice;
 
     callback search-model(string);
     callback pick-effort(int);
@@ -141,4 +143,6 @@ export global AppState {
     callback sandbox-dismiss;
     callback plugin-approve;
     callback plugin-dismiss;
+    callback signin-act;
+    callback signin-dismiss;
 }

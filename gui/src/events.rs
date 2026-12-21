@@ -133,6 +133,7 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
         // on its own only triggers a refresh with the sidebar's own parameters.
         Event::Threads(_) => {
             crate::plugin_waiting::refresh();
+            crate::signin_watch::refresh();
             crate::sidebar::refresh();
             crate::projects::request_list();
         }
@@ -379,6 +380,7 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             crate::chat_actions::on_rpc(app, &tag, &result);
             crate::coding::on_rpc(app, &tag, &result);
             crate::plugin_waiting::on_rpc(app, &tag, &result);
+            crate::signin_watch::on_rpc(app, &tag, &result);
             crate::connector_icons::on_rpc(app, &tag, &result);
             crate::reply::on_rpc(app, &tag, &result);
             crate::chat_cmds::on_rpc(app, &tag, &result);
@@ -393,6 +395,7 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
                 crate::debate_live::on_step(app, &params);
             }
             crate::accounts_page::on_notify(app, &method, &params);
+            crate::signin_watch::on_notify(app, &method, &params);
             crate::import_page::on_notify(app, &method, &params);
             // The name of the open thread changed (a title was made, or it was renamed).
             if method == "thread/name/updated" {
@@ -455,6 +458,7 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             };
             // An error is a banner above the composer with a retry button, not a chat message.
             crate::prompts::show_banner(app, &text, 2);
+            crate::signin_watch::after_failure(&e);
         }
     }
 }

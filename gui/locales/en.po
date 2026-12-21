@@ -3949,3 +3949,9 @@ msgstr "High"
 
 msgid "（名前のない会話）"
 msgstr "(unnamed conversation)"
+
+msgid "再サインイン"
+msgstr "Sign in again"
+
+msgid "{} のアカウント {} のサインインが切れました。サインインし直すまで使えません。"
+msgstr "The {} account {} is signed out. It cannot be used until you sign in again."
