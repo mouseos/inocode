@@ -62,13 +62,13 @@ fn first_line(t: &str, max: usize) -> String {
     }
 }
 
-fn trigger_label(t: &str) -> &str {
+fn trigger_label(t: &str) -> String {
     match t {
-        "same_failure" => "同じ失敗",
-        "repeated_action" => "同じ操作の繰り返し",
-        "alternation" => "往復",
-        "no_progress" => "進捗なし",
-        other => other,
+        "same_failure" => crate::i18n::tr("同じ失敗"),
+        "repeated_action" => crate::i18n::tr("同じ操作の繰り返し"),
+        "alternation" => crate::i18n::tr("往復"),
+        "no_progress" => crate::i18n::tr("進捗なし"),
+        other => other.to_string(),
     }
 }
 
@@ -83,7 +83,7 @@ fn advisor_row(e: &Value, thread: &str) -> (String, String, String, i32, String)
         "stall" => {
             let mut detail = String::new();
             if !s(e, "signature").is_empty() {
-                detail.push_str(&format!("署名: {}\n", s(e, "signature")));
+                detail.push_str(&crate::i18n::trf("署名: {}\n", &[&s(e, "signature")]));
             }
             let recent: Vec<&str> = e
                 .get("recentActions")
@@ -91,17 +91,17 @@ fn advisor_row(e: &Value, thread: &str) -> (String, String, String, i32, String)
                 .map(|a| a.iter().filter_map(Value::as_str).collect())
                 .unwrap_or_default();
             if !recent.is_empty() {
-                detail.push_str("直近の操作:\n");
+                detail.push_str(&crate::i18n::tr("直近の操作:\n"));
                 for r in recent {
                     detail.push_str(&format!("- {r}\n"));
                 }
             }
             (
-                format!("停滞を検出: {}", trigger_label(s(e, "trigger"))),
+                crate::i18n::trf("停滞を検出: {}", &[&trigger_label(s(e, "trigger"))]),
                 meta,
                 detail.trim_end().to_string(),
                 1,
-                "誤検知として記録".into(),
+                crate::i18n::tr("誤検知として記録"),
             )
         }
         "advice" => {
@@ -111,7 +111,7 @@ fn advisor_row(e: &Value, thread: &str) -> (String, String, String, i32, String)
                 format!(" · {}", s(e, "model"))
             };
             (
-                format!("アドバイザーの助言: {}", first_line(s(e, "text"), 60)),
+                crate::i18n::trf("アドバイザーの助言: {}", &[&first_line(s(e, "text"), 60)]),
                 format!("{meta}{model}"),
                 s(e, "text").to_string(),
                 0,
@@ -119,7 +119,7 @@ fn advisor_row(e: &Value, thread: &str) -> (String, String, String, i32, String)
             )
         }
         _ => (
-            format!("アドバイザーの失敗: {}", first_line(s(e, "text"), 60)),
+            crate::i18n::trf("アドバイザーの失敗: {}", &[&first_line(s(e, "text"), 60)]),
             meta,
             s(e, "text").to_string(),
             2,
@@ -128,37 +128,37 @@ fn advisor_row(e: &Value, thread: &str) -> (String, String, String, i32, String)
     }
 }
 
-fn message_kind_label(kind: &str) -> &str {
+fn message_kind_label(kind: &str) -> String {
     match kind {
-        "ASK" => "質問",
-        "ANSWER" => "回答",
-        "BLOCKED" => "ブロック",
-        "RESULT" => "結果",
-        "HANDOFF" => "引き継ぎ",
-        other => other,
+        "ASK" => crate::i18n::tr("質問"),
+        "ANSWER" => crate::i18n::tr("回答"),
+        "BLOCKED" => crate::i18n::tr("ブロック"),
+        "RESULT" => crate::i18n::tr("結果"),
+        "HANDOFF" => crate::i18n::tr("引き継ぎ"),
+        other => other.to_string(),
     }
 }
 
-fn field_label(key: &str) -> &str {
+fn field_label(key: &str) -> String {
     match key {
-        "q" => "質問",
-        "a" => "回答",
-        "reason" => "理由",
-        "summary" => "要約",
-        "task" => "作業",
-        "files" => "ファイル",
-        "next" => "次の作業",
-        "result" => "結果",
-        other => other,
+        "q" => crate::i18n::tr("質問"),
+        "a" => crate::i18n::tr("回答"),
+        "reason" => crate::i18n::tr("理由"),
+        "summary" => crate::i18n::tr("要約"),
+        "task" => crate::i18n::tr("作業"),
+        "files" => crate::i18n::tr("ファイル"),
+        "next" => crate::i18n::tr("次の作業"),
+        "result" => crate::i18n::tr("結果"),
+        other => other.to_string(),
     }
 }
 
-fn conf_label(c: &str) -> &str {
+fn conf_label(c: &str) -> String {
     match c {
-        "high" => "高",
-        "med" | "medium" => "中",
-        "low" => "低",
-        other => other,
+        "high" => crate::i18n::tr("高"),
+        "med" | "medium" => crate::i18n::tr("中"),
+        "low" => crate::i18n::tr("低"),
+        other => other.to_string(),
     }
 }
 
@@ -266,7 +266,7 @@ fn message_row(m: &Value, depth: usize) -> (String, String, String, i32) {
         heading
     };
     let label = if kind.is_empty() {
-        "メッセージ"
+        crate::i18n::tr("メッセージ")
     } else {
         message_kind_label(kind)
     };
@@ -281,11 +281,11 @@ fn message_row(m: &Value, depth: usize) -> (String, String, String, i32) {
         format!("{indent}{label}: {heading}")
     };
     let wake = match s(m, "delivery") {
-        "followup_task" => "起こす",
-        "send_message" => "起こさない",
-        "spawn" => "起動時",
-        "final" => "最終結果",
-        other => other,
+        "followup_task" => crate::i18n::tr("起こす"),
+        "send_message" => crate::i18n::tr("起こさない"),
+        "spawn" => crate::i18n::tr("起動時"),
+        "final" => crate::i18n::tr("最終結果"),
+        other => other.to_string(),
     };
     let mut meta = format!(
         "{} · {} → {} · {}",
@@ -296,7 +296,7 @@ fn message_row(m: &Value, depth: usize) -> (String, String, String, i32) {
     );
     if let Some(p) = parsed {
         if !s(p, "conf").is_empty() {
-            meta.push_str(&format!(" · 確度 {}", conf_label(s(p, "conf"))));
+            meta.push_str(&crate::i18n::trf(" · 確度 {}", &[&conf_label(s(p, "conf"))]));
         }
     }
     let mut detail = String::new();
@@ -306,7 +306,7 @@ fn message_row(m: &Value, depth: usize) -> (String, String, String, i32) {
     if !detail.is_empty() {
         detail.push('\n');
     }
-    detail.push_str("逐語:\n");
+    detail.push_str(&crate::i18n::tr("逐語:\n"));
     detail.push_str(s(m, "text"));
     let tone = if kind == "BLOCKED" || is_conflict(s(m, "text")) {
         2
@@ -347,31 +347,30 @@ fn compaction_rows(v: &Value) -> (Vec<(String, String)>, bool) {
         .unwrap_or(false);
     let mut rows = Vec::new();
     rows.push((
-        "自動圧縮".to_string(),
+        crate::i18n::tr("自動圧縮"),
         if tripped {
-            "停止中(/compact で再開)"
+            crate::i18n::tr("停止中(/compact で再開)")
         } else {
-            "有効"
-        }
-        .to_string(),
+            crate::i18n::tr("有効")
+        },
     ));
     if let (Some(c), Some(m)) = (n("consecutiveFailures"), n("maxFailures")) {
-        rows.push(("連続失敗".to_string(), format!("{c} / {m}")));
+        rows.push((crate::i18n::tr("連続失敗"), format!("{c} / {m}")));
     }
     if let Some(e) = v.get("lastEvent").filter(|e| e.is_object()) {
         let kind = match s(e, "kind") {
-            "completed" => "完了",
-            "failed" => "失敗",
-            "breakerTripped" => "遮断",
-            other => other,
+            "completed" => crate::i18n::tr("完了"),
+            "failed" => crate::i18n::tr("失敗"),
+            "breakerTripped" => crate::i18n::tr("遮断"),
+            other => other.to_string(),
         };
         let auto = if e.get("auto").and_then(Value::as_bool).unwrap_or(false) {
-            "自動"
+            crate::i18n::tr("自動")
         } else {
-            "手動"
+            crate::i18n::tr("手動")
         };
         rows.push((
-            "直近の圧縮".to_string(),
+            crate::i18n::tr("直近の圧縮"),
             format!("{kind}({auto}) · {}", s(e, "reason")),
         ));
         let files = e
@@ -384,8 +383,8 @@ fn compaction_rows(v: &Value) -> (Vec<(String, String)>, bool) {
             .and_then(Value::as_array)
             .map(|a| a.len())
             .unwrap_or(0);
-        rows.push(("再添付したファイル".to_string(), format!("{files} 件")));
-        rows.push(("再注入した禁止リスト".to_string(), format!("{rules} 件")));
+        rows.push((crate::i18n::tr("再添付したファイル"), crate::i18n::trf("{} 件", &[&files])));
+        rows.push((crate::i18n::tr("再注入した禁止リスト"), crate::i18n::trf("{} 件", &[&rules])));
     }
     (rows, tripped)
 }
@@ -444,7 +443,7 @@ fn render_messages(app: &AppWindow) {
         } else {
             0
         };
-        let mut labels = vec!["すべて".to_string()];
+        let mut labels = vec![crate::i18n::tr("すべて")];
         labels.extend(agents.iter().map(|a| short_path(a).to_string()));
         let mut rows = Vec::new();
         let mut keys = Vec::new();
@@ -458,7 +457,7 @@ fn render_messages(app: &AppWindow) {
             }
             let (head, meta, detail, tone) = message_row(m, depth);
             // 受け取り側の履歴に載っているメッセージ(id がある)には、返信ができる
-            let action = if s(m, "id").is_empty() { "" } else { "返信" };
+            let action = if s(m, "id").is_empty() { String::new() } else { crate::i18n::tr("返信") };
             rows.push(LogRow {
                 head: head.into(),
                 meta: meta.into(),
@@ -488,9 +487,9 @@ fn render_outputs(app: &AppWindow) {
             let bytes = o.get("bytes").and_then(Value::as_i64).unwrap_or(0);
             let tokens = o.get("approxTokens").and_then(Value::as_i64).unwrap_or(0);
             let tool = if s(o, "tool").is_empty() {
-                "出力"
+                crate::i18n::tr("出力")
             } else {
-                s(o, "tool")
+                s(o, "tool").to_string()
             };
             let thread = if s(o, "threadId").is_empty() {
                 String::new()
@@ -503,13 +502,13 @@ fn render_outputs(app: &AppWindow) {
                 .find(|(i, _)| *i == id)
                 .map(|(_, t)| t.clone());
             rows.push(LogRow {
-                head: format!("{tool} · {} (約 {tokens} トークン)", bytes_label(bytes)).into(),
+                head: crate::i18n::trf("{} · {} (約 {} トークン)", &[&tool, &bytes_label(bytes), &tokens]).into(),
                 meta: format!(
                     "{}{thread}",
                     time_label(o.get("tsMs").and_then(Value::as_i64).unwrap_or(0))
                 )
                 .into(),
-                detail: text.unwrap_or_else(|| "読み込み中…".into()).into(),
+                detail: text.unwrap_or_else(|| crate::i18n::tr("読み込み中…")).into(),
                 tone: 0,
                 open: l.open.contains(&format!("o{id}")),
                 action_label: "".into(),
@@ -612,7 +611,7 @@ pub fn install(app: &AppWindow, host: &Host) {
         if let Some((id, hint, thread)) = target.filter(|(id, _, _)| !id.is_empty()) {
             crate::reply::add_chip(&app, &id, &hint, &thread);
             app.global::<crate::AppState>()
-                .set_status("返信に追加しました (チャットで送信)".into());
+                .set_status(crate::i18n::tr("返信に追加しました (チャットで送信)").into());
         }
     });
     let weak = app.as_weak();
@@ -737,7 +736,7 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
             let p = payload(v);
             let mut text = s(p, "text").to_string();
             if p.get("truncated").and_then(Value::as_bool).unwrap_or(false) {
-                text.push_str("\n…(続きがあります)");
+                text.push_str(&crate::i18n::tr("\n…(続きがあります)"));
             }
             L.with(|l| {
                 l.borrow_mut()

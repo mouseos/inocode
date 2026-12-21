@@ -193,7 +193,7 @@ fn send_busy(app: &AppWindow, h: &client::Handle, id: &str) {
             params: json!({ "threadId": tid, "input": inputs, "clientUserMessageId": client_id }),
         });
     } else {
-        on_sent(app, id, &Err("スレッドがまだ開始されていません".into()));
+        on_sent(app, id, &Err(crate::i18n::tr("スレッドがまだ開始されていません")));
     }
 }
 
@@ -398,7 +398,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                         );
                     }
                 }
-                Err(e) => show_banner(app, &format!("送信できませんでした: {e}"), 1),
+                Err(e) => show_banner(app, &crate::i18n::trf("送信できませんでした: {}", &[&e]), 1),
             }
             return;
         }
@@ -435,12 +435,12 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         }
         "prompt.queue.delete" => match result {
             Ok(_) => list_queue(),
-            Err(e) => show_banner(app, &format!("キューを更新できません: {e}"), 1),
+            Err(e) => show_banner(app, &crate::i18n::trf("キューを更新できません: {}", &[&e]), 1),
         },
         "prompt.compact" => {
             app.global::<PromptState>().set_compacting(false);
             if let Err(e) = result {
-                show_banner(app, &format!("圧縮できません: {e}"), 1);
+                show_banner(app, &crate::i18n::trf("圧縮できません: {}", &[&e]), 1);
             }
         }
         _ => {}

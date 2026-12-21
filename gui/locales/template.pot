@@ -1,0 +1,3948 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: \n"
+"Language-Name: \n"
+"X-Translated-By: \n"
+
+msgid "\n## アシスタント\n\n{}\n"
+msgstr ""
+
+msgid "\n## ユーザー\n\n{}\n"
+msgstr ""
+
+msgid "\n…(続きがあります)"
+msgstr ""
+
+msgid "\nコンテキスト: {}"
+msgstr ""
+
+msgid "\n使う環境変数:{}(mcp.json の pluginVariables に書いたときだけ渡す)"
+msgstr ""
+
+msgid "\n（長いため省略）"
+msgstr ""
+
+msgid "  {} トークン"
+msgstr ""
+
+msgid "  終了コード {}"
+msgstr ""
+
+msgid " (終了コード {})"
+msgstr ""
+
+msgid " · {} ステップ"
+msgstr ""
+
+msgid " · リセット {}"
+msgstr ""
+
+msgid " · 下書き"
+msgstr ""
+
+msgid " · 取り消し済み"
+msgstr ""
+
+msgid " · 確度 {}"
+msgstr ""
+
+msgid " — {} 件"
+msgstr ""
+
+msgid " 入力 {}"
+msgstr ""
+
+msgid " 取り込み元のモデル {} は InoCode で使えないため、別のモデルを選んでください。"
+msgstr ""
+
+msgid "# 会話\n"
+msgstr ""
+
+msgid "## アシスタント\n\n{}\n\n"
+msgstr ""
+
+msgid "## ユーザー\n\n{}\n\n"
+msgstr ""
+
+msgid "#{} への返信「{}」"
+msgstr ""
+
+msgid "$1 以下"
+msgstr ""
+
+msgid "$10 以下"
+msgstr ""
+
+msgid "$5 以下"
+msgstr ""
+
+msgid "(フォルダーなし)"
+msgstr ""
+
+msgid "(無題)"
+msgstr ""
+
+msgid "1 人"
+msgstr ""
+
+msgid "1 人か複数かの自動選択"
+msgstr ""
+
+msgid "1 件あたりの既定の所要時間(秒)"
+msgstr ""
+
+msgid "1 行に 1 つ"
+msgstr ""
+
+msgid "100万トークンあたり(5時間 / 週)  入力 {}  キャッシュ {}  出力 {}"
+msgstr ""
+
+msgid "100万トークンあたり: データ不足"
+msgstr ""
+
+msgid "10位以内"
+msgstr ""
+
+msgid "20位以内"
+msgstr ""
+
+msgid "24 時間"
+msgstr ""
+
+msgid "30 日"
+msgstr ""
+
+msgid "30位以内"
+msgstr ""
+
+msgid "30日"
+msgstr ""
+
+msgid "5 時間"
+msgstr ""
+
+msgid "5 時間の利用制限"
+msgstr ""
+
+msgid "5 時間枠"
+msgstr ""
+
+msgid "5位以内"
+msgstr ""
+
+msgid "5時間"
+msgstr ""
+
+msgid "5時間枠"
+msgstr ""
+
+msgid "5時間枠 ≤"
+msgstr ""
+
+msgid "5時間枠 約 {} まで、週枠 約 {} まで、{}"
+msgstr ""
+
+msgid "5時間枠 約 {}、週枠 約 {}、{}"
+msgstr ""
+
+msgid "7 日"
+msgstr ""
+
+msgid "7日"
+msgstr ""
+
+msgid "AGENTS.md を作成"
+msgstr ""
+
+msgid "API キー"
+msgstr ""
+
+msgid "API キー(保存後は表示しません)"
+msgstr ""
+
+msgid "API キーの値(環境変数名か、どちらか一方を入力)"
+msgstr ""
+
+msgid "API キーの環境変数名"
+msgstr ""
+
+msgid "API キーを使う順序"
+msgstr ""
+
+msgid "API キーを入力"
+msgstr ""
+
+msgid "API キーを入力してください"
+msgstr ""
+
+msgid "API キーを変更"
+msgstr ""
+
+msgid "API キーを変更しました"
+msgstr ""
+
+msgid "API キーを変更しました(検証できませんでした)"
+msgstr ""
+
+msgid "API キーを登録しました"
+msgstr ""
+
+msgid "API キーを追加"
+msgstr ""
+
+msgid "API キーを追加しました"
+msgstr ""
+
+msgid "API キーを追加しました(検証できませんでした)"
+msgstr ""
+
+msgid "Bearer トークン環境変数"
+msgstr ""
+
+msgid "ChatGPT でログイン"
+msgstr ""
+
+msgid "ChatGPT にアプリを追加"
+msgstr ""
+
+msgid "ChatGPT の前"
+msgstr ""
+
+msgid "ChatGPT の後"
+msgstr ""
+
+msgid "ChatGPT を追加"
+msgstr ""
+
+msgid "Claude · API キー"
+msgstr ""
+
+msgid "Claude · サブスクリプション"
+msgstr ""
+
+msgid "Claude でログイン"
+msgstr ""
+
+msgid "Claude にコネクターを追加"
+msgstr ""
+
+msgid "Claude(サブスクリプション)"
+msgstr ""
+
+msgid "DeepAI でログイン"
+msgstr ""
+
+msgid "Enter で送信、Shift+Enter で改行"
+msgstr ""
+
+msgid "Enterprise ポリシーで管理されています"
+msgstr ""
+
+msgid "GNU AGPL-3.0 に Anthropic の除外を足したもの。Anthropic とその関係者は使えません。それ以外の人は Claude を含むどの AI とも一緒に使えます。"
+msgstr ""
+
+msgid "Git リポジトリではありません: {}"
+msgstr ""
+
+msgid "INOCODE_BIN が指すファイルが見つかりません: {}"
+msgstr ""
+
+msgid "INOCODE_SERVER のファイルがありません: {}"
+msgstr ""
+
+msgid "InoCode Desktop は動的ツール「{}」を実行できません(失敗として返しました)"
+msgstr ""
+
+msgid "InoCode のメモリをすべて削除"
+msgstr ""
+
+msgid "InoCode のメモリをすべて削除しますか？"
+msgstr ""
+
+msgid "InoCode は、あなたの許可なく、このコンピューター上のどこでもコマンドを実行し、インターネットを使用し、ファイルを作成・編集できるようになります。これには以下が含まれますが、これらに限定されません。"
+msgstr ""
+
+msgid "InoCode アクションの承認方法"
+msgstr ""
+
+msgid "Issue はありません"
+msgstr ""
+
+msgid "MCP サーバー"
+msgstr ""
+
+msgid "MCP サーバー {} 件"
+msgstr ""
+
+msgid "MCP サーバーの状態"
+msgstr ""
+
+msgid "MCP サーバーを保存できませんでした: {}"
+msgstr ""
+
+msgid "Markdown でコピー"
+msgstr ""
+
+msgid "Markdown としてコピー"
+msgstr ""
+
+msgid "OpenAI 互換のプロバイダーを追加"
+msgstr ""
+
+msgid "PR を作成"
+msgstr ""
+
+msgid "PR を作成しています"
+msgstr ""
+
+msgid "PR を作成しました"
+msgstr ""
+
+msgid "PR を作成しました: {}"
+msgstr ""
+
+msgid "Theos 残高 {}"
+msgstr ""
+
+msgid "Theos 残高 {} / {}"
+msgstr ""
+
+msgid "URL にホストがありません"
+msgstr ""
+
+msgid "URL は http:// または https:// で入力してください"
+msgstr ""
+
+msgid "URL またはコード"
+msgstr ""
+
+msgid "Windows のセットアップが完了しました"
+msgstr ""
+
+msgid "Windows のセットアップが完了しませんでした"
+msgstr ""
+
+msgid "Windows のセットアップが完了しませんでした: {}"
+msgstr ""
+
+msgid "Windows のセットアップを完了しています"
+msgstr ""
+
+msgid "Windows のセットアップを確認できませんでした。"
+msgstr ""
+
+msgid "app-server が終了しました"
+msgstr ""
+
+msgid "config.toml で定義された権限を使用します"
+msgstr ""
+
+msgid "explore の調べものに答えます。"
+msgstr ""
+
+msgid "fork_turns の既定"
+msgstr ""
+
+msgid "gh を起動できません: {}"
+msgstr ""
+
+msgid "git の差分と、ステージ・コミット・ブランチ"
+msgstr ""
+
+msgid "git を起動できません: {}"
+msgstr ""
+
+msgid "hunk を元に戻しました: {}"
+msgstr ""
+
+msgid "initialize が失敗しました"
+msgstr ""
+
+msgid "initialize が失敗しました: {}"
+msgstr ""
+
+msgid "inocode-server につながりません: {}"
+msgstr ""
+
+msgid "requirements.toml により無効になっています"
+msgstr ""
+
+msgid "stdin を取得できません"
+msgstr ""
+
+msgid "stdout を取得できません"
+msgstr ""
+
+msgid "thread/start の応答に thread.id がありません"
+msgstr ""
+
+msgid "thread/start の応答にスレッドがありません"
+msgstr ""
+
+msgid "wait_agent の呼び出し"
+msgstr ""
+
+msgid "{}\n使用トークン {} / 経過 {} 秒"
+msgstr ""
+
+msgid "{}\n信頼すると、このフォルダーの中でファイルを書き込めます。config.toml に trust_level = \"trusted\" を書きます。"
+msgstr ""
+
+msgid "{} ({}秒後に再接続)"
+msgstr ""
+
+msgid "{} / {} トークン"
+msgstr ""
+
+msgid "{} / {} トークン (累計 {})"
+msgstr ""
+
+msgid "{} / {} ファイル · {} 件"
+msgstr ""
+
+msgid "{} / {} 件を訳して {} に保存しました。上の一覧から選べます。"
+msgstr ""
+
+msgid "{} / {} 件を訳済み"
+msgstr ""
+
+msgid "{} / {} 件を訳済み（LLM で作成）"
+msgstr ""
+
+msgid "{} / {} 件接続"
+msgstr ""
+
+msgid "{} API キー"
+msgstr ""
+
+msgid "{} Theos/回"
+msgstr ""
+
+msgid "{} {} 件"
+msgstr ""
+
+msgid "{} {}位"
+msgstr ""
+
+msgid "{} · {} (約 {} トークン)"
+msgstr ""
+
+msgid "{} · 下書き"
+msgstr ""
+
+msgid "{} · 失敗"
+msgstr ""
+
+msgid "{} · 成功"
+msgstr ""
+
+msgid "{} · 更新の提案"
+msgstr ""
+
+msgid "{} — 失敗"
+msgstr ""
+
+msgid "{} — 完了"
+msgstr ""
+
+msgid "{} — 実行中…"
+msgstr ""
+
+msgid "{} が入力を求めています"
+msgstr ""
+
+msgid "{} が完了しました"
+msgstr ""
+
+msgid "{} が断ったため、{} が答えました"
+msgstr ""
+
+msgid "{} が見つかりません。INOCODE_BIN を指定してください"
+msgstr ""
+
+msgid "{} が見つかりません（INOCODE_SERVER で場所を指定できます）"
+msgstr ""
+
+msgid "{} でログイン"
+msgstr ""
+
+msgid "{} で抽出しています…"
+msgstr ""
+
+msgid "{} で抽出しています… 会話を {} 部分に分け、{} 部分目を読んでいます。"
+msgstr ""
+
+msgid "{} には数値を入力してください"
+msgstr ""
+
+msgid "{} に任せました（スレッド {}）"
+msgstr ""
+
+msgid "{} に保存しました"
+msgstr ""
+
+msgid "{} に写しました。"
+msgstr ""
+
+msgid "{} のツール「{}」を実行しますか？"
+msgstr ""
+
+msgid "{} の最後の設計"
+msgstr ""
+
+msgid "{} の認証に失敗しました{}"
+msgstr ""
+
+msgid "{} の道具が変わりました（{}）。承認するまで使いません。"
+msgstr ""
+
+msgid "{} を許可しますか"
+msgstr ""
+
+msgid "{} を読み取れません: {}"
+msgstr ""
+
+msgid "{} を読み込めませんでした"
+msgstr ""
+
+msgid "{} を読めません: {}"
+msgstr ""
+
+msgid "{} を起動できません: {}"
+msgstr ""
+
+msgid "{} を開いてコード {} を入力してください"
+msgstr ""
+
+msgid "{} アカウント"
+msgstr ""
+
+msgid "{} ターン"
+msgstr ""
+
+msgid "{} トークン"
+msgstr ""
+
+msgid "{} ファイル  +{} −{}"
+msgstr ""
+
+msgid "{} 件"
+msgstr ""
+
+msgid "{} 件{}"
+msgstr ""
+
+msgid "{} 件のファイルを編集しました"
+msgstr ""
+
+msgid "{} 件を{}しました"
+msgstr ""
+
+msgid "{} 件を{}しました。失敗 {} 件"
+msgstr ""
+
+msgid "{} 個の設定"
+msgstr ""
+
+msgid "{} 分 {} 秒"
+msgstr ""
+
+msgid "{} 分前に開始"
+msgstr ""
+
+msgid "{} 日前に開始"
+msgstr ""
+
+msgid "{} 時間 {} 分"
+msgstr ""
+
+msgid "{} 時間前に開始"
+msgstr ""
+
+msgid "{} 番で終了"
+msgstr ""
+
+msgid "{} 番目"
+msgstr ""
+
+msgid "{} 秒"
+msgstr ""
+
+msgid "{}% 使用"
+msgstr ""
+
+msgid "{}(保存すると作成します)"
+msgstr ""
+
+msgid "{}/{} 件のタスク"
+msgstr ""
+
+msgid "{}: {} 件"
+msgstr ""
+
+msgid "{}: ツール {} 件 {}"
+msgstr ""
+
+msgid "{}:命令もつなぐ先も書いていない"
+msgstr ""
+
+msgid "{}{} トークン"
+msgstr ""
+
+msgid "{}が指定されていません"
+msgstr ""
+
+msgid "{}にリセット · あと{}"
+msgstr ""
+
+msgid "{}に回復 · あと{}"
+msgstr ""
+
+msgid "{}の検索に失敗しました"
+msgstr ""
+
+msgid "{}を検索しています…"
+msgstr ""
+
+msgid "{}を検索しました"
+msgstr ""
+
+msgid "{}位 / {}"
+msgstr ""
+
+msgid "{}分"
+msgstr ""
+
+msgid "{}分{}秒"
+msgstr ""
+
+msgid "{}日{}時間"
+msgstr ""
+
+msgid "{}時"
+msgstr ""
+
+msgid "{}時間"
+msgstr ""
+
+msgid "{}時間{}分"
+msgstr ""
+
+msgid "{}月{}日の{}:{}"
+msgstr ""
+
+msgid "{}秒"
+msgstr ""
+
+msgid "{}秒間思考しました"
+msgstr ""
+
+msgid "{}（一覧にありません）"
+msgstr ""
+
+msgid "{}（取り込み元）"
+msgstr ""
+
+msgid "… 以降 {} 行"
+msgstr ""
+
+msgid "…（先頭 {} 文字を省略）\n{}"
+msgstr ""
+
+msgid "※ 通信・ファイル・プログラムの宣言は強制されません"
+msgstr ""
+
+msgid "。知識タブの候補に、失敗 {} 件・ルール {} 件・手順 {} 件・概要 {} 件"
+msgstr ""
+
+msgid "「{}」に合うモデルがありません(今: {})"
+msgstr ""
+
+msgid "「{}」のこの hunk の変更を捨てます。この操作は元に戻せません。"
+msgstr ""
+
+msgid "「{}」の変更をすべて捨てて、HEAD の状態に戻します。この操作は元に戻せません。"
+msgstr ""
+
+msgid "「{}」は完全に削除されます。この操作は元に戻せません。"
+msgstr ""
+
+msgid "「{}」は数値として認識できません"
+msgstr ""
+
+msgid "「{}」を停止し、アーカイブ済みに移動します。いつでもアーカイブを解除できます。"
+msgstr ""
+
+msgid "「{}」を削除しますか?"
+msgstr ""
+
+msgid "「{}」を実行しています…"
+msgstr ""
+
+msgid "あと {} 分"
+msgstr ""
+
+msgid "あと {} 時間 {} 分"
+msgstr ""
+
+msgid "あと {} 秒"
+msgstr ""
+
+msgid "あとで"
+msgstr ""
+
+msgid "あなた"
+msgstr ""
+
+msgid "いいえ"
+msgstr ""
+
+msgid "いまは使えません"
+msgstr ""
+
+msgid "おすすめ"
+msgstr ""
+
+msgid "お気に入り"
+msgstr ""
+
+msgid "お気に入りはまだありません"
+msgstr ""
+
+msgid "が中断"
+msgstr ""
+
+msgid "が完了"
+msgstr ""
+
+msgid "が応答"
+msgstr ""
+
+msgid "が起動"
+msgstr ""
+
+msgid "ここから分ける"
+msgstr ""
+
+msgid "ここから分岐"
+msgstr ""
+
+msgid "ここでは使わない部分"
+msgstr ""
+
+msgid "ここで新しいスレッドを開始"
+msgstr ""
+
+msgid "ここに書いた文は、次の発言の前に議論へ入り、2 人とも指示として読みます。"
+msgstr ""
+
+msgid "ここまで巻き戻す"
+msgstr ""
+
+msgid "このアカウントからログアウトします。"
+msgstr ""
+
+msgid "このアカウントでは使えません"
+msgstr ""
+
+msgid "このアカウントを使う"
+msgstr ""
+
+msgid "このアカウントを削除"
+msgstr ""
+
+msgid "このアプリについて"
+msgstr ""
+
+msgid "このコンピューター"
+msgstr ""
+
+msgid "このコンピューター上の任意の場所にあるファイルを読み取り、作成、変更、アップロード、削除する"
+msgstr ""
+
+msgid "このサーバーにはまだない機能です（{}）"
+msgstr ""
+
+msgid "このスレッドのターンごとの速度(tok/s)"
+msgstr ""
+
+msgid "このスレッドの目標(続けて文を書くと設定。pause / resume / clear)"
+msgstr ""
+
+msgid "このスレッドは読み取り専用で始まっています。"
+msgstr ""
+
+msgid "このセッション"
+msgstr ""
+
+msgid "このセッションで許可"
+msgstr ""
+
+msgid "このセッションのコンテキストを圧縮"
+msgstr ""
+
+msgid "このセッションの名前を変更"
+msgstr ""
+
+msgid "このセッションの設定とトークンの使用量"
+msgstr ""
+
+msgid "このセッションの間"
+msgstr ""
+
+msgid "このセッションは {} からインポートしました。失敗・事実・出典・禁止事項を抽出しますか?"
+msgstr ""
+
+msgid "このセッションをアーカイブ"
+msgstr ""
+
+msgid "このセッションを分岐"
+msgstr ""
+
+msgid "このセッションを圧縮"
+msgstr ""
+
+msgid "このファイルを元に戻す"
+msgstr ""
+
+msgid "このフォルダーは書き込めません。ここで作業するには、このフォルダーを信頼してください。"
+msgstr ""
+
+msgid "このフォルダーは書き込めません。続けるには、Windows のセットアップを完了してください。"
+msgstr ""
+
+msgid "このフォルダーを信頼しますか？"
+msgstr ""
+
+msgid "このプラグインのプログラムは、あなたと同じことができます"
+msgstr ""
+
+msgid "このプロジェクトでは今後表示しない"
+msgstr ""
+
+msgid "このプロジェクトの指示（AGENTS.md）"
+msgstr ""
+
+msgid "このプロバイダーを削除"
+msgstr ""
+
+msgid "このページを参照しているページ"
+msgstr ""
+
+msgid "このメッセージは開けません"
+msgstr ""
+
+msgid "このモデルに fast はありません"
+msgstr ""
+
+msgid "このモデルを使う"
+msgstr ""
+
+msgid "このリセットはすでに使用済みです"
+msgstr ""
+
+msgid "この会話のモデルは変わりません"
+msgstr ""
+
+msgid "この依頼の間"
+msgstr ""
+
+msgid "この期間の記録がありません"
+msgstr ""
+
+msgid "この条件の行為だけ許す"
+msgstr ""
+
+msgid "この発言の番号を取得できません"
+msgstr ""
+
+msgid "この発言の番号を取得できません: {}"
+msgstr ""
+
+msgid "この計画で実行"
+msgstr ""
+
+msgid "この計画で進めますか"
+msgstr ""
+
+msgid "この議論は終わりました。"
+msgstr ""
+
+msgid "こんにちは、何を作りましょうか？"
+msgstr ""
+
+msgid "さらに表示"
+msgstr ""
+
+msgid "しきい値(使用率 %)"
+msgstr ""
+
+msgid "しきい値には数値を入力してください"
+msgstr ""
+
+msgid "しきい値は 0〜100 の範囲で入力してください"
+msgstr ""
+
+msgid "しきい値は 1 から 100 の数で入力してください"
+msgstr ""
+
+msgid "しばらくしてから、もう一度お試しください"
+msgstr ""
+
+msgid "しばらく使えません"
+msgstr ""
+
+msgid "すべて"
+msgstr ""
+
+msgid "すべてステージ"
+msgstr ""
+
+msgid "すべてステージしました"
+msgstr ""
+
+msgid "すべて停止"
+msgstr ""
+
+msgid "すべて更新"
+msgstr ""
+
+msgid "すべて表示"
+msgstr ""
+
+msgid "すべて選択"
+msgstr ""
+
+msgid "その他"
+msgstr ""
+
+msgid "たった今開始"
+msgstr ""
+
+msgid "つなぎ直す"
+msgstr ""
+
+msgid "つなぐ先"
+msgstr ""
+
+msgid "できませんでした: {}"
+msgstr ""
+
+msgid "なし"
+msgstr ""
+
+msgid "はい"
+msgstr ""
+
+msgid "ほかの issue 待ち"
+msgstr ""
+
+msgid "ほかの言語を LLM で作る"
+msgstr ""
+
+msgid "まだ公開された版はありません。"
+msgstr ""
+
+msgid "もう一度試す"
+msgstr ""
+
+msgid "もっと見る"
+msgstr ""
+
+msgid "やめる"
+msgstr ""
+
+msgid "やり取り"
+msgstr ""
+
+msgid "やり直す"
+msgstr ""
+
+msgid "アカウント"
+msgstr ""
+
+msgid "アカウントがありません"
+msgstr ""
+
+msgid "アカウントのコネクター"
+msgstr ""
+
+msgid "アカウントを切り替え"
+msgstr ""
+
+msgid "アカウントを切り替えました: {}"
+msgstr ""
+
+msgid "アカウントを切り替えました: {} ({})"
+msgstr ""
+
+msgid "アカウントを読み込めませんでした: {}"
+msgstr ""
+
+msgid "アカウントを追加"
+msgstr ""
+
+msgid "アカウント画面からログインしてください"
+msgstr ""
+
+msgid "アクション"
+msgstr ""
+
+msgid "アドバイザー"
+msgstr ""
+
+msgid "アドバイザーのモデル"
+msgstr ""
+
+msgid "アドバイザーの助言: {}"
+msgstr ""
+
+msgid "アドバイザーの失敗: {}"
+msgstr ""
+
+msgid "アドレスを解決できません"
+msgstr ""
+
+msgid "アプリ"
+msgstr ""
+
+msgid "アンインストール"
+msgstr ""
+
+msgid "アンインストールする"
+msgstr ""
+
+msgid "アンインストール中"
+msgstr ""
+
+msgid "アーカイブ"
+msgstr ""
+
+msgid "アーカイブを解除"
+msgstr ""
+
+msgid "アーカイブ済み"
+msgstr ""
+
+msgid "アーカイブ済みのセッションはありません"
+msgstr ""
+
+msgid "アーカイブ済みチャット"
+msgstr ""
+
+msgid "インストール"
+msgstr ""
+
+msgid "インストールできるプラグインはありません"
+msgstr ""
+
+msgid "インストール中"
+msgstr ""
+
+msgid "インターネットとコンピューター上のすべてのファイルに無制限でアクセスします"
+msgstr ""
+
+msgid "インターネットと連携アプリ"
+msgstr ""
+
+msgid "インポート"
+msgstr ""
+
+msgid "インポートする会話"
+msgstr ""
+
+msgid "インポート中"
+msgstr ""
+
+msgid "インポート中…"
+msgstr ""
+
+msgid "インポート完了 · {} 件"
+msgstr ""
+
+msgid "インポート済み"
+msgstr ""
+
+msgid "ウィンドウ"
+msgstr ""
+
+msgid "ウェブ"
+msgstr ""
+
+msgid "ウェブを検索"
+msgstr ""
+
+msgid "ウェブサイトにアクセスし、データを送信し、有効なプラグインを使用する"
+msgstr ""
+
+msgid "ウルトラ"
+msgstr ""
+
+msgid "エクスポートできません: {}"
+msgstr ""
+
+msgid "エディターで開く"
+msgstr ""
+
+msgid "エラー"
+msgstr ""
+
+msgid "エラー: {}"
+msgstr ""
+
+msgid "エラー: {}\n"
+msgstr ""
+
+msgid "エラー: {}\n「{}」は InoCode で動作が確認されていません（必要な公式バージョン {}）。"
+msgstr ""
+
+msgid "エラーで止まりました"
+msgstr ""
+
+msgid "エージェント"
+msgstr ""
+
+msgid "オフ"
+msgstr ""
+
+msgid "オフにしたもの"
+msgstr ""
+
+msgid "オフにしたコネクターは inocode だけで使いません。公式アプリとアカウントの設定は変わりません。"
+msgstr ""
+
+msgid "オン"
+msgstr ""
+
+msgid "オンのとき、AI が実行するコマンドは、プロジェクトのフォルダーと一時フォルダーにだけ書き込めます。"
+msgstr ""
+
+msgid "カスタム"
+msgstr ""
+
+msgid "カスタム（config.toml）"
+msgstr ""
+
+msgid "キャッシュ"
+msgstr ""
+
+msgid "キャッシュ {}%"
+msgstr ""
+
+msgid "キャンセル"
+msgstr ""
+
+msgid "キャンセルする"
+msgstr ""
+
+msgid "キャンセル済み"
+msgstr ""
+
+msgid "キューに追加"
+msgstr ""
+
+msgid "キューに追加できるのはテキストのみです"
+msgstr ""
+
+msgid "キューの項目"
+msgstr ""
+
+msgid "キューを更新できません: {}"
+msgstr ""
+
+msgid "キーを押してください…"
+msgstr ""
+
+msgid "キーボードショートカット"
+msgstr ""
+
+msgid "キー割り当て"
+msgstr ""
+
+msgid "クリップボードに画像がありません"
+msgstr ""
+
+msgid "クリップボードの画像を貼り付け"
+msgstr ""
+
+msgid "クールダウンの既定値(秒)"
+msgstr ""
+
+msgid "クールダウンの既定値には整数(秒)を入力してください"
+msgstr ""
+
+msgid "クールダウンの既定値は 0 以上で入力してください"
+msgstr ""
+
+msgid "クールダウン中"
+msgstr ""
+
+msgid "コネクター"
+msgstr ""
+
+msgid "コネクターを切り替えられませんでした: {}"
+msgstr ""
+
+msgid "コネクターを読み込めませんでした: {}"
+msgstr ""
+
+msgid "コピー"
+msgstr ""
+
+msgid "コピーしました"
+msgstr ""
+
+msgid "コピーできませんでした"
+msgstr ""
+
+msgid "コピーできませんでした: {}"
+msgstr ""
+
+msgid "コマンド"
+msgstr ""
+
+msgid "コマンドが失敗しました"
+msgstr ""
+
+msgid "コマンドの実行、ソフトウェアのインストール、システム設定の変更"
+msgstr ""
+
+msgid "コマンドの実行を許可しますか？"
+msgstr ""
+
+msgid "コマンドをサンドボックスの中で実行する"
+msgstr ""
+
+msgid "コマンドパレット"
+msgstr ""
+
+msgid "コマンドパレットを開く"
+msgstr ""
+
+msgid "コミット"
+msgstr ""
+
+msgid "コミットしました"
+msgstr ""
+
+msgid "コミットのメッセージを入力してください"
+msgstr ""
+
+msgid "コメントをチャットに送る"
+msgstr ""
+
+msgid "コンテキスト"
+msgstr ""
+
+msgid "コンテキストを圧縮しました"
+msgstr ""
+
+msgid "コーディング"
+msgstr ""
+
+msgid "コードの実行に失敗しました"
+msgstr ""
+
+msgid "コードを実行しています…"
+msgstr ""
+
+msgid "コードを実行しました"
+msgstr ""
+
+msgid "コードを貼り付けてログイン"
+msgstr ""
+
+msgid "サイドバーの表示切り替え"
+msgstr ""
+
+msgid "サイバー検証"
+msgstr ""
+
+msgid "サインインしたアカウントのコネクターはありません"
+msgstr ""
+
+msgid "サブエージェント {} {}"
+msgstr ""
+
+msgid "サブエージェントの一覧"
+msgstr ""
+
+msgid "サブエージェントへメッセージを送信"
+msgstr ""
+
+msgid "サブエージェントを中断"
+msgstr ""
+
+msgid "サブエージェントを再開"
+msgstr ""
+
+msgid "サブエージェントを終了"
+msgstr ""
+
+msgid "サブエージェントを起動"
+msgstr ""
+
+msgid "サブスクの枠ではなく、利用クレジットから請求されます"
+msgstr ""
+
+msgid "サブスクリプション"
+msgstr ""
+
+msgid "サブスク内"
+msgstr ""
+
+msgid "サンドボックス"
+msgstr ""
+
+msgid "サーバー"
+msgstr ""
+
+msgid "サーバーから不正なフレームを受信しました"
+msgstr ""
+
+msgid "サーバーから応答がありません"
+msgstr ""
+
+msgid "サーバーから認証の応答がありません"
+msgstr ""
+
+msgid "サーバーが、この機能({})にまだ対応していません"
+msgstr ""
+
+msgid "サーバーがエラーを返しました"
+msgstr ""
+
+msgid "サーバーが対応していません。inocode.exe を新しいビルドに更新してください"
+msgstr ""
+
+msgid "サーバーが起動しませんでした: {}"
+msgstr ""
+
+msgid "サーバーとの接続"
+msgstr ""
+
+msgid "サーバーとの接続が切れました"
+msgstr ""
+
+msgid "サーバーに接続できません"
+msgstr ""
+
+msgid "サーバーの出力を読み取れません"
+msgstr ""
+
+msgid "サーバーの記録"
+msgstr ""
+
+msgid "サーバーの認証に失敗しました: {}"
+msgstr ""
+
+msgid "サーバーの起動が時間内に終わりませんでした"
+msgstr ""
+
+msgid "サーバーを追加する"
+msgstr ""
+
+msgid "システム"
+msgstr ""
+
+msgid "システムの言語に合わせる"
+msgstr ""
+
+msgid "ショッピング"
+msgstr ""
+
+msgid "ジョブ"
+msgstr ""
+
+msgid "スキップ"
+msgstr ""
+
+msgid "スキル"
+msgstr ""
+
+msgid "スキルの中の実行できるファイル"
+msgstr ""
+
+msgid "ステージ"
+msgstr ""
+
+msgid "ステージした変更がありません"
+msgstr ""
+
+msgid "ステージしました"
+msgstr ""
+
+msgid "ステージングを解除しました"
+msgstr ""
+
+msgid "ステージング解除"
+msgstr ""
+
+msgid "ストリーミング可能な HTTP"
+msgstr ""
+
+msgid "スラッシュコマンド"
+msgstr ""
+
+msgid "スレッド"
+msgstr ""
+
+msgid "スレッド ID を読み取れません: {}"
+msgstr ""
+
+msgid "スレッドがまだ開始されていません"
+msgstr ""
+
+msgid "スレッドが開かれていません"
+msgstr ""
+
+msgid "スレッドを始められません: {}"
+msgstr ""
+
+msgid "スレッドを開けません: {}"
+msgstr ""
+
+msgid "スレッド別"
+msgstr ""
+
+msgid "セッション"
+msgstr ""
+
+msgid "セッションの状態"
+msgstr ""
+
+msgid "セッションはありません"
+msgstr ""
+
+msgid "セッションをアーカイブしますか？"
+msgstr ""
+
+msgid "セッションを削除しますか？"
+msgstr ""
+
+msgid "セッションを検索、または開始…"
+msgstr ""
+
+msgid "セットアップを再試行"
+msgstr ""
+
+msgid "ソース(Git のリポジトリかフォルダー)"
+msgstr ""
+
+msgid "ソースを入力してください"
+msgstr ""
+
+msgid "タイトル"
+msgstr ""
+
+msgid "タイトルを入力してください"
+msgstr ""
+
+msgid "タグ"
+msgstr ""
+
+msgid "ターミナル"
+msgstr ""
+
+msgid "ターミナル {}"
+msgstr ""
+
+msgid "ターミナルコマンド"
+msgstr ""
+
+msgid "ターンが終わりました（未読）"
+msgstr ""
+
+msgid "ダーク"
+msgstr ""
+
+msgid "チェックリスト"
+msgstr ""
+
+msgid "チェックリストの項目"
+msgstr ""
+
+msgid "チャット"
+msgstr ""
+
+msgid "チーム"
+msgstr ""
+
+msgid "チームの見積もり"
+msgstr ""
+
+msgid "ツール {} 個"
+msgstr ""
+
+msgid "ツール {}/{}{}"
+msgstr ""
+
+msgid "ツール {}{}"
+msgstr ""
+
+msgid "ツールを取得できませんでした"
+msgstr ""
+
+msgid "テーマ"
+msgstr ""
+
+msgid "デバイスコードでログイン"
+msgstr ""
+
+msgid "データベースの控え"
+msgstr ""
+
+msgid "データ不足"
+msgstr ""
+
+msgid "トークン数を入力してください"
+msgstr ""
+
+msgid "ドラフト PR"
+msgstr ""
+
+msgid "ネットワーク: {} {}"
+msgstr ""
+
+msgid "ネットワーク: 許可"
+msgstr ""
+
+msgid "バイナリファイルです"
+msgstr ""
+
+msgid "バックグラウンドのターミナルをすべて停止"
+msgstr ""
+
+msgid "バックグラウンドタスク"
+msgstr ""
+
+msgid "バックグラウンドタスクの通知"
+msgstr ""
+
+msgid "バージョン"
+msgstr ""
+
+msgid "バージョン情報"
+msgstr ""
+
+msgid "パーシステント"
+msgstr ""
+
+msgid "パーソナライズ"
+msgstr ""
+
+msgid "ピン留め"
+msgstr ""
+
+msgid "ピン留めを解除"
+msgstr ""
+
+msgid "ファイル"
+msgstr ""
+
+msgid "ファイルが見つかりません: {}"
+msgstr ""
+
+msgid "ファイルとフォルダー"
+msgstr ""
+
+msgid "ファイルの変更を許可しますか？"
+msgstr ""
+
+msgid "ファイルまたは写真を追加"
+msgstr ""
+
+msgid "ファイルを @ で指定する"
+msgstr ""
+
+msgid "ファイルを検索"
+msgstr ""
+
+msgid "ファイルを開く"
+msgstr ""
+
+msgid "ファイル変更"
+msgstr ""
+
+msgid "フォルダー"
+msgstr ""
+
+msgid "フォルダーを追加…"
+msgstr ""
+
+msgid "フォルダーを開く"
+msgstr ""
+
+msgid "フォローアップの動作"
+msgstr ""
+
+msgid "フック"
+msgstr ""
+
+msgid "フックの通知"
+msgstr ""
+
+msgid "フックはありません"
+msgstr ""
+
+msgid "フラット"
+msgstr ""
+
+msgid "フルアクセス"
+msgstr ""
+
+msgid "フルアクセスをオンにしますか？"
+msgstr ""
+
+msgid "ブラウザー"
+msgstr ""
+
+msgid "ブラウザーでログインし、表示されたコードを貼り付けてください"
+msgstr ""
+
+msgid "ブラウザーでログインしてください"
+msgstr ""
+
+msgid "ブラウザーで待機中…"
+msgstr ""
+
+msgid "ブラウザーの承認を待っています…"
+msgstr ""
+
+msgid "ブラウザーを自動で開かない"
+msgstr ""
+
+msgid "ブランチ"
+msgstr ""
+
+msgid "ブランチ: {}"
+msgstr ""
+
+msgid "ブランチがありません"
+msgstr ""
+
+msgid "ブランチの名前に使えない文字があります"
+msgstr ""
+
+msgid "ブランチを作成しました"
+msgstr ""
+
+msgid "ブランチを切り替えました"
+msgstr ""
+
+msgid "ブロック"
+msgstr ""
+
+msgid "ブロックしました"
+msgstr ""
+
+msgid "ブロック中"
+msgstr ""
+
+msgid "プッシュ"
+msgstr ""
+
+msgid "プッシュしています"
+msgstr ""
+
+msgid "プッシュしました: {}"
+msgstr ""
+
+msgid "プラグイン"
+msgstr ""
+
+msgid "プラグインのバッファの形が読めません"
+msgstr ""
+
+msgid "プラグインの共有メモリ {} を読めません"
+msgstr ""
+
+msgid "プラグインの共有メモリ {} を開けません"
+msgstr ""
+
+msgid "プラグインの画面が閉じました"
+msgstr ""
+
+msgid "プラグインの設定"
+msgstr ""
+
+msgid "プラグインをアンインストールできませんでした"
+msgstr ""
+
+msgid "プラグインをインストールできませんでした"
+msgstr ""
+
+msgid "プラグインを取ってこられませんでした"
+msgstr ""
+
+msgid "プラグインを更新できませんでした"
+msgstr ""
+
+msgid "プラン"
+msgstr ""
+
+msgid "プランモード: オフ(実行します)"
+msgstr ""
+
+msgid "プランモード: オン"
+msgstr ""
+
+msgid "プランモードの切り替え(続けて指示も書ける)"
+msgstr ""
+
+msgid "プルリクエストで送る"
+msgstr ""
+
+msgid "プルリクエストを作っています…"
+msgstr ""
+
+msgid "プルリクエストを作りました: {}"
+msgstr ""
+
+msgid "プルリクエストを作れませんでした: {}"
+msgstr ""
+
+msgid "プロジェクトが見つかりません"
+msgstr ""
+
+msgid "プロジェクトを選択"
+msgstr ""
+
+msgid "プロジェクト別"
+msgstr ""
+
+msgid "プロセスは終了しました (コード {})"
+msgstr ""
+
+msgid "プロバイダ"
+msgstr ""
+
+msgid "プロバイダー"
+msgstr ""
+
+msgid "プロバイダーにログインすると、そのモデルから選べます。"
+msgstr ""
+
+msgid "プロバイダーを保存しました"
+msgstr ""
+
+msgid "プロバイダーを削除しました"
+msgstr ""
+
+msgid "プロバイダーを検索"
+msgstr ""
+
+msgid "プロバイダーを編集"
+msgstr ""
+
+msgid "プロバイダーを追加"
+msgstr ""
+
+msgid "プロバイダーを追加しました"
+msgstr ""
+
+msgid "ヘルプ"
+msgstr ""
+
+msgid "ベース URL(OpenAI 互換のエンドポイント)"
+msgstr ""
+
+msgid "ページ"
+msgstr ""
+
+msgid "ページを登録しました"
+msgstr ""
+
+msgid "ページを開いて続けてください"
+msgstr ""
+
+msgid "ページを開きました"
+msgstr ""
+
+msgid "ページ内を検索しました"
+msgstr ""
+
+msgid "ホストが確認した事実"
+msgstr ""
+
+msgid "マインドマップ"
+msgstr ""
+
+msgid "マックス"
+msgstr ""
+
+msgid "マーケットプレース"
+msgstr ""
+
+msgid "マーケットプレースを更新できませんでした"
+msgstr ""
+
+msgid "マーケットプレースを追加できませんでした"
+msgstr ""
+
+msgid "メイン"
+msgstr ""
+
+msgid "メイン担当への依頼: {}"
+msgstr ""
+
+msgid "メッセージ"
+msgstr ""
+
+msgid "メッセージが見つかりません"
+msgstr ""
+
+msgid "メッセージをコピー"
+msgstr ""
+
+msgid "メディア"
+msgstr ""
+
+msgid "メモ"
+msgstr ""
+
+msgid "メモはありません"
+msgstr ""
+
+msgid "メモリ"
+msgstr ""
+
+msgid "メモリと指示"
+msgstr ""
+
+msgid "メンバー"
+msgstr ""
+
+msgid "メンバーを追加"
+msgstr ""
+
+msgid "メンバーを追加しました"
+msgstr ""
+
+msgid "メールアドレス"
+msgstr ""
+
+msgid "モデル"
+msgstr ""
+
+msgid "モデル: "
+msgstr ""
+
+msgid "モデル: {}"
+msgstr ""
+
+msgid "モデルが見つかりません"
+msgstr ""
+
+msgid "モデルの一覧をまだ読めていません"
+msgstr ""
+
+msgid "モデルの一覧を読み込めていません"
+msgstr ""
+
+msgid "モデルの報告"
+msgstr ""
+
+msgid "モデルの探索"
+msgstr ""
+
+msgid "モデルの設定を変更できません: {}"
+msgstr ""
+
+msgid "モデルを再読み込み"
+msgstr ""
+
+msgid "モデルを再読み込みしています…"
+msgstr ""
+
+msgid "モデルを再読み込みしました({} 件)"
+msgstr ""
+
+msgid "モデルを再読み込みできませんでした: {}"
+msgstr ""
+
+msgid "モデルを検索"
+msgstr ""
+
+msgid "モデルを比較"
+msgstr ""
+
+msgid "モデルを読み込み中…"
+msgstr ""
+
+msgid "モデルを選ぶ"
+msgstr ""
+
+msgid "モデルを選んでください"
+msgstr ""
+
+msgid "モデルを選択"
+msgstr ""
+
+msgid "モデルメニューを開く"
+msgstr ""
+
+msgid "モデル一覧の取得がタイムアウトしました"
+msgstr ""
+
+msgid "モデル別"
+msgstr ""
+
+msgid "ライセンス"
+msgstr ""
+
+msgid "ライト"
+msgstr ""
+
+msgid "ライト、ダーク、またはシステムの設定に合わせます。"
+msgstr ""
+
+msgid "リダイレクトの URL またはコードを貼り付けてください。"
+msgstr ""
+
+msgid "リンク"
+msgstr ""
+
+msgid "リンクをコピー"
+msgstr ""
+
+msgid "リンクをコピーしました"
+msgstr ""
+
+msgid "レビュー"
+msgstr ""
+
+msgid "レビューの結果"
+msgstr ""
+
+msgid "レビューを依頼"
+msgstr ""
+
+msgid "レビューを開始しました"
+msgstr ""
+
+msgid "ログアウト"
+msgstr ""
+
+msgid "ログアウトしますか？"
+msgstr ""
+
+msgid "ログイン"
+msgstr ""
+
+msgid "ログインが必要"
+msgstr ""
+
+msgid "ログインが必要です。再ログインしてください"
+msgstr ""
+
+msgid "ログインしました"
+msgstr ""
+
+msgid "ログインできませんでした"
+msgstr ""
+
+msgid "ログインできませんでした: {}"
+msgstr ""
+
+msgid "ログインできませんでした: ポート {} が使われています。コードを貼り付けてログインしてください"
+msgstr ""
+
+msgid "ログインできませんでした: ポートが使われています。コードを貼り付けてログインしてください"
+msgstr ""
+
+msgid "ログインできませんでした: ログインの確認が一致しませんでした。もう一度試してください"
+msgstr ""
+
+msgid "ログインに失敗しました: {}"
+msgstr ""
+
+msgid "ログインのコード"
+msgstr ""
+
+msgid "ログインをキャンセル"
+msgstr ""
+
+msgid "ログインを開始しています…"
+msgstr ""
+
+msgid "ローカル"
+msgstr ""
+
+msgid "ローカルで作業"
+msgstr ""
+
+msgid "ワークスペースを信頼"
+msgstr ""
+
+msgid "ワークツリー"
+msgstr ""
+
+msgid "ワークツリー「{}」を削除します。コミットしていない変更がある場合、git は削除を拒否します。"
+msgstr ""
+
+msgid "ワークツリーを作成しました: {}"
+msgstr ""
+
+msgid "ワークツリーを削除しました: {}"
+msgstr ""
+
+msgid "一時停止"
+msgstr ""
+
+msgid "一時停止: {}"
+msgstr ""
+
+msgid "一時停止する"
+msgstr ""
+
+msgid "一時停止中"
+msgstr ""
+
+msgid "一致するセッションはありません"
+msgstr ""
+
+msgid "一般"
+msgstr ""
+
+msgid "一覧にないプロバイダーを追加"
+msgstr ""
+
+msgid "一部を満たした"
+msgstr ""
+
+msgid "上から順に使います。"
+msgstr ""
+
+msgid "上のアカウントの使用量が、この値を超える前に、次のアカウントへ切り替えます。"
+msgstr ""
+
+msgid "上へ"
+msgstr ""
+
+msgid "上限に達したため"
+msgstr ""
+
+msgid "上限に達しています"
+msgstr ""
+
+msgid "上限に達しました"
+msgstr ""
+
+msgid "下へ"
+msgstr ""
+
+msgid "下書き"
+msgstr ""
+
+msgid "不明"
+msgstr ""
+
+msgid "両方"
+msgstr ""
+
+msgid "並び: {}"
+msgstr ""
+
+msgid "並べ替え"
+msgstr ""
+
+msgid "並べ替える"
+msgstr ""
+
+msgid "中"
+msgstr ""
+
+msgid "中断しました"
+msgstr ""
+
+msgid "予算に達した"
+msgstr ""
+
+msgid "事実"
+msgstr ""
+
+msgid "事実を記録しました"
+msgstr ""
+
+msgid "二人とも続けて「これ以上話しても合意しない」と言いました。メイン担当が二人の設計から選ぶか、あなたに聞きます。"
+msgstr ""
+
+msgid "今すぐ使う"
+msgstr ""
+
+msgid "今すぐ反映"
+msgstr ""
+
+msgid "今すぐ探索"
+msgstr ""
+
+msgid "今すぐ送る"
+msgstr ""
+
+msgid "今のモデル: {}"
+msgstr ""
+
+msgid "今の思考量: {}"
+msgstr ""
+
+msgid "今は使えません"
+msgstr ""
+
+msgid "他のデバイスでの使用 5時間枠 +{} · 週枠 +{}"
+msgstr ""
+
+msgid "付与された"
+msgstr ""
+
+msgid "代わりに承認"
+msgstr ""
+
+msgid "以降 {} 行を省略"
+msgstr ""
+
+msgid "会話と記録のデータベースを、選んだファイルに写します。"
+msgstr ""
+
+msgid "会話のモデルと同じ"
+msgstr ""
+
+msgid "会話の圧縮"
+msgstr ""
+
+msgid "会話を Markdown ファイルにエクスポート"
+msgstr ""
+
+msgid "会話をエクスポート"
+msgstr ""
+
+msgid "会話を圧縮するときの要約を書きます。"
+msgstr ""
+
+msgid "会話を止めずに聞けます。ここでの問答は会話に入りません。"
+msgstr ""
+
+msgid "会話を要約しています…"
+msgstr ""
+
+msgid "会話を要約しました"
+msgstr ""
+
+msgid "会話を開いてから聞いてください。横の質問は、開いている会話の内容をもとに答えます。"
+msgstr ""
+
+msgid "会話を開くと、そのプロジェクトの AGENTS.md を編集できます"
+msgstr ""
+
+msgid "低"
+msgstr ""
+
+msgid "何も訳されませんでした。"
+msgstr ""
+
+msgid "作り直す"
+msgstr ""
+
+msgid "作成"
+msgstr ""
+
+msgid "作成順"
+msgstr ""
+
+msgid "作業"
+msgstr ""
+
+msgid "作業が止まって見えるときに助言します。"
+msgstr ""
+
+msgid "作業しています…"
+msgstr ""
+
+msgid "作業フォルダー"
+msgstr ""
+
+msgid "作業フォルダー: {}"
+msgstr ""
+
+msgid "作業フォルダーがありません"
+msgstr ""
+
+msgid "作業フォルダーはまだありません"
+msgstr ""
+
+msgid "作業フォルダーをコピー"
+msgstr ""
+
+msgid "作業フォルダーを変更"
+msgstr ""
+
+msgid "作業フォルダーを表示"
+msgstr ""
+
+msgid "作業フォルダーを選択"
+msgstr ""
+
+msgid "作業中"
+msgstr ""
+
+msgid "使い方: /speed fast または /speed standard"
+msgstr ""
+
+msgid "使えませんでした"
+msgstr ""
+
+msgid "使った(このアプリから)"
+msgstr ""
+
+msgid "使っているページ"
+msgstr ""
+
+msgid "使っている部品"
+msgstr ""
+
+msgid "使われた(ほかで)"
+msgstr ""
+
+msgid "使用 {} / {} トークン"
+msgstr ""
+
+msgid "使用 {} トークン"
+msgstr ""
+
+msgid "使用できます"
+msgstr ""
+
+msgid "使用中"
+msgstr ""
+
+msgid "使用率"
+msgstr ""
+
+msgid "使用量"
+msgstr ""
+
+msgid "使用量がしきい値に近づいたため"
+msgstr ""
+
+msgid "使用量が超える前に次のアカウントへ"
+msgstr ""
+
+msgid "使用量の上限"
+msgstr ""
+
+msgid "使用量の情報がありません"
+msgstr ""
+
+msgid "使用量をリセットしました"
+msgstr ""
+
+msgid "使用量をリセットできませんでした: {}"
+msgstr ""
+
+msgid "使用量を更新"
+msgstr ""
+
+msgid "依頼: {}"
+msgstr ""
+
+msgid "依頼への回答"
+msgstr ""
+
+msgid "保存"
+msgstr ""
+
+msgid "保存されているメモリを消去します。この操作は元に戻せません。"
+msgstr ""
+
+msgid "保存できませんでした: {}"
+msgstr ""
+
+msgid "信頼する"
+msgstr ""
+
+msgid "修正案"
+msgstr ""
+
+msgid "値を入れて Enter"
+msgstr ""
+
+msgid "停止中"
+msgstr ""
+
+msgid "停止中(/compact で再開)"
+msgstr ""
+
+msgid "停滞の検出"
+msgstr ""
+
+msgid "停滞の検出とアドバイザー"
+msgstr ""
+
+msgid "停滞を検出: {}"
+msgstr ""
+
+msgid "優先度"
+msgstr ""
+
+msgid "元に戻しました: {}"
+msgstr ""
+
+msgid "元に戻す"
+msgstr ""
+
+msgid "元のサイズに戻す"
+msgstr ""
+
+msgid "元のフォルダーは削除できません"
+msgstr ""
+
+msgid "元の言語"
+msgstr ""
+
+msgid "兄弟同士の直接メッセージ"
+msgstr ""
+
+msgid "先頭から"
+msgstr ""
+
+msgid "入っている版から変わったところ"
+msgstr ""
+
+msgid "入れる前に確かめてください"
+msgstr ""
+
+msgid "入力"
+msgstr ""
+
+msgid "入力 / 出力"
+msgstr ""
+
+msgid "入力 / 出力 ($/100万)"
+msgstr ""
+
+msgid "入力 {} · 出力 {}"
+msgstr ""
+
+msgid "入力トークン"
+msgstr ""
+
+msgid "全体の使用量"
+msgstr ""
+
+msgid "全文を開く"
+msgstr ""
+
+msgid "全画面表示"
+msgstr ""
+
+msgid "全画面表示を終了"
+msgstr ""
+
+msgid "全般"
+msgstr ""
+
+msgid "公式のページを開きます。追加したものはこの一覧に出ます。"
+msgstr ""
+
+msgid "公開"
+msgstr ""
+
+msgid "共通知識"
+msgstr ""
+
+msgid "内部通信の電報文"
+msgstr ""
+
+msgid "再ログイン"
+msgstr ""
+
+msgid "再接続"
+msgstr ""
+
+msgid "再接続します"
+msgstr ""
+
+msgid "再接続中 ({})…"
+msgstr ""
+
+msgid "再注入した禁止リスト"
+msgstr ""
+
+msgid "再添付したファイル"
+msgstr ""
+
+msgid "再添付のトークン上限"
+msgstr ""
+
+msgid "再添付のファイル数"
+msgstr ""
+
+msgid "再試行"
+msgstr ""
+
+msgid "再読み込み"
+msgstr ""
+
+msgid "再開する"
+msgstr ""
+
+msgid "写しています…"
+msgstr ""
+
+msgid "写せませんでした: {}"
+msgstr ""
+
+msgid "処理中…"
+msgstr ""
+
+msgid "処理中です"
+msgstr ""
+
+msgid "出典"
+msgstr ""
+
+msgid "出力"
+msgstr ""
+
+msgid "出力の詳細度"
+msgstr ""
+
+msgid "出力トークン"
+msgstr ""
+
+msgid "分割の所要時間(秒)"
+msgstr ""
+
+msgid "分析"
+msgstr ""
+
+msgid "分析中"
+msgstr ""
+
+msgid "分析中…"
+msgstr ""
+
+msgid "分析済み"
+msgstr ""
+
+msgid "初回応答 平均 {} 秒"
+msgstr ""
+
+msgid "初回応答 平均 {} 秒 · {}"
+msgstr ""
+
+msgid "判断"
+msgstr ""
+
+msgid "別の場所で更新されています。再読み込みしてください"
+msgstr ""
+
+msgid "別名"
+msgstr ""
+
+msgid "別名(任意)"
+msgstr ""
+
+msgid "別名と API キーを入力してください"
+msgstr ""
+
+msgid "別名を入力してください"
+msgstr ""
+
+msgid "別名を変更"
+msgstr ""
+
+msgid "利用できません"
+msgstr ""
+
+msgid "利用可能"
+msgstr ""
+
+msgid "利用可能なリセットはありません"
+msgstr ""
+
+msgid "利用枠の消費が増えます"
+msgstr ""
+
+msgid "利用枠の消費が速くなります"
+msgstr ""
+
+msgid "利用量リセット"
+msgstr ""
+
+msgid "利用量リセットの履歴"
+msgstr ""
+
+msgid "利用量リセットの情報を取得できていません"
+msgstr ""
+
+msgid "削除"
+msgstr ""
+
+msgid "削除する(ログイン情報も消えます)"
+msgstr ""
+
+msgid "削除する(設定から消えます)"
+msgstr ""
+
+msgid "前のターンが実行中のため、そのターンに追加されました"
+msgstr ""
+
+msgid "前の本文"
+msgstr ""
+
+msgid "動かすプログラム(サンドボックスの外)"
+msgstr ""
+
+msgid "却下"
+msgstr ""
+
+msgid "却下しています"
+msgstr ""
+
+msgid "却下しました"
+msgstr ""
+
+msgid "却下する"
+msgstr ""
+
+msgid "却下できませんでした: {}"
+msgstr ""
+
+msgid "原因"
+msgstr ""
+
+msgid "原文"
+msgstr ""
+
+msgid "原文 · 自分"
+msgstr ""
+
+msgid "原文 · 自分 · #{}"
+msgstr ""
+
+msgid "原文が見つかりません"
+msgstr ""
+
+msgid "原資料の本文に無い引用が {} 件あります"
+msgstr ""
+
+msgid "取ってくるプログラム"
+msgstr ""
+
+msgid "取り消しました"
+msgstr ""
+
+msgid "取り消す"
+msgstr ""
+
+msgid "取り消すまで"
+msgstr ""
+
+msgid "取得"
+msgstr ""
+
+msgid "取得できませんでした: {}"
+msgstr ""
+
+msgid "取得失敗"
+msgstr ""
+
+msgid "受信トレイ"
+msgstr ""
+
+msgid "受信トレイ  {}"
+msgstr ""
+
+msgid "右の作業域に出せる画面を持つプラグインが入っていないか、無効です"
+msgstr ""
+
+msgid "右パネルの表示切り替え"
+msgstr ""
+
+msgid "合意"
+msgstr ""
+
+msgid "合意: {}"
+msgstr ""
+
+msgid "合意した設計"
+msgstr ""
+
+msgid "合意せず終了"
+msgstr ""
+
+msgid "合意せず終了: {}"
+msgstr ""
+
+msgid "同じ失敗"
+msgstr ""
+
+msgid "同じ失敗の回数"
+msgstr ""
+
+msgid "同じ操作の回数"
+msgstr ""
+
+msgid "同じ操作の繰り返し"
+msgstr ""
+
+msgid "名前"
+msgstr ""
+
+msgid "名前、ベース URL、API キー(環境変数名か値)を入力してください"
+msgstr ""
+
+msgid "名前は英数字、ハイフン、アンダースコアで入力してください"
+msgstr ""
+
+msgid "名前を入れてください"
+msgstr ""
+
+msgid "名前を変更"
+msgstr ""
+
+msgid "回答"
+msgstr ""
+
+msgid "回答が出力の上限に達したため停止しました"
+msgstr ""
+
+msgid "回答が必要です"
+msgstr ""
+
+msgid "回答を送信できません: {}"
+msgstr ""
+
+msgid "回避・予防"
+msgstr ""
+
+msgid "圧縮"
+msgstr ""
+
+msgid "圧縮できません: {}"
+msgstr ""
+
+msgid "圧縮と退避"
+msgstr ""
+
+msgid "圧縮中…"
+msgstr ""
+
+msgid "基準のバージョン"
+msgstr ""
+
+msgid "変更"
+msgstr ""
+
+msgid "変更あり"
+msgstr ""
+
+msgid "変更しています…"
+msgstr ""
+
+msgid "変更できませんでした: {}"
+msgstr ""
+
+msgid "変更はありません"
+msgstr ""
+
+msgid "変更をレビューして問題を見つける(続けて指示も書ける)"
+msgstr ""
+
+msgid "変更を開く"
+msgstr ""
+
+msgid "外観"
+msgstr ""
+
+msgid "外部ファイルの編集やインターネットの利用について、常に確認を求めます"
+msgstr ""
+
+msgid "大きな出力のディスク退避"
+msgstr ""
+
+msgid "失敗"
+msgstr ""
+
+msgid "失敗しました"
+msgstr ""
+
+msgid "失敗の記録"
+msgstr ""
+
+msgid "失敗を記録しました"
+msgstr ""
+
+msgid "委任"
+msgstr ""
+
+msgid "守った"
+msgstr ""
+
+msgid "安い順"
+msgstr ""
+
+msgid "安全でない可能性があると検出された操作についてのみ確認を求めます"
+msgstr ""
+
+msgid "完了"
+msgstr ""
+
+msgid "完了のイベント通知"
+msgstr ""
+
+msgid "実測"
+msgstr ""
+
+msgid "実行"
+msgstr ""
+
+msgid "実行: {}{}{}"
+msgstr ""
+
+msgid "実行したこと"
+msgstr ""
+
+msgid "実行しました"
+msgstr ""
+
+msgid "実行できませんでした: {}"
+msgstr ""
+
+msgid "実行中"
+msgstr ""
+
+msgid "実行中に送ったメッセージを、キューに追加するか、すぐ反映するか。"
+msgstr ""
+
+msgid "実行中のエージェントはいません"
+msgstr ""
+
+msgid "実行中のターンがありません"
+msgstr ""
+
+msgid "実行中は使えません"
+msgstr ""
+
+msgid "対応しない"
+msgstr ""
+
+msgid "対応中"
+msgstr ""
+
+msgid "対応待ち"
+msgstr ""
+
+msgid "対応待ちの項目はありません"
+msgstr ""
+
+msgid "対応済み"
+msgstr ""
+
+msgid "対象のターンが見つかりません"
+msgstr ""
+
+msgid "対象の枠"
+msgstr ""
+
+msgid "対象フォルダー: {}"
+msgstr ""
+
+msgid "履歴のインポート"
+msgstr ""
+
+msgid "履歴を取得できませんでした: {}"
+msgstr ""
+
+msgid "常に許可"
+msgstr ""
+
+msgid "常時表示の禁止リスト"
+msgstr ""
+
+msgid "引き継ぎ"
+msgstr ""
+
+msgid "引数"
+msgstr ""
+
+msgid "引数: {}"
+msgstr ""
+
+msgid "引数: {}\n"
+msgstr ""
+
+msgid "引用"
+msgstr ""
+
+msgid "役割"
+msgstr ""
+
+msgid "役割ごとのモデル"
+msgstr ""
+
+msgid "往復"
+msgstr ""
+
+msgid "往復の長さ"
+msgstr ""
+
+msgid "待機"
+msgstr ""
+
+msgid "待機が完了 ({} 件完了)"
+msgstr ""
+
+msgid "待機中"
+msgstr ""
+
+msgid "待機中 ({} 件実行中)"
+msgstr ""
+
+msgid "応答の長さの目安(Responses API の text.verbosity)。"
+msgstr ""
+
+msgid "思考しています…"
+msgstr ""
+
+msgid "思考しました"
+msgstr ""
+
+msgid "思考量: {}"
+msgstr ""
+
+msgid "思考量を選ぶ"
+msgstr ""
+
+msgid "戻す位置"
+msgstr ""
+
+msgid "戻る"
+msgstr ""
+
+msgid "所有者"
+msgstr ""
+
+msgid "手動"
+msgstr ""
+
+msgid "手動の切り替え"
+msgstr ""
+
+msgid "手動順"
+msgstr ""
+
+msgid "手順"
+msgstr ""
+
+msgid "承認"
+msgstr ""
+
+msgid "承認か答えを待っています"
+msgstr ""
+
+msgid "承認が必要です"
+msgstr ""
+
+msgid "承認してインストール"
+msgstr ""
+
+msgid "承認する"
+msgstr ""
+
+msgid "承認できませんでした: {}"
+msgstr ""
+
+msgid "承認できる拒否はありません"
+msgstr ""
+
+msgid "承認の審査"
+msgstr ""
+
+msgid "承認を依頼"
+msgstr ""
+
+msgid "承認を待っています"
+msgstr ""
+
+msgid "承認を求める"
+msgstr ""
+
+msgid "承認待ち"
+msgstr ""
+
+msgid "承諾"
+msgstr ""
+
+msgid "折りたたむ"
+msgstr ""
+
+msgid "抽出"
+msgstr ""
+
+msgid "抽出しました: 失敗の教訓 {} 件、ルール {} 件、うまくいった手順 {} 件、プロジェクトの概要 {} 件。候補として残し、確かめるまで使われません。"
+msgstr ""
+
+msgid "抽出しました。残すものはありませんでした。"
+msgstr ""
+
+msgid "抽出する"
+msgstr ""
+
+msgid "抽出できませんでした: {}。次にこのセッションを開いたときに、もう一度尋ねます。"
+msgstr ""
+
+msgid "担当"
+msgstr ""
+
+msgid "拒否"
+msgstr ""
+
+msgid "拒否された"
+msgstr ""
+
+msgid "拒否された操作を承認しました"
+msgstr ""
+
+msgid "探索"
+msgstr ""
+
+msgid "探索の上限"
+msgstr ""
+
+msgid "探索中…"
+msgstr ""
+
+msgid "接続が閉じられました"
+msgstr ""
+
+msgid "接続されたコネクターはありません"
+msgstr ""
+
+msgid "接続中…"
+msgstr ""
+
+msgid "接続中の MCP サーバーはありません"
+msgstr ""
+
+msgid "接続先"
+msgstr ""
+
+msgid "接続済み"
+msgstr ""
+
+msgid "控えを取る…"
+msgstr ""
+
+msgid "推論"
+msgstr ""
+
+msgid "推論の強さ"
+msgstr ""
+
+msgid "推論の強さの段階はありません"
+msgstr ""
+
+msgid "推論の概要"
+msgstr ""
+
+msgid "推論の要約の詳細度(Responses API の reasoning.summary)。"
+msgstr ""
+
+msgid "提供元: {}"
+msgstr ""
+
+msgid "撤回"
+msgstr ""
+
+msgid "操作に失敗しました: {}"
+msgstr ""
+
+msgid "操作のガード"
+msgstr ""
+
+msgid "改行"
+msgstr ""
+
+msgid "教訓"
+msgstr ""
+
+msgid "数を入れてください"
+msgstr ""
+
+msgid "整数を入れてください"
+msgstr ""
+
+msgid "文書の検証"
+msgstr ""
+
+msgid "文書を根拠と照合しました"
+msgstr ""
+
+msgid "文脈長"
+msgstr ""
+
+msgid "料金"
+msgstr ""
+
+msgid "新しいセッション"
+msgstr ""
+
+msgid "新しいタブ"
+msgstr ""
+
+msgid "新しいチャット"
+msgstr ""
+
+msgid "新しいチャットで始める"
+msgstr ""
+
+msgid "新しいブランチを作成して切り替え"
+msgstr ""
+
+msgid "新しいワークツリーを作成"
+msgstr ""
+
+msgid "新しい値で置き換える"
+msgstr ""
+
+msgid "新しい版"
+msgstr ""
+
+msgid "新しい版 {} があります。"
+msgstr ""
+
+msgid "新しい版 {} があります（設定 › このアプリについて）"
+msgstr ""
+
+msgid "新規"
+msgstr ""
+
+msgid "新規セッション"
+msgstr ""
+
+msgid "新規セッションを開始"
+msgstr ""
+
+msgid "方針"
+msgstr ""
+
+msgid "既定"
+msgstr ""
+
+msgid "既定: {}"
+msgstr ""
+
+msgid "既定のプロバイダー"
+msgstr ""
+
+msgid "既定値に戻す"
+msgstr ""
+
+msgid "既定値に設定"
+msgstr ""
+
+msgid "既読にする"
+msgstr ""
+
+msgid "日ごとの推移(5時間枠の消費と速度)"
+msgstr ""
+
+msgid "旧規則(未移行)"
+msgstr ""
+
+msgid "時間ごとの推移"
+msgstr ""
+
+msgid "時間切れです。もう一度ログインしてください"
+msgstr ""
+
+msgid "時間帯ごとの速度(tok/s)"
+msgstr ""
+
+msgid "更新"
+msgstr ""
+
+msgid "更新順"
+msgstr ""
+
+msgid "書き込み:"
+msgstr ""
+
+msgid "書き込み: {}"
+msgstr ""
+
+msgid "書く"
+msgstr ""
+
+msgid "最初の案"
+msgstr ""
+
+msgid "最大化"
+msgstr ""
+
+msgid "最小"
+msgstr ""
+
+msgid "最小化"
+msgstr ""
+
+msgid "最後: {}"
+msgstr ""
+
+msgid "最後の回答をコピー"
+msgstr ""
+
+msgid "最後の探索"
+msgstr ""
+
+msgid "最新の版です。"
+msgstr ""
+
+msgid "最終結果"
+msgstr ""
+
+msgid "最近"
+msgstr ""
+
+msgid "最近の失敗の記録"
+msgstr ""
+
+msgid "有効"
+msgstr ""
+
+msgid "有効にする"
+msgstr ""
+
+msgid "有効期限 {}/{} {}:{}"
+msgstr ""
+
+msgid "期限が切れています"
+msgstr ""
+
+msgid "期限まで"
+msgstr ""
+
+msgid "期限切れ"
+msgstr ""
+
+msgid "未"
+msgstr ""
+
+msgid "未コミットの変更 (HEAD)"
+msgstr ""
+
+msgid "未ログイン"
+msgstr ""
+
+msgid "未了の項目 {} 件"
+msgstr ""
+
+msgid "未作成のリンク"
+msgstr ""
+
+msgid "未対応"
+msgstr ""
+
+msgid "未接続"
+msgstr ""
+
+msgid "未接続です"
+msgstr ""
+
+msgid "未接続のため送信できません"
+msgstr ""
+
+msgid "未着手"
+msgstr ""
+
+msgid "未設定"
+msgstr ""
+
+msgid "未読"
+msgstr ""
+
+msgid "未読にする"
+msgstr ""
+
+msgid "未起動"
+msgstr ""
+
+msgid "条件"
+msgstr ""
+
+msgid "条件に合うモデルはありません"
+msgstr ""
+
+msgid "枠"
+msgstr ""
+
+msgid "枠がリセットされた"
+msgstr ""
+
+msgid "根拠"
+msgstr ""
+
+msgid "根拠を {} 件記録しました"
+msgstr ""
+
+msgid "根拠を検索しました"
+msgstr ""
+
+msgid "根拠を記録しました"
+msgstr ""
+
+msgid "根拠データベース"
+msgstr ""
+
+msgid "検出"
+msgstr ""
+
+msgid "検出した作業"
+msgstr ""
+
+msgid "検出できませんでした: {}"
+msgstr ""
+
+msgid "検索"
+msgstr ""
+
+msgid "検索結果"
+msgstr ""
+
+msgid "極高"
+msgstr ""
+
+msgid "概要"
+msgstr ""
+
+msgid "概要への追記"
+msgstr ""
+
+msgid "構成"
+msgstr ""
+
+msgid "権限: {}"
+msgstr ""
+
+msgid "権限:ブラウザーを操り、ページを読む"
+msgstr ""
+
+msgid "権限:会話の全部と API キーを受け取る"
+msgstr ""
+
+msgid "権限:次の時点で止めたり口を出したりできる"
+msgstr ""
+
+msgid "権限:続けて動く仕事を走らせる"
+msgstr ""
+
+msgid "横から聞く"
+msgstr ""
+
+msgid "機能"
+msgstr ""
+
+msgid "次の作業"
+msgstr ""
+
+msgid "止まりました"
+msgstr ""
+
+msgid "止める"
+msgstr ""
+
+msgid "残り {}%"
+msgstr ""
+
+msgid "残高を読めませんでした"
+msgstr ""
+
+msgid "比較: {}"
+msgstr ""
+
+msgid "消す"
+msgstr ""
+
+msgid "混在"
+msgstr ""
+
+msgid "済"
+msgstr ""
+
+msgid "減らす"
+msgstr ""
+
+msgid "測定"
+msgstr ""
+
+msgid "測定の記録"
+msgstr ""
+
+msgid "満たした"
+msgstr ""
+
+msgid "満たしていない"
+msgstr ""
+
+msgid "無効"
+msgstr ""
+
+msgid "無効にする"
+msgstr ""
+
+msgid "無料"
+msgstr ""
+
+msgid "無料のみ"
+msgstr ""
+
+msgid "状態"
+msgstr ""
+
+msgid "状態 {}"
+msgstr ""
+
+msgid "状態を取得できません"
+msgstr ""
+
+msgid "理由"
+msgstr ""
+
+msgid "理由(モデルの主張): {}"
+msgstr ""
+
+msgid "理由: {}"
+msgstr ""
+
+msgid "理由（任意）"
+msgstr ""
+
+msgid "環境"
+msgstr ""
+
+msgid "環境変数"
+msgstr ""
+
+msgid "環境変数は KEY=VALUE の形で入力してください: {}"
+msgstr ""
+
+msgid "環境設定"
+msgstr ""
+
+msgid "画像のサイズが正しくありません"
+msgstr ""
+
+msgid "画像を保存できません: {}"
+msgstr ""
+
+msgid "画像を表示: {}"
+msgstr ""
+
+msgid "画像を貼り付けられません: {}"
+msgstr ""
+
+msgid "画面"
+msgstr ""
+
+msgid "画面を開いてから実行してください"
+msgstr ""
+
+msgid "番号を取得しています…"
+msgstr ""
+
+msgid "発動の記録"
+msgstr ""
+
+msgid "登録しました"
+msgstr ""
+
+msgid "目標"
+msgstr ""
+
+msgid "目標: {}"
+msgstr ""
+
+msgid "目標の変更リクエスト"
+msgstr ""
+
+msgid "目標の完了記録"
+msgstr ""
+
+msgid "目標の達成判定"
+msgstr ""
+
+msgid "目標はありません"
+msgstr ""
+
+msgid "目標を扱えませんでした: {}"
+msgstr ""
+
+msgid "目標を消しました"
+msgstr ""
+
+msgid "目標を達成したかを確かめます。"
+msgstr ""
+
+msgid "直近3日"
+msgstr ""
+
+msgid "直近の圧縮"
+msgstr ""
+
+msgid "直近の操作:\n"
+msgstr ""
+
+msgid "知識を検索"
+msgstr ""
+
+msgid "知識を検索しました"
+msgstr ""
+
+msgid "知識を読みました: {}"
+msgstr ""
+
+msgid "知識データベース"
+msgstr ""
+
+msgid "確かめています…"
+msgstr ""
+
+msgid "確かめられませんでした: {}"
+msgstr ""
+
+msgid "確かめる"
+msgstr ""
+
+msgid "確認"
+msgstr ""
+
+msgid "確認しています…"
+msgstr ""
+
+msgid "確認しました。完了を待っています…"
+msgstr ""
+
+msgid "確認日"
+msgstr ""
+
+msgid "禁止:"
+msgstr ""
+
+msgid "禁止事項"
+msgstr ""
+
+msgid "禁止事項を登録しました: {}"
+msgstr ""
+
+msgid "禁止事項を開く"
+msgstr ""
+
+msgid "種類"
+msgstr ""
+
+msgid "答えられませんでした: {}"
+msgstr ""
+
+msgid "管理対象"
+msgstr ""
+
+msgid "簡潔"
+msgstr ""
+
+msgid "約 {}"
+msgstr ""
+
+msgid "約 {} トークン"
+msgstr ""
+
+msgid "約 {} 万トークン"
+msgstr ""
+
+msgid "約 {} 分 {} 秒"
+msgstr ""
+
+msgid "約 {} 秒"
+msgstr ""
+
+msgid "約束"
+msgstr ""
+
+msgid "累計 {} トークン"
+msgstr ""
+
+msgid "終了"
+msgstr ""
+
+msgid "経過 {}"
+msgstr ""
+
+msgid "経過 {} · 入力 {} · 出力 {} · 停滞 {}"
+msgstr ""
+
+msgid "経過時間"
+msgstr ""
+
+msgid "結果"
+msgstr ""
+
+msgid "結果: {}\n"
+msgstr ""
+
+msgid "結果を確認できていません"
+msgstr ""
+
+msgid "統合の所要時間(秒)"
+msgstr ""
+
+msgid "統計"
+msgstr ""
+
+msgid "続けて動く仕事"
+msgstr ""
+
+msgid "続ける"
+msgstr ""
+
+msgid "続行"
+msgstr ""
+
+msgid "総合"
+msgstr ""
+
+msgid "総合順位"
+msgstr ""
+
+msgid "編集"
+msgstr ""
+
+msgid "緩和"
+msgstr ""
+
+msgid "緩和の履歴"
+msgstr ""
+
+msgid "緩和中"
+msgstr ""
+
+msgid "緩和中 · {}"
+msgstr ""
+
+msgid "署名: {}\n"
+msgstr ""
+
+msgid "翻訳に使うモデルを選んでください。"
+msgstr ""
+
+msgid "翻訳を作る"
+msgstr ""
+
+msgid "考え中…"
+msgstr ""
+
+msgid "聞き返し"
+msgstr ""
+
+msgid "自分"
+msgstr ""
+
+msgid "自動"
+msgstr ""
+
+msgid "自動で切り替える"
+msgstr ""
+
+msgid "自動の承認モードで、ツールの呼び出しを審査します。"
+msgstr ""
+
+msgid "自動圧縮"
+msgstr ""
+
+msgid "自動圧縮を止める連続失敗の回数"
+msgstr ""
+
+msgid "自動承認レビュー: 拒否されました(/approve で承認)"
+msgstr ""
+
+msgid "自動承認レビュー: 時間切れでした"
+msgstr ""
+
+msgid "自動承認レビューが拒否した操作を承認する"
+msgstr ""
+
+msgid "自動承認レビューが操作をブロックしました（/approve で許可できます）"
+msgstr ""
+
+msgid "自己申告"
+msgstr ""
+
+msgid "行き詰まり"
+msgstr ""
+
+msgid "行コメントを追加"
+msgstr ""
+
+msgid "表示"
+msgstr ""
+
+msgid "表示を減らす"
+msgstr ""
+
+msgid "複数"
+msgstr ""
+
+msgid "複数にする速度向上の閾値"
+msgstr ""
+
+msgid "要約"
+msgstr ""
+
+msgid "見積もり"
+msgstr ""
+
+msgid "見積もる"
+msgstr ""
+
+msgid "言語"
+msgstr ""
+
+msgid "言語の名前か言語コード（例: Deutsch、fr、Español）を入れて、翻訳に使うモデルを選びます。できた翻訳は ~/.inocode/locales に保存され、すぐに選べます。"
+msgstr ""
+
+msgid "言語を入れてください。"
+msgstr ""
+
+msgid "言語（例: Deutsch）"
+msgstr ""
+
+msgid "計画を更新"
+msgstr ""
+
+msgid "記録できなかったので、使われていない可能性があります。使用量を確認してください"
+msgstr ""
+
+msgid "記録はまだありません"
+msgstr ""
+
+msgid "記録を却下しました: {}"
+msgstr ""
+
+msgid "記録を検索"
+msgstr ""
+
+msgid "設定"
+msgstr ""
+
+msgid "設定の保存に失敗しました"
+msgstr ""
+
+msgid "設定を保存できませんでした: {}"
+msgstr ""
+
+msgid "設定を再読み込み"
+msgstr ""
+
+msgid "設定を変更できませんでした: {}"
+msgstr ""
+
+msgid "設定済み"
+msgstr ""
+
+msgid "設計: {}"
+msgstr ""
+
+msgid "許可"
+msgstr ""
+
+msgid "訳しています: {} / {} 件"
+msgstr ""
+
+msgid "訳せませんでした: {}"
+msgstr ""
+
+msgid "詳細"
+msgstr ""
+
+msgid "詳細を表示"
+msgstr ""
+
+msgid "詳細を隠す"
+msgstr ""
+
+msgid "認証"
+msgstr ""
+
+msgid "認証が必要"
+msgstr ""
+
+msgid "認証が必要です (401)"
+msgstr ""
+
+msgid "認証する"
+msgstr ""
+
+msgid "認証を開始できませんでした: {}"
+msgstr ""
+
+msgid "誤検知"
+msgstr ""
+
+msgid "誤検知として記録"
+msgstr ""
+
+msgid "読み取り:"
+msgstr ""
+
+msgid "読み取り: {}"
+msgstr ""
+
+msgid "読み込み"
+msgstr ""
+
+msgid "読み込み中…"
+msgstr ""
+
+msgid "読み込めませんでした"
+msgstr ""
+
+msgid "読む"
+msgstr ""
+
+msgid "読めません: {}"
+msgstr ""
+
+msgid "調査"
+msgstr ""
+
+msgid "警告"
+msgstr ""
+
+msgid "警告: {}"
+msgstr ""
+
+msgid "警告にする"
+msgstr ""
+
+msgid "議論"
+msgstr ""
+
+msgid "議論: {}"
+msgstr ""
+
+msgid "議論に届けられませんでした: {}"
+msgstr ""
+
+msgid "費用"
+msgstr ""
+
+msgid "貼り付けた画像"
+msgstr ""
+
+msgid "資料を検索"
+msgstr ""
+
+msgid "資料ページ"
+msgstr ""
+
+msgid "質問"
+msgstr ""
+
+msgid "起こさない"
+msgstr ""
+
+msgid "起こす"
+msgstr ""
+
+msgid "起動するプログラム"
+msgstr ""
+
+msgid "起動できませんでした"
+msgstr ""
+
+msgid "起動中"
+msgstr ""
+
+msgid "起動中のコマンドはありません"
+msgstr ""
+
+msgid "起動時"
+msgstr ""
+
+msgid "起動用コマンド"
+msgstr ""
+
+msgid "起動用コマンドを入力してください"
+msgstr ""
+
+msgid "辞退"
+msgstr ""
+
+msgid "返信"
+msgstr ""
+
+msgid "返信に追加しました (チャットで送信)"
+msgstr ""
+
+msgid "追加"
+msgstr ""
+
+msgid "追加しています…"
+msgstr ""
+
+msgid "追加する"
+msgstr ""
+
+msgid "追加できませんでした: {}"
+msgstr ""
+
+msgid "追加の権限 {}"
+msgstr ""
+
+msgid "追加の権限を許可しますか？"
+msgstr ""
+
+msgid "追記の案"
+msgstr ""
+
+msgid "退避した出力"
+msgstr ""
+
+msgid "退避した出力のプレビュー(バイト)"
+msgstr ""
+
+msgid "送る内容が大きすぎます"
+msgstr ""
+
+msgid "送信"
+msgstr ""
+
+msgid "送信できませんでした"
+msgstr ""
+
+msgid "送信できませんでした: {}"
+msgstr ""
+
+msgid "送信中"
+msgstr ""
+
+msgid "逐語:\n"
+msgstr ""
+
+msgid "通信できませんでした。もう一度お試しください"
+msgstr ""
+
+msgid "通信先"
+msgstr ""
+
+msgid "速さ"
+msgstr ""
+
+msgid "速度"
+msgstr ""
+
+msgid "速度: fast"
+msgstr ""
+
+msgid "速度: standard"
+msgstr ""
+
+msgid "速度の「実測」は、あなたが inocode でそのモデルを使ったときの中央値です。「公開」は OpenRouter で測られた値 (LLMBenchmark) で、実際の速度とずれることがあります。"
+msgstr ""
+
+msgid "速度を選ぶ(fast / standard)"
+msgstr ""
+
+msgid "速度向上"
+msgstr ""
+
+msgid "連携"
+msgstr ""
+
+msgid "連続失敗"
+msgstr ""
+
+msgid "週"
+msgstr ""
+
+msgid "週あたりの利用制限"
+msgstr ""
+
+msgid "週枠"
+msgstr ""
+
+msgid "週枠 ≤"
+msgstr ""
+
+msgid "進む"
+msgstr ""
+
+msgid "進捗なし"
+msgstr ""
+
+msgid "進捗のない操作の回数"
+msgstr ""
+
+msgid "進捗の確認"
+msgstr ""
+
+msgid "進行中"
+msgstr ""
+
+msgid "過去の Codex の履歴をインポート"
+msgstr ""
+
+msgid "遮断"
+msgstr ""
+
+msgid "選び方"
+msgstr ""
+
+msgid "選ぶ"
+msgstr ""
+
+msgid "選べる値: {}"
+msgstr ""
+
+msgid "選択"
+msgstr ""
+
+msgid "選択した {} 件をインポート"
+msgstr ""
+
+msgid "選択した {} 件を分析"
+msgstr ""
+
+msgid "選択範囲を引用"
+msgstr ""
+
+msgid "配布ページを開く"
+msgstr ""
+
+msgid "閉じる"
+msgstr ""
+
+msgid "開く"
+msgstr ""
+
+msgid "開けません: {}"
+msgstr ""
+
+msgid "開始中…"
+msgstr ""
+
+msgid "隠す"
+msgstr ""
+
+msgid "項目"
+msgstr ""
+
+msgid "順序"
+msgstr ""
+
+msgid "高"
+msgstr ""
+
+msgid "（名前のない会話）"
+msgstr ""

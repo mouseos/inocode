@@ -2,6 +2,7 @@
 name = "inocode-desktop"
 version = "0.1.0"
 edition = "2021"
+license-file = "../LICENSE"
 build = "build.rs"
 
 [dependencies]
@@ -12,6 +13,10 @@ rfd = { version = "0.15", default-features = false }
 arboard = { version = "3", default-features = false, features = ["image-data"] }
 png = "0.18"
 pulldown-cmark = { version = "0.13", default-features = false }
+# The screen's text in the chosen language: Slint asks this translator for every @tr() string.
+i-slint-core = { version = "=1.18.1", default-features = false, features = ["tr"] }
+tr = { version = "0.1", default-features = false }
+sys-locale = "0.3"
 
 # rfd needs one dialog backend on Linux and BSD.
 [target.'cfg(any(target_os = "linux", target_os = "freebsd", target_os = "dragonfly", target_os = "netbsd", target_os = "openbsd"))'.dependencies]
@@ -26,3 +31,7 @@ libc = "0.2"
 
 [build-dependencies]
 slint-build = "=1.18.1"
+
+# Builds the real window without a screen, to test what it shows (src/ui_tests.rs).
+[dev-dependencies]
+i-slint-backend-testing = "=1.18.1"

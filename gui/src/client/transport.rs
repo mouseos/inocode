@@ -60,7 +60,7 @@ impl Conn {
         match self {
             Conn::Ws(ws) => match ws.read() {
                 Ok(WsMessage::Text(t)) => Ok(Some(t.as_str().to_string())),
-                Ok(WsMessage::Close(_)) => Err("接続が閉じられました".into()),
+                Ok(WsMessage::Close(_)) => Err(crate::i18n::tr("接続が閉じられました")),
                 Ok(_) => Ok(None),
                 Err(tungstenite::Error::Io(e))
                     if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) =>
@@ -74,7 +74,7 @@ impl Conn {
                 Ok(Err(e)) => Err(e),
                 Err(mpsc::RecvTimeoutError::Timeout) => Ok(None),
                 Err(mpsc::RecvTimeoutError::Disconnected) => {
-                    Err("app-server が終了しました".into())
+                    Err(crate::i18n::tr("app-server が終了しました"))
                 }
             },
         }
@@ -84,13 +84,13 @@ impl Conn {
 pub(super) fn open_ws(url: &str) -> Result<Conn, String> {
     let request = url.into_client_request().map_err(|e| e.to_string())?;
     let uri = request.uri().clone();
-    let host = uri.host().ok_or("URL にホストがありません")?.to_string();
+    let host = uri.host().ok_or(crate::i18n::tr("URL にホストがありません"))?.to_string();
     let port = uri.port_u16().unwrap_or(80);
     let addr = (host.as_str(), port)
         .to_socket_addrs()
         .map_err(|e| e.to_string())?
         .next()
-        .ok_or("アドレスを解決できません")?;
+        .ok_or(crate::i18n::tr("アドレスを解決できません"))?;
     let stream =
         TcpStream::connect_timeout(&addr, Duration::from_secs(3)).map_err(|e| e.to_string())?;
     let _ = stream.set_nodelay(true);
@@ -144,8 +144,9 @@ fn find_binary(configured: &str, name: &str) -> Result<std::path::PathBuf, Strin
         return if p.is_file() {
             Ok(p)
         } else {
-            Err(format!(
-                "INOCODE_BIN が指すファイルが見つかりません: {configured}"
+            Err(crate::i18n::trf(
+                "INOCODE_BIN が指すファイルが見つかりません: {}",
+                &[&configured],
             ))
         };
     }
@@ -185,8 +186,9 @@ fn find_binary(configured: &str, name: &str) -> Result<std::path::PathBuf, Strin
             return Ok(p);
         }
     }
-    Err(format!(
-        "{name} が見つかりません。INOCODE_BIN を指定してください"
+    Err(crate::i18n::trf(
+        "{} が見つかりません。INOCODE_BIN を指定してください",
+        &[&name],
     ))
 }
 
@@ -249,7 +251,7 @@ pub fn probe_models(program: &str, version: &str) -> Result<Vec<Value>, String> 
     let mut sent_list = false;
     loop {
         if Instant::now() > deadline {
-            return Err("モデル一覧の取得がタイムアウトしました".into());
+            return Err(crate::i18n::tr("モデル一覧の取得がタイムアウトしました"));
         }
         let Some(line) = conn.recv()? else { continue };
         let Ok(v) = serde_json::from_str::<Value>(&line) else {
@@ -258,7 +260,7 @@ pub fn probe_models(program: &str, version: &str) -> Result<Vec<Value>, String> 
         match v.get("id").and_then(Value::as_u64) {
             Some(1) if !sent_list => {
                 if v.get("error").is_some() {
-                    return Err("initialize が失敗しました".into());
+                    return Err(crate::i18n::tr("initialize が失敗しました"));
                 }
                 conn.send(json!({ "method": "initialized" }))?;
                 conn.send(json!({ "id": 2, "method": "model/list",
@@ -323,9 +325,9 @@ pub(super) fn open_stdio(program: &str, version: Option<&str>) -> Result<Conn, S
     }
     let mut child = cmd
         .spawn()
-        .map_err(|e| format!("{} を起動できません: {e}", program.display()))?;
-    let stdin = child.stdin.take().ok_or("stdin を取得できません")?;
-    let stdout = child.stdout.take().ok_or("stdout を取得できません")?;
+        .map_err(|e| crate::i18n::trf("{} を起動できません: {}", &[&program.display(), &e]))?;
+    let stdin = child.stdin.take().ok_or(crate::i18n::tr("stdin を取得できません"))?;
+    let stdout = child.stdout.take().ok_or(crate::i18n::tr("stdout を取得できません"))?;
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         for line in BufReader::new(stdout).lines() {
@@ -342,7 +344,7 @@ pub(super) fn open_stdio(program: &str, version: Option<&str>) -> Result<Conn, S
                 }
             }
         }
-        let _ = tx.send(Err("app-server が終了しました".into()));
+        let _ = tx.send(Err(crate::i18n::tr("app-server が終了しました")));
     });
     Ok(Conn::Stdio {
         child,

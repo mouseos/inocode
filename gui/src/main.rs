@@ -1,5 +1,8 @@
 #![windows_subsystem = "windows"]
 
+mod about_page;
+#[cfg(test)]
+mod ui_tests;
 mod accounts_page;
 mod attach;
 mod callbacks;
@@ -18,6 +21,7 @@ mod events;
 mod git_panel;
 mod gui_prefs;
 mod highlight;
+mod i18n;
 mod import_page;
 mod markdown;
 mod metrics;
@@ -60,6 +64,7 @@ slint::include_modules!();
 
 fn main() {
     let app = AppWindow::new().unwrap();
+    show_language(&app, &i18n::start_language());
     app.global::<AppState>()
         .set_messages(ModelRc::from(Rc::new(VecModel::<Message>::default())));
     app.global::<AppState>()
@@ -123,7 +128,33 @@ fn main() {
     snapshot::install(&app);
     settings_page::init(&app);
     import_page::install(&app);
+    about_page::install(&app);
     app.run().unwrap();
     // Closing the window: stop the client so the app-server child it started exits too.
     handle.shutdown();
+}
+
+/// Shows the screen in the language `code` and with its fonts.
+pub(crate) fn show_language(app: &AppWindow, code: &str) {
+    // Texts Rust wrote into the window before the switch stay in the old language; these
+    // fixed ones are swapped, and the session list is asked for again.
+    const SHOWN: [&str; 3] = ["接続済み", "(無題)", "新しいセッション"];
+    let before: Vec<String> = SHOWN.iter().map(|t| i18n::tr(t)).collect();
+    i18n::set_language(code);
+    let state = app.global::<AppState>();
+    for (text, old) in SHOWN.iter().zip(&before) {
+        if state.get_status() == old.as_str() {
+            state.set_status(i18n::tr(text).into());
+        }
+        if state.get_session_title() == old.as_str() {
+            state.set_session_title(i18n::tr(text).into());
+        }
+    }
+    sidebar::refresh();
+    let theme = app.global::<Theme>();
+    theme.set_font_sans(i18n::sans_font(code).into());
+    theme.set_font_mono(i18n::mono_font().into());
+    if !cfg!(any(windows, target_os = "macos")) {
+        theme.set_font_serif("".into());
+    }
 }

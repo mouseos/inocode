@@ -52,7 +52,7 @@ export global GitState {
     in property <[string]> worktrees;
     in-out property <string> new-worktree-name;
     in property <string> confirm-text;
-    in property <string> confirm-label: "元に戻す";
+    in property <string> confirm-label: @tr("元に戻す");
     in property <int> selected-line: -1;
     in property <[GitComment]> comments;
     in-out property <string> comment-text;
@@ -146,28 +146,28 @@ export component GitPanel inherits Rectangle {
             HorizontalLayout {
                 spacing: 8px;
                 height: 28px;
-                Text { text: "変更"; color: Theme.fg; font-size: 16px; font-weight: 600; vertical-alignment: center; }
+                Text { text: @tr("変更"); color: Theme.fg; font-size: 16px; font-weight: 600; vertical-alignment: center; }
                 Button {
-                    label: GitState.branch == "" ? "ブランチ" : GitState.branch;
+                    label: GitState.branch == "" ? @tr("ブランチ") : GitState.branch;
                     clicked => { GitState.set-mode(GitState.mode == 1 ? 0 : 1); }
                 }
                 Button {
-                    label: "比較: " + GitState.base-label;
+                    label: @tr("比較: {}", GitState.base-label);
                     clicked => { GitState.set-mode(GitState.mode == 2 ? 0 : 2); }
                 }
-                Button { label: "ワークツリー"; clicked => { GitState.set-mode(GitState.mode == 3 ? 0 : 3); } }
+                Button { label: @tr("ワークツリー"); clicked => { GitState.set-mode(GitState.mode == 3 ? 0 : 3); } }
                 Rectangle { horizontal-stretch: 1; }
-                Button { label: "更新"; clicked => { GitState.refresh(); } }
-                Button { label: "閉じる"; clicked => { GitState.open = false; } }
+                Button { label: @tr("更新"); clicked => { GitState.refresh(); } }
+                Button { label: @tr("閉じる"); clicked => { GitState.open = false; } }
             }
             HorizontalLayout {
                 spacing: 8px;
                 height: 28px;
                 alignment: end;
-                Button { label: "プッシュ"; clicked => { GitState.push(); } }
-                Button { label: "PR を作成"; clicked => { GitState.create-pr(false); } }
-                Button { label: "ドラフト PR"; clicked => { GitState.create-pr(true); } }
-                Button { label: "レビュー"; clicked => { GitState.review(); } }
+                Button { label: @tr("プッシュ"); clicked => { GitState.push(); } }
+                Button { label: @tr("PR を作成"); clicked => { GitState.create-pr(false); } }
+                Button { label: @tr("ドラフト PR"); clicked => { GitState.create-pr(true); } }
+                Button { label: @tr("レビュー"); clicked => { GitState.review(); } }
             }
             // The body takes the height that is left; what is in it fills it.
             Rectangle {
@@ -180,7 +180,7 @@ export component GitPanel inherits Rectangle {
                         spacing: 8px;
                         height: 28px;
                         LineEdit { text <=> GitState.new-branch; horizontal-stretch: 1; }
-                        Button { label: "新しいブランチを作成して切り替え"; primary: true; clicked => { GitState.create-branch(); } }
+                        Button { label: @tr("新しいブランチを作成して切り替え"); primary: true; clicked => { GitState.create-branch(); } }
                     }
                     Flickable {
                         vertical-stretch: 1;
@@ -220,7 +220,7 @@ export component GitPanel inherits Rectangle {
                         spacing: 8px;
                         height: 28px;
                         LineEdit { text <=> GitState.new-worktree-name; horizontal-stretch: 1; }
-                        Button { label: "新しいワークツリーを作成"; primary: true; clicked => { GitState.new-worktree(); } }
+                        Button { label: @tr("新しいワークツリーを作成"); primary: true; clicked => { GitState.new-worktree(); } }
                     }
                     Flickable {
                         vertical-stretch: 1;
@@ -237,8 +237,8 @@ export component GitPanel inherits Rectangle {
                                     padding-right: 6px;
                                     spacing: 8px;
                                     Text { text: w; color: Theme.fg; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
-                                    Button { label: "ここで新しいスレッドを開始"; clicked => { GitState.thread-in-worktree(i); } }
-                                    Button { label: "削除"; clicked => { GitState.remove-worktree(i); } }
+                                    Button { label: @tr("ここで新しいスレッドを開始"); clicked => { GitState.thread-in-worktree(i); } }
+                                    Button { label: @tr("削除"); clicked => { GitState.remove-worktree(i); } }
                                 }
                             }
                         }
@@ -256,7 +256,7 @@ export component GitPanel inherits Rectangle {
                             content-height: fl.preferred-height;
                             fl := VerticalLayout {
                                 spacing: 1px;
-                                if GitState.files.length == 0: Text { text: "変更はありません"; color: Theme.fg-tertiary; font-size: 12px; height: 30px; vertical-alignment: center; }
+                                if GitState.files.length == 0: Text { text: @tr("変更はありません"); color: Theme.fg-tertiary; font-size: 12px; height: 30px; vertical-alignment: center; }
                                 for f[i] in GitState.files: Rectangle {
                                     height: 30px;
                                     border-radius: 6px;
@@ -275,7 +275,7 @@ export component GitPanel inherits Rectangle {
                                             y: 4px;
                                             border-radius: 4px;
                                             background: sa.has-hover ? Theme.pressed : Theme.hover;
-                                            sl := Text { text: f.can-stage ? "ステージ" : "ステージング解除"; color: Theme.fg; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
+                                            sl := Text { text: f.can-stage ? @tr("ステージ") : @tr("ステージング解除"); color: Theme.fg; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
                                             sa := TouchArea { mouse-cursor: pointer; clicked => { GitState.toggle-stage(i); } }
                                         }
                                     }
@@ -286,8 +286,8 @@ export component GitPanel inherits Rectangle {
                         if !GitState.comparing: HorizontalLayout {
                             spacing: 8px;
                             alignment: end;
-                            Button { label: "すべてステージ"; clicked => { GitState.stage-all(); } }
-                            Button { label: "コミット"; primary: true; clicked => { GitState.commit(); } }
+                            Button { label: @tr("すべてステージ"); clicked => { GitState.stage-all(); } }
+                            Button { label: @tr("コミット"); primary: true; clicked => { GitState.commit(); } }
                         }
                     }
                     VerticalLayout {
@@ -297,7 +297,7 @@ export component GitPanel inherits Rectangle {
                             spacing: 8px;
                             height: 26px;
                             Text { text: GitState.diff-title; color: Theme.fg-secondary; font-size: 12px; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
-                            if GitState.diff-title != "": Button { label: "このファイルを元に戻す"; clicked => { GitState.revert-file(); } }
+                            if GitState.diff-title != "": Button { label: @tr("このファイルを元に戻す"); clicked => { GitState.revert-file(); } }
                         }
                         Rectangle {
                             vertical-stretch: 1;
@@ -323,14 +323,14 @@ export component GitPanel inherits Rectangle {
                                                     y: 1px;
                                                     border-radius: 4px;
                                                     background: rb.has-hover ? Theme.pressed : Theme.hover;
-                                                    Text { text: "元に戻す"; color: Theme.danger; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
+                                                    Text { text: @tr("元に戻す"); color: Theme.danger; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
                                                     rb := TouchArea { mouse-cursor: pointer; clicked => { GitState.revert-hunk(l.hunk); } }
                                                 }
                                                 if !l.head && l.marked: Text { text: "●"; color: Theme.accent; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
                                             }
                                             Text {
                                                 text: l.text;
-                                                font-family: "Consolas";
+                                                font-family: Theme.font-mono;
                                                 font-size: 12px;
                                                 vertical-alignment: center;
                                                 color: l.kind == 1 ? (Theme.dark ? #3fb950 : #1a7f37)
@@ -346,7 +346,7 @@ export component GitPanel inherits Rectangle {
                             spacing: 8px;
                             height: 28px;
                             LineEdit { text <=> GitState.comment-text; horizontal-stretch: 1; }
-                            Button { label: "行コメントを追加"; primary: true; clicked => { GitState.add-comment(); } }
+                            Button { label: @tr("行コメントを追加"); primary: true; clicked => { GitState.add-comment(); } }
                         }
                         if GitState.comments.length > 0: VerticalLayout {
                             spacing: 2px;
@@ -354,11 +354,11 @@ export component GitPanel inherits Rectangle {
                                 spacing: 8px;
                                 height: 32px;
                                 Text { text: c.place + "  " + c.text; color: Theme.fg-secondary; font-size: 12px; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
-                                Button { label: "削除"; clicked => { GitState.remove-comment(i); } }
+                                Button { label: @tr("削除"); clicked => { GitState.remove-comment(i); } }
                             }
                             HorizontalLayout {
                                 alignment: end;
-                                Button { label: "コメントをチャットに送る"; primary: true; clicked => { GitState.send-comments(); } }
+                                Button { label: @tr("コメントをチャットに送る"); primary: true; clicked => { GitState.send-comments(); } }
                             }
                         }
                     }
@@ -385,7 +385,7 @@ export component GitPanel inherits Rectangle {
                     HorizontalLayout {
                         spacing: 8px;
                         alignment: end;
-                        Button { label: "キャンセル"; clicked => { GitState.cancel-confirm(); } }
+                        Button { label: @tr("キャンセル"); clicked => { GitState.cancel-confirm(); } }
                         Button { label: GitState.confirm-label; primary: true; clicked => { GitState.confirm(); } }
                     }
                 }

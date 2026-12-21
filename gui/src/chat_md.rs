@@ -466,7 +466,7 @@ pub(crate) fn register(app: &AppWindow) {
                 if std::path::Path::new(&path).exists() {
                     open_with_default_app(&path);
                 } else {
-                    status(&app, &format!("ファイルが見つかりません: {path}"));
+                    status(&app, &crate::i18n::trf("ファイルが見つかりません: {}", &[&path]));
                 }
             }
             None => {}
@@ -476,7 +476,7 @@ pub(crate) fn register(app: &AppWindow) {
     app.global::<MdState>().on_copy_code(move |code| {
         let Some(app) = weak.upgrade() else { return };
         if let Err(e) = arboard::Clipboard::new().and_then(|mut c| c.set_text(code.to_string())) {
-            status(&app, &format!("コピーできませんでした: {e}"));
+            status(&app, &crate::i18n::trf("コピーできませんでした: {}", &[&e]));
         }
     });
 }

@@ -62,13 +62,13 @@ pub fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-fn state_label(state: &str) -> &str {
+fn state_label(state: &str) -> String {
     match state {
-        "running" => "実行中",
-        "waiting" => "待機中",
-        "blocked" => "ブロック中",
-        "done" => "完了",
-        other => other,
+        "running" => crate::i18n::tr("実行中"),
+        "waiting" => crate::i18n::tr("待機中"),
+        "blocked" => crate::i18n::tr("ブロック中"),
+        "done" => crate::i18n::tr("完了"),
+        other => other.to_string(),
     }
 }
 
@@ -195,8 +195,8 @@ pub fn build(agent_values: &[Value], messages: &[Value], main_id: &str, now: i64
         };
         if i == n {
             nodes.push(Node {
-                label: "メイン".into(),
-                detail: "メイン".into(),
+                label: crate::i18n::tr("メイン").into(),
+                detail: crate::i18n::tr("メイン").into(),
                 state: String::new(),
                 main: true,
                 x: x[i],
@@ -211,7 +211,7 @@ pub fn build(agent_values: &[Value], messages: &[Value], main_id: &str, now: i64
             let tokens = a
                 .get("tokens")
                 .and_then(Value::as_i64)
-                .map(|t| format!("  {t} トークン"))
+                .map(|t| crate::i18n::trf("  {} トークン", &[&t]))
                 .unwrap_or_default();
             nodes.push(Node {
                 label: super::team::agent_label(a),

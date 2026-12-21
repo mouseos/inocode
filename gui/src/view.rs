@@ -50,9 +50,9 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
                 Item::More(open) => {
                     return ModelRow {
                         label: if *open {
-                            "表示を減らす"
+                            crate::i18n::tr("表示を減らす")
                         } else {
-                            "もっと見る"
+                            crate::i18n::tr("もっと見る")
                         }
                         .into(),
                         more: true,
@@ -95,7 +95,7 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
     let badge_column = model_rows.iter().any(|r| !r.badge.is_empty());
     let rail_items: Vec<RailItem> = std::iter::once(RailItem {
         mark: FAVORITES.into(),
-        name: "お気に入り".into(),
+        name: crate::i18n::tr("お気に入り").into(),
         favorites: true,
         selected: rail == FAVORITES,
         ..Default::default()
@@ -126,8 +126,8 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
     let trigger = match sel {
         Some(m) if eff_text.is_empty() => m.name.clone(),
         Some(m) => format!("{} {}", m.name, eff_text),
-        None if st.models_loaded => "モデルを選んでください".to_string(),
-        None => "モデルを選択".to_string(),
+        None if st.models_loaded => crate::i18n::tr("モデルを選んでください"),
+        None => crate::i18n::tr("モデルを選択"),
     };
     app.global::<AppState>()
         .set_intelligence(IntelligenceState {
@@ -143,12 +143,12 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
             rail: ModelRc::from(Rc::new(VecModel::from(rail_items))),
             rail_index,
             searching,
-            sorts: strings(crate::models_enrich::SORTS.iter().map(|s| s.1.to_string())),
+            sorts: strings(crate::models_enrich::SORTS.iter().map(|s| crate::i18n::tr(s.1))),
             sort_index: crate::models_enrich::sort_index(st.use_filter.as_deref()) as i32,
             empty_text: if !searching && rail == FAVORITES {
-                "お気に入りはまだありません"
+                crate::i18n::tr("お気に入りはまだありません")
             } else {
-                "モデルが見つかりません"
+                crate::i18n::tr("モデルが見つかりません")
             }
             .into(),
             // The ranks come with the attribution their sources ask for.
@@ -158,8 +158,8 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
             fast_shown: fast_tier.is_some(),
             fast_on: fast_tier.is_some() && tier_sel.as_deref() == fast_tier,
             fast_note: match sel.map(|m| m.provider.as_str()) {
-                Some("claude") => "サブスクの枠ではなく、利用クレジットから請求されます",
-                _ => "利用枠の消費が増えます",
+                Some("claude") => crate::i18n::tr("サブスクの枠ではなく、利用クレジットから請求されます"),
+                _ => crate::i18n::tr("利用枠の消費が増えます"),
             }
             .into(),
             daybreak_shown: sel.is_some_and(|m| m.has_daybreak_variant()),
@@ -176,12 +176,12 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
     // Permissions
     let cur = current_perm(st);
     let managed = st.allowed_policies.is_some() || st.allowed_sandboxes.is_some();
-    let disabled_desc = "requirements.toml により無効になっています";
+    let disabled_desc = crate::i18n::tr("requirements.toml により無効になっています");
     let limited = |perm: Perm, label: &str, desc: &str| {
         let ok = perm_allowed(st, perm);
         row(
             label,
-            if ok { desc } else { disabled_desc },
+            if ok { desc } else { disabled_desc.as_str() },
             cur == perm,
             !ok,
         )
@@ -189,39 +189,39 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
     let mut perm_rows = vec![
         limited(
             Perm::Ask,
-            "承認を求める",
-            "外部ファイルの編集やインターネットの利用について、常に確認を求めます",
+            &crate::i18n::tr("承認を求める"),
+            &crate::i18n::tr("外部ファイルの編集やインターネットの利用について、常に確認を求めます"),
         ),
         limited(
             Perm::Guardian,
-            "代わりに承認",
-            "安全でない可能性があると検出された操作についてのみ確認を求めます",
+            &crate::i18n::tr("代わりに承認"),
+            &crate::i18n::tr("安全でない可能性があると検出された操作についてのみ確認を求めます"),
         ),
         limited(
             Perm::Full,
-            "フルアクセス",
-            "インターネットとコンピューター上のすべてのファイルに無制限でアクセスします",
+            &crate::i18n::tr("フルアクセス"),
+            &crate::i18n::tr("インターネットとコンピューター上のすべてのファイルに無制限でアクセスします"),
         ),
         row(
-            "カスタム（config.toml）",
-            "config.toml で定義された権限を使用します",
+            &crate::i18n::tr("カスタム（config.toml）"),
+            &crate::i18n::tr("config.toml で定義された権限を使用します"),
             cur == Perm::Server,
             false,
         ),
     ];
     if managed {
         perm_rows.push(row(
-            "管理対象",
-            "Enterprise ポリシーで管理されています",
+            &crate::i18n::tr("管理対象"),
+            &crate::i18n::tr("Enterprise ポリシーで管理されています"),
             false,
             true,
         ));
     }
     let (trigger, danger) = match cur {
-        Perm::Ask => ("承認を依頼", false),
-        Perm::Guardian => ("代わりに承認", false),
-        Perm::Full => ("フルアクセス", true),
-        Perm::Server => ("カスタム", false),
+        Perm::Ask => (crate::i18n::tr("承認を依頼"), false),
+        Perm::Guardian => (crate::i18n::tr("代わりに承認"), false),
+        Perm::Full => (crate::i18n::tr("フルアクセス"), true),
+        Perm::Server => (crate::i18n::tr("カスタム"), false),
     };
     app.global::<AppState>().set_perm(PermState {
         trigger: trigger.into(),
@@ -247,9 +247,9 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
         .map(|c| row(&base(c), c, *c == chosen, false))
         .collect();
     app.global::<AppState>().set_project(ProjectState {
-        location: "ローカルで作業".into(),
+        location: crate::i18n::tr("ローカルで作業").into(),
         project: if chosen.is_empty() {
-            "プロジェクトを選択".into()
+            crate::i18n::tr("プロジェクトを選択").into()
         } else if st.branch.is_empty() || chosen != st.active_cwd {
             base(&chosen).into()
         } else {
@@ -405,7 +405,7 @@ pub(crate) fn rebuild_projects(app: &AppWindow, state: &State) {
         .collect();
     if !pinned.is_empty() {
         projects.push(ProjectItem {
-            name: "ピン留め".into(),
+            name: crate::i18n::tr("ピン留め").into(),
             cwd: "".into(),
             chats: model(ordered(&pinned)),
             pinned: true,
@@ -420,7 +420,7 @@ pub(crate) fn rebuild_projects(app: &AppWindow, state: &State) {
     if flat {
         if !rest.is_empty() {
             projects.push(ProjectItem {
-                name: "セッション".into(),
+                name: crate::i18n::tr("セッション").into(),
                 cwd: "".into(),
                 chats: model(ordered(&rest)),
                 pinned: true,
@@ -445,7 +445,7 @@ pub(crate) fn rebuild_projects(app: &AppWindow, state: &State) {
                 .file_name()
                 .map(|n| n.to_string_lossy().to_string())
                 .filter(|n| !n.is_empty())
-                .unwrap_or_else(|| "(フォルダーなし)".to_string());
+                .unwrap_or_else(|| crate::i18n::tr("(フォルダーなし)"));
             // Same name, different folder: show the parent folder too.
             let dup = projects.iter().any(|p| p.name.as_str() == base)
                 || threads().any(|o| {
@@ -484,7 +484,12 @@ pub(crate) fn rebuild_projects(app: &AppWindow, state: &State) {
 
 /// Settings dialog contents for the model discovery.
 pub(crate) fn refresh_discovery(app: &AppWindow, st: &State) {
-    let base = client::base_client_version().unwrap_or_default();
+    // The discovery asks the official Codex's app-server; inocode-server does not need it.
+    let base = if client::legacy() {
+        client::base_client_version().unwrap_or_default()
+    } else {
+        String::new()
+    };
     let limit = discovery::limit_version(&base, st.prefs.headroom);
     let (last, summary) = match &st.outcome {
         Some(o) => (discovery::format_time(o.at), o.summary()),
@@ -505,7 +510,7 @@ pub(crate) fn refresh_discovery(app: &AppWindow, st: &State) {
 pub(crate) fn start_discovery(app: &AppWindow, force: bool) {
     STATE.with(|s| {
         let mut st = s.borrow_mut();
-        if st.discovery_running {
+        if st.discovery_running || !client::legacy() {
             return;
         }
         if !st.prefs.enabled {
@@ -568,7 +573,7 @@ pub(crate) fn clip_detail(text: &str) -> String {
         return text.to_string();
     }
     let tail: String = text.chars().skip(n - DETAIL_MAX).collect();
-    format!("…（先頭 {} 文字を省略）\n{tail}", n - DETAIL_MAX)
+    crate::i18n::trf("…（先頭 {} 文字を省略）\n{}", &[&(n - DETAIL_MAX), &tail])
 }
 
 /// Insert or update a tool row by id (keeps its place when it already exists).

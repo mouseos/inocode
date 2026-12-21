@@ -36,6 +36,7 @@ export { PromptState } from "prompts.slint";
 export { PanelState } from "panel_data.slint";
 export { SettingsPageState } from "settings_page.slint";
 export { AccountsState } from "accounts_page.slint";
+export { AboutState, LangRow } from "about_page.slint";
 export { PickerDemo, ModelRow, RailItem, EffortRow } from "pickers.slint";
 export { CompareState, CmpRow, CmpChip } from "compare.slint";
 export { CardActions, ChatCard, CardButton } from "cards.slint";
@@ -54,6 +55,7 @@ export { KbState, KbRow, KbKv, KbHist, KbQuote, KbAct, KbSection, KbCheck, KbPla
 
 export component AppWindow inherits Window {
     title: "InoCode";
+    icon: @image-url("../assets/app/icon.png");
     preferred-width: 1280px;
     preferred-height: 760px;
     min-width: 560px;

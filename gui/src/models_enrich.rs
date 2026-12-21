@@ -54,13 +54,13 @@ pub(crate) struct Enrich {
 /// The orders of the picker's 「並び」 menu: (the use the list is sorted by, label). None keeps the
 /// catalog's own order; "price" puts the cheap first.
 pub(crate) const SORTS: [(Option<&str>, &str); 7] = [
-    (None, "おすすめ"),
-    (Some("price"), "安い順"),
-    (Some("general"), "総合順位"),
-    (Some("coding"), "コーディング"),
-    (Some("agentic"), "エージェント"),
-    (Some("reasoning"), "推論"),
-    (Some("speed"), "速さ"),
+    (None, crate::i18n::mark("おすすめ")),
+    (Some("price"), crate::i18n::mark("安い順")),
+    (Some("general"), crate::i18n::mark("総合順位")),
+    (Some("coding"), crate::i18n::mark("コーディング")),
+    (Some("agentic"), crate::i18n::mark("エージェント")),
+    (Some("reasoning"), crate::i18n::mark("推論")),
+    (Some("speed"), crate::i18n::mark("速さ")),
 ];
 
 /// The place of a use in [`SORTS`] (0 for one that is not there).
@@ -337,11 +337,11 @@ pub(crate) fn price_label(e: Option<&Enrich>) -> String {
         return "—".to_string();
     };
     if e.price_plain == "無料" {
-        "無料".to_string()
+        crate::i18n::tr("無料")
     } else if let Some(n) = &e.theos {
-        format!("{n} Theos/回")
+        crate::i18n::trf("{} Theos/回", &[n])
     } else if e.billing == "plan_included" {
-        "サブスク内".to_string()
+        crate::i18n::tr("サブスク内")
     } else if e.price_plain.starts_with('$') {
         e.price_plain.replace(" / ", "/")
     } else {
@@ -357,15 +357,15 @@ pub(crate) fn rank_label(st: &State, m: &ModelInfo) -> String {
         Some(u) => u,
     };
     let word = match use_ {
-        "general" => "総合",
-        "coding" => "コーディング",
-        "agentic" => "エージェント",
-        "reasoning" => "推論",
-        "speed" => "速さ",
-        other => other,
+        "general" => crate::i18n::tr("総合"),
+        "coding" => crate::i18n::tr("コーディング"),
+        "agentic" => crate::i18n::tr("エージェント"),
+        "reasoning" => crate::i18n::tr("推論"),
+        "speed" => crate::i18n::tr("速さ"),
+        other => other.to_string(),
     };
     match rank_of(st, m, use_) {
-        Some(r) => format!("{word} {r}位"),
+        Some(r) => crate::i18n::trf("{} {}位", &[&word, &r]),
         None => "—".to_string(),
     }
 }

@@ -9,6 +9,24 @@ export component IconButton inherits Rectangle {
     in property <bool> enabled: true;
     in property <color> tint: Theme.fg-secondary;
     callback clicked;
+    // What the button does, for screen readers (the glyph says nothing to them); the common
+    // glyphs name themselves.
+    in property <string> label: glyph == Glyph.close ? @tr("閉じる")
+        : glyph == Glyph.arrow-back ? @tr("戻る")
+        : glyph == Glyph.arrow-forward ? @tr("進む")
+        : glyph == Glyph.add ? @tr("追加")
+        : glyph == Glyph.edit-note ? @tr("編集")
+        : glyph == Glyph.sync ? @tr("更新")
+        : glyph == Glyph.stop ? @tr("止める")
+        : glyph == Glyph.replay ? @tr("やり直す")
+        : glyph == Glyph.expand-less ? @tr("上へ")
+        : glyph == Glyph.expand-more ? @tr("下へ")
+        : glyph == "\u{e15b}" ? @tr("減らす")
+        : "";
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
 
     width: root.box-size;
     height: root.box-size;
@@ -31,8 +49,10 @@ export component IconButton inherits Rectangle {
 
 // Status marker at the end of a session row.
 // kind: 0 none, 1 working, 2 unread (blue dot), 3 error, 4 needs you (yellow dot)
-// Something is going on: a dot with a ring that breathes (Claude Desktop: the working dot with its
+// Something is going on: a dot with a ring that blinks (Claude Desktop: the working dot with its
 // halo). The ring is only drawn while it runs.
+// Steps between two looks without animating: on Windows the software renderer draws the
+// whole window for every frame, so a smooth animation would keep a core busy for a whole turn.
 export component Pulse inherits Rectangle {
     property <bool> on: true;
     width: 14px;
@@ -47,8 +67,6 @@ export component Pulse inherits Rectangle {
         border-radius: self.width / 2;
         background: Theme.fg-secondary;
         opacity: root.on ? 0.15 : 0.0;
-        animate width { duration: 650ms; easing: ease-out; }
-        animate opacity { duration: 650ms; }
     }
     Rectangle {
         width: 6px;
@@ -56,7 +74,6 @@ export component Pulse inherits Rectangle {
         border-radius: 3px;
         background: Theme.fg-secondary;
         opacity: root.on ? 1.0 : 0.45;
-        animate opacity { duration: 650ms; }
     }
 }
 
@@ -94,6 +111,10 @@ export component NavRow inherits Rectangle {
     in property <bool> editing: false;
     in-out property <string> edit-text;
     callback clicked;
+    accessible-role: list-item;
+    accessible-label: root.label;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { root.clicked(); }
     callback action;
     // Window position for the popup menu.
     callback menu(length, length);
@@ -209,6 +230,9 @@ export component Chip inherits Rectangle {
     in property <color> tint: Theme.fg-secondary;
     in property <bool> expandable: false;
     callback clicked;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
 
     height: 24px;
     border-radius: Theme.radius-row;
@@ -252,6 +276,10 @@ export component SelectChip inherits Rectangle {
     in property <bool> enabled: true;
     in property <color> tint: Theme.fg-secondary;
     callback picked(int);
+    accessible-role: combobox;
+    accessible-label: root.prefix;
+    accessible-value: root.options[root.current];
+    accessible-enabled: root.enabled;
 
     property <string> label: root.current >= 0 && root.current < root.options.length
         ? root.options[root.current] : "—";
@@ -326,6 +354,10 @@ export component SelectChip inherits Rectangle {
 export component Switch inherits Rectangle {
     in-out property <bool> on: true;
     callback toggled(bool);
+    accessible-role: switch;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-action-default => { root.on = !root.on; root.toggled(root.on); }
     width: 28px;
     height: 16px;
     border-radius: 8px;

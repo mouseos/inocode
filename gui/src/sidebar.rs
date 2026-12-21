@@ -104,34 +104,34 @@ fn sort_menu() -> Vec<MenuItem> {
     });
     vec![
         checked(
-            item("sort:created_at", "作成順", "", false, false),
+            item("sort:created_at", &crate::i18n::tr("作成順"), "", false, false),
             sort == "created_at",
         ),
         checked(
-            item("sort:updated_at", "更新順", "", false, false),
+            item("sort:updated_at", &crate::i18n::tr("更新順"), "", false, false),
             sort == "updated_at",
         ),
         checked(
-            item("sort:section_position", "手動順", "", false, false),
+            item("sort:section_position", &crate::i18n::tr("手動順"), "", false, false),
             sort == "section_position",
         ),
         separator(),
         checked(
-            item("group:project", "プロジェクト別", "", false, false),
+            item("group:project", &crate::i18n::tr("プロジェクト別"), "", false, false),
             !flat,
         ),
-        checked(item("group:flat", "フラット", "", false, false), flat),
+        checked(item("group:flat", &crate::i18n::tr("フラット"), "", false, false), flat),
     ]
 }
 
 fn filter_menu() -> Vec<MenuItem> {
     let f = DATA.with(|d| d.borrow().filter);
     vec![
-        checked(item("filter:0", "すべて", "", false, false), f == 0),
-        checked(item("filter:1", "未読", "", false, false), f == 1),
-        checked(item("filter:2", "対応待ち", "", false, false), f == 2),
+        checked(item("filter:0", &crate::i18n::tr("すべて"), "", false, false), f == 0),
+        checked(item("filter:1", &crate::i18n::tr("未読"), "", false, false), f == 1),
+        checked(item("filter:2", &crate::i18n::tr("対応待ち"), "", false, false), f == 2),
         separator(),
-        checked(item("filter:3", "アーカイブ済み", "", false, false), f == 3),
+        checked(item("filter:3", &crate::i18n::tr("アーカイブ済み"), "", false, false), f == 3),
     ]
 }
 
@@ -186,13 +186,13 @@ fn thread_menu(st: &State, id: &str) -> Vec<MenuItem> {
     let unread = t.map(|t| t.unread).unwrap_or(false);
     let running = t.map(|t| t.status != 0).unwrap_or(false) || (st.active == id && st.busy);
     vec![
-        item("rename", "名前を変更", Glyph::edit_note(), false, false),
+        item("rename", &crate::i18n::tr("名前を変更"), Glyph::edit_note(), false, false),
         item(
             "pin",
-            if pinned {
-                "ピン留めを解除"
+            &if pinned {
+                crate::i18n::tr("ピン留めを解除")
             } else {
-                "ピン留め"
+                crate::i18n::tr("ピン留め")
             },
             Glyph::push_pin(),
             false,
@@ -201,10 +201,10 @@ fn thread_menu(st: &State, id: &str) -> Vec<MenuItem> {
         // Like Claude: a session that is still working or needs you cannot be marked.
         item(
             "read",
-            if unread {
-                "既読にする"
+            &if unread {
+                crate::i18n::tr("既読にする")
             } else {
-                "未読にする"
+                crate::i18n::tr("未読にする")
             },
             Glyph::done_all(),
             false,
@@ -214,15 +214,15 @@ fn thread_menu(st: &State, id: &str) -> Vec<MenuItem> {
         if mode().1 == 3 {
             item(
                 "unarchive",
-                "アーカイブを解除",
+                &crate::i18n::tr("アーカイブを解除"),
                 Glyph::folder(),
                 false,
                 false,
             )
         } else {
-            item("archive", "アーカイブ", Glyph::folder(), false, false)
+            item("archive", &crate::i18n::tr("アーカイブ"), Glyph::folder(), false, false)
         },
-        item("delete", "削除", Glyph::close(), true, false),
+        item("delete", &crate::i18n::tr("削除"), Glyph::close(), true, false),
     ]
 }
 
@@ -316,20 +316,20 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
                 _ => {
                     let logged_in = app.global::<AppState>().get_logged_in();
                     let items = vec![
-                        item("settings", "設定", Glyph::settings(), false, false),
-                        item("usage", "使用量", Glyph::bar_chart(), false, false),
+                        item("settings", &crate::i18n::tr("設定"), Glyph::settings(), false, false),
+                        item("usage", &crate::i18n::tr("使用量"), Glyph::bar_chart(), false, false),
                         item(
                             "switch",
-                            "アカウントを切り替え",
+                            &crate::i18n::tr("アカウントを切り替え"),
                             Glyph::account(),
                             false,
                             false,
                         ),
                         separator(),
                         if logged_in {
-                            item("logout", "ログアウト", Glyph::close(), false, false)
+                            item("logout", &crate::i18n::tr("ログアウト"), Glyph::close(), false, false)
                         } else {
-                            item("login", "ログイン", Glyph::account(), false, false)
+                            item("login", &crate::i18n::tr("ログイン"), Glyph::account(), false, false)
                         },
                     ];
                     set_menu(&app, items, x, y);
@@ -389,9 +389,9 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
                 confirm(
                     &app,
                     Confirm::Archive(id),
-                    "セッションをアーカイブしますか？",
-                    &format!("「{title}」を停止し、アーカイブ済みに移動します。いつでもアーカイブを解除できます。"),
-                    "アーカイブ",
+                    &crate::i18n::tr("セッションをアーカイブしますか？"),
+                    &crate::i18n::trf("「{}」を停止し、アーカイブ済みに移動します。いつでもアーカイブを解除できます。", &[&title]),
+                    &crate::i18n::tr("アーカイブ"),
                     false,
                 );
             }
@@ -400,9 +400,9 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
                 confirm(
                     &app,
                     Confirm::Delete(id),
-                    "セッションを削除しますか？",
-                    &format!("「{title}」は完全に削除されます。この操作は元に戻せません。"),
-                    "削除",
+                    &crate::i18n::tr("セッションを削除しますか？"),
+                    &crate::i18n::trf("「{}」は完全に削除されます。この操作は元に戻せません。", &[&title]),
+                    &crate::i18n::tr("削除"),
                     true,
                 );
             }
@@ -413,9 +413,9 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             "logout" => confirm(
                 &app,
                 Confirm::Logout,
-                "ログアウトしますか？",
-                "このアカウントからログアウトします。",
-                "ログアウト",
+                &crate::i18n::tr("ログアウトしますか？"),
+                &crate::i18n::tr("このアカウントからログアウトします。"),
+                &crate::i18n::tr("ログアウト"),
                 false,
             ),
             _ => {}
@@ -542,7 +542,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
             // The unread revision may be stale; the list refresh below fetches a new one.
             if kind != "chat.read" {
                 app.global::<AppState>()
-                    .set_status(format!("操作に失敗しました: {e}").into());
+                    .set_status(crate::i18n::trf("操作に失敗しました: {}", &[&e]).into());
                 app.global::<AppState>().set_status_level(2);
             }
             refresh();
@@ -637,7 +637,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         "chat.logout" => {
             app.global::<AppState>().set_logged_in(false);
             app.global::<AppState>()
-                .set_account_label("未ログイン".into());
+                .set_account_label(crate::i18n::tr("未ログイン").into());
         }
         "chat.account.pool" => {
             // Aliases only (no e-mail addresses); the one in use is checked.
@@ -661,7 +661,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 items.push(m);
             }
             if items.is_empty() {
-                items.push(item("", "アカウントがありません", "", false, true));
+                items.push(item("", &crate::i18n::tr("アカウントがありません"), "", false, true));
             }
             let (x, y) = ACCT_POS.with(|p| p.get());
             set_menu(app, items, x, y);
@@ -706,14 +706,14 @@ pub(crate) fn ask_trust(app: &AppWindow, path: &str) {
     confirm(
         app,
         Confirm::Trust(path.to_string()),
-        "このフォルダーを信頼しますか？",
-        &format!("{path}\n信頼すると、このフォルダーの中でファイルを書き込めます。config.toml に trust_level = \"trusted\" を書きます。"),
-        "信頼する",
+        &crate::i18n::tr("このフォルダーを信頼しますか？"),
+        &crate::i18n::trf("{}\n信頼すると、このフォルダーの中でファイルを書き込めます。config.toml に trust_level = \"trusted\" を書きます。", &[&path]),
+        &crate::i18n::tr("信頼する"),
         false,
     );
 }
 
 /// A message with one button (the version dialog).
 pub(crate) fn show_info(app: &AppWindow, title: &str, body: &str) {
-    confirm(app, Confirm::Info, title, body, "閉じる", false);
+    confirm(app, Confirm::Info, title, body, &crate::i18n::tr("閉じる"), false);
 }

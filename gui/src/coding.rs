@@ -75,12 +75,12 @@ pub(crate) enum Cause {
 /// The text over the composer and the label of its button. The words of the set-up are the ones
 /// of Codex Desktop's banner (codex.windowsSandboxBanner.*); the trust is Claude Desktop's
 /// ("Trust workspace").
-pub(crate) fn sandbox_banner(cause: Cause) -> (&'static str, &'static str) {
+pub(crate) fn sandbox_banner(cause: Cause) -> (String, String) {
     match cause {
-        Cause::Setup => ("このフォルダーは書き込めません。続けるには、Windows のセットアップを完了してください。", "続ける"),
-        Cause::Retry => ("Windows のセットアップを確認できませんでした。", "もう一度試す"),
-        Cause::Trust => ("このフォルダーは書き込めません。ここで作業するには、このフォルダーを信頼してください。", "ワークスペースを信頼"),
-        Cause::Fresh => ("このスレッドは読み取り専用で始まっています。", "新しいチャットで始める"),
+        Cause::Setup => (crate::i18n::tr("このフォルダーは書き込めません。続けるには、Windows のセットアップを完了してください。"), crate::i18n::tr("続ける")),
+        Cause::Retry => (crate::i18n::tr("Windows のセットアップを確認できませんでした。"), crate::i18n::tr("もう一度試す")),
+        Cause::Trust => (crate::i18n::tr("このフォルダーは書き込めません。ここで作業するには、このフォルダーを信頼してください。"), crate::i18n::tr("ワークスペースを信頼")),
+        Cause::Fresh => (crate::i18n::tr("このスレッドは読み取り専用で始まっています。"), crate::i18n::tr("新しいチャットで始める")),
     }
 }
 
@@ -257,13 +257,13 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 }
                 rpc("coding.sandbox.setup", "windowsSandbox/setupStart", p);
                 s.set_sandbox_action("".into());
-                s.set_sandbox_notice("Windows のセットアップを完了しています".into());
+                s.set_sandbox_notice(crate::i18n::tr("Windows のセットアップを完了しています").into());
             }
         }
         ("coding.sandbox.readiness", Err(_)) => show(app, Cause::Retry),
         ("coding.sandbox.setup", Err(_)) => {
-            s.set_sandbox_notice("Windows のセットアップが完了しませんでした".into());
-            s.set_sandbox_action("セットアップを再試行".into());
+            s.set_sandbox_notice(crate::i18n::tr("Windows のセットアップが完了しませんでした").into());
+            s.set_sandbox_action(crate::i18n::tr("セットアップを再試行").into());
             CHECK.with(|c| c.borrow_mut().cause = Some(Cause::Setup));
         }
         // The trust was written (chat.trust is the sidebar's answer): a new chat starts with it.
@@ -271,7 +271,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
             new_chat_here(app)
         }
         ("chat.trust", Err(_)) if CHECK.with(|c| c.borrow().cause) == Some(Cause::Trust) => {
-            s.set_sandbox_notice("設定の保存に失敗しました".into());
+            s.set_sandbox_notice(crate::i18n::tr("設定の保存に失敗しました").into());
             s.set_sandbox_action("".into());
         }
         _ => {}
@@ -302,18 +302,18 @@ pub(crate) fn on_notify(app: &AppWindow, method: &str, params: &Value) {
             .unwrap_or(false)
         {
             // Set up: the next thing is a new chat that has it.
-            s.set_sandbox_notice("Windows のセットアップが完了しました".into());
-            s.set_sandbox_action("新しいチャットで始める".into());
+            s.set_sandbox_notice(crate::i18n::tr("Windows のセットアップが完了しました").into());
+            s.set_sandbox_action(crate::i18n::tr("新しいチャットで始める").into());
             CHECK.with(|c| c.borrow_mut().cause = Some(Cause::Fresh));
         } else {
             let e = params.get("error").and_then(Value::as_str).unwrap_or("");
             let text = if e.is_empty() {
-                "Windows のセットアップが完了しませんでした".to_string()
+                crate::i18n::tr("Windows のセットアップが完了しませんでした")
             } else {
-                format!("Windows のセットアップが完了しませんでした: {e}")
+                crate::i18n::trf("Windows のセットアップが完了しませんでした: {}", &[&e])
             };
             s.set_sandbox_notice(text.into());
-            s.set_sandbox_action("セットアップを再試行".into());
+            s.set_sandbox_action(crate::i18n::tr("セットアップを再試行").into());
             CHECK.with(|c| c.borrow_mut().cause = Some(Cause::Setup));
         }
     }

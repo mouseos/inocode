@@ -101,7 +101,7 @@ component ProjectGroup inherits VerticalLayout {
 
 export component Sidebar inherits Rectangle {
     in property <[ProjectItem]> projects;
-    in property <string> user-name: "ローカル";
+    in property <string> user-name: @tr("ローカル");
     in property <bool> logged-in: true;
     callback new-chat;
     callback new-chat-in(string);
@@ -121,11 +121,11 @@ export component Sidebar inherits Rectangle {
         padding-bottom: 0px;
         spacing: Theme.stack-gap;
 
-        NavRow { glyph: Glyph.add; label: "新しいチャット"; clicked => { root.new-chat(); } }
-        NavRow { glyph: Glyph.search; label: "検索"; clicked => { PaletteState.open = true; } }
+        NavRow { glyph: Glyph.add; label: @tr("新しいチャット"); clicked => { root.new-chat(); } }
+        NavRow { glyph: Glyph.search; label: @tr("検索"); clicked => { PaletteState.open = true; } }
         NavRow {
             glyph: Glyph.notifications;
-            label: MockData.inbox.length > 0 ? "受信トレイ  " + MockData.inbox.length : "受信トレイ";
+            label: MockData.inbox.length > 0 ? @tr("受信トレイ  {}", MockData.inbox.length) : @tr("受信トレイ");
             selected: MockData.inbox-open;
             clicked => { MockData.inbox-open = !MockData.inbox-open; }
         }
@@ -144,11 +144,11 @@ export component Sidebar inherits Rectangle {
                 }
                 ia := TouchArea { mouse-cursor: pointer; clicked => { MockData.inbox-pick(i); } }
             }
-            if MockData.inbox.length == 0: Text { text: "対応待ちの項目はありません"; color: Theme.fg-tertiary; font-size: 12px; height: 28px; vertical-alignment: center; }
+            if MockData.inbox.length == 0: Text { text: @tr("対応待ちの項目はありません"); color: Theme.fg-tertiary; font-size: 12px; height: 28px; vertical-alignment: center; }
         }
         more := NavRow {
             glyph: Glyph.more-horiz;
-            label: "その他";
+            label: @tr("その他");
             clicked => { SidebarState.open-menu("more", "", self.absolute-position.x, self.absolute-position.y + self.height); }
         }
 
@@ -161,7 +161,7 @@ export component Sidebar inherits Rectangle {
                 spacing: 10px;
                 alignment: start;
                 if root.projects.length == 0: Text {
-                    text: "セッションはありません";
+                    text: @tr("セッションはありません");
                     color: Theme.fg-tertiary;
                     font-size: Theme.row-font;
                     horizontal-alignment: center;
@@ -173,7 +173,7 @@ export component Sidebar inherits Rectangle {
                     new-in(cwd) => { root.new-chat-in(cwd); }
                 }
                 if SidebarState.has-more: NavRow {
-                    label: "さらに表示";
+                    label: @tr("さらに表示");
                     clicked => { SidebarState.load-more(); }
                 }
             }
@@ -189,7 +189,7 @@ export component Sidebar inherits Rectangle {
                 padding-right: 10px;
                 spacing: 10px;
                 Icon { width: 20px; text: Glyph.settings; font-size: 18px; color: Theme.fg-secondary; }
-                Text { text: "設定"; color: Theme.fg; font-size: Theme.row-font; font-weight: 500; vertical-alignment: center; horizontal-stretch: 1; }
+                Text { text: @tr("設定"); color: Theme.fg; font-size: Theme.row-font; font-weight: 500; vertical-alignment: center; horizontal-stretch: 1; }
             }
             sa := TouchArea { mouse-cursor: pointer; clicked => { root.open-settings(); } }
         }

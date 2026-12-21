@@ -87,12 +87,12 @@ fn s<'a>(v: &'a Value, key: &str) -> &'a str {
     v.get(key).and_then(Value::as_str).unwrap_or("")
 }
 
-fn scope_label(scope: &str) -> &'static str {
+fn scope_label(scope: &str) -> String {
     match scope {
-        "request" => "この依頼の間",
-        "session" => "このセッションの間",
-        "always" => "取り消すまで",
-        _ => "",
+        "request" => crate::i18n::tr("この依頼の間"),
+        "session" => crate::i18n::tr("このセッションの間"),
+        "always" => crate::i18n::tr("取り消すまで"),
+        _ => String::new(),
     }
 }
 
@@ -118,7 +118,7 @@ fn guard_card(data: &Value, state: GState, expanded: bool, scope: &str) -> Card 
     // The words of the user the rule comes from.
     match kind {
         "legacy" => {
-            c.quote_lines = vec!["旧規則(未移行)".to_string()];
+            c.quote_lines = vec![crate::i18n::tr("旧規則(未移行)")];
             c.quote_dim = true;
         }
         "ledger" => {
@@ -130,12 +130,12 @@ fn guard_card(data: &Value, state: GState, expanded: bool, scope: &str) -> Card 
                 .pointer("/origin/ledgerRef/seq")
                 .and_then(Value::as_i64);
             if missing {
-                c.quote_lines = vec!["原文が見つかりません".to_string()];
+                c.quote_lines = vec![crate::i18n::tr("原文が見つかりません")];
                 c.quote_dim = true;
             } else {
                 c.quote_head = match seq {
-                    Some(n) => format!("原文 · 自分 · #{n}"),
-                    None => "原文 · 自分".to_string(),
+                    Some(n) => crate::i18n::trf("原文 · 自分 · #{}", &[&n]),
+                    None => crate::i18n::tr("原文 · 自分"),
                 };
                 c.quote_lines = crate::reply::excerpt_lines(
                     data.pointer("/origin/quote")
@@ -148,20 +148,20 @@ fn guard_card(data: &Value, state: GState, expanded: bool, scope: &str) -> Card 
     }
     let open = (
         "open".to_string(),
-        "禁止事項を開く".to_string(),
+        crate::i18n::tr("禁止事項を開く"),
         true,
         false,
     );
     match state {
         GState::Stopped => {
             c.tone = 1;
-            c.status = "ブロックしました".to_string();
+            c.status = crate::i18n::tr("ブロックしました");
             if expanded {
                 for sc in ["request", "session", "always"] {
                     if scopes.contains(&sc) {
                         c.buttons.push((
                             format!("scope:{sc}"),
-                            scope_label(sc).to_string(),
+                            scope_label(sc),
                             true,
                             false,
                         ));
@@ -173,7 +173,7 @@ fn guard_card(data: &Value, state: GState, expanded: bool, scope: &str) -> Card 
                 // A rule that was not moved to the new structure cannot be relaxed.
                 c.buttons.push((
                     "relax".to_string(),
-                    "緩和".to_string(),
+                    crate::i18n::tr("緩和"),
                     !scopes.is_empty() && !legacy,
                     true,
                 ));
@@ -182,35 +182,35 @@ fn guard_card(data: &Value, state: GState, expanded: bool, scope: &str) -> Card 
         GState::Relaxed => {
             c.icon = LOCK_OPEN;
             c.status = if scope_label(scope).is_empty() {
-                "緩和中".to_string()
+                crate::i18n::tr("緩和中")
             } else {
-                format!("緩和中 · {}", scope_label(scope))
+                crate::i18n::trf("緩和中 · {}", &[&scope_label(scope)])
             };
             c.buttons = vec![
                 open,
-                ("revoke".to_string(), "取り消す".to_string(), true, false),
+                ("revoke".to_string(), crate::i18n::tr("取り消す"), true, false),
             ];
         }
         GState::Revoked => {
             c.dim = true;
-            c.status = "取り消しました".to_string();
+            c.status = crate::i18n::tr("取り消しました");
             c.buttons = vec![open];
         }
     }
     c
 }
 
-fn kind_label(kind: &str) -> &'static str {
+fn kind_label(kind: &str) -> String {
     match kind {
-        "evidence" => "根拠",
-        "page" => "資料ページ",
-        "prohibition" => "禁止事項",
-        "checklist" => "チェックリスト",
-        "relaxation" => "緩和",
-        "overview" => "概要",
-        "failureCase" | "failure" => "失敗の記録",
-        "fact" => "事実",
-        _ => "",
+        "evidence" => crate::i18n::tr("根拠"),
+        "page" => crate::i18n::tr("資料ページ"),
+        "prohibition" => crate::i18n::tr("禁止事項"),
+        "checklist" => crate::i18n::tr("チェックリスト"),
+        "relaxation" => crate::i18n::tr("緩和"),
+        "overview" => crate::i18n::tr("概要"),
+        "failureCase" | "failure" => crate::i18n::tr("失敗の記録"),
+        "fact" => crate::i18n::tr("事実"),
+        _ => String::new(),
     }
 }
 
@@ -226,22 +226,22 @@ fn kind_icon(kind: &str) -> &'static str {
     }
 }
 
-fn op_label(op: &str) -> &'static str {
+fn op_label(op: &str) -> String {
     match op {
-        "create" => "作成",
-        "update" => "更新",
-        "add" => "追加",
-        "done" => "済",
-        "propose" | "append" => "追記の案",
-        _ => "",
+        "create" => crate::i18n::tr("作成"),
+        "update" => crate::i18n::tr("更新"),
+        "add" => crate::i18n::tr("追加"),
+        "done" => crate::i18n::tr("済"),
+        "propose" | "append" => crate::i18n::tr("追記の案"),
+        _ => String::new(),
     }
 }
 
-fn draft_mark(one: &Value) -> &'static str {
+fn draft_mark(one: &Value) -> String {
     if one.get("draft").and_then(Value::as_bool).unwrap_or(false) {
-        " · 下書き"
+        crate::i18n::tr(" · 下書き")
     } else {
-        ""
+        String::new()
     }
 }
 
@@ -272,8 +272,8 @@ fn reg_card(data: &Value, state: RState, reason: &str) -> Card {
         c = Card {
             icon: kind_icon(kind),
             tone: 2,
-            title: format!("{} {} 件", kind_label(kind), count),
-            status: "登録しました".to_string(),
+            title: crate::i18n::trf("{} {} 件", &[&kind_label(kind), &count]),
+            status: crate::i18n::tr("登録しました"),
             items: items
                 .iter()
                 .take(3)
@@ -300,12 +300,12 @@ fn reg_card(data: &Value, state: RState, reason: &str) -> Card {
         if s(one, "status") == "denied" {
             c.tone = 3;
             c.dim = true;
-            c.status = "拒否".to_string();
+            c.status = crate::i18n::tr("拒否");
             c.sub = s(one, "reason").to_string();
             return c;
         }
         c.tone = 2;
-        c.status = "登録しました".to_string();
+        c.status = crate::i18n::tr("登録しました");
         c.pressable = true;
     }
     match state {
@@ -314,11 +314,11 @@ fn reg_card(data: &Value, state: RState, reason: &str) -> Card {
             c.dim = true;
             c.pressable = false;
             c.rejected = true;
-            c.status = "却下しました".to_string();
+            c.status = crate::i18n::tr("却下しました");
             c.reason = reason.to_string();
         }
         RState::Rejecting => {
-            c.status = "却下しています".to_string();
+            c.status = crate::i18n::tr("却下しています");
             c.pressable = false;
         }
         RState::Asking => {
@@ -477,8 +477,8 @@ fn show(app: &AppWindow, id: &str) {
 pub(crate) fn show_refused(app: &AppWindow, id: &str, refused: &str, answered: &str) {
     let card = Card {
         icon: "\u{e000}",
-        title: format!("{refused} が断ったため、{answered} が答えました"),
-        status: "この会話のモデルは変わりません".to_string(),
+        title: crate::i18n::trf("{} が断ったため、{} が答えました", &[&refused, &answered]),
+        status: crate::i18n::tr("この会話のモデルは変わりません"),
         ..Default::default()
     };
     let row = to_row(id, &card);
@@ -851,12 +851,12 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
             );
             status(
                 app,
-                &format!("却下できませんでした: {}", crate::errmsg::short(e)),
+                &crate::i18n::trf("却下できませんでした: {}", &[&crate::errmsg::short(e)]),
             );
         }
         (_, _, Err(e)) => status(
             app,
-            &format!("できませんでした: {}", crate::errmsg::short(e)),
+            &crate::i18n::trf("できませんでした: {}", &[&crate::errmsg::short(e)]),
         ),
         _ => {}
     }

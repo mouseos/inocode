@@ -23,7 +23,7 @@ pub fn permission_lines(profile: &Value) -> Vec<String> {
     let mut out = Vec::new();
     if let Some(n) = profile.get("network").filter(|n| n.is_object()) {
         if n.get("enabled").and_then(Value::as_bool).unwrap_or(true) {
-            out.push("ネットワーク: 許可".to_string());
+            out.push(crate::i18n::tr("ネットワーク: 許可"));
         }
     }
     if let Some(fs) = profile.get("fileSystem").filter(|f| f.is_object()) {
@@ -39,10 +39,10 @@ pub fn permission_lines(profile: &Value) -> Vec<String> {
                 .unwrap_or_default()
         };
         for p in list("read") {
-            out.push(format!("読み取り: {p}"));
+            out.push(crate::i18n::trf("読み取り: {}", &[&p]));
         }
         for p in list("write") {
-            out.push(format!("書き込み: {p}"));
+            out.push(crate::i18n::trf("書き込み: {}", &[&p]));
         }
         if let Some(entries) = fs.get("entries").and_then(Value::as_array) {
             for e in entries {
@@ -58,10 +58,10 @@ pub fn permission_lines(profile: &Value) -> Vec<String> {
                     None => String::new(),
                 };
                 let access = match e.get("access").and_then(Value::as_str).unwrap_or("") {
-                    "read" => "読み取り:",
-                    "write" => "書き込み:",
-                    "none" => "禁止:",
-                    other => other,
+                    "read" => crate::i18n::tr("読み取り:"),
+                    "write" => crate::i18n::tr("書き込み:"),
+                    "none" => crate::i18n::tr("禁止:"),
+                    other => other.to_string(),
                 };
                 let line = format!("{access} {path}").trim().to_string();
                 // (the same line may already be there from the read / write lists)
@@ -81,9 +81,9 @@ fn change_lines(change: &Value, out: &mut Vec<(String, i32)>) -> (usize, usize) 
         .and_then(Value::as_str)
         .unwrap_or("update");
     let label = match kind {
-        "add" => "追加",
-        "delete" => "削除",
-        _ => "変更",
+        "add" => crate::i18n::tr("追加"),
+        "delete" => crate::i18n::tr("削除"),
+        _ => crate::i18n::tr("変更"),
     };
     let path = text(change, "path").unwrap_or("");
     out.push((format!("{label} {path}"), HEADER));
@@ -130,7 +130,7 @@ pub fn approval_info(
     let mut detail: Vec<String> = Vec::new();
     match method {
         "item/commandExecution/requestApproval" => {
-            info.title = "コマンドの実行を許可しますか？".into();
+            info.title = crate::i18n::tr("コマンドの実行を許可しますか？").into();
             if let Some(c) = text(params, "command") {
                 // What is to run: the command inside a shell's launch line, with the escaping of
                 // backslashes taken back (the same as the command row shows).
@@ -139,20 +139,22 @@ pub fn approval_info(
                 info.long = info.lines.len() > 6 || c.chars().count() > 240;
             }
             if let Some(d) = text(params, "cwd") {
-                detail.push(format!("作業フォルダー: {d}"));
+                detail.push(crate::i18n::trf("作業フォルダー: {}", &[&d]));
             }
             if let Some(r) = text(params, "reason") {
-                detail.push(format!("理由: {r}"));
+                detail.push(crate::i18n::trf("理由: {}", &[&r]));
             }
             if let Some(n) = params
                 .get("networkApprovalContext")
                 .filter(|n| n.is_object())
             {
                 detail.push(
-                    format!(
+                    crate::i18n::trf(
                         "ネットワーク: {} {}",
-                        text(n, "protocol").unwrap_or(""),
-                        text(n, "host").unwrap_or("")
+                        &[
+                            &text(n, "protocol").unwrap_or(""),
+                            &text(n, "host").unwrap_or(""),
+                        ],
                     )
                     .trim()
                     .to_string(),
@@ -163,17 +165,17 @@ pub fn approval_info(
                 .filter(|p| p.is_object())
             {
                 for l in permission_lines(p) {
-                    detail.push(format!("追加の権限 {l}"));
+                    detail.push(crate::i18n::trf("追加の権限 {}", &[&l]));
                 }
             }
         }
         "item/fileChange/requestApproval" => {
-            info.title = "ファイルの変更を許可しますか？".into();
+            info.title = crate::i18n::tr("ファイルの変更を許可しますか？").into();
             if let Some(r) = text(params, "reason") {
                 detail.push(r.to_string());
             }
             if let Some(g) = text(params, "grantRoot") {
-                detail.push(format!("対象フォルダー: {g}"));
+                detail.push(crate::i18n::trf("対象フォルダー: {}", &[&g]));
             }
             if let Some(list) = changes.and_then(Value::as_array).filter(|l| !l.is_empty()) {
                 let (mut adds, mut removes) = (0, 0);
@@ -182,22 +184,23 @@ pub fn approval_info(
                     adds += a;
                     removes += r;
                 }
-                info.summary = format!("{} ファイル  +{adds} −{removes}", list.len());
+                info.summary =
+                    crate::i18n::trf("{} ファイル  +{} −{}", &[&list.len(), &adds, &removes]);
                 info.long = true;
                 if info.lines.len() > MAX_LINES {
                     let rest = info.lines.len() - MAX_LINES;
                     info.lines.truncate(MAX_LINES);
-                    info.lines.push((format!("… 以降 {rest} 行"), NOTE));
+                    info.lines.push((crate::i18n::trf("… 以降 {} 行", &[&rest]), NOTE));
                 }
             }
         }
         "item/permissions/requestApproval" => {
-            info.title = "追加の権限を許可しますか？".into();
+            info.title = crate::i18n::tr("追加の権限を許可しますか？").into();
             if let Some(d) = text(params, "cwd") {
-                detail.push(format!("作業フォルダー: {d}"));
+                detail.push(crate::i18n::trf("作業フォルダー: {}", &[&d]));
             }
             if let Some(r) = text(params, "reason") {
-                detail.push(format!("理由: {r}"));
+                detail.push(crate::i18n::trf("理由: {}", &[&r]));
             }
             if let Some(p) = params.get("permissions") {
                 info.lines = permission_lines(p)
@@ -219,7 +222,7 @@ pub fn approval_info(
                     .and_then(|m| m.get("tool_title").or_else(|| m.get("tool_name")))
                     .and_then(Value::as_str)
                     .unwrap_or("?");
-                info.title = format!("{server} のツール「{tool}」を実行しますか？");
+                info.title = crate::i18n::trf("{} のツール「{}」を実行しますか？", &[&server, &tool]);
                 info.persist_always = match meta.and_then(|m| m.get("persist")) {
                     Some(Value::Array(a)) => a.iter().any(|v| v.as_str() == Some("always")),
                     Some(Value::String(s)) => s == "always",
@@ -231,7 +234,7 @@ pub fn approval_info(
                 {
                     let pretty =
                         serde_json::to_string_pretty(args).unwrap_or_else(|_| args.to_string());
-                    info.summary = "引数".into();
+                    info.summary = crate::i18n::tr("引数").into();
                     info.lines = pretty
                         .lines()
                         .take(MAX_LINES)
@@ -240,7 +243,7 @@ pub fn approval_info(
                 }
                 return Some(info);
             }
-            info.title = format!("{server} が入力を求めています");
+            info.title = crate::i18n::trf("{} が入力を求めています", &[&server]);
             let mut d = text(params, "message").unwrap_or("").to_string();
             if let Some(u) = text(params, "url") {
                 d.push_str(&format!("\n{u}"));
@@ -352,8 +355,8 @@ fn elicitation_options(p: &Value) -> Vec<(String, Value)> {
     }
     if p.get("type").and_then(Value::as_str) == Some("boolean") {
         return vec![
-            ("はい".into(), json!(true)),
-            ("いいえ".into(), json!(false)),
+            (crate::i18n::tr("はい"), json!(true)),
+            (crate::i18n::tr("いいえ"), json!(false)),
         ];
     }
     Vec::new()
@@ -416,9 +419,13 @@ pub fn dynamic_tool_failure(params: &Value) -> (Value, String, String) {
     let args = params
         .get("arguments")
         .filter(|a| !a.is_null())
-        .map(|a| format!("引数: {a}"))
+        .map(|a| crate::i18n::trf("引数: {}", &[&a]))
         .unwrap_or_default();
-    (result, format!("{message}(失敗として返しました)"), args)
+    let row = crate::i18n::trf(
+        "InoCode Desktop は動的ツール「{}」を実行できません(失敗として返しました)",
+        &[&name],
+    );
+    (result, row, args)
 }
 
 #[cfg(test)]

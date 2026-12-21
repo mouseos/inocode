@@ -98,7 +98,7 @@ fn per_million_label(m: &Value) -> String {
         .unwrap_or(false)
         || q.is_none()
     {
-        return "100万トークンあたり: データ不足".into();
+        return crate::i18n::tr("100万トークンあたり: データ不足");
     }
     let q = q.unwrap();
     let one = |k: &str| {
@@ -109,11 +109,9 @@ fn per_million_label(m: &Value) -> String {
             pct_of(w, "secondaryPercent")
         )
     };
-    format!(
+    crate::i18n::trf(
         "100万トークンあたり(5時間 / 週)  入力 {}  キャッシュ {}  出力 {}",
-        one("uncachedInput"),
-        one("cachedInput"),
-        one("output")
+        &[&one("uncachedInput"), &one("cachedInput"), &one("output")],
     )
 }
 
@@ -183,7 +181,7 @@ fn hour_bars(hourly: &Value, model: &str) -> Vec<StatsBar> {
                     .unwrap_or_default()
                     .into(),
                 label: if hour % 6 == 0 {
-                    format!("{hour}時")
+                    crate::i18n::trf("{}時", &[&hour])
                 } else {
                     String::new()
                 }
@@ -254,7 +252,7 @@ fn parse_count(text: &str) -> Result<i64, String> {
     t.parse::<i64>()
         .ok()
         .filter(|n| *n >= 0)
-        .ok_or_else(|| format!("「{text}」は数値として認識できません"))
+        .ok_or_else(|| crate::i18n::trf("「{}」は数値として認識できません", &[&text]))
 }
 
 /// 見積もりの入力 -> estimate のパラメータ
@@ -266,7 +264,7 @@ fn estimate_params(
     output: &str,
 ) -> Result<Value, String> {
     if model.is_empty() {
-        return Err("モデルを選んでください".into());
+        return Err(crate::i18n::tr("モデルを選んでください"));
     }
     let (u, c, o) = (
         parse_count(uncached)?,
@@ -274,7 +272,7 @@ fn estimate_params(
         parse_count(output)?,
     );
     if u + c + o == 0 {
-        return Err("トークン数を入力してください".into());
+        return Err(crate::i18n::tr("トークン数を入力してください"));
     }
     Ok(
         json!({ "model": model, "days": days, "tokens": { "uncachedInput": u, "cachedInput": c, "output": o } }),
@@ -284,9 +282,9 @@ fn estimate_params(
 fn seconds_label(secs: f64) -> String {
     let s = secs.round() as i64;
     if s < 60 {
-        format!("約 {s} 秒")
+        crate::i18n::trf("約 {} 秒", &[&s])
     } else {
-        format!("約 {} 分 {} 秒", s / 60, s % 60)
+        crate::i18n::trf("約 {} 分 {} 秒", &[&(s / 60), &(s % 60)])
     }
 }
 
@@ -302,10 +300,9 @@ fn elsewhere_label(summary: &Value) -> String {
     if p <= 0.0 && w <= 0.0 {
         return String::new();
     }
-    format!(
+    crate::i18n::trf(
         "他のデバイスでの使用 5時間枠 +{} · 週枠 +{}",
-        pct_label(p),
-        pct_label(w)
+        &[&pct_label(p), &pct_label(w)],
     )
 }
 
@@ -314,7 +311,7 @@ pub(crate) fn estimate_label(v: &Value) -> String {
         .and_then(Value::as_bool)
         .unwrap_or(false)
     {
-        return "データ不足".into();
+        return crate::i18n::tr("データ不足");
     }
     let p = num(v, "primaryPercent")
         .map(pct_label)
@@ -330,9 +327,9 @@ pub(crate) fn estimate_label(v: &Value) -> String {
         .unwrap_or(false)
     {
         // other devices may be in it: it is at most this
-        return format!("5時間枠 約 {p} まで、週枠 約 {w} まで、{t}");
+        return crate::i18n::trf("5時間枠 約 {} まで、週枠 約 {} まで、{}", &[&p, &w, &t]);
     }
-    format!("5時間枠 約 {p}、週枠 約 {w}、{t}")
+    crate::i18n::trf("5時間枠 約 {}、週枠 約 {}、{}", &[&p, &w, &t])
 }
 
 /// seedProgress の通知 -> (進み具合 0〜1, 表示, 終わったか)
@@ -342,7 +339,7 @@ fn seed_progress(p: &Value) -> (f32, String, bool) {
     let finished = p.get("filesDone").and_then(Value::as_i64).unwrap_or(0);
     let added = p.get("samplesAdded").and_then(Value::as_i64).unwrap_or(0);
     if done {
-        return (1.0, format!("インポート完了 · {added} 件"), true);
+        return (1.0, crate::i18n::trf("インポート完了 · {} 件", &[&added]), true);
     }
     let ratio = if total > 0 {
         (finished as f32 / total as f32).clamp(0.0, 1.0)
@@ -351,7 +348,7 @@ fn seed_progress(p: &Value) -> (f32, String, bool) {
     };
     (
         ratio,
-        format!("{finished} / {total} ファイル · {added} 件"),
+        crate::i18n::trf("{} / {} ファイル · {} 件", &[&finished, &total, &added]),
         false,
     )
 }

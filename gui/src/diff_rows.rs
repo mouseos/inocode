@@ -96,7 +96,7 @@ pub(crate) fn rows(diff: &str) -> Vec<DiffRow> {
     }
     finish(&mut out, head, added, removed);
     if cut > 0 {
-        out.push(row(5, "", &format!("以降 {cut} 行を省略")));
+        out.push(row(5, "", &crate::i18n::trf("以降 {} 行を省略", &[&cut])));
     }
     out
 }

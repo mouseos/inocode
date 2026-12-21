@@ -8,6 +8,7 @@ import { StatsPage } from "tabs/stats.slint";
 import { Chip, Field } from "controls.slint";
 import { Group, GroupTitle, Row, ScreenHead, Dropdown, Segmented } from "setting_rows.slint";
 import { AccountsView } from "accounts_page.slint";
+import { AboutPage, LanguagePage } from "about_page.slint";
 
 export struct NavItem {
     label: string,
@@ -43,7 +44,8 @@ export struct SGroup {
 }
 
 // The one settings page (gear and account menu), src/settings_page.rs.
-// `layout` picks what the right side shows: 0 rows, 1 InoCode, 2 account pool, 3 providers, 4 personalization, 5 usage, 6 sign-in.
+// `layout` picks what the right side shows: 0 rows, 1 InoCode, 2 account pool, 3 providers, 4 personalization, 5 usage, 6 sign-in,
+// 7 stats, 8 history import, 9 about the app, 10 language.
 export global SettingsPageState {
     in-out property <bool> open: false;
     in-out property <int> section: 0;
@@ -141,7 +143,7 @@ component LinesField inherits VerticalLayout {
     }
     HorizontalLayout {
         alignment: end;
-        Chip { label: "保存"; clicked => { root.saved(root.text); } }
+        Chip { label: @tr("保存"); clicked => { root.saved(root.text); } }
     }
 }
 
@@ -155,7 +157,7 @@ component Rows inherits VerticalLayout {
                 sub: r.desc;
                 icon: r.icon;
                 badge: r.badge;
-                value: r.kind == 4 && SettingsPageState.recording-id == r.id ? "キーを押してください…" : (r.kind == 0 || r.kind == 4) ? r.value : "";
+                value: r.kind == 4 && SettingsPageState.recording-id == r.id ? @tr("キーを押してください…") : (r.kind == 0 || r.kind == 4) ? r.value : "";
                 value-color: r.kind == 4 && SettingsPageState.recording-id == r.id ? Theme.accent : Theme.fg-secondary;
                 clickable: false;
                 separator: i < g.rows.length - 1;
@@ -174,10 +176,10 @@ component Rows inherits VerticalLayout {
                     cur: r.cur;
                     selected(n) => { SettingsPageState.row-choose(r.id, n); }
                 }
-                if r.kind == 4: Chip { label: "変更"; clicked => { root.record-start(r.id); } }
+                if r.kind == 4: Chip { label: @tr("変更"); clicked => { root.record-start(r.id); } }
                 if r.kind == 5: Field {
                     width: 240px;
-                    placeholder: "既定";
+                    placeholder: @tr("既定");
                     text: r.value;
                     accepted(t) => { SettingsPageState.row-text(r.id, t); }
                 }
@@ -260,7 +262,7 @@ export component SettingsPage inherits Rectangle {
                             alignment: center;
                             IconButton { glyph: Glyph.arrow-forward; box-size: 30px; enabled: SettingsPageState.can-forward; clicked => { SettingsPageState.go-forward(); } }
                         }
-                        Text { text: "設定"; color: Theme.fg; font-size: 15px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+                        Text { text: @tr("設定"); color: Theme.fg; font-size: 15px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
                         VerticalLayout {
                             alignment: center;
                             IconButton { glyph: Glyph.close; box-size: 30px; clicked => { SettingsPageState.open = false; } }
@@ -277,7 +279,7 @@ export component SettingsPage inherits Rectangle {
                                 padding-top: 16px;
                                 spacing: 8px;
                                 Field {
-                                    placeholder: "検索";
+                                    placeholder: @tr("検索");
                                     text <=> SettingsPageState.nav-search;
                                     edited(t) => { SettingsPageState.nav-search-changed(t); }
                                 }
@@ -325,10 +327,10 @@ export component SettingsPage inherits Rectangle {
                                 Text { text: SettingsPageState.title; color: Theme.fg; font-size: 18px; font-weight: 700; height: 40px; vertical-alignment: center; }
                                 Group {
                                     Row {
-                                        label: "サーバーとの接続";
+                                        label: @tr("サーバーとの接続");
                                         value: AppState.transport;
                                         clickable: false;
-                                        Chip { label: "つなぎ直す"; clicked => { SettingsPageState.switch-transport(); } }
+                                        Chip { label: @tr("つなぎ直す"); clicked => { SettingsPageState.switch-transport(); } }
                                     }
                                 }
                                 InocodePage { vertical-stretch: 1; }
@@ -340,6 +342,17 @@ export component SettingsPage inherits Rectangle {
                                 Text { text: SettingsPageState.title; color: Theme.fg; font-size: 18px; font-weight: 700; height: 40px; vertical-alignment: center; }
                                 ImportPage { vertical-stretch: 1; }
                             }
+                            if SettingsPageState.layout == 9 || SettingsPageState.layout == 10: Flickable {
+                                VerticalLayout {
+                                    padding: 28px;
+                                    padding-top: 20px;
+                                    spacing: 4px;
+                                    alignment: start;
+                                    Text { text: SettingsPageState.title; color: Theme.fg; font-size: 18px; font-weight: 700; height: 40px; vertical-alignment: center; }
+                                    if SettingsPageState.layout == 9: AboutPage { }
+                                    if SettingsPageState.layout == 10: LanguagePage { }
+                                }
+                            }
                             if SettingsPageState.layout == 7: VerticalLayout {
                                 padding: 28px;
                                 padding-top: 20px;
@@ -349,7 +362,7 @@ export component SettingsPage inherits Rectangle {
                             }
                             if SettingsPageState.layout == 0 || SettingsPageState.layout == 4: Screen {
                                 title: SettingsPageState.title;
-                                if SettingsPageState.loading: Text { text: "読み込み中…"; color: Theme.fg-tertiary; font-size: 13px; }
+                                if SettingsPageState.loading: Text { text: @tr("読み込み中…"); color: Theme.fg-tertiary; font-size: 13px; }
                                 Rows {
                                     record-start(id) => {
                                         SettingsPageState.recording-id = id;
@@ -358,7 +371,7 @@ export component SettingsPage inherits Rectangle {
                                 }
                                 if SettingsPageState.layout == 4: VerticalLayout {
                                     spacing: 8px;
-                                    GroupTitle { text: "このプロジェクトの指示（AGENTS.md）"; }
+                                    GroupTitle { text: @tr("このプロジェクトの指示（AGENTS.md）"); }
                                     Rectangle {
                                         height: 240px;
                                         border-radius: Theme.radius-row;
@@ -384,8 +397,8 @@ export component SettingsPage inherits Rectangle {
                                     HorizontalLayout {
                                         spacing: 8px;
                                         Text { text: SettingsPageState.raw-note; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
-                                        Chip { label: "再読み込み"; clicked => { SettingsPageState.reload-raw(); } }
-                                        Chip { label: "保存"; active: true; clicked => { SettingsPageState.save-raw(); } }
+                                        Chip { label: @tr("再読み込み"); clicked => { SettingsPageState.reload-raw(); } }
+                                        Chip { label: @tr("保存"); active: true; clicked => { SettingsPageState.save-raw(); } }
                                     }
                                 }
                             }

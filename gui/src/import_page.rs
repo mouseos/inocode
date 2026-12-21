@@ -97,9 +97,9 @@ fn last_part(path: &str) -> String {
 
 fn status_of(v: &Value) -> (String, bool) {
     if v.get("threadId").and_then(Value::as_str).is_some() {
-        ("インポート済み".into(), true)
+        (crate::i18n::tr("インポート済み"), true)
     } else if v.get("changed").and_then(Value::as_bool) == Some(true) {
-        ("変更あり".into(), false)
+        (crate::i18n::tr("変更あり"), false)
     } else {
         (String::new(), false)
     }
@@ -194,7 +194,7 @@ fn next(app: &AppWindow) {
         let mut d = d.borrow_mut();
         let i = d.queue.pop_front()?;
         let v = d.sessions.get(i)?.clone();
-        d.status[i] = "インポート中…".into();
+        d.status[i] = crate::i18n::tr("インポート中…");
         Some((i, v, d.done + 1, d.total))
     });
     let Some((i, v, n, total)) = job else {
@@ -203,16 +203,16 @@ fn next(app: &AppWindow) {
             (d.done, d.failed, d.analyse, d.found)
         });
         st.set_running(false);
-        let verb = if analyse { "分析" } else { "インポート" };
+        let verb = if analyse { crate::i18n::tr("分析") } else { crate::i18n::tr("インポート") };
         let mut text = if failed > 0 {
-            format!("{} 件を{verb}しました。失敗 {failed} 件", done - failed)
+            crate::i18n::trf("{} 件を{}しました。失敗 {} 件", &[&(done - failed), &verb, &failed])
         } else {
-            format!("{done} 件を{verb}しました")
+            crate::i18n::trf("{} 件を{}しました", &[&done, &verb])
         };
         if analyse {
-            text.push_str(&format!(
+            text.push_str(&crate::i18n::trf(
                 "。知識タブの候補に、失敗 {} 件・ルール {} 件・手順 {} 件・概要 {} 件",
-                found[0], found[1], found[2], found[3]
+                &[&found[0], &found[1], &found[2], &found[3]],
             ));
         }
         st.set_progress(text.into());
@@ -225,9 +225,9 @@ fn next(app: &AppWindow) {
         format!(
             "{} {n} / {total}",
             if analyse {
-                "分析中"
+                crate::i18n::tr("分析中")
             } else {
-                "インポート中"
+                crate::i18n::tr("インポート中")
             }
         )
         .into(),
@@ -235,7 +235,7 @@ fn next(app: &AppWindow) {
     render(app);
     if analyse {
         if let Some(thread) = v.get("threadId").and_then(Value::as_str) {
-            D.with(|d| d.borrow_mut().status[i] = "分析中…".into());
+            D.with(|d| d.borrow_mut().status[i] = crate::i18n::tr("分析中…"));
             render(app);
             analyse_thread(i, thread);
             return;
@@ -374,7 +374,7 @@ pub(crate) fn install(app: &AppWindow) {
         let text = match std::fs::read_to_string(&path) {
             Ok(t) => t,
             Err(e) => {
-                app.global::<ImportState>().set_progress(format!("{path} を読めません: {e}").into());
+                app.global::<ImportState>().set_progress(crate::i18n::trf("{} を読めません: {}", &[&path, &e]).into());
                 return;
             }
         };
@@ -416,7 +416,7 @@ pub(crate) fn install(app: &AppWindow) {
             return;
         };
         D.with(|d| d.borrow_mut().drawing_with = label.clone());
-        st.set_ask_text(format!("{label} で抽出しています…").into());
+        st.set_ask_text(crate::i18n::trf("{} で抽出しています…", &[&label]).into());
         st.set_ask_busy(true);
         rpc(
             &format!("spage.import.extract:{id}"),
@@ -484,14 +484,14 @@ pub(crate) fn on_thread_active(app: &AppWindow, id: &str, title: &str) {
 }
 
 fn ask_text(source: &str, estimate: &str, tokens: i64) -> String {
-    let mut t = format!("このセッションは {source} からインポートしました。失敗・事実・出典・禁止事項を抽出しますか?");
+    let mut t = crate::i18n::trf("このセッションは {} からインポートしました。失敗・事実・出典・禁止事項を抽出しますか?", &[&source]);
     if tokens > 0 {
         let size = if tokens >= 10_000 {
-            format!("約 {} 万トークン", tokens / 10_000)
+            crate::i18n::trf("約 {} 万トークン", &[&(tokens / 10_000)])
         } else {
-            format!("約 {tokens} トークン")
+            crate::i18n::trf("約 {} トークン", &[&tokens])
         };
-        t.push_str(&format!(" 入力 {size}"));
+        t.push_str(&crate::i18n::trf(" 入力 {}", &[&size]));
         if !estimate.is_empty() {
             t.push_str(&format!(": {estimate}"));
         }
@@ -509,7 +509,7 @@ fn drawing_models(
 ) -> (Vec<(String, String, String)>, Option<usize>, bool) {
     let mut models: Vec<(String, String, String)> = Vec::new();
     if let Some(m) = visible.iter().find(|m| !origin.is_empty() && m.id == origin) {
-        models.push((m.provider.clone(), m.id.clone(), format!("{}（取り込み元）", m.name)));
+        models.push((m.provider.clone(), m.id.clone(), crate::i18n::trf("{}（取り込み元）", &[&m.name])));
     }
     let origin_usable = !models.is_empty();
     for m in visible {
@@ -543,7 +543,7 @@ pub(crate) fn on_notify(app: &AppWindow, method: &str, params: &Value) {
     }
     let n = |k: &str| params.get(k).and_then(Value::as_i64).unwrap_or(0);
     st.set_ask_text(
-        format!("{label} で抽出しています… 会話を {} 部分に分け、{} 部分目を読んでいます。", n("parts"), n("part")).into(),
+        crate::i18n::trf("{} で抽出しています… 会話を {} 部分に分け、{} 部分目を読んでいます。", &[&label, &n("parts"), &n("part")]).into(),
     );
 }
 
@@ -576,7 +576,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 });
                 st.set_progress("".into());
             }
-            Err(e) => st.set_progress(format!("検出できませんでした: {e}").into()),
+            Err(e) => st.set_progress(crate::i18n::trf("検出できませんでした: {}", &[&e]).into()),
         }
         render(app);
     } else if let Some(i) = rest
@@ -607,7 +607,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
             };
             match (d.analyse, thread) {
                 (true, Some(thread)) => {
-                    d.status[i] = "分析中…".into();
+                    d.status[i] = crate::i18n::tr("分析中…");
                     Some(thread)
                 }
                 (_, thread) => {
@@ -640,7 +640,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                     for (sum, n) in d.found.iter_mut().zip(found) {
                         *sum += n;
                     }
-                    d.status[i] = "分析済み".into();
+                    d.status[i] = crate::i18n::tr("分析済み");
                     d.checked[i] = false;
                 }
                 Err(e) => {
@@ -668,7 +668,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         });
         let mut text = ask_text(&source, "", tokens);
         if !origin.is_empty() && !origin_usable {
-            text.push_str(&format!(" 取り込み元のモデル {origin} は InoCode で使えないため、別のモデルを選んでください。"));
+            text.push_str(&crate::i18n::trf(" 取り込み元のモデル {} は InoCode で使えないため、別のモデルを選んでください。", &[&origin]));
         }
         st.set_ask_models(ModelRc::from(Rc::new(VecModel::from(
             models.iter().map(|(_, _, label)| label.into()).collect::<Vec<slint::SharedString>>(),
@@ -706,16 +706,13 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         st.set_ask_text(
             match result {
                 Ok(v) if ["lessons", "rules", "procedures", "overviews"].iter().all(|k| n(v, k) == 0) => {
-                    "抽出しました。残すものはありませんでした。".to_string()
+                    crate::i18n::tr("抽出しました。残すものはありませんでした。")
                 }
-                Ok(v) => format!(
+                Ok(v) => crate::i18n::trf(
                     "抽出しました: 失敗の教訓 {} 件、ルール {} 件、うまくいった手順 {} 件、プロジェクトの概要 {} 件。候補として残し、確かめるまで使われません。",
-                    n(v, "lessons"),
-                    n(v, "rules"),
-                    n(v, "procedures"),
-                    n(v, "overviews")
+                    &[&n(v, "lessons"), &n(v, "rules"), &n(v, "procedures"), &n(v, "overviews")],
                 ),
-                Err(e) => format!("抽出できませんでした: {e}。次にこのセッションを開いたときに、もう一度尋ねます。"),
+                Err(e) => crate::i18n::trf("抽出できませんでした: {}。次にこのセッションを開いたときに、もう一度尋ねます。", &[&e]),
             }
             .into(),
         );

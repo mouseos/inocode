@@ -15,14 +15,14 @@ pub(crate) fn method_of(e: &str) -> Option<String> {
 }
 
 pub(crate) const OLD_SERVER: &str =
-    "サーバーが対応していません。inocode.exe を新しいビルドに更新してください";
+    crate::i18n::mark("サーバーが対応していません。inocode.exe を新しいビルドに更新してください");
 
 /// One line: the first sentence of the error, at most 120 characters.
 pub(crate) fn short(e: &str) -> String {
     if unsupported(e) {
         return match method_of(e) {
-            Some(m) => format!("サーバーが、この機能({m})にまだ対応していません"),
-            None => OLD_SERVER.to_string(),
+            Some(m) => crate::i18n::trf("サーバーが、この機能({})にまだ対応していません", &[&m]),
+            None => crate::i18n::tr(OLD_SERVER),
         };
     }
     let line = e.lines().next().unwrap_or("").trim();
@@ -61,12 +61,12 @@ pub(crate) fn login_short(e: &str) -> String {
     let l = e.to_lowercase();
     if port_in_use(e) {
         return match port_of(e) {
-            Some(p) => format!("ログインできませんでした: ポート {p} が使われています。コードを貼り付けてログインしてください"),
-            None => "ログインできませんでした: ポートが使われています。コードを貼り付けてログインしてください".to_string(),
+            Some(p) => crate::i18n::trf("ログインできませんでした: ポート {} が使われています。コードを貼り付けてログインしてください", &[&p]),
+            None => crate::i18n::tr("ログインできませんでした: ポートが使われています。コードを貼り付けてログインしてください"),
         };
     }
     if l.contains("state did not match") {
-        return "ログインできませんでした: ログインの確認が一致しませんでした。もう一度試してください".to_string();
+        return crate::i18n::tr("ログインできませんでした: ログインの確認が一致しませんでした。もう一度試してください");
     }
-    format!("ログインできませんでした: {}", short(e))
+    crate::i18n::trf("ログインできませんでした: {}", &[&short(e)])
 }

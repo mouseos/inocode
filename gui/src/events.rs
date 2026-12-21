@@ -8,7 +8,7 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
     match event {
         Event::Status(text, level) => {
             app.global::<AppState>()
-                .set_disconnected(level == Level::Error && text.starts_with("未接続"));
+                .set_disconnected(level == Level::Error && text.starts_with(&crate::i18n::tr("未接続")));
             app.global::<AppState>().set_status(text.into());
             app.global::<AppState>().set_status_level(match level {
                 Level::Info => 0,
@@ -120,7 +120,7 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
                 .set_account_initial(initial.into());
             app.global::<AppState>().set_account_label(label.into());
             if !logged_in {
-                app.global::<AppState>().set_status("未ログイン".into());
+                app.global::<AppState>().set_status(crate::i18n::tr("未ログイン").into());
                 app.global::<AppState>().set_status_level(2);
             }
         }
@@ -157,7 +157,7 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             crate::coding::render_approvals(app, &st);
             app.global::<AppState>()
                 .set_session_title(if title.is_empty() {
-                    "新しいセッション".into()
+                    crate::i18n::tr("新しいセッション").into()
                 } else {
                     SharedString::from(title)
                 });
@@ -256,7 +256,7 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             // A finished item brings its whole body; an empty one keeps what streamed in. The single
             // changes of a turn that has its diff row are not shown again.
             messages_with(app, |model| {
-                if text.starts_with("ファイル変更") && has_tool(model, "turn-diff") {
+                if text.starts_with(&crate::i18n::tr("ファイル変更")) && has_tool(model, "turn-diff") {
                     return;
                 }
                 upsert_tool(
@@ -286,7 +286,7 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
                     for i in (0..model.row_count()).rev() {
                         if model
                             .row_data(i)
-                            .map(|r| r.role == "tool" && r.text.starts_with("ファイル変更"))
+                            .map(|r| r.role == "tool" && r.text.starts_with(&crate::i18n::tr("ファイル変更")))
                             .unwrap_or(false)
                         {
                             model.remove(i);
@@ -319,9 +319,9 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             if !interrupted {
                 crate::os_notify::notify(
                     "InoCode",
-                    &format!(
+                    &crate::i18n::trf(
                         "{} が完了しました",
-                        app.global::<AppState>().get_session_title()
+                        &[&app.global::<AppState>().get_session_title()],
                     ),
                 );
             }
@@ -343,12 +343,12 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
                 }
             });
             if interrupted {
-                messages_with(app, |m| push(m, "", "tool", "中断しました"));
+                messages_with(app, |m| push(m, "", "tool", &crate::i18n::tr("中断しました")));
                 app.invoke_scroll_bottom(true);
             }
         }
         Event::Approval(info) => {
-            crate::os_notify::notify("InoCode", "承認が必要です");
+            crate::os_notify::notify("InoCode", &crate::i18n::tr("承認が必要です"));
             let mut st = state.borrow_mut();
             crate::coding::push_pending(
                 &mut st.pending,
@@ -373,6 +373,7 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             crate::projects::on_rpc(app, &tag, &result);
             crate::panel_data::on_rpc(app, &tag, &result);
             crate::settings_page::on_rpc(app, &tag, &result);
+            crate::about_page::on_rpc(app, &tag, &result);
             crate::accounts_page::on_rpc(app, &tag, &result);
             crate::sidebar::on_rpc(app, &tag, &result);
             crate::chat_actions::on_rpc(app, &tag, &result);
@@ -412,15 +413,15 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
                 // One line in the chat: which account, and why (alias only).
                 let to = params.get("toAlias").and_then(|v| v.as_str()).unwrap_or("");
                 let why = match params.get("reason").and_then(|v| v.as_str()) {
-                    Some("threshold") => "使用量がしきい値に近づいたため",
-                    Some("limitReached") => "上限に達したため",
-                    Some("manual") => "手動の切り替え",
-                    _ => "",
+                    Some("threshold") => crate::i18n::tr("使用量がしきい値に近づいたため"),
+                    Some("limitReached") => crate::i18n::tr("上限に達したため"),
+                    Some("manual") => crate::i18n::tr("手動の切り替え"),
+                    _ => String::new(),
                 };
                 let text = if why.is_empty() {
-                    format!("アカウントを切り替えました: {to}")
+                    crate::i18n::trf("アカウントを切り替えました: {}", &[&to])
                 } else {
-                    format!("アカウントを切り替えました: {to} ({why})")
+                    crate::i18n::trf("アカウントを切り替えました: {} ({})", &[&to, &why])
                 };
                 let id = format!(
                     "switch:{}",
@@ -446,10 +447,11 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
                     .and_then(|m| m.min_version.clone().map(|v| (m.name.clone(), v)))
             };
             let text = match unverified {
-                Some((name, v)) => format!(
-                    "エラー: {e}\n「{name}」は InoCode で動作が確認されていません（必要な公式バージョン {v}）。"
+                Some((name, v)) => crate::i18n::trf(
+                    "エラー: {}\n「{}」は InoCode で動作が確認されていません（必要な公式バージョン {}）。",
+                    &[&e, &name, &v],
                 ),
-                None => format!("エラー: {e}"),
+                None => crate::i18n::trf("エラー: {}", &[&e]),
             };
             // An error is a banner above the composer with a retry button, not a chat message.
             crate::prompts::show_banner(app, &text, 2);

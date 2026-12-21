@@ -6,17 +6,17 @@ use crate::*;
 use serde_json::{json, Value};
 
 pub(crate) const MORE: [(&str, &str); 8] = [
-    ("/approve", "自動承認レビューが拒否した操作を承認する"),
+    ("/approve", crate::i18n::mark("自動承認レビューが拒否した操作を承認する")),
     (
         "/goal",
-        "このスレッドの目標(続けて文を書くと設定。pause / resume / clear)",
+        crate::i18n::mark("このスレッドの目標(続けて文を書くと設定。pause / resume / clear)"),
     ),
-    ("/model", "モデルを選ぶ"),
-    ("/reasoning", "思考量を選ぶ"),
-    ("/speed", "速度を選ぶ(fast / standard)"),
-    ("/plan", "プランモードの切り替え(続けて指示も書ける)"),
-    ("/mcp", "MCP サーバーの状態"),
-    ("/usage", "使用量の上限"),
+    ("/model", crate::i18n::mark("モデルを選ぶ")),
+    ("/reasoning", crate::i18n::mark("思考量を選ぶ")),
+    ("/speed", crate::i18n::mark("速度を選ぶ(fast / standard)")),
+    ("/plan", crate::i18n::mark("プランモードの切り替え(続けて指示も書ける)")),
+    ("/mcp", crate::i18n::mark("MCP サーバーの状態")),
+    ("/usage", crate::i18n::mark("使用量の上限")),
 ];
 
 /// The chip of the composer turns plan mode off.
@@ -87,7 +87,7 @@ pub(crate) fn run(app: &AppWindow, h: &client::Handle, cmd: &str, arg: &str) -> 
                     if switch {
                         h.send(Command::NewThread);
                     }
-                    say(app, "slash:model", &format!("モデル: {id}"), "");
+                    say(app, "slash:model", &crate::i18n::trf("モデル: {}", &[&id]), "");
                 }
                 None => {
                     let now = STATE.with(|s| s.borrow().settings.model.clone().unwrap_or_default());
@@ -96,9 +96,9 @@ pub(crate) fn run(app: &AppWindow, h: &client::Handle, cmd: &str, arg: &str) -> 
                         .map(|(id, name, p)| format!("{id}  {name}  ({p})"))
                         .collect();
                     let head = if arg.is_empty() {
-                        format!("今のモデル: {now}")
+                        crate::i18n::trf("今のモデル: {}", &[&now])
                     } else {
-                        format!("「{arg}」に合うモデルがありません(今: {now})")
+                        crate::i18n::trf("「{}」に合うモデルがありません(今: {})", &[&arg, &now])
                     };
                     say(app, "slash:model", &head, &lines.join("\n"));
                 }
@@ -123,13 +123,13 @@ pub(crate) fn run(app: &AppWindow, h: &client::Handle, cmd: &str, arg: &str) -> 
                     .cloned()
                     .unwrap_or_default();
                 change(app, h, |st| st.settings.effort = Some(e.clone()));
-                say(app, "slash:reasoning", &format!("思考量: {e}"), "");
+                say(app, "slash:reasoning", &crate::i18n::trf("思考量: {}", &[&e]), "");
             } else {
                 say(
                     app,
                     "slash:reasoning",
-                    &format!("今の思考量: {now}"),
-                    &format!("選べる値: {}", efforts.join(" / ")),
+                    &crate::i18n::trf("今の思考量: {}", &[&now]),
+                    &crate::i18n::trf("選べる値: {}", &[&efforts.join(" / ")]),
                 );
             }
             true
@@ -145,17 +145,17 @@ pub(crate) fn run(app: &AppWindow, h: &client::Handle, cmd: &str, arg: &str) -> 
                     change(app, h, |st| {
                         st.settings.service_tier = Some(Some(t.clone()))
                     });
-                    say(app, "slash:speed", "速度: fast", "");
+                    say(app, "slash:speed", &crate::i18n::tr("速度: fast"), "");
                 }
                 ("standard", _) => {
                     change(app, h, |st| st.settings.service_tier = Some(None));
-                    say(app, "slash:speed", "速度: standard", "");
+                    say(app, "slash:speed", &crate::i18n::tr("速度: standard"), "");
                 }
-                (_, None) => say(app, "slash:speed", "このモデルに fast はありません", ""),
+                (_, None) => say(app, "slash:speed", &crate::i18n::tr("このモデルに fast はありません"), ""),
                 _ => say(
                     app,
                     "slash:speed",
-                    "使い方: /speed fast または /speed standard",
+                    &crate::i18n::tr("使い方: /speed fast または /speed standard"),
                     "",
                 ),
             }
@@ -179,10 +179,10 @@ pub(crate) fn run(app: &AppWindow, h: &client::Handle, cmd: &str, arg: &str) -> 
             say(
                 app,
                 &format!("slash:plan:{n}"),
-                if on {
-                    "プランモード: オン"
+                &if on {
+                    crate::i18n::tr("プランモード: オン")
                 } else {
-                    "プランモード: オフ(実行します)"
+                    crate::i18n::tr("プランモード: オフ(実行します)")
                 },
                 "",
             );
@@ -270,7 +270,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                         .map(|t| t.len())
                         .unwrap_or(0);
                     let auth = r.get("authStatus").and_then(Value::as_str).unwrap_or("");
-                    format!("{name}: ツール {tools} 件 {auth}")
+                    crate::i18n::trf("{}: ツール {} 件 {}", &[&name, &tools, &auth])
                         .trim_end()
                         .to_string()
                 })
@@ -278,7 +278,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
             say(
                 app,
                 "slash:mcp",
-                &format!("MCP サーバー {} 件", rows.len()),
+                &crate::i18n::trf("MCP サーバー {} 件", &[&rows.len()]),
                 &lines.join("\n"),
             );
         }
@@ -288,46 +288,45 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 Some(g) => {
                     let s = |k: &str| g.get(k).and_then(Value::as_str).unwrap_or("").to_string();
                     let n = |k: &str| g.get(k).and_then(Value::as_i64).unwrap_or(0);
-                    let detail = format!(
-                        "{}
-使用トークン {} / 経過 {} 秒",
-                        s("objective"),
-                        n("tokensUsed"),
-                        n("timeUsedSeconds")
+                    let detail = crate::i18n::trf(
+                        "{}\n使用トークン {} / 経過 {} 秒",
+                        &[&s("objective"), &n("tokensUsed"), &n("timeUsedSeconds")],
                     );
                     say(
                         app,
                         "slash:goal",
-                        &format!("目標: {}", s("status")),
+                        &crate::i18n::trf("目標: {}", &[&s("status")]),
                         &detail,
                     );
                 }
-                None => say(app, "slash:goal", "目標はありません", ""),
+                None => say(app, "slash:goal", &crate::i18n::tr("目標はありません"), ""),
             }
         }
-        ("slash.goal.clear", Ok(_)) => say(app, "slash:goal", "目標を消しました", ""),
+        ("slash.goal.clear", Ok(_)) => say(app, "slash:goal", &crate::i18n::tr("目標を消しました"), ""),
         ("slash.goal" | "slash.goal.set" | "slash.goal.clear", Err(e)) => say(
             app,
             "slash:goal",
-            &format!("目標を扱えませんでした: {e}"),
+            &crate::i18n::trf("目標を扱えませんでした: {}", &[&e]),
             "",
         ),
-        ("slash.approve", Ok(_)) => say(app, "slash:approve", "拒否された操作を承認しました", ""),
+        ("slash.approve", Ok(_)) => {
+            say(app, "slash:approve", &crate::i18n::tr("拒否された操作を承認しました"), "")
+        }
         ("slash.approve", Err(e)) => say(
             app,
             "slash:approve",
-            &format!("承認できませんでした: {e}"),
+            &crate::i18n::trf("承認できませんでした: {}", &[&e]),
             "",
         ),
         ("slash.usage", Ok(v)) => {
             let text = client::rate_limit_text(v.get("rateLimits").unwrap_or(&Value::Null))
-                .unwrap_or_else(|| "使用量の情報がありません".to_string());
-            say(app, "slash:usage", "使用量", &text);
+                .unwrap_or_else(|| crate::i18n::tr("使用量の情報がありません"));
+            say(app, "slash:usage", &crate::i18n::tr("使用量"), &text);
         }
         ("slash.mcp" | "slash.usage", Err(e)) => say(
             app,
             &format!("slash:{}", &tag[6..]),
-            &format!("取得できませんでした: {e}"),
+            &crate::i18n::trf("取得できませんでした: {}", &[&e]),
             "",
         ),
         _ => {}

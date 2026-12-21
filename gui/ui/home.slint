@@ -23,6 +23,9 @@ component ApprovalButton inherits Rectangle {
     in property <string> label;
     in property <bool> primary: false;
     callback clicked;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
     height: 28px;
     width: t.preferred-width + 24px;
     border-radius: Theme.radius-row;
@@ -79,7 +82,7 @@ component ApprovalCard inherits Rectangle {
                     spacing: 8px;
                     Text { text: root.item.summary; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
                     if root.item.long: Text {
-                        text: root.open ? "折りたたむ" : "すべて表示";
+                        text: root.open ? @tr("折りたたむ") : @tr("すべて表示");
                         color: Theme.accent;
                         font-size: 12px;
                         vertical-alignment: center;
@@ -95,7 +98,7 @@ component ApprovalCard inherits Rectangle {
                         width: root.width - 44px;
                         for ln in root.item.lines: Text {
                             text: ln.text;
-                            font-family: "Consolas";
+                            font-family: Theme.font-mono;
                             font-size: 12px;
                             wrap: word-wrap;
                             font-weight: ln.kind == 3 ? 600 : 400;
@@ -112,10 +115,10 @@ component ApprovalCard inherits Rectangle {
         HorizontalLayout {
             spacing: 6px;
             alignment: end;
-            ApprovalButton { label: root.item.simple ? "辞退" : "拒否"; clicked => { root.decide(root.item.key, "decline"); } }
-            if !root.item.simple: ApprovalButton { label: "このセッションで許可"; clicked => { root.decide(root.item.key, "session"); } }
-            if root.item.persist-always: ApprovalButton { label: "常に許可"; clicked => { root.decide(root.item.key, "always"); } }
-            ApprovalButton { label: root.item.simple ? "続行" : "許可"; primary: true; clicked => { root.decide(root.item.key, "accept"); } }
+            ApprovalButton { label: root.item.simple ? @tr("辞退") : @tr("拒否"); clicked => { root.decide(root.item.key, "decline"); } }
+            if !root.item.simple: ApprovalButton { label: @tr("このセッションで許可"); clicked => { root.decide(root.item.key, "session"); } }
+            if root.item.persist-always: ApprovalButton { label: @tr("常に許可"); clicked => { root.decide(root.item.key, "always"); } }
+            ApprovalButton { label: root.item.simple ? @tr("続行") : @tr("許可"); primary: true; clicked => { root.decide(root.item.key, "accept"); } }
         }
     }
 }
@@ -147,6 +150,9 @@ component NoticeBar inherits Rectangle {
 // Round send button shown while the prompt is non-empty.
 component SendButton inherits Rectangle {
     callback clicked;
+    accessible-role: button;
+    accessible-label: @tr("送信");
+    accessible-action-default => { root.clicked(); }
     width: 28px;
     height: 28px;
     border-radius: 14px;
@@ -297,7 +303,7 @@ component Composer inherits VerticalLayout {
                     }
                     if AppState.plan-mode: TriggerChip {
                         y: 1px;
-                        label: "プラン";
+                        label: @tr("プラン");
                         glyph: "";
                         tint: Theme.accent;
                         clicked => { AppState.toggle-plan(); }
@@ -385,7 +391,7 @@ component ActionRow inherits HorizontalLayout {
             MessageActions.act("copy", root.index);
         }
     }
-    IconButton { glyph: "\u{e15e}"; box-size: 24px; icon-size: 14px; clicked => { MessageActions.act("reply", root.index); } }
+    IconButton { glyph: "\u{e15e}"; label: @tr("返信"); box-size: 24px; icon-size: 14px; clicked => { MessageActions.act("reply", root.index); } }
     IconButton {
         glyph: root.link-copied ? "\u{e5ca}" : Glyph.link;
         box-size: 24px;
@@ -404,9 +410,9 @@ component ActionRow inherits HorizontalLayout {
     }
     if root.user: IconButton { glyph: Glyph.edit-note; box-size: 24px; icon-size: 14px; clicked => { MessageActions.act("edit", root.index); } }
     if root.user: IconButton { glyph: Glyph.replay; box-size: 24px; icon-size: 14px; clicked => { MessageActions.act("rewind", root.index); } }
-    if root.last && !root.user: IconButton { glyph: "\u{e5d5}"; box-size: 24px; icon-size: 14px; clicked => { MessageActions.act("regenerate", root.index); } }
-    if !root.user: IconButton { glyph: Glyph.branch; box-size: 24px; icon-size: 14px; clicked => { MessageActions.act("fork", root.index); } }
-    if !root.user: IconButton { glyph: "\u{e162}"; selected: root.selecting; box-size: 24px; icon-size: 14px; clicked => { root.toggle-select(); } }
+    if root.last && !root.user: IconButton { glyph: "\u{e5d5}"; label: @tr("作り直す"); box-size: 24px; icon-size: 14px; clicked => { MessageActions.act("regenerate", root.index); } }
+    if !root.user: IconButton { glyph: Glyph.branch; label: @tr("ここから分ける"); box-size: 24px; icon-size: 14px; clicked => { MessageActions.act("fork", root.index); } }
+    if !root.user: IconButton { glyph: "\u{e162}"; label: @tr("選ぶ"); selected: root.selecting; box-size: 24px; icon-size: 14px; clicked => { root.toggle-select(); } }
 }
 
 component ChatView inherits Rectangle {
@@ -511,7 +517,7 @@ component ChatView inherits Rectangle {
                                     if utxt.anchor-position-byte-offset != utxt.cursor-position-byte-offset: HorizontalLayout {
                                         alignment: end;
                                         ApprovalButton {
-                                            label: "選択範囲を引用";
+                                            label: @tr("選択範囲を引用");
                                             clicked => {
                                                 MessageActions.reply-selection(mi, min(utxt.anchor-position-byte-offset, utxt.cursor-position-byte-offset), max(utxt.anchor-position-byte-offset, utxt.cursor-position-byte-offset));
                                                 utxt.clear-selection();
@@ -554,7 +560,7 @@ component ChatView inherits Rectangle {
                         if sel.anchor-position-byte-offset != sel.cursor-position-byte-offset: HorizontalLayout {
                             alignment: start;
                             ApprovalButton {
-                                label: "選択範囲を引用";
+                                label: @tr("選択範囲を引用");
                                 clicked => {
                                     MessageActions.reply-selection(mi, min(sel.anchor-position-byte-offset, sel.cursor-position-byte-offset), max(sel.anchor-position-byte-offset, sel.cursor-position-byte-offset));
                                     sel.clear-selection();
@@ -567,7 +573,7 @@ component ChatView inherits Rectangle {
                     if m.role == "tool": ToolRow { text: m.text; detail: m.detail; diff: m.diff; running: m.running; blocks: m.blocks; index: mi; icon: m.icon; }
                     if m.role == "tool" && m.blocks.length > 0 && AppState.plan-mode: HorizontalLayout {
                         alignment: start;
-                        ApprovalButton { label: "この計画で実行"; primary: true; clicked => { MessageActions.act("run-plan", mi); } }
+                        ApprovalButton { label: @tr("この計画で実行"); primary: true; clicked => { MessageActions.act("run-plan", mi); } }
                     }
                     if m.role != "tool" && m.role != "card": ActionRow {
                         user: m.role == "user";
@@ -611,7 +617,7 @@ component ChatView inherits Rectangle {
                             Rectangle { width: 6px; height: 6px; border-radius: 3px; background: Theme.warning; }
                         }
                         Text {
-                            text: AppState.approvals.length == 0 ? "作業しています…" : "承認を待っています";
+                            text: AppState.approvals.length == 0 ? @tr("作業しています…") : @tr("承認を待っています");
                             color: Theme.fg-secondary;
                             font-size: 12px;
                             vertical-alignment: center;
@@ -660,7 +666,7 @@ export component Home inherits Rectangle {
                 alignment: center;
                 spacing: 10px;
                 Text {
-                    text: "こんにちは、何を作りましょうか？";
+                    text: @tr("こんにちは、何を作りましょうか？");
                     font-size: 30px;
                     font-weight: 400;
                     font-family: Theme.font-serif;
@@ -673,10 +679,10 @@ export component Home inherits Rectangle {
             if !AppState.logged-in: HorizontalLayout {
                 alignment: center;
                 spacing: 8px;
-                ApprovalButton { label: "ChatGPT でログイン"; primary: true; clicked => { AccountsState.begin("chatgpt"); } }
-                ApprovalButton { label: "Claude でログイン"; clicked => { AccountsState.begin("claude"); } }
-                ApprovalButton { label: "API キーを入力"; clicked => { AccountsState.begin("key"); } }
-                ApprovalButton { label: "プロバイダーを追加"; clicked => { SettingsPageState.open-providers(); } }
+                ApprovalButton { label: @tr("ChatGPT でログイン"); primary: true; clicked => { AccountsState.begin("chatgpt"); } }
+                ApprovalButton { label: @tr("Claude でログイン"); clicked => { AccountsState.begin("claude"); } }
+                ApprovalButton { label: @tr("API キーを入力"); clicked => { AccountsState.begin("key"); } }
+                ApprovalButton { label: @tr("プロバイダーを追加"); clicked => { SettingsPageState.open-providers(); } }
             }
         }
 
@@ -696,23 +702,23 @@ export component Home inherits Rectangle {
                 if ImportState.ask: ImportBar { max-width: Theme.composer-max-width; }
                 if AppState.disconnected: NoticeBar {
                     max-width: Theme.composer-max-width;
-                    text: "サーバーに接続できません";
-                    action: "再接続";
+                    text: @tr("サーバーに接続できません");
+                    action: @tr("再接続");
                     acted => { AppState.reconnect(); }
                 }
                 if AppState.sandbox-notice != "": NoticeBar {
                     max-width: Theme.composer-max-width;
                     text: AppState.sandbox-notice;
                     action: AppState.sandbox-action;
-                    dismiss: "閉じる";
+                    dismiss: @tr("閉じる");
                     acted => { AppState.sandbox-setup(); }
                     dismissed => { AppState.sandbox-dismiss(); }
                 }
                 if AppState.plugin-notice != "": NoticeBar {
                     max-width: Theme.composer-max-width;
                     text: AppState.plugin-notice;
-                    action: "承認する";
-                    dismiss: "閉じる";
+                    action: @tr("承認する");
+                    dismiss: @tr("閉じる");
                     acted => { AppState.plugin-approve(); }
                     dismissed => { AppState.plugin-dismiss(); }
                 }
@@ -750,7 +756,7 @@ export component Home inherits Rectangle {
                         pick-perm(i) => { AppState.pick-perm(i); }
                         pick-project(i) => { AppState.pick-project(i); }
                         interrupt => { AppState.interrupt(); }
-                        placeholder: AppState.busy ? "処理中…" : "Enter で送信、Shift+Enter で改行";
+                        placeholder: AppState.busy ? @tr("処理中…") : @tr("Enter で送信、Shift+Enter で改行");
                         submit(t) => { root.submit(t); }
                     }
                     Rectangle { horizontal-stretch: 1; }

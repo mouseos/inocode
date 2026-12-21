@@ -43,7 +43,7 @@ export component Dropdown inherits Rectangle {
         padding-left: 12px;
         padding-right: 8px;
         spacing: 6px;
-        Text { text: root.current != "" ? root.current : "選択"; color: Theme.fg; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        Text { text: root.current != "" ? root.current : @tr("選択"); color: Theme.fg; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
         Icon { width: 18px; text: Glyph.expand-more; font-size: 18px; color: Theme.fg-secondary; }
     }
     ta := TouchArea { mouse-cursor: pointer; clicked => { pop.show(); } }
@@ -138,8 +138,16 @@ export component Row inherits Rectangle {
     // A picture before the label, or else a round letter
     in property <image> icon;
     in property <string> badge: "";
+    // The label's font when it is in a language other than the screen's; "": the screen's.
+    in property <string> label-font: "";
     in property <color> value-color: Theme.fg-secondary;
     callback clicked;
+    accessible-role: button;
+    accessible-enabled: root.clickable;
+    accessible-label: root.label;
+    accessible-description: root.sub;
+    accessible-value: root.value;
+    accessible-action-default => { if root.clickable { root.clicked(); } }
 
     height: max(56px, col.preferred-height + 24px, controls.preferred-height + 16px);
     background: ta.has-hover && root.clickable ? Theme.hover : transparent;
@@ -188,7 +196,7 @@ export component Row inherits Rectangle {
             alignment: center;
             spacing: 4px;
             horizontal-stretch: 1;
-            Text { text: root.label; color: root.danger ? Theme.danger : Theme.fg; font-size: 14px; font-weight: 600; wrap: word-wrap; }
+            Text { text: root.label; font-family: root.label-font; color: root.danger ? Theme.danger : Theme.fg; font-size: 14px; font-weight: 600; wrap: word-wrap; }
             if root.sub != "": Text { text: root.sub; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
             if root.pct >= 0: Rectangle {
                 height: 4px;
@@ -256,6 +264,10 @@ export component ActionButton inherits Rectangle {
     in property <bool> danger: false;
     in property <bool> enabled: true;
     callback clicked;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
     height: 34px;
     width: bt.preferred-width + 32px;
     border-radius: 8px;

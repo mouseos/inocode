@@ -36,7 +36,7 @@ fn rpc(tag: &str, method: &str, params: Value) {
 /// The notice for `plugin` of plugins/waiting.
 pub(crate) fn notice(plugin: &Value) -> String {
     let id = plugin["plugin"].as_str().unwrap_or_default();
-    let parts: Vec<String> = [("added", "追加"), ("removed", "削除"), ("changed", "変更")]
+    let parts: Vec<String> = [("added", crate::i18n::tr("追加")), ("removed", crate::i18n::tr("削除")), ("changed", crate::i18n::tr("変更"))]
         .iter()
         .filter_map(|(key, label)| {
             let names: Vec<&str> = plugin[*key]
@@ -47,9 +47,9 @@ pub(crate) fn notice(plugin: &Value) -> String {
             (!names.is_empty()).then(|| format!("{label}: {}", names.join(", ")))
         })
         .collect();
-    format!(
-        "{id} の道具が変わりました（{}）。承認するまで使いません。",
-        parts.join("、")
+    crate::i18n::trf(
+        "{} の道具が変わりました（{}）。承認するまで使いません。",
+        &[&id, &parts.join("、")],
     )
 }
 
@@ -91,7 +91,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         APPROVE => {
             if let Err(why) = result {
                 app.global::<AppState>()
-                    .set_plugin_notice(format!("承認できませんでした: {why}").into());
+                    .set_plugin_notice(crate::i18n::trf("承認できませんでした: {}", &[&why]).into());
                 return;
             }
             crate::tabs::plugin_view::reopen_failed(app);

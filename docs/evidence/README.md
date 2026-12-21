@@ -25,6 +25,8 @@
 |---|---|---|---|
 | [tcp-frame-protocol.md](tcp-frame-protocol.md) | TCP フレームプロトコル（JSON＋生バイナリ、16 バイトヘッダー） | UNSUPPORTED_APPROVED | `src/` |
 | [gui-connection.md](gui-connection.md) | GUI とサーバーの接続（受信を待つスレッド、落ちたサーバーの起動し直し、実測） | UNSUPPORTED_APPROVED | `gui/src/client/ino.rs` |
+| [release-readiness.md](release-readiness.md) | 配布に向けた直し（AGPL＋Anthropic 除外のライセンス、遠隔の受け口のパスワード必須と回数制限、既定のモードで消す命令を聞く、データベースの控え、サーバーの記録、CLI の help・version、新版の知らせ、MSI） | UNSUPPORTED_APPROVED | `LICENSE`、`server/src/lib.rs`、`core/src/shell.rs`、`core/src/store.rs`、`core/src/update.rs`、`gui/src/about_page.rs` |
+| [gui-languages.md](gui-languages.md) | 画面の多言語化（Japanese を元にした .po、同梱の英語・アジアの言語、LLM で訳す機能、プルリクエストで送る機能、言語ごとの書体） | UNSUPPORTED_APPROVED | `gui/src/i18n.rs`、`gui/build.rs`、`core/src/ui_locale.rs` |
 | [server-core-requests.md](server-core-requests.md) | Server と Core の分割、要求処理 | UNSUPPORTED_APPROVED | `server/src/lib.rs`、`core/src/lib.rs` |
 | [llm-streaming.md](llm-streaming.md) | OpenAI 互換 API 接続と逐次配送 | UNSUPPORTED_APPROVED | `core/src/llm.rs`、`core/src/sse.rs` |
 | [anthropic-messages.md](anthropic-messages.md) | Anthropic Messages 互換接続 | UNSUPPORTED_APPROVED | `core/src/llm.rs` |

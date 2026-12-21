@@ -35,7 +35,7 @@ fn set_rows(app: &AppWindow, rows: Vec<PaletteRow>) {
 
 /// The rows shown for an empty query: the new-session action and the latest sessions.
 pub(crate) fn show_recents(app: &AppWindow) {
-    let mut rows = vec![row("new", "新規セッション", "", 0)];
+    let mut rows = vec![row("new", &crate::i18n::tr("新規セッション"), "", 0)];
     STATE.with(|s| {
         for t in s.borrow().threads.iter().take(8) {
             rows.push(row(&t.id, &t.title, &folder_name(&t.cwd), 1));

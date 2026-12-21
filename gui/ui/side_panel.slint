@@ -16,8 +16,8 @@ export { FilesState, FileEntry } from "side/files.slint";
 export global SidePanelState {
     in-out property <int> tab: 0;
     // Tab 6 is named after the plugin's view once it is found (src/tabs/plugin_view.rs).
-    in property <string> view-title: "ブラウザー";
-    out property <[string]> titles: ["概要", "ターミナル", "ファイル", "変更", "チェックリスト", "横から聞く", root.view-title];
+    in property <string> view-title: @tr("ブラウザー");
+    out property <[string]> titles: [@tr("概要"), @tr("ターミナル"), @tr("ファイル"), @tr("変更"), @tr("チェックリスト"), @tr("横から聞く"), root.view-title];
     // The width the person dragged the area to; 0 until they do.
     in-out property <length> width: 0px;
     callback selected(int);
@@ -115,7 +115,7 @@ export component SidePanel inherits Rectangle {
                     height: 32px;
                     border-radius: Theme.radius-row;
                     background: ca.has-hover ? Theme.pressed : Theme.selected;
-                    Text { text: "変更を開く"; color: Theme.fg; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+                    Text { text: @tr("変更を開く"); color: Theme.fg; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
                     ca := TouchArea { mouse-cursor: pointer; clicked => { GitState.show(); } }
                 }
             }

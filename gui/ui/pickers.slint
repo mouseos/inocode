@@ -386,7 +386,7 @@ export component IntelligenceMenu inherits Rectangle {
     height: 28px;
     width: chip.width;
     chip := TriggerChip {
-        label: root.state.loading ? "モデルを読み込み中…" : root.state.trigger;
+        label: root.state.loading ? @tr("モデルを読み込み中…") : root.state.trigger;
         badge: root.state.loading ? "" : root.state.badge;
         tint: root.state.missing ? Theme.warning : Theme.fg;
         clicked => { root.open(); }
@@ -556,7 +556,7 @@ export component IntelligenceMenu inherits Rectangle {
                                     if si.text == "" && si.preedit-text == "": Text {
                                         x: 20px;
                                         height: parent.height;
-                                        text: "モデルを検索";
+                                        text: @tr("モデルを検索");
                                         color: Theme.fg-tertiary;
                                         font-size: 13px;
                                         vertical-alignment: center;
@@ -573,7 +573,7 @@ export component IntelligenceMenu inherits Rectangle {
                                             padding-right: 4px;
                                             spacing: 2px;
                                             Text {
-                                                text: "並び: " + root.state.sorts[root.state.sort-index];
+                                                text: @tr("並び: {}", root.state.sorts[root.state.sort-index]);
                                                 color: Theme.fg-secondary;
                                                 font-size: 12px;
                                                 vertical-alignment: center;
@@ -587,7 +587,7 @@ export component IntelligenceMenu inherits Rectangle {
                             }
                             if root.state.loading: Text {
                                 height: 36px;
-                                text: "モデルを読み込み中…";
+                                text: @tr("モデルを読み込み中…");
                                 color: Theme.fg-tertiary;
                                 font-size: 13px;
                                 horizontal-alignment: center;
@@ -661,7 +661,7 @@ export component IntelligenceMenu inherits Rectangle {
                                     width: parent.width - 24px;
                                     height: 26px;
                                     spacing: 6px;
-                                    Text { text: "推論の強さ"; color: Theme.fg-secondary; font-size: 13px; vertical-alignment: center; }
+                                    Text { text: @tr("推論の強さ"); color: Theme.fg-secondary; font-size: 13px; vertical-alignment: center; }
                                     Text {
                                         text: root.state.model-name;
                                         color: Theme.fg-tertiary;
@@ -693,7 +693,7 @@ export component IntelligenceMenu inherits Rectangle {
                                     alignment: start;
                                     if !root.state.effort-enabled: Text {
                                         height: 28px;
-                                        text: "推論の強さの段階はありません";
+                                        text: @tr("推論の強さの段階はありません");
                                         color: Theme.fg-tertiary;
                                         font-size: 12px;
                                         vertical-alignment: center;
@@ -710,12 +710,12 @@ export component IntelligenceMenu inherits Rectangle {
                                             spacing: 6px;
                                             Text { text: e.label; color: Theme.fg; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
                                             if e.selected: Icon { width: 14px; text: "\u{e5ca}"; font-size: 14px; color: Theme.fg; }
-                                            if !e.selected && e.is-default: Text { text: "既定"; color: Theme.fg-tertiary; font-size: 11px; vertical-alignment: center; }
+                                            if !e.selected && e.is-default: Text { text: @tr("既定"); color: Theme.fg-tertiary; font-size: 11px; vertical-alignment: center; }
                                         }
                                         eta := TouchArea { mouse-cursor: pointer; clicked => { root.pick-effort(i); } }
                                     }
                                     if root.state.ultra-warning: Text {
-                                        text: "利用枠の消費が速くなります";
+                                        text: @tr("利用枠の消費が速くなります");
                                         color: Theme.warning;
                                         font-size: 11px;
                                         wrap: word-wrap;
@@ -779,7 +779,7 @@ export component IntelligenceMenu inherits Rectangle {
                                 padding-right: 8px;
                                 spacing: 4px;
                                 Icon { width: 16px; text: "\u{e265}"; font-size: 15px; color: cta.has-hover ? Theme.fg : Theme.fg-secondary; }
-                                Text { text: "モデルを比較"; color: cta.has-hover ? Theme.fg : Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
+                                Text { text: @tr("モデルを比較"); color: cta.has-hover ? Theme.fg : Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
                             }
                             cta := TouchArea {
                                 mouse-cursor: pointer;
@@ -871,7 +871,7 @@ export component PermMenu inherits Rectangle {
                 width: parent.width;
                 padding: 6px;
                 spacing: 1px;
-                SectionLabel { text: "InoCode アクションの承認方法"; }
+                SectionLabel { text: @tr("InoCode アクションの承認方法"); }
                 for r[i] in root.state.rows: MenuItem {
                     item: r;
                     picked => { root.pick(i); }
@@ -900,17 +900,17 @@ export component FullAccessDialog inherits Rectangle {
         col := VerticalLayout {
             padding: 20px;
             spacing: 12px;
-            Text { text: "フルアクセスをオンにしますか？"; color: Theme.fg; font-size: 16px; font-weight: 600; }
+            Text { text: @tr("フルアクセスをオンにしますか？"); color: Theme.fg; font-size: 16px; font-weight: 600; }
             Text {
-                text: "InoCode は、あなたの許可なく、このコンピューター上のどこでもコマンドを実行し、インターネットを使用し、ファイルを作成・編集できるようになります。これには以下が含まれますが、これらに限定されません。";
+                text: @tr("InoCode は、あなたの許可なく、このコンピューター上のどこでもコマンドを実行し、インターネットを使用し、ファイルを作成・編集できるようになります。これには以下が含まれますが、これらに限定されません。");
                 color: Theme.fg-secondary;
                 font-size: 12px;
                 wrap: word-wrap;
             }
             for item[i] in [
-                { label: "ファイルとフォルダー", desc: "このコンピューター上の任意の場所にあるファイルを読み取り、作成、変更、アップロード、削除する" },
-                { label: "ターミナルコマンド", desc: "コマンドの実行、ソフトウェアのインストール、システム設定の変更" },
-                { label: "インターネットと連携アプリ", desc: "ウェブサイトにアクセスし、データを送信し、有効なプラグインを使用する" },
+                { label: @tr("ファイルとフォルダー"), desc: @tr("このコンピューター上の任意の場所にあるファイルを読み取り、作成、変更、アップロード、削除する") },
+                { label: @tr("ターミナルコマンド"), desc: @tr("コマンドの実行、ソフトウェアのインストール、システム設定の変更") },
+                { label: @tr("インターネットと連携アプリ"), desc: @tr("ウェブサイトにアクセスし、データを送信し、有効なプラグインを使用する") },
             ]: VerticalLayout {
                 Text { text: item.label; color: Theme.fg; font-size: 13px; font-weight: 600; }
                 Text { text: item.desc; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
@@ -923,7 +923,7 @@ export component FullAccessDialog inherits Rectangle {
                     height: 30px;
                     border-radius: Theme.radius-row;
                     background: ca.has-hover ? Theme.pressed : Theme.selected;
-                    ct := Text { text: "キャンセルする"; color: Theme.fg; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+                    ct := Text { text: @tr("キャンセルする"); color: Theme.fg; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
                     ca := TouchArea { mouse-cursor: pointer; clicked => { root.cancel(); } }
                 }
                 Rectangle {
@@ -931,7 +931,7 @@ export component FullAccessDialog inherits Rectangle {
                     height: 30px;
                     border-radius: Theme.radius-row;
                     background: oa.has-hover ? Theme.fg-secondary : Theme.fg;
-                    ot := Text { text: "確認"; color: Theme.surface; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+                    ot := Text { text: @tr("確認"); color: Theme.surface; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
                     oa := TouchArea { mouse-cursor: pointer; clicked => { root.confirm(); } }
                 }
             }
@@ -971,9 +971,9 @@ export component LocationRow inherits HorizontalLayout {
                     width: parent.width;
                     padding: 6px;
                     spacing: 1px;
-                    SectionLabel { text: "プロジェクトを選択"; }
+                    SectionLabel { text: @tr("プロジェクトを選択"); }
                     if root.state.projects.length == 0: Text {
-                        text: "プロジェクトが見つかりません";
+                        text: @tr("プロジェクトが見つかりません");
                         color: Theme.fg-tertiary;
                         font-size: 12px;
                         height: 28px;
@@ -985,7 +985,7 @@ export component LocationRow inherits HorizontalLayout {
                         picked => { root.pick-project(i); ppop.close(); }
                     }
                     MenuItem {
-                        item: { label: "フォルダーを追加…", desc: "", selected: false, disabled: false, locked: false };
+                        item: { label: @tr("フォルダーを追加…"), desc: "", selected: false, disabled: false, locked: false };
                         picked => { ppop.close(); root.choose-folder(); }
                     }
                 }

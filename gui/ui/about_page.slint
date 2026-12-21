@@ -1,0 +1,147 @@
+import { AboutSlint } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Chip, Field } from "controls.slint";
+import { Group, GroupTitle, Row, Dropdown } from "setting_rows.slint";
+
+// Two sections of the settings: the app (version, newer release, license, the database copy,
+// the server's log) and the screen's language (with languages the LLM makes). src/about_page.rs.
+
+export struct LangRow {
+    code: string,
+    name: string,
+    // The font the name is drawn in: its own language's.
+    font: string,
+    // How much is translated, and where it comes from
+    note: string,
+    made-here: bool,
+    current: bool,
+}
+
+export global AboutState {
+    in property <string> version;
+    // "" until checked; what the check found
+    in property <string> update-note;
+    // The page of a newer release; "" when there is none
+    in property <string> update-url;
+    in property <bool> checking;
+    in property <string> backup-note;
+    in property <string> log-path;
+    callback check-update();
+    callback open-update();
+    callback open-license();
+    callback backup();
+    callback open-logs();
+
+    in property <[LangRow]> languages;
+    // The system's language is used (no language chosen)
+    in property <bool> follow-system;
+    in-out property <string> new-language;
+    in property <[string]> models;
+    in property <int> model: -1;
+    in property <bool> translating;
+    in property <string> progress;
+    in property <string> pr-note;
+    callback choose-language(string);
+    callback choose-system();
+    callback pick-model(int);
+    callback make-language();
+    callback stop-making();
+    callback send-pull-request(string);
+}
+
+export component AboutPage inherits VerticalLayout {
+    spacing: 4px;
+    Group {
+        Row {
+            label: @tr("バージョン");
+            value: AboutState.version;
+            clickable: false;
+        }
+        Row {
+            label: @tr("新しい版");
+            sub: AboutState.update-note;
+            clickable: false;
+            if AboutState.update-url != "": Chip { label: @tr("配布ページを開く"); active: true; clicked => { AboutState.open-update(); } }
+            Chip { label: AboutState.checking ? @tr("確かめています…") : @tr("確かめる"); clicked => { AboutState.check-update(); } }
+        }
+        Row {
+            label: @tr("ライセンス");
+            sub: @tr("GNU AGPL-3.0 に Anthropic の除外を足したもの。Anthropic とその関係者は使えません。それ以外の人は Claude を含むどの AI とも一緒に使えます。");
+            clickable: false;
+            Chip { label: @tr("全文を開く"); clicked => { AboutState.open-license(); } }
+        }
+        Row {
+            label: @tr("データベースの控え");
+            sub: AboutState.backup-note != "" ? AboutState.backup-note : @tr("会話と記録のデータベースを、選んだファイルに写します。");
+            clickable: false;
+            Chip { label: @tr("控えを取る…"); clicked => { AboutState.backup(); } }
+        }
+        Row {
+            label: @tr("サーバーの記録");
+            sub: AboutState.log-path;
+            clickable: false;
+            separator: false;
+            Chip { label: @tr("フォルダーを開く"); clicked => { AboutState.open-logs(); } }
+        }
+    }
+    GroupTitle { text: @tr("使っている部品"); }
+    HorizontalLayout {
+        alignment: start;
+        AboutSlint { }
+    }
+}
+
+export component LanguagePage inherits VerticalLayout {
+    spacing: 4px;
+    Group {
+        Row {
+            label: @tr("システムの言語に合わせる");
+            clickable: !AboutState.follow-system;
+            value: AboutState.follow-system ? "✓" : "";
+            clicked => { AboutState.choose-system(); }
+        }
+        for lang in AboutState.languages: Row {
+            label: lang.name;
+            label-font: lang.font;
+            sub: lang.note;
+            value: lang.current && !AboutState.follow-system ? "✓" : "";
+            clicked => { AboutState.choose-language(lang.code); }
+            if lang.made-here: Chip {
+                label: @tr("プルリクエストで送る");
+                clicked => { AboutState.send-pull-request(lang.code); }
+            }
+        }
+    }
+    if AboutState.pr-note != "": Text { text: AboutState.pr-note; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
+    GroupTitle { text: @tr("ほかの言語を LLM で作る"); }
+    Text {
+        text: @tr("言語の名前か言語コード（例: Deutsch、fr、Español）を入れて、翻訳に使うモデルを選びます。できた翻訳は ~/.inocode/locales に保存され、すぐに選べます。");
+        color: Theme.fg-secondary;
+        font-size: 12px;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        height: 34px;
+        Field {
+            text <=> AboutState.new-language;
+            placeholder: @tr("言語（例: Deutsch）");
+            horizontal-stretch: 1;
+        }
+        Dropdown {
+            options: AboutState.models;
+            current: AboutState.model >= 0 && AboutState.model < AboutState.models.length ? AboutState.models[AboutState.model] : "";
+            selected(index) => { AboutState.pick-model(index); }
+        }
+        if !AboutState.translating: Chip {
+            label: @tr("翻訳を作る");
+            active: true;
+            clicked => { AboutState.make-language(); }
+        }
+        if AboutState.translating: Chip {
+            label: @tr("止める");
+            clicked => { AboutState.stop-making(); }
+        }
+    }
+    if AboutState.progress != "": Text { text: AboutState.progress; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
+}

@@ -25,9 +25,9 @@ pub(super) fn supervise(mut cfg: Config, rx: Receiver<Command>, on_event: impl F
     loop {
         on_event(Event::Transport(transport_name(&cfg)));
         let status = if attempt == 0 {
-            "接続中…".to_string()
+            crate::i18n::tr("接続中…")
         } else {
-            format!("再接続中 ({attempt})…")
+            crate::i18n::trf("再接続中 ({})…", &[&attempt])
         };
         on_event(Event::Status(status, Level::Info));
 
@@ -52,7 +52,12 @@ pub(super) fn supervise(mut cfg: Config, rx: Receiver<Command>, on_event: impl F
                 attempt += 1;
                 let delay = Duration::from_secs((1u64 << attempt.min(4)).min(10));
                 on_event(Event::Status(
-                    format!("未接続: {reason} ({}秒後に再接続)", delay.as_secs()),
+                    // "未接続" is its own text: events.rs tells a lost connection by it.
+                    format!(
+                        "{}: {}",
+                        crate::i18n::tr("未接続"),
+                        crate::i18n::trf("{} ({}秒後に再接続)", &[&reason, &delay.as_secs()])
+                    ),
                     Level::Error,
                 ));
                 on_event(Event::TurnDone { interrupted: false });
@@ -70,7 +75,7 @@ pub(super) fn supervise(mut cfg: Config, rx: Receiver<Command>, on_event: impl F
                             break;
                         }
                         Ok(Command::Prompt(_)) => {
-                            on_event(Event::Error("未接続のため送信できません".into()))
+                            on_event(Event::Error(crate::i18n::tr("未接続のため送信できません")))
                         }
                         Ok(Command::Rpc {
                             tag,
@@ -80,7 +85,7 @@ pub(super) fn supervise(mut cfg: Config, rx: Receiver<Command>, on_event: impl F
                             if !mock_rpc(&on_event, &tag, &method, &params) {
                                 on_event(Event::Rpc {
                                     tag,
-                                    result: Err("未接続です".into()),
+                                    result: Err(crate::i18n::tr("未接続です")),
                                 });
                             }
                         }
@@ -215,7 +220,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 .and_then(Value::as_str)
                 .is_none_or(str::is_empty)
         {
-            (self.on_event)(Event::Error("モデルを選んでください".into()));
+            (self.on_event)(Event::Error(crate::i18n::tr("モデルを選んでください")));
             return Ok(());
         }
         let id = self.next_id;
@@ -329,7 +334,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             }
             Command::Prompt(text) => {
                 let Some(tid) = self.active_thread.clone() else {
-                    (self.on_event)(Event::Error("スレッドがまだ開始されていません".into()));
+                    (self.on_event)(Event::Error(crate::i18n::tr("スレッドがまだ開始されていません")));
                     return Ok(None);
                 };
                 let mut params = json!({ "threadId": tid, "input": [{ "type": "text", "text": text, "text_elements": [] }] });
@@ -340,7 +345,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             }
             Command::PromptWith(text, extra) => {
                 let Some(tid) = self.active_thread.clone() else {
-                    (self.on_event)(Event::Error("スレッドがまだ開始されていません".into()));
+                    (self.on_event)(Event::Error(crate::i18n::tr("スレッドがまだ開始されていません")));
                     return Ok(None);
                 };
                 let mut input = vec![json!({ "type": "text", "text": text, "text_elements": [] })];
@@ -435,7 +440,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     }
                     _ => (self.on_event)(Event::Rpc {
                         tag,
-                        result: Err("実行中のターンがありません".into()),
+                        result: Err(crate::i18n::tr("実行中のターンがありません")),
                     }),
                 }
             }
@@ -455,7 +460,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     }
                     _ => (self.on_event)(Event::Rpc {
                         tag,
-                        result: Err("承認できる拒否はありません".into()),
+                        result: Err(crate::i18n::tr("承認できる拒否はありません")),
                     }),
                 }
             }
@@ -633,7 +638,9 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 | Pending::Models
                 | Pending::RateLimits
                 | Pending::Account => {}
-                Pending::Init => return Err(format!("initialize が失敗しました: {message}")),
+                Pending::Init => {
+                    return Err(crate::i18n::trf("initialize が失敗しました: {}", &[&message]))
+                }
                 Pending::Login => {
                     self.login_pending = false;
                     self.report_error(&message);
@@ -708,7 +715,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 let tid = result
                     .pointer("/thread/id")
                     .and_then(Value::as_str)
-                    .ok_or("thread/start の応答に thread.id がありません")?;
+                    .ok_or(crate::i18n::tr("thread/start の応答に thread.id がありません"))?;
                 *self.active_thread = Some(tid.to_string());
                 self.untitled = Some(tid.to_string());
                 self.turn_id = None;
@@ -723,7 +730,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 });
                 (self.on_event)(applied(result));
                 (self.on_event)(Event::History(Vec::new()));
-                (self.on_event)(Event::Status("接続済み".into(), Level::Ok));
+                (self.on_event)(Event::Status(crate::i18n::tr("接続済み"), Level::Ok));
                 self.list_threads()?;
             }
             Pending::ThreadResume => {
@@ -750,7 +757,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     .map(str::to_string);
                 (self.on_event)(applied(result));
                 (self.on_event)(Event::History(history_from_thread(thread)));
-                (self.on_event)(Event::Status("接続済み".into(), Level::Ok));
+                (self.on_event)(Event::Status(crate::i18n::tr("接続済み"), Level::Ok));
                 // A turn that is still running (the thread was opened from elsewhere): it can be stopped.
                 if let Some(turn) = running_turn(thread) {
                     self.turn_id = Some(turn);
@@ -817,7 +824,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 if let Some(url) = result.get("authUrl").and_then(Value::as_str) {
                     open_url(url);
                     (self.on_event)(Event::Status(
-                        "ブラウザーでログインしてください".into(),
+                        crate::i18n::tr("ブラウザーでログインしてください"),
                         Level::Warn,
                     ));
                 }
@@ -831,7 +838,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     if self.turn_at_send.take().as_deref() == Some(turn) {
                         (self.on_event)(Event::Note {
                             id: format!("steered:{turn}"),
-                            text: "前のターンが実行中のため、そのターンに追加されました".into(),
+                            text: crate::i18n::tr("前のターンが実行中のため、そのターンに追加されました"),
                             detail: String::new(),
                         });
                     }
@@ -892,7 +899,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
 
     pub(super) fn report_error(&mut self, message: &str) {
         if is_auth_error(message) {
-            (self.on_event)(Event::Status("認証が必要です (401)".into(), Level::Error));
+            (self.on_event)(Event::Status(crate::i18n::tr("認証が必要です (401)"), Level::Error));
         }
         (self.on_event)(Event::Error(message.to_string()));
     }

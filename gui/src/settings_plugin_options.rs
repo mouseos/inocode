@@ -77,7 +77,7 @@ fn compose(v: &Value) -> Vec<SRow> {
     let mut fields: Vec<(String, Value)> = Vec::new();
     let mut extra: Vec<SRow> = Vec::new();
     if !listings.is_empty() {
-        extra.push(row("", "プラグインの設定", "", "", 6, false));
+        extra.push(row("", &crate::i18n::tr("プラグインの設定"), "", "", 6, false));
     }
     for (id, listing) in &listings {
         let settings = listing
@@ -89,8 +89,8 @@ fn compose(v: &Value) -> Vec<SRow> {
         extra.push(row(
             &format!("plgopt:{id}"),
             id,
-            &format!("{} 個の設定", settings.len()),
-            if shown { "閉じる" } else { "開く" },
+            &crate::i18n::trf("{} 個の設定", &[&settings.len()]),
+            &if shown { crate::i18n::tr("閉じる") } else { crate::i18n::tr("開く") },
             2,
             false,
         ));
@@ -153,21 +153,21 @@ fn setting_rows(n: usize, setting: &Value) -> Vec<SRow> {
     let mut desc = text("description").to_string();
     if setting.get("sensitive") == Some(&Value::Bool(true)) {
         let set = setting.get("set") == Some(&Value::Bool(true));
-        add_line(&mut desc, if set { "設定済み" } else { "未設定" });
+        add_line(&mut desc, &if set { crate::i18n::tr("設定済み") } else { crate::i18n::tr("未設定") });
         let mut rows = vec![row(
             &id,
             title,
             &desc,
-            if set {
-                "新しい値で置き換える"
+            &if set {
+                crate::i18n::tr("新しい値で置き換える")
             } else {
-                "値を入れて Enter"
+                crate::i18n::tr("値を入れて Enter")
             },
             9,
             false,
         )];
         if set {
-            rows.push(row(&format!("plgclr:{n}"), "", "", "消す", 2, false));
+            rows.push(row(&format!("plgclr:{n}"), "", "", &crate::i18n::tr("消す"), 2, false));
         }
         return rows;
     }
@@ -180,11 +180,11 @@ fn setting_rows(n: usize, setting: &Value) -> Vec<SRow> {
                 .unwrap_or_else(|| d.to_string()),
             _ => match default {
                 Value::Array(items) => items.iter().map(text_of).collect::<Vec<_>>().join("、"),
-                Value::Bool(on) => (if *on { "オン" } else { "オフ" }).to_string(),
+                Value::Bool(on) => if *on { crate::i18n::tr("オン") } else { crate::i18n::tr("オフ") },
                 other => text_of(other),
             },
         };
-        add_line(&mut desc, &format!("既定: {shown}"));
+        add_line(&mut desc, &crate::i18n::trf("既定: {}", &[&shown]));
     }
     if let Some((values, labels)) = enum_of(setting) {
         let current = value.as_str().or(default.as_str()).unwrap_or("");
@@ -207,7 +207,7 @@ fn setting_rows(n: usize, setting: &Value) -> Vec<SRow> {
                 .as_array()
                 .map(|items| items.iter().map(text_of).collect::<Vec<_>>().join("\n"))
                 .unwrap_or_default();
-            add_line(&mut desc, "1 行に 1 つ");
+            add_line(&mut desc, &crate::i18n::tr("1 行に 1 つ"));
             vec![row(&id, title, &desc, &lines, 8, false)]
         }
         _ => vec![row(&id, title, &desc, &text_of(value), 5, false)],
@@ -243,13 +243,13 @@ fn typed_value(setting: &Value, text: &str) -> Result<Option<Value>, String> {
         "integer" => text
             .parse::<i64>()
             .map(|n| Some(json!(n)))
-            .map_err(|_| "整数を入れてください".to_string()),
+            .map_err(|_| crate::i18n::tr("整数を入れてください")),
         "number" => text
             .parse::<f64>()
             .ok()
             .and_then(serde_json::Number::from_f64)
             .map(|n| Some(Value::Number(n)))
-            .ok_or_else(|| "数を入れてください".to_string()),
+            .ok_or_else(|| crate::i18n::tr("数を入れてください")),
         _ => Ok(Some(Value::String(text.to_string()))),
     }
 }
@@ -353,7 +353,7 @@ pub fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>) -> boo
         if let Err(e) = result {
             status(
                 app,
-                &format!("設定を保存できませんでした: {}", crate::errmsg::short(e)),
+                &crate::i18n::trf("設定を保存できませんでした: {}", &[&crate::errmsg::short(e)]),
             );
         }
         rpc(

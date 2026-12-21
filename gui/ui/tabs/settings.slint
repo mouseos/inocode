@@ -45,7 +45,7 @@ export struct ParamRow {
 export global SettingsTabState {
     // 0 = 全般、1 = アカウント
     in-out property <int> page: 0;
-    out property <[string]> pages: ["全般", "アカウント"];
+    out property <[string]> pages: [@tr("全般"), @tr("アカウント")];
     in property <[AccountRow]> accounts;
     in property <string> acc-note;
     in-out property <string> new-alias;
@@ -62,9 +62,9 @@ export global SettingsTabState {
     in-out property <int> pol-selection: 0;
     in-out property <int> pol-order: 0;
     in-out property <bool> pol-auto: true;
-    out property <[string]> pol-windows: ["5 時間枠", "週枠", "両方"];
-    out property <[string]> pol-selections: ["使用率", "順序", "先頭から"];
-    out property <[string]> pol-orders: ["ChatGPT の後", "ChatGPT の前", "混在"];
+    out property <[string]> pol-windows: [@tr("5 時間枠"), @tr("週枠"), @tr("両方")];
+    out property <[string]> pol-selections: [@tr("使用率"), @tr("順序"), @tr("先頭から")];
+    out property <[string]> pol-orders: [@tr("ChatGPT の後"), @tr("ChatGPT の前"), @tr("混在")];
     callback page-changed(int);
     callback acc-add-chatgpt();
     callback acc-cancel-login();
@@ -171,11 +171,11 @@ component ParamLines inherits VerticalLayout {
         }
         if p.dirty: Rectangle {
             width: save.width;
-            save := Button { y: 3px; label: "保存"; primary: true; clicked => { SettingsTabState.param-save(p.key); } }
+            save := Button { y: 3px; label: @tr("保存"); primary: true; clicked => { SettingsTabState.param-save(p.key); } }
         }
         if !p.at-default: Rectangle {
             width: reset.width;
-            reset := Button { y: 3px; label: "既定値に戻す"; clicked => { SettingsTabState.param-reset(p.key); } }
+            reset := Button { y: 3px; label: @tr("既定値に戻す"); clicked => { SettingsTabState.param-reset(p.key); } }
         }
         Rectangle { horizontal-stretch: 1; }
     }
@@ -242,7 +242,7 @@ component AccountCard inherits Rectangle {
             spacing: 8px;
             Text { text: root.a.alias; color: Theme.fg; font-size: 13px; font-weight: 600; vertical-alignment: center; overflow: elide; }
             Text { text: root.a.kind-label + (root.a.plan != "" ? " · " + root.a.plan : ""); color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
-            if root.a.in-use: Text { text: "使用中"; color: Theme.accent; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+            if root.a.in-use: Text { text: @tr("使用中"); color: Theme.accent; font-size: 12px; font-weight: 600; vertical-alignment: center; }
             Rectangle { horizontal-stretch: 1; }
             Text {
                 text: root.a.state-label + (root.a.cooldown-label != "" ? " · " + root.a.cooldown-label : "");
@@ -251,20 +251,20 @@ component AccountCard inherits Rectangle {
                 vertical-alignment: center;
             }
         }
-        if root.a.has-usage: UsageBar { caption: "5 時間"; pct: root.a.five-pct; label: root.a.five-label; }
-        if root.a.has-usage: UsageBar { caption: "週"; pct: root.a.weekly-pct; label: root.a.weekly-label; }
+        if root.a.has-usage: UsageBar { caption: @tr("5 時間"); pct: root.a.five-pct; label: root.a.five-label; }
+        if root.a.has-usage: UsageBar { caption: @tr("週"); pct: root.a.weekly-pct; label: root.a.weekly-label; }
         HorizontalLayout {
             spacing: 6px;
             height: 28px;
-            Text { text: "優先度"; color: Theme.fg-tertiary; font-size: 12px; vertical-alignment: center; }
+            Text { text: @tr("優先度"); color: Theme.fg-tertiary; font-size: 12px; vertical-alignment: center; }
             IconButton { glyph: "\u{e15b}"; clicked => { SettingsTabState.acc-priority(root.a.id, -1); } }
             Text { text: root.a.priority; color: Theme.fg; font-size: 12px; vertical-alignment: center; }
             IconButton { glyph: Glyph.add; clicked => { SettingsTabState.acc-priority(root.a.id, 1); } }
             Rectangle { horizontal-stretch: 1; }
-            Button { label: "今すぐ使う"; clicked => { SettingsTabState.acc-use(root.a.id); } }
-            Button { label: "別名を変更"; clicked => { SettingsTabState.acc-rename-start(root.a.id); } }
-            Button { label: root.a.enabled ? "無効にする" : "有効にする"; clicked => { SettingsTabState.acc-toggle(root.a.id, !root.a.enabled); } }
-            Button { label: "削除"; clicked => { SettingsTabState.acc-remove-ask(root.a.id); } }
+            Button { label: @tr("今すぐ使う"); clicked => { SettingsTabState.acc-use(root.a.id); } }
+            Button { label: @tr("別名を変更"); clicked => { SettingsTabState.acc-rename-start(root.a.id); } }
+            Button { label: root.a.enabled ? @tr("無効にする") : @tr("有効にする"); clicked => { SettingsTabState.acc-toggle(root.a.id, !root.a.enabled); } }
+            Button { label: @tr("削除"); clicked => { SettingsTabState.acc-remove-ask(root.a.id); } }
         }
     }
 }
@@ -280,80 +280,80 @@ export component AccountsPage inherits Rectangle {
             spacing: 6px;
             if SettingsTabState.acc-note != "": Text { text: SettingsTabState.acc-note; color: Theme.danger; font-size: 12px; wrap: word-wrap; }
 
-            Heading { text: "アカウント"; }
+            Heading { text: @tr("アカウント"); }
             for a in SettingsTabState.accounts: AccountCard { a: a; }
-            if SettingsTabState.accounts.length == 0: Text { text: "アカウントがありません"; color: Theme.fg-tertiary; font-size: 12px; }
+            if SettingsTabState.accounts.length == 0: Text { text: @tr("アカウントがありません"); color: Theme.fg-tertiary; font-size: 12px; }
 
             if SettingsTabState.renaming-id != "": Card {
-                Text { text: "別名を変更"; color: Theme.fg-secondary; font-size: 12px; height: 24px; vertical-alignment: center; }
+                Text { text: @tr("別名を変更"); color: Theme.fg-secondary; font-size: 12px; height: 24px; vertical-alignment: center; }
                 LineEdit { text <=> SettingsTabState.rename-text; }
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: end;
                     padding-top: 6px;
-                    Button { label: "キャンセル"; clicked => { SettingsTabState.acc-rename-cancel(); } }
-                    Button { label: "保存"; primary: true; clicked => { SettingsTabState.acc-rename-save(); } }
+                    Button { label: @tr("キャンセル"); clicked => { SettingsTabState.acc-rename-cancel(); } }
+                    Button { label: @tr("保存"); primary: true; clicked => { SettingsTabState.acc-rename-save(); } }
                 }
             }
             if SettingsTabState.removing-id != "": Card {
-                Text { text: "「" + SettingsTabState.removing-alias + "」を削除しますか?"; color: Theme.fg; font-size: 13px; height: 28px; vertical-alignment: center; }
+                Text { text: @tr("「{}」を削除しますか?", SettingsTabState.removing-alias); color: Theme.fg; font-size: 13px; height: 28px; vertical-alignment: center; }
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: end;
                     padding-top: 4px;
-                    Button { label: "キャンセル"; clicked => { SettingsTabState.acc-remove-cancel(); } }
-                    Button { label: "削除"; primary: true; clicked => { SettingsTabState.acc-remove-confirm(); } }
+                    Button { label: @tr("キャンセル"); clicked => { SettingsTabState.acc-remove-cancel(); } }
+                    Button { label: @tr("削除"); primary: true; clicked => { SettingsTabState.acc-remove-confirm(); } }
                 }
             }
 
             Rectangle { height: 8px; }
-            Heading { text: "アカウントを追加"; }
+            Heading { text: @tr("アカウントを追加"); }
             Card {
-                Text { text: "別名"; color: Theme.fg-tertiary; font-size: 11px; height: 20px; }
+                Text { text: @tr("別名"); color: Theme.fg-tertiary; font-size: 11px; height: 20px; }
                 LineEdit { text <=> SettingsTabState.new-alias; }
-                Text { text: "API キー(保存後は表示しません)"; color: Theme.fg-tertiary; font-size: 11px; height: 24px; vertical-alignment: bottom; }
+                Text { text: @tr("API キー(保存後は表示しません)"); color: Theme.fg-tertiary; font-size: 11px; height: 24px; vertical-alignment: bottom; }
                 SecretEdit { text <=> SettingsTabState.new-key; }
                 if SettingsTabState.login-note != "": Text { text: SettingsTabState.login-note; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; height: 26px; vertical-alignment: center; }
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: end;
                     padding-top: 8px;
-                    if SettingsTabState.login-pending: Button { label: "ログインをキャンセル"; clicked => { SettingsTabState.acc-cancel-login(); } }
-                    Button { label: SettingsTabState.login-pending ? "ブラウザーで待機中…" : "ChatGPT を追加"; clicked => { SettingsTabState.acc-add-chatgpt(); } }
-                    Button { label: "API キーを追加"; primary: true; clicked => { SettingsTabState.acc-add-key(); } }
+                    if SettingsTabState.login-pending: Button { label: @tr("ログインをキャンセル"); clicked => { SettingsTabState.acc-cancel-login(); } }
+                    Button { label: SettingsTabState.login-pending ? @tr("ブラウザーで待機中…") : @tr("ChatGPT を追加"); clicked => { SettingsTabState.acc-add-chatgpt(); } }
+                    Button { label: @tr("API キーを追加"); primary: true; clicked => { SettingsTabState.acc-add-key(); } }
                 }
             }
 
             Rectangle { height: 8px; }
-            Heading { text: "方針"; }
+            Heading { text: @tr("方針"); }
             Card {
-                SwitchRow { label: "自動で切り替える"; on: SettingsTabState.pol-auto; toggled(v) => { SettingsTabState.pol-auto = v; } }
-                Text { text: "しきい値(使用率 %)"; color: Theme.fg-tertiary; font-size: 11px; height: 22px; vertical-alignment: bottom; }
+                SwitchRow { label: @tr("自動で切り替える"); on: SettingsTabState.pol-auto; toggled(v) => { SettingsTabState.pol-auto = v; } }
+                Text { text: @tr("しきい値(使用率 %)"); color: Theme.fg-tertiary; font-size: 11px; height: 22px; vertical-alignment: bottom; }
                 LineEdit { text <=> SettingsTabState.pol-threshold; }
-                Text { text: "対象の枠"; color: Theme.fg-tertiary; font-size: 11px; height: 22px; vertical-alignment: bottom; }
+                Text { text: @tr("対象の枠"); color: Theme.fg-tertiary; font-size: 11px; height: 22px; vertical-alignment: bottom; }
                 HorizontalLayout {
                     spacing: 6px;
                     alignment: start;
                     for w[i] in SettingsTabState.pol-windows: Tag { label: w; selected: SettingsTabState.pol-window == i; clicked => { SettingsTabState.pol-window = i; } }
                 }
-                Text { text: "選び方"; color: Theme.fg-tertiary; font-size: 11px; height: 22px; vertical-alignment: bottom; }
+                Text { text: @tr("選び方"); color: Theme.fg-tertiary; font-size: 11px; height: 22px; vertical-alignment: bottom; }
                 HorizontalLayout {
                     spacing: 6px;
                     alignment: start;
                     for w[i] in SettingsTabState.pol-selections: Tag { label: w; selected: SettingsTabState.pol-selection == i; clicked => { SettingsTabState.pol-selection = i; } }
                 }
-                Text { text: "API キーを使う順序"; color: Theme.fg-tertiary; font-size: 11px; height: 22px; vertical-alignment: bottom; }
+                Text { text: @tr("API キーを使う順序"); color: Theme.fg-tertiary; font-size: 11px; height: 22px; vertical-alignment: bottom; }
                 HorizontalLayout {
                     spacing: 6px;
                     alignment: start;
                     for w[i] in SettingsTabState.pol-orders: Tag { label: w; selected: SettingsTabState.pol-order == i; clicked => { SettingsTabState.pol-order = i; } }
                 }
-                Text { text: "クールダウンの既定値(秒)"; color: Theme.fg-tertiary; font-size: 11px; height: 22px; vertical-alignment: bottom; }
+                Text { text: @tr("クールダウンの既定値(秒)"); color: Theme.fg-tertiary; font-size: 11px; height: 22px; vertical-alignment: bottom; }
                 LineEdit { text <=> SettingsTabState.pol-cooldown; }
                 HorizontalLayout {
                     alignment: end;
                     padding-top: 8px;
-                    Button { label: "保存"; primary: true; clicked => { SettingsTabState.pol-save(); } }
+                    Button { label: @tr("保存"); primary: true; clicked => { SettingsTabState.pol-save(); } }
                 }
             }
         }
@@ -377,7 +377,7 @@ export component InocodePage inherits Rectangle {
                 wrap: word-wrap;
             }
 
-            Heading { text: "機能"; }
+            Heading { text: @tr("機能"); }
             Card {
                 for flag in SettingsTabState.flags: SwitchRow {
                     label: flag.label;
@@ -387,45 +387,45 @@ export component InocodePage inherits Rectangle {
             }
 
             if SettingsTabState.params-advisor.length > 0: Rectangle { height: 8px; }
-            if SettingsTabState.params-advisor.length > 0: Heading { text: "停滞の検出とアドバイザー"; }
+            if SettingsTabState.params-advisor.length > 0: Heading { text: @tr("停滞の検出とアドバイザー"); }
             if SettingsTabState.params-advisor.length > 0: Card {
                 ParamLines { rows: SettingsTabState.params-advisor; }
             }
             if SettingsTabState.params-compaction.length > 0: Rectangle { height: 8px; }
-            if SettingsTabState.params-compaction.length > 0: Heading { text: "圧縮と退避"; }
+            if SettingsTabState.params-compaction.length > 0: Heading { text: @tr("圧縮と退避"); }
             if SettingsTabState.params-compaction.length > 0: Card {
                 ParamLines { rows: SettingsTabState.params-compaction; }
             }
             if SettingsTabState.params-team.length > 0: Rectangle { height: 8px; }
-            if SettingsTabState.params-team.length > 0: Heading { text: "チーム"; }
+            if SettingsTabState.params-team.length > 0: Heading { text: @tr("チーム"); }
             if SettingsTabState.params-team.length > 0: Card {
                 ParamLines { rows: SettingsTabState.params-team; }
             }
             if SettingsTabState.params-other.length > 0: Rectangle { height: 8px; }
-            if SettingsTabState.params-other.length > 0: Heading { text: "その他"; }
+            if SettingsTabState.params-other.length > 0: Heading { text: @tr("その他"); }
             if SettingsTabState.params-other.length > 0: Card {
                 ParamLines { rows: SettingsTabState.params-other; }
             }
 
             Rectangle { height: 8px; }
-            Heading { text: "モデルの探索"; }
+            Heading { text: @tr("モデルの探索"); }
             Card {
-                Line { label: "基準のバージョン"; value: AppState.discovery.base == "" ? "—" : AppState.discovery.base; }
+                Line { label: @tr("基準のバージョン"); value: AppState.discovery.base == "" ? "—" : AppState.discovery.base; }
                 HorizontalLayout {
                     spacing: 12px;
                     height: 28px;
-                    Text { text: "探索の上限"; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; width: 140px; }
+                    Text { text: @tr("探索の上限"); color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; width: 140px; }
                     IconButton { glyph: "\u{e15b}"; enabled: AppState.discovery.headroom > 0; clicked => { AppState.headroom-down(); } }
                     Text { text: AppState.discovery.limit; color: Theme.fg; font-size: 12px; vertical-alignment: center; }
                     IconButton { glyph: Glyph.add; enabled: AppState.discovery.headroom < 10; clicked => { AppState.headroom-up(); } }
                     Rectangle { horizontal-stretch: 1; }
                 }
                 SwitchRow {
-                    label: "探索";
+                    label: @tr("探索");
                     on: AppState.discovery.enabled;
                     toggled(v) => { AppState.toggle-discovery(); }
                 }
-                Line { label: "最後の探索"; value: AppState.discovery.last == "" ? "—" : AppState.discovery.last; }
+                Line { label: @tr("最後の探索"); value: AppState.discovery.last == "" ? "—" : AppState.discovery.last; }
                 HorizontalLayout {
                     alignment: end;
                     padding-top: 4px;
@@ -436,7 +436,7 @@ export component InocodePage inherits Rectangle {
                         opacity: AppState.discovery.running ? 0.5 : 1.0;
                         background: ra.has-hover ? Theme.pressed : Theme.selected;
                         rt := Text {
-                            text: AppState.discovery.running ? "探索中…" : "今すぐ探索";
+                            text: AppState.discovery.running ? @tr("探索中…") : @tr("今すぐ探索");
                             color: Theme.fg;
                             font-size: 13px;
                             horizontal-alignment: center;

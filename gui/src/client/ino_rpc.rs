@@ -170,11 +170,11 @@ fn text(params: &Value, key: &str) -> Option<String> {
 }
 
 fn missing(what: &str) -> Translation {
-    Translation::Local(Err(format!("{what}が指定されていません")))
+    Translation::Local(Err(crate::i18n::trf("{}が指定されていません", &[&what])))
 }
 
 pub(super) fn not_here(method: &str) -> Translation {
-    Translation::Local(Err(format!("このサーバーにはまだない機能です（{method}）")))
+    Translation::Local(Err(crate::i18n::trf("このサーバーにはまだない機能です（{}）", &[&method])))
 }
 
 /// `{provider, account}` of the account `params.id` names.
@@ -196,7 +196,7 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
             }
             Send(name, p, conv)
         }
-        None => missing("スレッド"),
+        None => missing(&crate::i18n::tr("スレッド")),
     };
     match method {
         "thread/list" => {
@@ -299,7 +299,7 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
         "thread/read" => with_thread("thread/read", json!({ "limit": 1000 }), Conv::Turns),
         "thread/revert" => match text(params, "beforeTurnId").and_then(|s| s.parse::<i64>().ok()) {
             Some(seq) => with_thread("thread/rewind", json!({ "seq": seq }), Conv::Raw),
-            None => missing("戻す位置"),
+            None => missing(&crate::i18n::tr("戻す位置")),
         },
         "thread/queue/list" => with_thread("thread/queue/list", json!({}), Conv::Queue),
         "thread/queue/add" => {
@@ -313,14 +313,14 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
                 .collect::<Vec<_>>()
                 .join("\n");
             if prompt.trim().is_empty() {
-                return Local(Err("キューに追加できるのはテキストのみです".into()));
+                return Local(Err(crate::i18n::tr("キューに追加できるのはテキストのみです")));
             }
             with_thread("thread/queue/add", json!({ "prompt": prompt }), Conv::Done)
         }
         "thread/queue/delete" => {
             match text(params, "queuedSubmissionId").and_then(|s| s.parse::<i64>().ok()) {
                 Some(q) => with_thread("thread/queue/delete", json!({ "queue_id": q }), Conv::Done),
-                None => missing("キューの項目"),
+                None => missing(&crate::i18n::tr("キューの項目")),
             }
         }
         "thread/queue/start" => with_thread("thread/queue/start", json!({}), Conv::Raw),
@@ -330,7 +330,7 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
         "thread/backgroundTerminals/terminate" => {
             match text(params, "processId").and_then(|s| s.parse::<u64>().ok()) {
                 Some(job) => with_thread("thread/jobs/stop", json!({ "job_id": job }), Conv::Done),
-                None => missing("ジョブ"),
+                None => missing(&crate::i18n::tr("ジョブ")),
             }
         }
         "thread/backgroundTerminals/clean" => {
@@ -344,12 +344,12 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
                 Some("paused" | "active") => {
                     Send("thread/goal/set", with_thread_number(params), Conv::Raw)
                 }
-                _ => missing("目標"),
+                _ => missing(&crate::i18n::tr("目標")),
             },
         },
         "fs/readDirectory" => match text(params, "path") {
             Some(p) => Send("fs/readDirectory", json!({ "path": p }), Conv::Directory),
-            None => missing("フォルダー"),
+            None => missing(&crate::i18n::tr("フォルダー")),
         },
         "fs/readFile" => match text(params, "path") {
             Some(p) => Send(
@@ -357,7 +357,7 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
                 json!({ "path": p, "encoding": "base64" }),
                 Conv::File,
             ),
-            None => missing("ファイル"),
+            None => missing(&crate::i18n::tr("ファイル")),
         },
         "plugin/list" => Send("plugin/list", json!({}), Conv::Raw),
         "plugin/install" | "plugin/preview" => {
@@ -384,12 +384,12 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
                         Conv::Done,
                     ),
                 },
-                _ => missing("プラグイン"),
+                _ => missing(&crate::i18n::tr("プラグイン")),
             }
         }
         "plugin/uninstall" => match text(params, "pluginId") {
             Some(p) => Send("plugins/remove", json!({ "plugin": p }), Conv::Done),
-            None => missing("プラグイン"),
+            None => missing(&crate::i18n::tr("プラグイン")),
         },
         "mcpServerStatus/list" => Send(
             "mcp/list",
@@ -402,7 +402,7 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
         "config/mcpServer/reload" => Send("mcp/restart", json!({}), Conv::Done),
         "mcpServer/oauth/login" => match text(params, "name") {
             Some(n) => Send("mcp/login/start", json!({ "server": n }), Conv::McpLogin),
-            None => missing("MCP サーバー"),
+            None => missing(&crate::i18n::tr("MCP サーバー")),
         },
         "hooks/list" => Send(
             "hooks/list",
@@ -448,7 +448,7 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
             ),
             None => match &ctx.default_model {
                 Some((p, _)) => Send("models/list", json!({ "provider": p }), Conv::ModelCount),
-                None => missing("プロバイダー"),
+                None => missing(&crate::i18n::tr("プロバイダー")),
             },
         },
         "account/rateLimits/read" => Send("usage", json!({}), Conv::RateLimits),
@@ -462,7 +462,7 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
                 (Some(p), _) => server_provider(&p),
                 (None, Some(id)) => match ctx.accounts.get(&id) {
                     Some(p) => p.clone(),
-                    None => return missing("アカウント"),
+                    None => return missing(&crate::i18n::tr("アカウント")),
                 },
                 (None, None) => "gpt-oauth".into(),
             };
@@ -480,7 +480,7 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
                 json!({ "login_id": l }),
                 Conv::Done,
             ),
-            None => missing("ログイン"),
+            None => missing(&crate::i18n::tr("ログイン")),
         },
         "inocode/accounts/login/complete" => {
             match (text(params, "loginId"), text(params, "code")) {
@@ -489,7 +489,7 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
                     json!({ "login_id": l, "code": c }),
                     Conv::LoginCode,
                 ),
-                _ => missing("ログインのコード"),
+                _ => missing(&crate::i18n::tr("ログインのコード")),
             }
         }
         "inocode/accounts/addApiKey" | "account/login/start" => {
@@ -509,11 +509,11 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
                 json!({ "provider": a["provider"], "alias": a["account"], "key": text(params, "apiKey").unwrap_or_default() }),
                 Conv::Raw,
             ),
-            None => missing("アカウント"),
+            None => missing(&crate::i18n::tr("アカウント")),
         },
         "inocode/accounts/use" => match account(params, ctx) {
             Some(a) => Send("accounts/use", a, Conv::Done),
-            None => missing("アカウント"),
+            None => missing(&crate::i18n::tr("アカウント")),
         },
         "inocode/accounts/setEnabled" => match account(params, ctx) {
             Some(mut a) => {
@@ -523,14 +523,14 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
                     .unwrap_or(true));
                 Send("accounts/pause", a, Conv::Done)
             }
-            None => missing("アカウント"),
+            None => missing(&crate::i18n::tr("アカウント")),
         },
         "inocode/accounts/rename" => match account(params, ctx) {
             Some(mut a) => {
                 a["alias"] = params.get("alias").cloned().unwrap_or(Value::Null);
                 Send("accounts/rename", a, Conv::Done)
             }
-            None => missing("アカウント"),
+            None => missing(&crate::i18n::tr("アカウント")),
         },
         "inocode/accounts/setPriority" => match account(params, ctx) {
             Some(mut a) => {
@@ -542,11 +542,11 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
                 a["priority"] = json!(p);
                 Send("accounts/priority", a, Conv::Done)
             }
-            None => missing("アカウント"),
+            None => missing(&crate::i18n::tr("アカウント")),
         },
         "inocode/accounts/remove" => match account(params, ctx) {
             Some(a) => Send("accounts/remove", a, Conv::Done),
-            None => missing("アカウント"),
+            None => missing(&crate::i18n::tr("アカウント")),
         },
         "inocode/accounts/policy/read" => {
             let provider = text(params, "provider")
@@ -554,7 +554,7 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
                 .or_else(|| ctx.default_model.as_ref().map(|d| d.0.clone()));
             match provider {
                 Some(p) => Send("pool/get", json!({ "provider": p }), Conv::Policy),
-                None => missing("プロバイダー"),
+                None => missing(&crate::i18n::tr("プロバイダー")),
             }
         }
         "inocode/accounts/policy/write" => {
@@ -562,7 +562,7 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
                 .map(|p| server_provider(&p))
                 .or_else(|| ctx.default_model.as_ref().map(|d| d.0.clone()));
             let Some(provider) = provider else {
-                return missing("プロバイダー");
+                return missing(&crate::i18n::tr("プロバイダー"));
             };
             let policy = params.get("policy").cloned().unwrap_or(Value::Null);
             let mut p = json!({ "provider": provider });
@@ -588,7 +588,7 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
                     json!({ "conversations": [{ "harness": harness, "id": id }] }),
                     Conv::ImportRun,
                 ),
-                None => missing("インポートする会話"),
+                None => missing(&crate::i18n::tr("インポートする会話")),
             }
         }
         "inocode/import/state" => {
@@ -701,6 +701,10 @@ pub(super) const SAME_SHAPE: &[&str] = &[
     "params/write",
     "settings/get",
     "settings/set",
+    "app/update",
+    "store/backup",
+    "locale/translate",
+    "locale/pullRequest",
     "plugins/settings/get",
     "plugins/settings/set",
     "plugins/waiting",
@@ -1122,7 +1126,7 @@ pub(super) fn convert(conv: Conv, mut results: Vec<Value>, ctx: &mut Ctx) -> Res
         }
         Conv::LoginCode => {
             if s(&result, "status") == "failed" {
-                return Err(result.get("error").and_then(Value::as_str).unwrap_or("ログインできませんでした").to_string());
+                return Err(result.get("error").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| crate::i18n::tr("ログインできませんでした")));
             }
             result
         }
@@ -1219,7 +1223,7 @@ pub(super) fn convert(conv: Conv, mut results: Vec<Value>, ctx: &mut Ctx) -> Res
         }
         Conv::Steer => {
             if result.get("accepted").and_then(Value::as_bool) == Some(false) {
-                return Err("実行中のターンがありません".into());
+                return Err(crate::i18n::tr("実行中のターンがありません"));
             }
             result
         }

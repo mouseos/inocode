@@ -85,11 +85,11 @@ export global AppState {
     // Plan mode is on: the composer shows it, and a click turns it off
     in property <bool> plan-mode: false;
     callback toggle-plan;
-    in property <string> status: "接続中…";
+    in property <string> status: @tr("接続中…");
     // 0 info, 1 ok, 2 warning, 3 error
     in property <int> status-level: 0;
     in property <string> transport: "WS";
-    in property <string> session-title: "新しいセッション";
+    in property <string> session-title: @tr("新しいセッション");
     in property <IntelligenceState> intelligence;
     in property <PermState> perm;
     in property <ProjectState> project;
@@ -100,7 +100,7 @@ export global AppState {
     in property <string> usage-text;
     in property <string> rate-text;
     in property <string> cwd-text;
-    in property <string> account-label: "ローカル";
+    in property <string> account-label: @tr("ローカル");
     in property <bool> logged-in: true;
     // The server is not reachable: reconnect now instead of waiting for the retry.
     in property <bool> disconnected: false;

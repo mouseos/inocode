@@ -30,7 +30,7 @@ component Row inherits Rectangle {
     height: root.header ? 26px : 32px;
     if root.header: Text {
         x: 12px;
-        text: root.data.kind == 0 ? "アクション" : root.data.kind == 1 ? "最近" : "検索結果";
+        text: root.data.kind == 0 ? @tr("アクション") : root.data.kind == 1 ? @tr("最近") : @tr("検索結果");
         color: Theme.fg-tertiary;
         font-size: 11px;
         font-weight: 600;
@@ -140,7 +140,7 @@ export component PaletteOverlay inherits Rectangle {
                         x: 8px;
                         width: parent.width - 8px;
                         height: parent.height;
-                        text: "セッションを検索、または開始…";
+                        text: @tr("セッションを検索、または開始…");
                         color: Theme.fg-tertiary;
                         font-size: 14px;
                         horizontal-alignment: left;
@@ -164,7 +164,7 @@ export component PaletteOverlay inherits Rectangle {
                             }
                         }
                         if PaletteState.rows.length == 0: Text {
-                            text: "一致するセッションはありません";
+                            text: @tr("一致するセッションはありません");
                             color: Theme.fg-tertiary;
                             font-size: 13px;
                             horizontal-alignment: center;

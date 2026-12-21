@@ -112,10 +112,10 @@ pub fn rows(v: &Value) -> Vec<SRow> {
                     &format!("plgdel:{idx}"),
                     "",
                     "",
-                    if working {
-                        "アンインストール中"
+                    &if working {
+                        crate::i18n::tr("アンインストール中")
                     } else {
-                        "アンインストール"
+                        crate::i18n::tr("アンインストール")
                     },
                     2,
                     false,
@@ -128,15 +128,15 @@ pub fn rows(v: &Value) -> Vec<SRow> {
                         .map(|r| r.is_string())
                         .unwrap_or(false);
                 let label = if working {
-                    "インストール中"
+                    crate::i18n::tr("インストール中")
                 } else if disabled {
-                    "利用できません"
+                    crate::i18n::tr("利用できません")
                 } else {
-                    "インストール"
+                    crate::i18n::tr("インストール")
                 };
-                out.push(row(&format!("plginst:{idx}"), shown, desc, label, 2, false));
+                out.push(row(&format!("plginst:{idx}"), shown, desc, &label, 2, false));
                 if let Some((_, items)) = asking.as_ref().filter(|(asked, _)| asked == id) {
-                    out.push(row("", "入れる前に確かめてください", "", "", 0, false));
+                    out.push(row("", &crate::i18n::tr("入れる前に確かめてください"), "", "", 0, false));
                     for (title, detail) in items.iter().map(shown_item) {
                         out.push(row("", &title, &detail, "", 0, false));
                     }
@@ -144,11 +144,11 @@ pub fn rows(v: &Value) -> Vec<SRow> {
                         &format!("plgok:{idx}"),
                         "",
                         "",
-                        "承認してインストール",
+                        &crate::i18n::tr("承認してインストール"),
                         2,
                         false,
                     ));
-                    out.push(row(&format!("plgno:{idx}"), "", "", "やめる", 2, false));
+                    out.push(row(&format!("plgno:{idx}"), "", "", &crate::i18n::tr("やめる"), 2, false));
                 }
             }
         }
@@ -158,7 +158,7 @@ pub fn rows(v: &Value) -> Vec<SRow> {
             0,
             row(
                 "",
-                "インストールできるプラグインはありません",
+                &crate::i18n::tr("インストールできるプラグインはありません"),
                 "",
                 "",
                 0,
@@ -174,28 +174,28 @@ pub fn rows(v: &Value) -> Vec<SRow> {
     {
         out.push(row(
             "",
-            &format!("{} を読み込めませんでした", s(e, "marketplaceName")),
+            &crate::i18n::trf("{} を読み込めませんでした", &[&s(e, "marketplaceName")]),
             s(e, "message"),
             "",
             0,
             false,
         ));
     }
-    out.push(row("", "マーケットプレース", "", "", 6, false));
+    out.push(row("", &crate::i18n::tr("マーケットプレース"), "", "", 6, false));
     for (i, m) in marketplaces.iter().enumerate() {
-        out.push(row(&format!("plgmdel:{i}"), m, "", "削除", 2, false));
+        out.push(row(&format!("plgmdel:{i}"), m, "", &crate::i18n::tr("削除"), 2, false));
     }
     let src = D.with(|d| d.borrow().source.clone());
     out.push(row(
         "plgf:source",
-        "ソース(Git のリポジトリかフォルダー)",
+        &crate::i18n::tr("ソース(Git のリポジトリかフォルダー)"),
         "",
         &src,
         5,
         false,
     ));
-    out.push(row("plg-madd", "", "", "追加", 2, false));
-    out.push(row("plg-mup", "", "", "すべて更新", 2, false));
+    out.push(row("plg-madd", "", "", &crate::i18n::tr("追加"), 2, false));
+    out.push(row("plg-mup", "", "", &crate::i18n::tr("すべて更新"), 2, false));
     D.with(|d| {
         let mut d = d.borrow_mut();
         d.items = items;
@@ -214,7 +214,7 @@ fn names(item: &Value, key: &str) -> String {
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
-        .map(|name| if name == "*" { "すべて" } else { name })
+        .map(|name| if name == "*" { crate::i18n::tr("すべて") } else { name.to_string() })
         .collect::<Vec<_>>()
         .join("、")
 }
@@ -227,7 +227,7 @@ fn declared(what: &str, value: &Value) -> String {
             .into_iter()
             .filter(|key| value.get(key).is_some())
             .map(|key| {
-                let label = if key == "read" { "読む" } else { "書く" };
+                let label = if key == "read" { crate::i18n::tr("読む") } else { crate::i18n::tr("書く") };
                 format!("{label}:{}", names(value, key))
             })
             .collect::<Vec<_>>()
@@ -262,64 +262,64 @@ fn shown_item(item: &Value) -> (String, String) {
         "server" => {
             let mut shown = match (item.get("command"), item.get("host")) {
                 (Some(_), _) => pair(
-                    "動かすプログラム(サンドボックスの外)",
+                    &crate::i18n::tr("動かすプログラム(サンドボックスの外)"),
                     text("command").to_string(),
                 ),
-                (None, Some(_)) => pair("つなぐ先", text("host").to_string()),
+                (None, Some(_)) => pair(&crate::i18n::tr("つなぐ先"), text("host").to_string()),
                 (None, None) => pair(
-                    "MCP サーバー",
-                    format!("{}:命令もつなぐ先も書いていない", text("name")),
+                    &crate::i18n::tr("MCP サーバー"),
+                    crate::i18n::trf("{}:命令もつなぐ先も書いていない", &[&text("name")]),
                 ),
             };
             if item.get("variables").is_some() {
-                shown.1.push_str(&format!(
+                shown.1.push_str(&crate::i18n::trf(
                     "\n使う環境変数:{}(mcp.json の pluginVariables に書いたときだけ渡す)",
-                    names(item, "variables")
+                    &[&names(item, "variables")],
                 ));
             }
             shown
         }
-        "unused" => pair("ここでは使わない部分", names(item, "parts")),
-        "version" => pair("バージョン", text("version").to_string()),
+        "unused" => pair(&crate::i18n::tr("ここでは使わない部分"), names(item, "parts")),
+        "version" => pair(&crate::i18n::tr("バージョン"), text("version").to_string()),
         "permission" => pair(
-            match text("permission") {
-                "browser" => "権限:ブラウザーを操り、ページを読む",
-                "provider" => "権限:会話の全部と API キーを受け取る",
-                _ => "権限:続けて動く仕事を走らせる",
+            &match text("permission") {
+                "browser" => crate::i18n::tr("権限:ブラウザーを操り、ページを読む"),
+                "provider" => crate::i18n::tr("権限:会話の全部と API キーを受け取る"),
+                _ => crate::i18n::tr("権限:続けて動く仕事を走らせる"),
             },
             String::new(),
         ),
         "hooks" => pair(
-            "権限:次の時点で止めたり口を出したりできる",
+            &crate::i18n::tr("権限:次の時点で止めたり口を出したりできる"),
             names(item, "events"),
         ),
         "declares" => pair(
-            match text("what") {
-                "network" => "通信先",
-                "files" => "ファイル",
-                _ => "起動するプログラム",
+            &match text("what") {
+                "network" => crate::i18n::tr("通信先"),
+                "files" => crate::i18n::tr("ファイル"),
+                _ => crate::i18n::tr("起動するプログラム"),
             },
             declared(text("what"), item.get("value").unwrap_or(&Value::Null)),
         ),
         "not_enforced" => pair(
-            "※ 通信・ファイル・プログラムの宣言は強制されません",
-            "このプラグインのプログラムは、あなたと同じことができます".to_string(),
+            &crate::i18n::tr("※ 通信・ファイル・プログラムの宣言は強制されません"),
+            crate::i18n::tr("このプラグインのプログラムは、あなたと同じことができます"),
         ),
         "parts" => pair(
-            match text("what") {
-                "views" => "画面",
-                "commands" => "コマンド",
-                "keybindings" => "キー割り当て",
-                _ => "続けて動く仕事",
+            &match text("what") {
+                "views" => crate::i18n::tr("画面"),
+                "commands" => crate::i18n::tr("コマンド"),
+                "keybindings" => crate::i18n::tr("キー割り当て"),
+                _ => crate::i18n::tr("続けて動く仕事"),
             },
             names(item, "names"),
         ),
         "programs" => pair(
-            "取ってくるプログラム",
+            &crate::i18n::tr("取ってくるプログラム"),
             format!("{}\nSHA-256 {}", text("url"), text("sha256")),
         ),
-        "runnable" => pair("スキルの中の実行できるファイル", names(item, "files")),
-        _ => pair("入っている版から変わったところ", names(item, "parts")),
+        "runnable" => pair(&crate::i18n::tr("スキルの中の実行できるファイル"), names(item, "files")),
+        _ => pair(&crate::i18n::tr("入っている版から変わったところ"), names(item, "parts")),
     }
 }
 
@@ -396,7 +396,7 @@ pub fn action(app: &AppWindow, id: &str) -> bool {
         "plg-madd" => {
             let source = D.with(|d| d.borrow().source.trim().to_string());
             if source.is_empty() {
-                status(app, "ソースを入力してください", 2);
+                status(app, &crate::i18n::tr("ソースを入力してください"), 2);
             } else {
                 op(
                     "spage.plg.madd",
@@ -487,7 +487,7 @@ pub fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>) -> boo
                 }
             });
             match (result, installing) {
-                (Err(e), _) => fail("プラグインを取ってこられませんでした", e),
+                (Err(e), _) => fail(&crate::i18n::tr("プラグインを取ってこられませんでした"), e),
                 (Ok(_), Some(it)) => op("spage.plg.install", "plugin/install", install_params(&it)),
                 _ => {}
             }
@@ -499,10 +499,10 @@ pub fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>) -> boo
             match result {
                 Ok(_) => {}
                 Err(e) => fail(
-                    if tag == "spage.plg.install" {
-                        "プラグインをインストールできませんでした"
+                    &if tag == "spage.plg.install" {
+                        crate::i18n::tr("プラグインをインストールできませんでした")
                     } else {
-                        "プラグインをアンインストールできませんでした"
+                        crate::i18n::tr("プラグインをアンインストールできませんでした")
                     },
                     e,
                 ),
@@ -518,10 +518,10 @@ pub fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>) -> boo
                     }
                 }
                 Err(e) => fail(
-                    match tag {
-                        "spage.plg.madd" => "マーケットプレースを追加できませんでした",
-                        "spage.plg.cfg" => "プラグインを更新できませんでした",
-                        _ => "マーケットプレースを更新できませんでした",
+                    &match tag {
+                        "spage.plg.madd" => crate::i18n::tr("マーケットプレースを追加できませんでした"),
+                        "spage.plg.cfg" => crate::i18n::tr("プラグインを更新できませんでした"),
+                        _ => crate::i18n::tr("マーケットプレースを更新できませんでした"),
                     },
                     e,
                 ),

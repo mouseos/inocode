@@ -14,23 +14,23 @@ use std::rc::Rc;
 const ROLES: [(&str, &str, &str); 5] = [
     (
         "review",
-        "承認の審査",
-        "自動の承認モードで、ツールの呼び出しを審査します。",
+        crate::i18n::mark("承認の審査"),
+        crate::i18n::mark("自動の承認モードで、ツールの呼び出しを審査します。"),
     ),
     (
         "compact",
-        "会話の圧縮",
-        "会話を圧縮するときの要約を書きます。",
+        crate::i18n::mark("会話の圧縮"),
+        crate::i18n::mark("会話を圧縮するときの要約を書きます。"),
     ),
-    ("explore", "調査", "explore の調べものに答えます。"),
-    ("check", "目標の達成判定", "目標を達成したかを確かめます。"),
+    ("explore", crate::i18n::mark("調査"), crate::i18n::mark("explore の調べものに答えます。")),
+    ("check", crate::i18n::mark("目標の達成判定"), crate::i18n::mark("目標を達成したかを確かめます。")),
     (
         "colleague",
-        "アドバイザー",
-        "作業が止まって見えるときに助言します。",
+        crate::i18n::mark("アドバイザー"),
+        crate::i18n::mark("作業が止まって見えるときに助言します。"),
     ),
 ];
-const DEFAULT: &str = "会話のモデルと同じ";
+const DEFAULT: &str = crate::i18n::mark("会話のモデルと同じ");
 
 /// A role and its choices: (server provider, model), `None` for the default.
 type RoleChoices = (String, Vec<Option<(String, String)>>);
@@ -60,7 +60,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
             app,
             vec![row(
                 "",
-                "読み込めませんでした",
+                &crate::i18n::tr("読み込めませんでした"),
                 "",
                 &crate::errmsg::short(e),
                 0,
@@ -90,12 +90,12 @@ fn rows() -> Vec<SRow> {
             .collect()
     });
     let roles = ROLES_NOW.with(|r| r.borrow().clone());
-    let mut rows = vec![row("", "役割ごとのモデル", "", "", 6, false)];
+    let mut rows = vec![row("", &crate::i18n::tr("役割ごとのモデル"), "", "", 6, false)];
     if models.is_empty() {
         rows.push(row(
             "",
-            "モデルの一覧を読み込めていません",
-            "プロバイダーにログインすると、そのモデルから選べます。",
+            &crate::i18n::tr("モデルの一覧を読み込めていません"),
+            &crate::i18n::tr("プロバイダーにログインすると、そのモデルから選べます。"),
             "",
             0,
             false,
@@ -117,7 +117,7 @@ fn rows() -> Vec<SRow> {
             )
         });
         let mut values: Vec<Option<(String, String)>> = vec![None];
-        let mut labels: Vec<SharedString> = vec![DEFAULT.into()];
+        let mut labels: Vec<SharedString> = vec![crate::i18n::tr(DEFAULT).into()];
         for (provider, id, name) in &models {
             values.push(Some((provider.clone(), id.clone())));
             labels.push(format!("{name}（{}）", crate::client::gui_provider(provider)).into());
@@ -130,7 +130,7 @@ fn rows() -> Vec<SRow> {
                 .any(|(p, m)| (p.is_empty() || p == provider) && m == id)
             {
                 values.push(Some((provider.clone(), id.clone())));
-                labels.push(format!("{id}（一覧にありません）").into());
+                labels.push(crate::i18n::trf("{}（一覧にありません）", &[id]).into());
             }
         }
         let cur = match &now_pair {
@@ -144,7 +144,7 @@ fn rows() -> Vec<SRow> {
                 .unwrap_or(0),
         };
         let shown = labels.get(cur).map(|l| l.to_string()).unwrap_or_default();
-        let mut r = row(&format!("role:{key}"), label, desc, &shown, 3, false);
+        let mut r = row(&format!("role:{key}"), &crate::i18n::tr(label), &crate::i18n::tr(desc), &shown, 3, false);
         r.cur = cur as i32;
         r.opts = ModelRc::from(Rc::new(VecModel::from(labels)));
         rows.push(r);

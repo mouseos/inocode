@@ -31,7 +31,7 @@ fn view_file(app: &AppWindow, host: &Host, path: &str) {
     let st = app.global::<FilesState>();
     st.set_viewing(true);
     st.set_viewing_name(name.into());
-    st.set_viewing_text("読み込み中…".into());
+    st.set_viewing_text(crate::i18n::tr("読み込み中…").into());
     host.rpc(
         &format!("files.file:{path}"),
         "fs/readFile",
@@ -73,7 +73,7 @@ fn open_external(path: &str) -> Result<(), String> {
     }
     cmd.spawn()
         .map(|_| ())
-        .map_err(|e| format!("開けません: {e}"))
+        .map_err(|e| crate::i18n::trf("開けません: {}", &[&e]))
 }
 
 thread_local! {
@@ -183,7 +183,7 @@ fn opened_force(app: &AppWindow, host: &Host) {
     let cwd = crate::state::STATE.with(|s| s.borrow().active_cwd.clone());
     if cwd.is_empty() {
         app.global::<FilesState>()
-            .set_error("作業フォルダーがありません".into());
+            .set_error(crate::i18n::tr("作業フォルダーがありません").into());
         return;
     }
     DATA.with(|d| {
@@ -282,7 +282,7 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
                     let bytes =
                         b64::decode(v.get("dataBase64").and_then(Value::as_str).unwrap_or(""));
                     if bytes.contains(&0) {
-                        st.set_viewing_text("バイナリファイルです".into());
+                        st.set_viewing_text(crate::i18n::tr("バイナリファイルです").into());
                     } else {
                         let text = String::from_utf8_lossy(&bytes);
                         let mut out = String::new();

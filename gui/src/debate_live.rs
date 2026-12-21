@@ -78,7 +78,7 @@ pub(crate) fn on_step(app: &AppWindow, params: &Value) {
                     let first = (0..at).all(|i| d.turns.row_data(i).is_some_and(|t| t.mine));
                     match step.get("error").and_then(Value::as_str) {
                         Some(error) => {
-                            t.said = format!("答えられませんでした: {error}").into();
+                            t.said = crate::i18n::trf("答えられませんでした: {}", &[&error]).into();
                             t.verdict = 5;
                         }
                         None => {
@@ -147,7 +147,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
     if tag == "debate.say" {
         if let Err(e) = result {
             app.global::<AppState>()
-                .set_status(format!("議論に届けられませんでした: {e}").into());
+                .set_status(crate::i18n::trf("議論に届けられませんでした: {}", &[&e]).into());
             app.global::<AppState>().set_status_level(2);
         }
     }
@@ -259,23 +259,23 @@ fn debate_of(d: &Live) -> Debate {
     };
     Debate {
         title: if d.title.is_empty() {
-            "議論".into()
+            crate::i18n::tr("議論").into()
         } else {
             d.title.as_str().into()
         },
         pair: d.speakers.join(" ⇄ ").into(),
         progress: if !d.agreed.is_empty() {
-            "合意".into()
+            crate::i18n::tr("合意").into()
         } else if stopped {
-            format!("{spoken} 番で終了").into()
+            crate::i18n::trf("{} 番で終了", &[&spoken]).into()
         } else {
-            format!("{spoken} 番目").into()
+            crate::i18n::trf("{} 番目", &[&spoken]).into()
         },
         turns: ModelRc::from(d.turns.clone()),
         agreed: d.agreed.as_str().into(),
         halt: if stopped { 2 } else { 0 },
         halt_note: if stopped {
-            "二人とも続けて「これ以上話しても合意しない」と言いました。メイン担当が二人の設計から選ぶか、あなたに聞きます。".into()
+            crate::i18n::tr("二人とも続けて「これ以上話しても合意しない」と言いました。メイン担当が二人の設計から選ぶか、あなたに聞きます。").into()
         } else {
             "".into()
         },

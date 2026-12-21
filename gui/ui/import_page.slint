@@ -114,21 +114,21 @@ export component ImportPage inherits VerticalLayout {
     HorizontalLayout {
         spacing: 8px;
         height: 28px;
-        SmallButton { label: "検出"; enabled: !ImportState.running; clicked => { ImportState.detect(); } }
+        SmallButton { label: @tr("検出"); enabled: !ImportState.running; clicked => { ImportState.detect(); } }
         SmallButton {
-            label: ImportState.checked-count > 0 ? "選択した " + ImportState.checked-count + " 件をインポート" : "インポート";
+            label: ImportState.checked-count > 0 ? @tr("選択した {} 件をインポート", ImportState.checked-count) : @tr("インポート");
             primary: true;
             enabled: ImportState.checked-count > 0 && !ImportState.running;
             clicked => { ImportState.run(); }
         }
         SmallButton {
-            label: ImportState.checked-count > 0 ? "選択した " + ImportState.checked-count + " 件を分析" : "分析";
+            label: ImportState.checked-count > 0 ? @tr("選択した {} 件を分析", ImportState.checked-count) : @tr("分析");
             enabled: ImportState.checked-count > 0 && !ImportState.running;
             clicked => { ImportState.analyse(); }
         }
         Text { text: ImportState.progress; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
     }
-    if ImportState.loading: Text { text: "読み込み中…"; color: Theme.fg-tertiary; font-size: 13px; }
+    if ImportState.loading: Text { text: @tr("読み込み中…"); color: Theme.fg-tertiary; font-size: 13px; }
     Flickable {
         vertical-stretch: 1;
         viewport-height: list.preferred-height;
@@ -138,10 +138,10 @@ export component ImportPage inherits VerticalLayout {
             alignment: start;
             if ImportState.sessions.length > 0: HorizontalLayout {
                 spacing: 8px;
-                GroupHead { text: "セッション"; horizontal-stretch: 1; }
+                GroupHead { text: @tr("セッション"); horizontal-stretch: 1; }
                 VerticalLayout {
                     alignment: end;
-                    SmallButton { label: "すべて選択"; clicked => { ImportState.toggle-all(); } }
+                    SmallButton { label: @tr("すべて選択"); clicked => { ImportState.toggle-all(); } }
                 }
             }
             for row[i] in ImportState.sessions: Rectangle {
@@ -165,11 +165,11 @@ export component ImportPage inherits VerticalLayout {
                     Cell { text: row.status; width: 96px; color: row.imported ? Theme.fg-secondary : Theme.danger; }
                     if row.imported: VerticalLayout {
                         alignment: center;
-                        SmallButton { label: "開く"; clicked => { ImportState.open(i); } }
+                        SmallButton { label: @tr("開く"); clicked => { ImportState.open(i); } }
                     }
                 }
             }
-            if ImportState.memories.length > 0: GroupHead { text: "メモリと指示"; }
+            if ImportState.memories.length > 0: GroupHead { text: @tr("メモリと指示"); }
             for m[i] in ImportState.memories: Rectangle {
                 height: 32px;
                 border-radius: Theme.radius-row;
@@ -186,7 +186,7 @@ export component ImportPage inherits VerticalLayout {
                     Cell { text: m.size; width: 64px; horizontal-alignment: right; }
                     VerticalLayout {
                         alignment: center;
-                        SmallButton { label: "抽出"; enabled: !ImportState.running; clicked => { ImportState.extract-memory(i); } }
+                        SmallButton { label: @tr("抽出"); enabled: !ImportState.running; clicked => { ImportState.extract-memory(i); } }
                     }
                 }
             }
@@ -213,17 +213,17 @@ export component ImportBar inherits Rectangle {
             if !ImportState.ask-busy && !ImportState.ask-done: VerticalLayout {
                 alignment: center;
                 SelectChip {
-                    prefix: "モデル: ";
+                    prefix: @tr("モデル: ");
                     options: ImportState.ask-models;
                     current: ImportState.ask-model;
                     tint: ImportState.ask-model < 0 ? Theme.accent : Theme.fg-secondary;
                     picked(i) => { ImportState.pick-model(i); }
                 }
             }
-            if !ImportState.ask-busy && !ImportState.ask-done: SmallButton { label: "抽出する"; primary: true; enabled: ImportState.ask-model >= 0; clicked => { ImportState.extract(); } }
-            if !ImportState.ask-busy && !ImportState.ask-done: SmallButton { label: "あとで"; clicked => { ImportState.later(); } }
-            if !ImportState.ask-busy && !ImportState.ask-done: SmallButton { label: "このプロジェクトでは今後表示しない"; clicked => { ImportState.quiet(); } }
-            if ImportState.ask-done: SmallButton { label: "閉じる"; clicked => { ImportState.dismiss(); } }
+            if !ImportState.ask-busy && !ImportState.ask-done: SmallButton { label: @tr("抽出する"); primary: true; enabled: ImportState.ask-model >= 0; clicked => { ImportState.extract(); } }
+            if !ImportState.ask-busy && !ImportState.ask-done: SmallButton { label: @tr("あとで"); clicked => { ImportState.later(); } }
+            if !ImportState.ask-busy && !ImportState.ask-done: SmallButton { label: @tr("このプロジェクトでは今後表示しない"); clicked => { ImportState.quiet(); } }
+            if ImportState.ask-done: SmallButton { label: @tr("閉じる"); clicked => { ImportState.dismiss(); } }
         }
     }
 }

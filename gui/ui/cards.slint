@@ -106,7 +106,7 @@ export component CardView inherits Rectangle {
                     y: -2px;
                     border-radius: 5px;
                     background: rja.has-hover ? Theme.hover : transparent;
-                    rj := Text { text: "却下"; color: rja.has-hover ? Theme.danger : Theme.fg-secondary; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+                    rj := Text { text: @tr("却下"); color: rja.has-hover ? Theme.danger : Theme.fg-secondary; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
                     rja := TouchArea { mouse-cursor: pointer; clicked => { CardActions.act(root.index, "ask-reject"); } }
                 }
             }
@@ -114,7 +114,7 @@ export component CardView inherits Rectangle {
                 text: root.card.sub;
                 color: Theme.fg-secondary;
                 font-size: 12px;
-                font-family: "Consolas";
+                font-family: Theme.font-mono;
                 overflow: elide;
             }
             for it in root.card.items: Text { text: it; color: Theme.fg; font-size: 12px; overflow: elide; }
@@ -131,13 +131,13 @@ export component CardView inherits Rectangle {
             if root.card.asking: HorizontalLayout {
                 spacing: 6px;
                 padding-top: 2px;
-                why := Field { horizontal-stretch: 1; height: 28px; placeholder: "理由（任意）"; accepted(t) => { CardActions.reject(root.index, t); } }
+                why := Field { horizontal-stretch: 1; height: 28px; placeholder: @tr("理由（任意）"); accepted(t) => { CardActions.reject(root.index, t); } }
                 Rectangle {
                     width: dt.preferred-width + 24px;
                     height: 28px;
                     border-radius: 6px;
                     background: Theme.danger.with-alpha(da.has-hover ? 0.32 : 0.22);
-                    dt := Text { text: "却下する"; color: Theme.danger; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+                    dt := Text { text: @tr("却下する"); color: Theme.danger; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
                     da := TouchArea { mouse-cursor: pointer; clicked => { CardActions.reject(root.index, why.text); } }
                 }
                 Rectangle {
@@ -145,7 +145,7 @@ export component CardView inherits Rectangle {
                     height: 28px;
                     border-radius: 6px;
                     background: ca.has-hover ? Theme.pressed : Theme.selected;
-                    ct := Text { text: "キャンセル"; color: Theme.fg; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+                    ct := Text { text: @tr("キャンセル"); color: Theme.fg; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
                     ca := TouchArea { mouse-cursor: pointer; clicked => { CardActions.act(root.index, "cancel-reject"); } }
                 }
             }

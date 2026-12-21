@@ -53,27 +53,80 @@ fn server_binary() -> Result<PathBuf, String> {
         return if p.is_file() {
             Ok(p)
         } else {
-            Err(format!(
+            Err(crate::i18n::trf(
                 "INOCODE_SERVER のファイルがありません: {}",
-                p.display()
+                &[&p.display()],
             ))
         };
     }
-    let mut places = Vec::new();
-    if let Ok(exe) = std::env::current_exe() {
-        for dir in exe.ancestors().skip(1).take(3) {
-            places.push(dir.join(name));
-            places.push(dir.join("release").join(name));
-            places.push(dir.join("debug").join(name));
+    let exe = std::env::current_exe().ok();
+    // Installed, the server is beside the GUI.
+    if let Some(beside) = exe.as_ref().and_then(|e| e.parent()).map(|d| d.join(name)) {
+        if beside.is_file() {
+            return Ok(beside);
         }
     }
-    if let Some(path) = std::env::var_os("PATH") {
-        places.extend(std::env::split_paths(&path).map(|d| d.join(name)));
+    // In a build folder, the most recently built of the profiles near the GUI, so an old
+    // build of another profile is not started instead.
+    let built = exe
+        .iter()
+        .flat_map(|e| e.ancestors().skip(2).take(2))
+        .flat_map(|dir| ["release", "debug", "gui"].map(|profile| dir.join(profile).join(name)))
+        .filter_map(|p| Some((std::fs::metadata(&p).ok()?.modified().ok()?, p)))
+        .max_by_key(|(modified, _)| *modified)
+        .map(|(_, p)| p);
+    if let Some(p) = built {
+        return Ok(p);
     }
-    places
+    std::env::var_os("PATH")
         .into_iter()
+        .flat_map(|path| std::env::split_paths(&path).map(|d| d.join(name)).collect::<Vec<_>>())
         .find(|p| p.is_file())
-        .ok_or_else(|| format!("{name} が見つかりません（INOCODE_SERVER で場所を指定できます）"))
+        .ok_or_else(|| crate::i18n::trf("{} が見つかりません（INOCODE_SERVER で場所を指定できます）", &[&name]))
+}
+
+/// The file the server the GUI starts writes its output to: `~/.inocode/logs/server.log`. A log
+/// past [`LOG_KEPT`] bytes is moved to `server.log.1` (replacing the one before) at the start.
+fn server_log() -> Option<std::fs::File> {
+    let folder = home().join("logs");
+    std::fs::create_dir_all(&folder).ok()?;
+    let path = folder.join("server.log");
+    if std::fs::metadata(&path).is_ok_and(|m| m.len() > LOG_KEPT) {
+        let _ = std::fs::rename(&path, folder.join("server.log.1"));
+    }
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .ok()?;
+    let _ = writeln!(file, "--- server started {}", utc_now());
+    Some(file)
+}
+
+const LOG_KEPT: u64 = 5 * 1024 * 1024;
+
+/// The time now as `YYYY-MM-DD hh:mm:ss UTC`.
+fn utc_now() -> String {
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs()) as i64;
+    let (days, of_day) = (seconds.div_euclid(86_400), seconds.rem_euclid(86_400));
+    // Days to a civil date (Howard Hinnant's `civil_from_days`).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02} {:02}:{:02}:{:02} UTC",
+        of_day / 3600,
+        of_day / 60 % 60,
+        of_day % 60
+    )
 }
 
 fn start_server() -> Result<Child, String> {
@@ -92,44 +145,54 @@ fn start_server() -> Result<Child, String> {
     }
     let mut child = command
         .spawn()
-        .map_err(|e| format!("{} を起動できません: {e}", binary.display()))?;
+        .map_err(|e| crate::i18n::trf("{} を起動できません: {}", &[&binary.display(), &e]))?;
     let stdout = child
         .stdout
         .take()
-        .ok_or("サーバーの出力を読み取れません")?;
+        .ok_or_else(|| crate::i18n::tr("サーバーの出力を読み取れません"))?;
+    let log = server_log().map(|file| std::sync::Arc::new(std::sync::Mutex::new(file)));
+    // Each line goes to the log; reading on keeps the server from blocking on a full pipe.
+    let keep = |log: Option<std::sync::Arc<std::sync::Mutex<std::fs::File>>>, line: &str| {
+        if let Some(log) = log {
+            if let Ok(mut file) = log.lock() {
+                let _ = writeln!(file, "{line}");
+            }
+        }
+    };
     let (tx, rx) = mpsc::channel();
+    let out_log = log.clone();
     std::thread::spawn(move || {
-        let mut lines = BufReader::new(stdout).lines();
-        let first = lines.next().and_then(Result::ok).unwrap_or_default();
-        let _ = tx.send(first);
-        // Keep reading so the server never blocks on a full pipe.
-        for _ in lines {}
+        for (index, line) in BufReader::new(stdout).lines().map_while(Result::ok).enumerate() {
+            keep(out_log.clone(), &line);
+            if index == 0 {
+                let _ = tx.send(line);
+            }
+        }
     });
     let stderr = child.stderr.take();
     let (etx, erx) = mpsc::channel();
     std::thread::spawn(move || {
-        let mut lines = stderr.map(|e| BufReader::new(e).lines());
-        let first = lines
-            .as_mut()
-            .and_then(|l| l.next())
-            .and_then(Result::ok)
-            .unwrap_or_default();
-        let _ = etx.send(first);
-        for _ in lines.into_iter().flatten() {}
+        let lines = stderr.into_iter().flat_map(|e| BufReader::new(e).lines().map_while(Result::ok));
+        for (index, line) in lines.enumerate() {
+            keep(log.clone(), &line);
+            if index == 0 {
+                let _ = etx.send(line);
+            }
+        }
     });
     match rx.recv_timeout(SERVER_START) {
         Ok(line) if line.contains("listening") => Ok(child),
         Ok(line) => {
             let _ = child.kill();
             let said = erx.recv_timeout(Duration::from_secs(2)).unwrap_or_default();
-            Err(format!(
+            Err(crate::i18n::trf(
                 "サーバーが起動しませんでした: {}",
-                if said.is_empty() { line } else { said }
+                &[&if said.is_empty() { line } else { said }],
             ))
         }
         Err(_) => {
             let _ = child.kill();
-            Err("サーバーの起動が時間内に終わりませんでした".into())
+            Err(crate::i18n::tr("サーバーの起動が時間内に終わりませんでした"))
         }
     }
 }
@@ -174,7 +237,7 @@ impl Frames {
         frame.extend_from_slice(&id.to_be_bytes());
         serde_json::to_writer(&mut frame, value).map_err(|e| e.to_string())?;
         let len =
-            u32::try_from(frame.len() - 4).map_err(|_| "送る内容が大きすぎます".to_string())?;
+            u32::try_from(frame.len() - 4).map_err(|_| crate::i18n::tr("送る内容が大きすぎます"))?;
         frame[..4].copy_from_slice(&len.to_be_bytes());
         self.stream.write_all(&frame).map_err(|e| e.to_string())
     }
@@ -183,7 +246,7 @@ impl Frames {
     pub(crate) fn poll(&mut self) -> Result<Vec<Value>, String> {
         let mut chunk = [0u8; 65536];
         match self.stream.read(&mut chunk) {
-            Ok(0) => return Err("サーバーとの接続が切れました".into()),
+            Ok(0) => return Err(crate::i18n::tr("サーバーとの接続が切れました")),
             Ok(n) => self.buf.extend_from_slice(&chunk[..n]),
             Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
             Err(e) => return Err(e.to_string()),
@@ -199,7 +262,7 @@ impl Frames {
             let len = u32::from_be_bytes([rest[0], rest[1], rest[2], rest[3]]) as usize;
             if !(12..=MAX_FRAME + 12).contains(&len) {
                 self.buf.drain(..at);
-                return Err("サーバーから不正なフレームを受信しました".into());
+                return Err(crate::i18n::tr("サーバーから不正なフレームを受信しました"));
             }
             let total = len + 4;
             if rest.len() < total {
@@ -241,34 +304,39 @@ fn argument(args: &str, keys: &[&str]) -> String {
 
 /// One line for a tool call: what it does, and how it ended (`None` while it runs).
 fn tool_line(name: &str, args: &str, ended: Option<bool>) -> String {
-    let (verb, keys): (&str, &[&str]) = match name {
-        "shell" => ("実行", &["command"]),
-        "job" => ("ジョブ", &["action", "id"]),
-        "read" => ("読み込み", &["path"]),
-        "edit" | "edits" | "write" => ("編集", &["path"]),
-        "find" => ("ファイルを検索", &["pattern", "query"]),
-        "search" => ("ウェブを検索", &["query"]),
-        "fetch" => ("取得", &["url"]),
-        "explore" => ("調査", &["question", "task"]),
-        "recall" => ("記録を検索", &["query"]),
-        "plan" => ("計画を更新", &[]),
-        "ask" => ("質問", &[]),
-        "delegate" => ("委任", &["member", "task"]),
-        "review" => ("レビューを依頼", &["member", "what"]),
-        "debate" => ("議論", &["member", "question"]),
-        _ => (name, &[]),
+    let head = tool_head(name, args);
+    match ended {
+        None => crate::i18n::trf("{} — 実行中…", &[&head]),
+        Some(false) => crate::i18n::trf("{} — 完了", &[&head]),
+        Some(true) => crate::i18n::trf("{} — 失敗", &[&head]),
+    }
+}
+
+/// What a tool call does: its verb and its main argument.
+fn tool_head(name: &str, args: &str) -> String {
+    let (verb, keys): (String, &[&str]) = match name {
+        "shell" => (crate::i18n::tr("実行"), &["command"]),
+        "job" => (crate::i18n::tr("ジョブ"), &["action", "id"]),
+        "read" => (crate::i18n::tr("読み込み"), &["path"]),
+        "edit" | "edits" | "write" => (crate::i18n::tr("編集"), &["path"]),
+        "find" => (crate::i18n::tr("ファイルを検索"), &["pattern", "query"]),
+        "search" => (crate::i18n::tr("ウェブを検索"), &["query"]),
+        "fetch" => (crate::i18n::tr("取得"), &["url"]),
+        "explore" => (crate::i18n::tr("調査"), &["question", "task"]),
+        "recall" => (crate::i18n::tr("記録を検索"), &["query"]),
+        "plan" => (crate::i18n::tr("計画を更新"), &[]),
+        "ask" => (crate::i18n::tr("質問"), &[]),
+        "delegate" => (crate::i18n::tr("委任"), &["member", "task"]),
+        "review" => (crate::i18n::tr("レビューを依頼"), &["member", "what"]),
+        "debate" => (crate::i18n::tr("議論"), &["member", "question"]),
+        _ => (name.to_string(), &[]),
     };
     let what = argument(args, keys);
     let what: String = what.chars().take(120).collect();
-    let head = if what.is_empty() {
-        verb.to_string()
+    if what.is_empty() {
+        verb
     } else {
         format!("{verb}: {what}")
-    };
-    match ended {
-        None => format!("{head} — 実行中…"),
-        Some(false) => format!("{head} — 完了"),
-        Some(true) => format!("{head} — 失敗"),
     }
 }
 
@@ -384,7 +452,7 @@ pub(super) fn history(messages: &Value) -> Vec<Msg> {
                                 out.push(row(
                                     format!("think{seq}-{i}"),
                                     "tool",
-                                    "思考しました".into(),
+                                    crate::i18n::tr("思考しました"),
                                     t.to_string(),
                                 ));
                             }
@@ -606,7 +674,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
     fn start(&mut self) -> Result<(), String> {
         let path = home().join("server-token");
         let token = std::fs::read_to_string(&path)
-            .map_err(|e| format!("{} を読み取れません: {e}", path.display()))?;
+            .map_err(|e| crate::i18n::trf("{} を読み取れません: {}", &[&path.display(), &e]))?;
         self.next_id += 1;
         let id = self.next_id;
         self.frames.send(
@@ -618,12 +686,12 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             for v in self.frames.poll()? {
                 if v.get("id").and_then(Value::as_u64) == Some(id) {
                     if let Some(e) = v.get("error") {
-                        return Err(format!(
+                        return Err(crate::i18n::trf(
                             "サーバーの認証に失敗しました: {}",
-                            e.get("message").and_then(Value::as_str).unwrap_or("")
+                            &[&e.get("message").and_then(Value::as_str).unwrap_or("")],
                         ));
                     }
-                    self.emit(Event::Status("接続済み".into(), Level::Ok));
+                    self.emit(Event::Status(crate::i18n::tr("接続済み"), Level::Ok));
                     self.emit(Event::Threads(Vec::new()));
                     self.status_sub = Some(self.request(
                         "thread/status/subscribe",
@@ -639,7 +707,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 }
             }
             if Instant::now() > deadline {
-                return Err("サーバーから認証の応答がありません".into());
+                return Err(crate::i18n::tr("サーバーから認証の応答がありません"));
             }
         }
     }
@@ -867,7 +935,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
         match cmd {
             Command::Quit => return Ok(Some(End::Quit)),
             Command::Reconnect | Command::SwitchTransport => {
-                return Ok(Some(End::Lost("再接続します".into())))
+                return Ok(Some(End::Lost(crate::i18n::tr("再接続します"))))
             }
             Command::Prompt(text) => self.prompt(text, Vec::new())?,
             Command::PromptWith(text, items) => self.prompt(text, items)?,
@@ -889,7 +957,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     self.told = None;
                     self.open(t)?;
                 }
-                Err(_) => self.emit(Event::Error(format!("スレッド ID を読み取れません: {id}"))),
+                Err(_) => self.emit(Event::Error(crate::i18n::trf("スレッド ID を読み取れません: {}", &[&id]))),
             },
             Command::SetSettings(s) => *self.settings = *s,
             Command::SetDaybreak(_) => {}
@@ -901,11 +969,11 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 )?,
                 None => self.emit(Event::Rpc {
                     tag: "slash.approve".into(),
-                    result: Err("スレッドが開かれていません".into()),
+                    result: Err(crate::i18n::tr("スレッドが開かれていません")),
                 }),
             },
             Command::Login => self.emit(Event::Status(
-                "アカウント画面からログインしてください".into(),
+                crate::i18n::tr("アカウント画面からログインしてください"),
                 Level::Warn,
             )),
             Command::Interrupt => {
@@ -927,7 +995,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 }
                 _ => self.emit(Event::Rpc {
                     tag: format!("prompt.steer:{key}"),
-                    result: Err("実行中のターンがありません".into()),
+                    result: Err(crate::i18n::tr("実行中のターンがありません")),
                 }),
             },
             Command::Approve { key, decision } => {
@@ -1026,8 +1094,9 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 let message = v
                     .pointer("/error/message")
                     .and_then(Value::as_str)
-                    .unwrap_or("送信できませんでした");
-                self.emit(Event::Error(message.to_string()));
+                    .unwrap_or(&crate::i18n::tr("送信できませんでした"))
+                    .to_string();
+                self.emit(Event::Error(message));
                 self.emit(Event::TurnDone { interrupted: false });
             } else if let Some(Pending::Rpc(tag, _)) = self.pending.get(&id) {
                 // A screen's request answered as a stream (thread/btw): its text as it comes, then
@@ -1050,8 +1119,9 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                         let message = v
                             .pointer("/error/message")
                             .and_then(Value::as_str)
-                            .unwrap_or("止まりました");
-                        self.response(kind, Err(message.to_string()))?;
+                            .unwrap_or(&crate::i18n::tr("止まりました"))
+                            .to_string();
+                        self.response(kind, Err(message))?;
                     }
                     _ => {}
                 }
@@ -1065,7 +1135,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             Some(e) => Err(e
                 .get("message")
                 .and_then(Value::as_str)
-                .unwrap_or("エラー")
+                .unwrap_or(&crate::i18n::tr("エラー"))
                 .to_string()),
             None => Ok(v.get_mut("result").map(Value::take).unwrap_or(Value::Null)),
         };
@@ -1210,7 +1280,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             Pending::ThreadStart(prompt) => match result {
                 Ok(r) => {
                     let Some(thread) = r.get("thread_id").and_then(Value::as_i64) else {
-                        return Err("thread/start の応答にスレッドがありません".into());
+                        return Err(crate::i18n::tr("thread/start の応答にスレッドがありません"));
                     };
                     *self.active = Some(thread);
                     self.told = None;
@@ -1233,7 +1303,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                         self.prompt(text, items)?;
                     }
                 }
-                Err(e) => self.emit(Event::Error(format!("スレッドを始められません: {e}"))),
+                Err(e) => self.emit(Event::Error(crate::i18n::trf("スレッドを始められません: {}", &[&e]))),
             },
             Pending::FindEmpty(project) => {
                 let empty = result.as_ref().ok().and_then(|r| {
@@ -1271,14 +1341,14 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                         .get(&thread)
                         .cloned()
                         .filter(|t| !t.is_empty())
-                        .unwrap_or_else(|| "(無題)".into());
+                        .unwrap_or_else(|| crate::i18n::tr("(無題)"));
                     self.emit(Event::ThreadActive {
                         id: thread.to_string(),
                         title,
                     });
                     self.emit(Event::History(history(&r)));
                 }
-                Err(e) => self.emit(Event::Error(format!("スレッドを開けません: {e}"))),
+                Err(e) => self.emit(Event::Error(crate::i18n::trf("スレッドを開けません: {}", &[&e]))),
             },
             Pending::ThreadSettings(empty) => {
                 if let Ok(r) = result {
@@ -1328,7 +1398,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             }
             Pending::SettingsThenTurn(text, items) => {
                 if let Err(e) = &result {
-                    self.emit(Event::Error(format!("モデルの設定を変更できません: {e}")));
+                    self.emit(Event::Error(crate::i18n::trf("モデルの設定を変更できません: {}", &[&e])));
                     self.told = None;
                     self.emit(Event::TurnDone { interrupted: false });
                     return Ok(());
@@ -1343,7 +1413,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             }
             Pending::Answer(key) => {
                 if let Err(e) = result {
-                    self.emit(Event::Error(format!("回答を送信できません: {e}")));
+                    self.emit(Event::Error(crate::i18n::trf("回答を送信できません: {}", &[&e])));
                 }
                 self.emit(Event::ApprovalResolved(key));
             }
@@ -1403,7 +1473,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
         if let Some(id) = self.thinking.take() {
             self.emit(Event::Tool {
                 id,
-                text: "思考しました".into(),
+                text: crate::i18n::tr("思考しました"),
                 detail: String::new(),
             });
         }
@@ -1500,7 +1570,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                         self.thinking = Some(id.clone());
                         self.emit(Event::Tool {
                             id: id.clone(),
-                            text: "思考しています…".into(),
+                            text: crate::i18n::tr("思考しています…"),
                             detail: String::new(),
                         });
                         id
@@ -1611,9 +1681,9 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     0
                 };
                 let text = if window > 0 {
-                    format!("{used} / {window} トークン")
+                    crate::i18n::trf("{} / {} トークン", &[&used, &window])
                 } else {
-                    format!("{used} トークン")
+                    crate::i18n::trf("{} トークン", &[&used])
                 };
                 self.emit(Event::Usage { percent, text });
                 let (input, cached, output) =
@@ -1656,12 +1726,12 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             }
             "compaction_started" => self.emit(Event::Note {
                 id: format!("compact-{thread}"),
-                text: "会話を要約しています…".into(),
+                text: crate::i18n::tr("会話を要約しています…"),
                 detail: String::new(),
             }),
             "compaction_ended" => self.emit(Event::Note {
                 id: format!("compact-{thread}"),
-                text: "会話を要約しました".into(),
+                text: crate::i18n::tr("会話を要約しました"),
                 detail: String::new(),
             }),
             "diff" => {
@@ -1687,11 +1757,11 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                         detail = format!("{detail}\n\n{text}");
                     }
                     if d.get("truncated").and_then(Value::as_bool).unwrap_or(false) {
-                        detail.push_str("\n（長いため省略）");
+                        detail.push_str(&crate::i18n::tr("\n（長いため省略）"));
                     }
                     self.emit(Event::Note {
                         id: format!("turn-diff-{thread}"),
-                        text: format!("{} 件のファイルを編集しました", files.len()),
+                        text: crate::i18n::trf("{} 件のファイルを編集しました", &[&files.len()]),
                         detail,
                     });
                 }
@@ -1701,8 +1771,9 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 let detail = serde_json::to_string_pretty(r).unwrap_or_default();
                 self.emit(Event::Note {
                     id: format!("refused-{thread}-{}", self.next_id),
-                    text: "自動承認レビューが操作をブロックしました（/approve で許可できます）"
-                        .into(),
+                    text: crate::i18n::tr(
+                        "自動承認レビューが操作をブロックしました（/approve で許可できます）",
+                    ),
                     detail,
                 });
             }
@@ -1724,7 +1795,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     .unwrap_or_default();
                 self.emit(Event::Note {
                     id: format!("delegated-{thread}-{to}"),
-                    text: format!("{member} に任せました（スレッド {to}）"),
+                    text: crate::i18n::trf("{} に任せました（スレッド {}）", &[&member, &to]),
                     detail: String::new(),
                 });
                 self.emit(Event::Threads(Vec::new()));
@@ -1734,7 +1805,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 if !text.trim().is_empty() {
                     self.emit(Event::Note {
                         id: format!("hook-{thread}-{}", self.next_id),
-                        text: "フックの通知".into(),
+                        text: crate::i18n::tr("フックの通知"),
                         detail: text.to_string(),
                     });
                 }
@@ -1750,7 +1821,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 }
                 self.emit(Event::Note {
                     id: format!("background-{thread}-{}", self.next_id),
-                    text: "バックグラウンドタスクの通知".into(),
+                    text: crate::i18n::tr("バックグラウンドタスクの通知"),
                     detail: serde_json::to_string_pretty(r).unwrap_or_default(),
                 });
             }
@@ -1800,11 +1871,12 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                         let message = v
                             .pointer("/error/message")
                             .and_then(Value::as_str)
-                            .unwrap_or("失敗しました");
-                        self.emit(Event::Error(message.to_string()));
+                            .unwrap_or(&crate::i18n::tr("失敗しました"))
+                            .to_string();
+                        self.emit(Event::Error(message));
                     }
                     "length" => self.emit(Event::Error(
-                        "回答が出力の上限に達したため停止しました".into(),
+                        crate::i18n::tr("回答が出力の上限に達したため停止しました"),
                     )),
                     _ => {}
                 }
@@ -1854,12 +1926,15 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 let args = q.get("arguments").and_then(Value::as_str).unwrap_or("");
                 let reason = q.get("reason").and_then(Value::as_str).unwrap_or("");
                 (
-                    tool_line(tool, args, None).replace(" — 実行中…", "") + " を許可しますか",
+                    crate::i18n::trf(
+                        "{} を許可しますか",
+                        &[&tool_head(tool, args)],
+                    ),
                     format!("{}\n\n{reason}", pretty(args)),
                 )
             }
             "plan" => (
-                "この計画で進めますか".to_string(),
+                crate::i18n::tr("この計画で進めますか"),
                 q.get("plan")
                     .map(|p| {
                         p.as_str()
@@ -1871,7 +1946,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             "url" => (
                 q.get("message")
                     .and_then(Value::as_str)
-                    .unwrap_or("ページを開いて続けてください")
+                    .unwrap_or(&crate::i18n::tr("ページを開いて続けてください"))
                     .to_string(),
                 q.get("url")
                     .and_then(Value::as_str)
@@ -1881,7 +1956,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             _ => (
                 q.get("message")
                     .and_then(Value::as_str)
-                    .unwrap_or("回答が必要です")
+                    .unwrap_or(&crate::i18n::tr("回答が必要です"))
                     .to_string(),
                 serde_json::to_string_pretty(q).unwrap_or_default(),
             ),
@@ -2047,9 +2122,9 @@ pub(super) fn supervise(commands: Receiver<Command>, on_event: impl Fn(Event)) {
         on_event(Event::Transport("TCP".into()));
         on_event(Event::Status(
             if attempt == 0 {
-                "接続中…".into()
+                crate::i18n::tr("接続中…")
             } else {
-                format!("再接続中 ({attempt})…")
+                crate::i18n::trf("再接続中 ({})…", &[&attempt])
             },
             Level::Info,
         ));
@@ -2115,7 +2190,12 @@ pub(super) fn supervise(commands: Receiver<Command>, on_event: impl Fn(Event)) {
                 attempt += 1;
                 let delay = Duration::from_secs((1u64 << attempt.min(4)).min(10));
                 on_event(Event::Status(
-                    format!("未接続: {reason} ({}秒後に再接続)", delay.as_secs()),
+                    // "未接続" is its own text: events.rs tells a lost connection by it.
+                    format!(
+                        "{}: {}",
+                        crate::i18n::tr("未接続"),
+                        crate::i18n::trf("{} ({}秒後に再接続)", &[&reason, &delay.as_secs()])
+                    ),
                     Level::Error,
                 ));
                 let deadline = Instant::now() + delay;
@@ -2137,7 +2217,7 @@ pub(super) fn supervise(commands: Receiver<Command>, on_event: impl Fn(Event)) {
                         | Ok(Input::Command(Command::SwitchTransport)) => break,
                         Ok(Input::Command(Command::Prompt(_)))
                         | Ok(Input::Command(Command::PromptWith(..))) => {
-                            on_event(Event::Error("未接続のため送信できません".into()))
+                            on_event(Event::Error(crate::i18n::tr("未接続のため送信できません")))
                         }
                         Ok(Input::Command(Command::Rpc {
                             tag,
@@ -2147,7 +2227,7 @@ pub(super) fn supervise(commands: Receiver<Command>, on_event: impl Fn(Event)) {
                             if !mock_rpc(&on_event, &tag, &method, &params) {
                                 on_event(Event::Rpc {
                                     tag,
-                                    result: Err("未接続です".into()),
+                                    result: Err(crate::i18n::tr("未接続です")),
                                 });
                             }
                         }

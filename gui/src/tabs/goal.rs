@@ -180,7 +180,7 @@ fn show_edit(app: &AppWindow, r: &Value) {
         d.request_thread = s(r, "threadId").to_string();
     });
     let gs = app.global::<GoalState>();
-    gs.set_edit_reason(format!("理由(モデルの主張): {}", s(r, "reason")).into());
+    gs.set_edit_reason(crate::i18n::trf("理由(モデルの主張): {}", &[&s(r, "reason")]).into());
     let rows = crate::diff_rows::rows(&unified_diff(
         s(r, "currentObjective"),
         s(r, "newObjective"),
@@ -245,13 +245,13 @@ pub fn unified_diff(current: &str, new: &str) -> String {
     )
 }
 
-fn status_label(st: &str) -> &str {
+fn status_label(st: &str) -> String {
     match st {
-        "active" => "進行中",
-        "paused" => "一時停止",
-        "budgetLimited" => "予算に達した",
-        "complete" => "完了",
-        other => other,
+        "active" => crate::i18n::tr("進行中"),
+        "paused" => crate::i18n::tr("一時停止"),
+        "budgetLimited" => crate::i18n::tr("予算に達した"),
+        "complete" => crate::i18n::tr("完了"),
+        other => other.to_string(),
     }
 }
 
@@ -269,55 +269,55 @@ fn group(n: i64) -> String {
 
 fn span(secs: i64) -> String {
     if secs >= 3600 {
-        format!("{}時間{}分", secs / 3600, secs % 3600 / 60)
+        crate::i18n::trf("{}時間{}分", &[&(secs / 3600), &(secs % 3600 / 60)])
     } else if secs >= 60 {
-        format!("{}分{}秒", secs / 60, secs % 60)
+        crate::i18n::trf("{}分{}秒", &[&(secs / 60), &(secs % 60)])
     } else {
-        format!("{secs}秒")
+        crate::i18n::trf("{}秒", &[&secs])
     }
 }
 
 fn usage_line(r: &Value) -> String {
     let mut parts: Vec<String> = Vec::new();
     if !s(r, "status").is_empty() {
-        parts.push(format!("状態 {}", status_label(s(r, "status"))));
+        parts.push(crate::i18n::trf("状態 {}", &[&status_label(s(r, "status"))]));
     }
     if let Some(used) = r.get("tokensUsed").and_then(Value::as_i64) {
         match r.get("tokenBudget").and_then(Value::as_i64) {
-            Some(b) => parts.push(format!("使用 {} / {} トークン", group(used), group(b))),
-            None => parts.push(format!("使用 {} トークン", group(used))),
+            Some(b) => parts.push(crate::i18n::trf("使用 {} / {} トークン", &[&group(used), &group(b)])),
+            None => parts.push(crate::i18n::trf("使用 {} トークン", &[&group(used)])),
         }
     }
     if let Some(t) = r.get("timeUsedSeconds").and_then(Value::as_i64) {
-        parts.push(format!("経過 {}", span(t)));
+        parts.push(crate::i18n::trf("経過 {}", &[&span(t)]));
     }
     parts.join(" · ")
 }
 
-fn claim_label(c: &str) -> &str {
+fn claim_label(c: &str) -> String {
     match c {
-        "met" => "満たした",
-        "partial" | "partially_met" => "一部を満たした",
-        "unmet" | "not_met" => "満たしていない",
-        other => other,
+        "met" => crate::i18n::tr("満たした"),
+        "partial" | "partially_met" => crate::i18n::tr("一部を満たした"),
+        "unmet" | "not_met" => crate::i18n::tr("満たしていない"),
+        other => other.to_string(),
     }
 }
 
-fn kind_label(k: &str) -> &str {
+fn kind_label(k: &str) -> String {
     match k {
-        "file" => "ファイル",
-        "command" => "コマンド",
-        "file_change" => "ファイル変更",
-        other => other,
+        "file" => crate::i18n::tr("ファイル"),
+        "command" => crate::i18n::tr("コマンド"),
+        "file_change" => crate::i18n::tr("ファイル変更"),
+        other => other.to_string(),
     }
 }
 
-fn outcome_label(o: &str) -> &str {
+fn outcome_label(o: &str) -> String {
     match o {
-        "completed" => "完了",
-        "failed" => "失敗",
-        "declined" => "拒否された",
-        other => other,
+        "completed" => crate::i18n::tr("完了"),
+        "failed" => crate::i18n::tr("失敗"),
+        "declined" => crate::i18n::tr("拒否された"),
+        other => other.to_string(),
     }
 }
 
@@ -351,7 +351,7 @@ fn show_evidence(app: &AppWindow, e: &Value) {
         {
             let mut t = format!("{}  {}", kind_label(s(ev, "kind")), s(ev, "detail"));
             if let Some(code) = ev.get("exitCode").and_then(Value::as_i64) {
-                t.push_str(&format!("  終了コード {code}"));
+                t.push_str(&crate::i18n::trf("  終了コード {}", &[&code]));
             }
             claims.push(line(t, 4));
         }
@@ -366,8 +366,8 @@ fn show_evidence(app: &AppWindow, e: &Value) {
     {
         let ok = f.get("success").and_then(Value::as_bool);
         let result = match ok {
-            Some(true) => format!("{} · 成功", outcome_label(s(f, "outcome"))),
-            Some(false) => format!("{} · 失敗", outcome_label(s(f, "outcome"))),
+            Some(true) => crate::i18n::trf("{} · 成功", &[&outcome_label(s(f, "outcome"))]),
+            Some(false) => crate::i18n::trf("{} · 失敗", &[&outcome_label(s(f, "outcome"))]),
             None => outcome_label(s(f, "outcome")).to_string(),
         };
         let mut t = format!(
@@ -377,7 +377,7 @@ fn show_evidence(app: &AppWindow, e: &Value) {
             result
         );
         if let Some(code) = f.get("exitCode").and_then(Value::as_i64) {
-            t.push_str(&format!("  終了コード {code}"));
+            t.push_str(&crate::i18n::trf("  終了コード {}", &[&code]));
         }
         facts.push(line(t, if ok == Some(false) { 2 } else { 0 }));
     }

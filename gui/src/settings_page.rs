@@ -31,28 +31,33 @@ enum S {
     Roles,
     Stats,
     Import,
+    Language,
+    About,
 }
 
-fn nav() -> Vec<(S, &'static str)> {
+fn nav() -> Vec<(S, String)> {
     vec![
-        (S::Head, "環境設定"),
-        (S::General, "一般"),
-        (S::Config, "構成"),
-        (S::Personal, "パーソナライズ"),
-        (S::Shortcuts, "キーボードショートカット"),
-        (S::Archive, "アーカイブ済みチャット"),
-        (S::Account, "プロバイダー"),
-        (S::Head, "このコンピューター"),
-        (S::Hooks, "フック"),
-        (S::Head, "連携"),
-        (S::Plugins, "プラグイン"),
-        (S::Skills, "スキル"),
-        (S::Mcp, "MCP サーバー"),
-        (S::Head, "InoCode"),
-        (S::Inocode, "InoCode"),
-        (S::Roles, "役割"),
-        (S::Stats, "統計"),
-        (S::Import, "履歴のインポート"),
+        (S::Head, crate::i18n::tr("環境設定")),
+        (S::General, crate::i18n::tr("一般")),
+        (S::Config, crate::i18n::tr("構成")),
+        (S::Personal, crate::i18n::tr("パーソナライズ")),
+        (S::Shortcuts, crate::i18n::tr("キーボードショートカット")),
+        (S::Archive, crate::i18n::tr("アーカイブ済みチャット")),
+        (S::Account, crate::i18n::tr("プロバイダー")),
+        (S::Head, crate::i18n::tr("このコンピューター")),
+        (S::Hooks, crate::i18n::tr("フック")),
+        (S::Head, crate::i18n::tr("連携")),
+        (S::Plugins, crate::i18n::tr("プラグイン")),
+        (S::Skills, crate::i18n::tr("スキル")),
+        (S::Mcp, crate::i18n::tr("MCP サーバー")),
+        (S::Head, "InoCode".to_string()),
+        (S::Inocode, "InoCode".to_string()),
+        (S::Roles, crate::i18n::tr("役割")),
+        (S::Stats, crate::i18n::tr("統計")),
+        (S::Import, crate::i18n::tr("履歴のインポート")),
+        (S::Head, crate::i18n::tr("アプリ")),
+        (S::Language, crate::i18n::tr("言語")),
+        (S::About, crate::i18n::tr("このアプリについて")),
     ]
 }
 
@@ -72,6 +77,8 @@ fn glyph_of(s: S) -> &'static str {
         S::Roles => "\u{e7ef}",
         S::Stats => "\u{e4fc}",
         S::Import => "\u{e2c4}",
+        S::Language => "\u{e894}",
+        S::About => "\u{e88e}",
         _ => "",
     }
 }
@@ -85,7 +92,7 @@ fn show_nav(app: &AppWindow, filter: &str) {
     for (i, (sec, label)) in all.iter().enumerate() {
         if *sec == S::Head {
             head = Some(NavItem {
-                label: (*label).into(),
+                label: label.as_str().into(),
                 heading: true,
                 index: i as i32,
                 glyph: "".into(),
@@ -99,7 +106,7 @@ fn show_nav(app: &AppWindow, filter: &str) {
             items.push(h);
         }
         items.push(NavItem {
-            label: (*label).into(),
+            label: label.as_str().into(),
             heading: false,
             index: i as i32,
             glyph: glyph_of(*sec).into(),
@@ -113,7 +120,7 @@ fn index_of(s: S) -> i32 {
     nav().iter().position(|(x, _)| *x == s).unwrap_or(1) as i32
 }
 
-const SCHEMES: [&str; 3] = ["システム", "ライト", "ダーク"];
+const SCHEMES: [&str; 3] = [crate::i18n::mark("システム"), crate::i18n::mark("ライト"), crate::i18n::mark("ダーク")];
 
 /// A setting's key, its label and its choices (value, label).
 type Setting = (
@@ -128,23 +135,23 @@ type Setting = (
 pub(crate) const OPENAI_SETTINGS: [Setting; 2] = [
     (
         "model_verbosity",
-        "出力の詳細度",
-        &[("低", "low"), ("中", "medium"), ("高", "high")],
+        crate::i18n::mark("出力の詳細度"),
+        &[(crate::i18n::mark("低"), "low"), (crate::i18n::mark("中"), "medium"), (crate::i18n::mark("高"), "high")],
     ),
     (
         "model_reasoning_summary",
-        "推論の概要",
+        crate::i18n::mark("推論の概要"),
         &[
-            ("自動", "auto"),
-            ("簡潔", "concise"),
-            ("詳細", "detailed"),
-            ("なし", "none"),
+            (crate::i18n::mark("自動"), "auto"),
+            (crate::i18n::mark("簡潔"), "concise"),
+            (crate::i18n::mark("詳細"), "detailed"),
+            (crate::i18n::mark("なし"), "none"),
         ],
     ),
 ];
 
 /// Codex: follow-up behavior (desktop.followUpQueueMode).
-const FOLLOW_UP: [(&str, &str); 2] = [("キューに追加", "queue"), ("今すぐ反映", "steer")];
+const FOLLOW_UP: [(&str, &str); 2] = [(crate::i18n::mark("キューに追加"), "queue"), (crate::i18n::mark("今すぐ反映"), "steer")];
 
 #[derive(Default)]
 struct Data {
@@ -290,6 +297,7 @@ pub(crate) fn init(app: &AppWindow) {
 
 /// Once the server is ready: read the settings the GUI itself honours.
 pub(crate) fn boot() {
+    crate::about_page::boot();
     rpc(
         "spage.boot",
         "config/read",
@@ -347,6 +355,18 @@ pub(crate) fn show_home(app: &AppWindow) {
 pub(crate) fn open_usage(app: &AppWindow) {
     begin_dialog(app);
     load(app, index_of(S::Account));
+}
+
+/// Makes the list of sections and the open section again, in the screen's new language.
+pub(crate) fn relabel(app: &AppWindow) {
+    show_nav(app, "");
+    load(app, app.global::<SettingsPageState>().get_section());
+}
+
+/// The version, license and update check (the ≡ menu's "バージョン情報").
+pub(crate) fn open_about(app: &AppWindow) {
+    begin_dialog(app);
+    load(app, index_of(S::About));
 }
 
 /// Show a section without recording a history step (used by back / forward).
@@ -413,10 +433,10 @@ fn shortcut_rows() -> Vec<SRow> {
         (p.palette.label(), p.model.label())
     });
     vec![
-        row("key:palette", "コマンドパレットを開く", "", &pal, 4, false),
-        row("key:model", "モデルメニューを開く", "", &model, 4, false),
-        row("", "送信", "", "Enter", 0, false),
-        row("", "改行", "", "Shift+Enter", 0, false),
+        row("key:palette", &crate::i18n::tr("コマンドパレットを開く"), "", &pal, 4, false),
+        row("key:model", &crate::i18n::tr("モデルメニューを開く"), "", &model, 4, false),
+        row("", &crate::i18n::tr("送信"), "", "Enter", 0, false),
+        row("", &crate::i18n::tr("改行"), "", "Shift+Enter", 0, false),
     ]
 }
 
@@ -433,25 +453,25 @@ fn general_rows() -> Vec<SRow> {
         .map(|(s, _)| *s)
         .unwrap_or(FOLLOW_UP[0].0);
     vec![
-        row("", "外観", "", "", 6, false),
+        row("", &crate::i18n::tr("外観"), "", "", 6, false),
         described(
             choice(
                 "scheme",
-                "テーマ",
-                SCHEMES[scheme.min(2)],
-                SCHEMES.iter().map(|s| s.to_string()).collect(),
+                &crate::i18n::tr("テーマ"),
+                &crate::i18n::tr(SCHEMES[scheme.min(2)]),
+                SCHEMES.iter().map(|s| crate::i18n::tr(s)).collect(),
             ),
-            "ライト、ダーク、またはシステムの設定に合わせます。",
+            &crate::i18n::tr("ライト、ダーク、またはシステムの設定に合わせます。"),
         ),
-        row("", "チャット", "", "", 6, false),
+        row("", &crate::i18n::tr("チャット"), "", "", 6, false),
         described(
             choice(
                 "follow",
-                "フォローアップの動作",
-                shown,
-                FOLLOW_UP.iter().map(|(s, _)| s.to_string()).collect(),
+                &crate::i18n::tr("フォローアップの動作"),
+                &crate::i18n::tr(shown),
+                FOLLOW_UP.iter().map(|(s, _)| crate::i18n::tr(s)).collect(),
             ),
-            "実行中に送ったメッセージを、キューに追加するか、すぐ反映するか。",
+            &crate::i18n::tr("実行中に送ったメッセージを、キューに追加するか、すぐ反映するか。"),
         ),
     ]
 }
@@ -460,11 +480,11 @@ fn config_rows(config: &Value) -> Vec<SRow> {
     // inocode-server has one sandbox switch (settings.json server.sandbox).
     let on = lookup(config, "sandbox_mode").and_then(Value::as_str) != Some("danger-full-access");
     vec![
-        row("", "サンドボックス", "", "", 6, false),
+        row("", &crate::i18n::tr("サンドボックス"), "", "", 6, false),
         row(
             "sandbox",
-            "コマンドをサンドボックスの中で実行する",
-            "オンのとき、AI が実行するコマンドは、プロジェクトのフォルダーと一時フォルダーにだけ書き込めます。",
+            &crate::i18n::tr("コマンドをサンドボックスの中で実行する"),
+            &crate::i18n::tr("オンのとき、AI が実行するコマンドは、プロジェクトのフォルダーと一時フォルダーにだけ書き込めます。"),
             "",
             1,
             on,
@@ -474,12 +494,12 @@ fn config_rows(config: &Value) -> Vec<SRow> {
 
 fn personal_rows() -> Vec<SRow> {
     vec![
-        row("", "メモリ", "", "", 6, false),
+        row("", &crate::i18n::tr("メモリ"), "", "", 6, false),
         row(
             "memory-reset",
-            "InoCode のメモリをすべて削除",
+            &crate::i18n::tr("InoCode のメモリをすべて削除"),
             "",
-            "削除",
+            &crate::i18n::tr("削除"),
             2,
             false,
         ),
@@ -496,7 +516,7 @@ fn load(app: &AppWindow, section: i32) {
     DATA.with(|d| d.borrow_mut().section = idx);
     crate::nav::dialog_visit(app, crate::nav::Entry::Settings(idx as i32));
     s.set_section(idx as i32);
-    s.set_title(list[idx].1.into());
+    s.set_title(list[idx].1.as_str().into());
     s.set_recording_id("".into());
     s.set_login_note("".into());
     s.set_layout(0);
@@ -558,6 +578,16 @@ fn load(app: &AppWindow, section: i32) {
             s.set_loading(false);
             crate::import_page::open(app);
         }
+        S::Language => {
+            s.set_layout(10);
+            s.set_loading(false);
+            crate::about_page::open_languages(app);
+        }
+        S::About => {
+            s.set_layout(9);
+            s.set_loading(false);
+            crate::about_page::open_about(app);
+        }
     }
 }
 
@@ -565,7 +595,7 @@ fn reload_agents(app: &AppWindow) {
     let s = app.global::<SettingsPageState>();
     let Some(path) = agents_path() else {
         s.set_raw_text("".into());
-        s.set_raw_note("会話を開くと、そのプロジェクトの AGENTS.md を編集できます".into());
+        s.set_raw_note(crate::i18n::tr("会話を開くと、そのプロジェクトの AGENTS.md を編集できます").into());
         return;
     };
     match std::fs::read_to_string(&path) {
@@ -575,7 +605,7 @@ fn reload_agents(app: &AppWindow) {
         }
         Err(_) => {
             s.set_raw_text("".into());
-            s.set_raw_note(format!("{}(保存すると作成します)", path.display()).into());
+            s.set_raw_note(crate::i18n::trf("{}(保存すると作成します)", &[&path.display()]).into());
         }
     }
 }
@@ -671,9 +701,9 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
                 &app,
                 "spage.memory.reset",
                 "memory/reset",
-                "InoCode のメモリをすべて削除しますか？",
-                "保存されているメモリを消去します。この操作は元に戻せません。",
-                "削除",
+                &crate::i18n::tr("InoCode のメモリをすべて削除しますか？"),
+                &crate::i18n::tr("保存されているメモリを消去します。この操作は元に戻せません。"),
+                &crate::i18n::tr("削除"),
             ),
             "logout" => {
                 rpc("chat.logout", "account/logout", Value::Null);
@@ -767,15 +797,15 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         let Some(app) = weak.upgrade() else { return };
         let s = app.global::<SettingsPageState>();
         let Some(path) = agents_path() else {
-            s.set_raw_note("会話を開くと、そのプロジェクトの AGENTS.md を編集できます".into());
+            s.set_raw_note(crate::i18n::tr("会話を開くと、そのプロジェクトの AGENTS.md を編集できます").into());
             return;
         };
         match std::fs::write(&path, s.get_raw_text().as_str()) {
-            Ok(()) => s.set_raw_note(format!("{} に保存しました", path.display()).into()),
+            Ok(()) => s.set_raw_note(crate::i18n::trf("{} に保存しました", &[&path.display()]).into()),
             Err(e) => s.set_raw_note(
-                format!(
+                crate::i18n::trf(
                     "保存できませんでした: {}",
-                    crate::errmsg::short(&e.to_string())
+                    &[&crate::errmsg::short(&e.to_string())],
                 )
                 .into(),
             ),
@@ -826,16 +856,17 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 | "spage.claude.start"
                 | "spage.claude.complete" => note(
                     app,
-                    &format!("できませんでした: {}", crate::errmsg::short(e)),
+                    &crate::i18n::trf("できませんでした: {}", &[&crate::errmsg::short(e)]),
                 ),
                 t if t.ends_with(".write") || t == "spage.memory.reset" => {
                     app.global::<AppState>().set_status(
-                        format!("設定を変更できませんでした: {}", crate::errmsg::short(e)).into(),
+                        crate::i18n::trf("設定を変更できませんでした: {}", &[&crate::errmsg::short(e)])
+                            .into(),
                     );
                     app.global::<AppState>().set_status_level(2);
                     note(
                         app,
-                        &format!("変更できませんでした: {}", crate::errmsg::short(e)),
+                        &crate::i18n::trf("変更できませんでした: {}", &[&crate::errmsg::short(e)]),
                     );
                 }
                 "spage.account" | "spage.boot" => {}
@@ -843,7 +874,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                     app,
                     vec![row(
                         "",
-                        "読み込めませんでした",
+                        &crate::i18n::tr("読み込めませんでした"),
                         "",
                         &crate::errmsg::short(e),
                         0,
@@ -893,18 +924,18 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
             app.global::<SettingsPageState>().set_code_open(entry);
             note(
                 app,
-                if entry {
-                    "ブラウザーでログインし、表示されたコードを貼り付けてください"
+                &if entry {
+                    crate::i18n::tr("ブラウザーでログインし、表示されたコードを貼り付けてください")
                 } else {
-                    "ブラウザーでログインしてください"
+                    crate::i18n::tr("ブラウザーでログインしてください")
                 },
             );
         }
-        "spage.claude.complete" => note(app, "確認しました。完了を待っています…"),
-        "spage.addkey.other" => note(app, "API キーを追加しました"),
+        "spage.claude.complete" => note(app, &crate::i18n::tr("確認しました。完了を待っています…")),
+        "spage.addkey.other" => note(app, &crate::i18n::tr("API キーを追加しました")),
         "spage.login.key" | "spage.addkey" => {
             DATA.with(|d| d.borrow_mut().pending_key = None);
-            note(app, "API キーを登録しました");
+            note(app, &crate::i18n::tr("API キーを登録しました"));
         }
         "spage.memory.reset" => load(app, current as i32),
         "spage.hooks" => {
@@ -937,7 +968,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 }
             }
             if rows.is_empty() {
-                rows.push(row("", "フックはありません", "", "", 0, false));
+                rows.push(row("", &crate::i18n::tr("フックはありません"), "", "", 0, false));
             }
             set_rows(app, rows);
         }
@@ -980,7 +1011,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                         &format!("unarchive:{}", t.id),
                         &t.title,
                         &t.cwd,
-                        "アーカイブを解除",
+                        &crate::i18n::tr("アーカイブを解除"),
                         2,
                         false,
                     )
@@ -991,7 +1022,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 if rows.is_empty() {
                     vec![row(
                         "",
-                        "アーカイブ済みのセッションはありません",
+                        &crate::i18n::tr("アーカイブ済みのセッションはありません"),
                         "",
                         "",
                         0,
@@ -1009,9 +1040,10 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         "spage.account" => {
             let (logged_in, label) = client::parse_account(v);
             if matches!(here, Some(S::Account)) {
-                let mut rows = vec![row("", "プラン", "", &label, 0, false)];
+                let mut rows = vec![row("", &crate::i18n::tr("プラン"), "", &label, 0, false)];
                 if logged_in {
-                    rows.push(row("logout", "ログアウト", "", "ログアウト", 2, false));
+                    let logout = crate::i18n::tr("ログアウト");
+                    rows.push(row("logout", &logout, "", &logout, 2, false));
                 }
                 set_rows(app, rows);
             }

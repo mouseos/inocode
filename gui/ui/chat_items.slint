@@ -27,12 +27,12 @@ export component DiffView inherits Rectangle {
                     Rectangle { y: 4px; height: 1px; background: Theme.border; }
                 }
                 if d.kind == 5: Text { height: 22px; text: d.text; color: Theme.fg-tertiary; font-size: 12px; vertical-alignment: center; }
-                if d.kind < 3: Text { text: d.num; width: 34px; color: Theme.fg-tertiary; font-family: "Consolas"; font-size: 12px; horizontal-alignment: right; }
+                if d.kind < 3: Text { text: d.num; width: 34px; color: Theme.fg-tertiary; font-family: Theme.font-mono; font-size: 12px; horizontal-alignment: right; }
                 if d.kind < 3: Text {
                     text: d.text == "" ? " " : d.text;
                     wrap: char-wrap;
                     color: Theme.fg;
-                    font-family: "Consolas";
+                    font-family: Theme.font-mono;
                     font-size: 12px;
                     horizontal-stretch: 1;
                 }
@@ -120,7 +120,7 @@ export component ToolRow inherits VerticalLayout {
                 text: root.detail;
                 wrap: word-wrap;
                 color: Theme.fg;
-                font-family: "Consolas";
+                font-family: Theme.font-mono;
                 font-size: 12px;
             }
         }

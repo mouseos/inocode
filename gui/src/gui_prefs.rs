@@ -184,6 +184,20 @@ pub(crate) fn save_last_cwd(cwd: &str) {
 }
 
 /// The order of the model picker's list: the use it is sorted by (None: the catalog's own order).
+/// The language the screen is shown in (`ja`, `en`…, or `system`).
+pub(crate) fn load_language() -> Option<String> {
+    let text = std::fs::read_to_string(path()).ok()?;
+    let v = serde_json::from_str::<Value>(&text).ok()?;
+    v.get("language")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
+pub(crate) fn save_language(code: &str) {
+    write_key("language", json!(code));
+}
+
 pub(crate) fn load_model_sort() -> Option<String> {
     let text = std::fs::read_to_string(path()).ok()?;
     let v = serde_json::from_str::<Value>(&text).ok()?;

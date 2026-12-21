@@ -71,12 +71,12 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             };
             match arboard::Clipboard::new().and_then(|mut c| c.set_text(text)) {
                 Ok(()) => {}
-                Err(e) => status(&app, &format!("コピーできませんでした: {e}"), 2),
+                Err(e) => status(&app, &crate::i18n::trf("コピーできませんでした: {}", &[&e]), 2),
             }
             return;
         }
         if app.global::<AppState>().get_busy() {
-            status(&app, "実行中は使えません", 2);
+            status(&app, &crate::i18n::tr("実行中は使えません"), 2);
             return;
         }
         // Turns before this message: user messages above it (for a user message, it counts itself).
@@ -140,7 +140,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         Ok(v) => v,
         Err(e) => {
             PENDING.with(|p| *p.borrow_mut() = None);
-            status(app, &format!("操作に失敗しました: {e}"), 2);
+            status(app, &crate::i18n::trf("操作に失敗しました: {}", &[&e]), 2);
             return;
         }
     };
@@ -151,7 +151,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 return;
             };
             let Some(turn) = turn_id(value, p.ordinal) else {
-                status(app, "対象のターンが見つかりません", 2);
+                status(app, &crate::i18n::tr("対象のターンが見つかりません"), 2);
                 return;
             };
             if p.kind == "fork" {

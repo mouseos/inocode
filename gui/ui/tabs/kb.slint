@@ -74,14 +74,14 @@ export global KbState {
     // 各タブの副タブの選び(知識タブ: 0..5 = 4 が発動の記録、5 が引き継ぎ。根拠タブ: 10 ページ、11 引用、12 マインドマップ、13 文書の検証)
     in-out property <int> know-sub: 0;
     in-out property <int> evid-sub: 10;
-    in property <[string]> know-subs: ["概要", "禁止事項", "失敗の記録", "共通知識", "発動の記録", "引き継ぎ"];
-    in property <[string]> evid-subs: ["ページ", "引用", "マインドマップ", "文書の検証"];
+    in property <[string]> know-subs: [@tr("概要"), @tr("禁止事項"), @tr("失敗の記録"), @tr("共通知識"), @tr("発動の記録"), @tr("引き継ぎ")];
+    in property <[string]> evid-subs: [@tr("ページ"), @tr("引用"), @tr("マインドマップ"), @tr("文書の検証")];
     // side panel の副タブの帯の並び(表示の順に、タブの番号)
     in property <[int]> panel-order: [0, 4, 1, 2, 3, 5, 6];
     in-out property <string> query;
-    in property <string> search-hint: "知識を検索";
+    in property <string> search-hint: @tr("知識を検索");
     in property <bool> can-new: false;
-    in property <string> new-label: "新規";
+    in property <string> new-label: @tr("新規");
     in property <[string]> tags;
     in property <string> tag;
     in property <[KbRow]> rows;
@@ -292,7 +292,7 @@ component Detail inherits Flickable {
                 }
                 if h.can-revoke: VerticalLayout {
                     alignment: center;
-                    Button { label: "取り消す"; clicked => { KbState.revoke(i); } }
+                    Button { label: @tr("取り消す"); clicked => { KbState.revoke(i); } }
                 }
             }
         }
@@ -302,7 +302,7 @@ component Detail inherits Flickable {
             alignment: start;
             for l in KbState.d-links: Tag { label: l; clicked => { KbState.pick-link(l); } }
         }
-        if KbState.d-backlinks.length > 0: Heading2 { text: "このページを参照しているページ"; }
+        if KbState.d-backlinks.length > 0: Heading2 { text: @tr("このページを参照しているページ"); }
         if KbState.d-backlinks.length > 0: HorizontalLayout {
             spacing: 6px;
             alignment: start;
@@ -320,16 +320,16 @@ component Detail inherits Flickable {
         }
         if KbState.rejecting: HorizontalLayout {
             spacing: 6px;
-            why := Field { horizontal-stretch: 1; height: 28px; placeholder: "理由（任意）"; text <=> KbState.reject-reason; accepted(t) => { KbState.reject(t); } }
+            why := Field { horizontal-stretch: 1; height: 28px; placeholder: @tr("理由（任意）"); text <=> KbState.reject-reason; accepted(t) => { KbState.reject(t); } }
             Rectangle {
                 width: dt.preferred-width + 24px;
                 height: 28px;
                 border-radius: 6px;
                 background: Theme.danger.with-alpha(da.has-hover ? 0.32 : 0.22);
-                dt := Text { text: "却下する"; color: Theme.danger; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+                dt := Text { text: @tr("却下する"); color: Theme.danger; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
                 da := TouchArea { mouse-cursor: pointer; clicked => { KbState.reject(KbState.reject-reason); } }
             }
-            Button { label: "キャンセル"; clicked => { KbState.rejecting = false; KbState.reject-reason = ""; } }
+            Button { label: @tr("キャンセル"); clicked => { KbState.rejecting = false; KbState.reject-reason = ""; } }
         }
     }
 }
@@ -346,21 +346,21 @@ component Editor inherits Flickable {
         if KbState.edit-kind != 1: LineEdit {
             text <=> KbState.edit-title;
         }
-        if KbState.edit-kind == 3: Heading2 { text: "理由"; }
+        if KbState.edit-kind == 3: Heading2 { text: @tr("理由"); }
         if KbState.edit-kind == 3: AreaEdit { text <=> KbState.edit-reason; lines-height: 80px; }
         if KbState.edit-kind == 3: HorizontalLayout {
             spacing: 6px;
             alignment: start;
-            Tag { label: "ブロック"; selected: KbState.edit-strength == 0; clicked => { KbState.edit-strength = 0; } }
-            Tag { label: "警告"; selected: KbState.edit-strength == 1; clicked => { KbState.edit-strength = 1; } }
+            Tag { label: @tr("ブロック"); selected: KbState.edit-strength == 0; clicked => { KbState.edit-strength = 0; } }
+            Tag { label: @tr("警告"); selected: KbState.edit-strength == 1; clicked => { KbState.edit-strength = 1; } }
         }
         if KbState.edit-kind != 3: AreaEdit { text <=> KbState.edit-body; lines-height: 320px; }
         if KbState.note != "": Text { text: KbState.note; color: Theme.danger; font-size: 12px; wrap: word-wrap; }
         HorizontalLayout {
             spacing: 8px;
             alignment: start;
-            Button { label: "保存"; primary: true; clicked => { KbState.save(); } }
-            Button { label: "キャンセル"; clicked => { KbState.cancel(); } }
+            Button { label: @tr("保存"); primary: true; clicked => { KbState.save(); } }
+            Button { label: @tr("キャンセル"); clicked => { KbState.cancel(); } }
         }
     }
 }
@@ -436,8 +436,8 @@ component Overview inherits Flickable {
         if KbState.edit-kind == 1: HorizontalLayout {
             spacing: 8px;
             alignment: start;
-            Button { label: "保存"; primary: true; clicked => { KbState.save(); } }
-            Button { label: "キャンセル"; clicked => { KbState.cancel(); } }
+            Button { label: @tr("保存"); primary: true; clicked => { KbState.save(); } }
+            Button { label: @tr("キャンセル"); clicked => { KbState.cancel(); } }
         }
         if KbState.edit-kind != 1: Text {
             text: KbState.o-title;
@@ -454,7 +454,7 @@ component Overview inherits Flickable {
         }
         if KbState.edit-kind != 1: HorizontalLayout {
             alignment: start;
-            Button { label: "編集"; clicked => { KbState.act("overview-edit"); } }
+            Button { label: @tr("編集"); clicked => { KbState.act("overview-edit"); } }
         }
         if KbState.note != "" && KbState.edit-kind == 1: Text { text: KbState.note; color: Theme.danger; font-size: 12px; wrap: word-wrap; }
         for s[si] in KbState.o-sections: VerticalLayout {
@@ -564,7 +564,7 @@ export component ChecklistPanel inherits Rectangle {
                         Text { text: c.text; color: c.done ? Theme.fg-secondary : Theme.fg; font-size: 12px; wrap: word-wrap; }
                         if c.detail != "": Text { text: c.detail; color: Theme.fg-secondary; font-size: 11px; wrap: word-wrap; }
                     }
-                    Text { text: c.done ? "済" : "未"; color: Theme.fg-tertiary; font-size: 11px; vertical-alignment: top; }
+                    Text { text: c.done ? @tr("済") : @tr("未"); color: Theme.fg-tertiary; font-size: 11px; vertical-alignment: top; }
                     Rectangle {
                         width: 16px;
                         Text { text: "×"; color: Theme.fg-tertiary; font-size: 12px; horizontal-alignment: center; vertical-alignment: top; }
@@ -573,7 +573,7 @@ export component ChecklistPanel inherits Rectangle {
                 }
             }
             if MockData.promises.length > 0: Rectangle { height: 12px; }
-            if MockData.promises.length > 0: Text { text: "約束"; color: Theme.fg; font-size: 12px; font-weight: 600; height: 26px; vertical-alignment: center; }
+            if MockData.promises.length > 0: Text { text: @tr("約束"); color: Theme.fg; font-size: 12px; font-weight: 600; height: 26px; vertical-alignment: center; }
             for p in MockData.promises: Rectangle {
                 height: prr.preferred-height + 10px;
                 prr := HorizontalLayout {
@@ -594,14 +594,14 @@ export component ChecklistPanel inherits Rectangle {
                         Text { text: p.title; color: p.done ? Theme.fg-secondary : Theme.fg; font-size: 12px; wrap: word-wrap; }
                         if p.detail != "": Text { text: p.detail; color: Theme.fg-secondary; font-size: 11px; wrap: word-wrap; }
                     }
-                    Text { text: p.done ? "守った" : "未"; color: Theme.fg-tertiary; font-size: 11px; vertical-alignment: top; }
+                    Text { text: p.done ? @tr("守った") : @tr("未"); color: Theme.fg-tertiary; font-size: 11px; vertical-alignment: top; }
                 }
             }
             if KbState.role != "": HorizontalLayout {
                 padding-top: 8px;
                 spacing: 6px;
                 LineEdit { text <=> KbState.check-add; horizontal-stretch: 1; edited(t) => { } }
-                Button { label: "追加"; clicked => { KbState.add-check(); } }
+                Button { label: @tr("追加"); clicked => { KbState.add-check(); } }
             }
         }
     }

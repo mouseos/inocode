@@ -34,7 +34,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         if missing {
             // Not silent: the text stays in the composer, and the chat says why nothing was sent.
             crate::view::messages_with(&app, |m| {
-                crate::view::upsert_tool(m, "no-model", "モデルを選んでください", None)
+                crate::view::upsert_tool(m, "no-model", &crate::i18n::tr("モデルを選んでください"), None)
             });
             app.invoke_scroll_bottom(true);
             return;

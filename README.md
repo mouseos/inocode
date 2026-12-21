@@ -7,6 +7,7 @@ TCP 上で動く JSON / 生バイナリ混在のフレームプロトコルラ�
 - ルートクレート `inocode` — 16 バイト固定ヘッダーのフレーム入出力。TCP のみを扱い、上位機能を持たない。
 - `core` (`inocode-core`) — 要求・応答・イベントの型、SSE 解析、OpenAI 互換 API クライアント。TCP 依存なし。
 - `server` (`inocode-server`) — 接続受付と要求の振り分け、生成タスク、独立実行ファイル。
+- `gui` (`inocode-desktop`) — Slint の画面。サーバーにループバックの TCP でつなぎ、つながらなければサーバーを起動する。
 
 ## プロトコル（第1段階から変更なし）
 
@@ -292,6 +293,33 @@ Claude でサインインしていれば claude.ai のコネクタ、ChatGPT で
 - 設定は毎ターンの始めに読む。
 - 設計と根拠：[docs/evidence/reply-language.md](docs/evidence/reply-language.md)。
 
+### 画面の言語
+
+GUI の画面は、日本語・英語・簡体字中国語・繁体字中国語・韓国語・ベトナム語・タイ語・インドネシア語で出せる（設定 › 言語、既定はシステムの言語）。ほかの言語は、同じ画面で言語の名前を入れ、自分のモデルを選んで訳を作れる（`~/.inocode/locales/<code>.po`）。作った訳は「プルリクエストで送る」で、このリポジトリへ提案できる（GitHub CLI `gh` にログインしていること）。CUI では:
+
+```bash
+cargo run --release -p inocode-server -- locale Deutsch gui/locales/template.pot de.po --model claude-oauth/claude-haiku-5-5
+cargo run --release -p inocode-server -- locale-pr de.po
+```
+
+設計と根拠：[docs/evidence/gui-languages.md](docs/evidence/gui-languages.md)。
+
+### 版、控え、記録
+
+```bash
+cargo run --release -p inocode-server -- version              # この版と、GitHub に新しい版があるか
+cargo run --release -p inocode-server -- backup copy.db       # スレッドのデータベースを写す
+```
+
+- データベースを新しい形へ移す前に、同じフォルダーへ `inocode.db.v<版>.backup` として写す。
+- GUI が起動したサーバーの出力は `~/.inocode/logs/server.log` に残る（5 MB を超えると `server.log.1` へ移す）。
+- GUI は起動時に新しい版を確かめ、あればステータスの行で知らせる（設定 › このアプリについて）。自分で入れ替えはしない。
+- 根拠：[docs/evidence/release-readiness.md](docs/evidence/release-readiness.md)。
+
+### Windows のインストーラー
+
+`v*` のタグを push すると、GitHub Actions（`.github/workflows/release.yml`）が MSI を作り、そのリリースに置く。コード署名の証明書はまだ無いので、MSI は署名されていない（Windows が警告を出す）。リポジトリに `WINDOWS_CERT_PFX`（.pfx を base64 にしたもの）と `WINDOWS_CERT_PASSWORD` の secrets を置くと、署名して作る。
+
 ## ビルドとテスト
 
 ```bash
@@ -299,6 +327,12 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --release -- -D warnings
 cargo build --workspace --release
 cargo nextest run --workspace --release
+```
+
+GUI の画面のテスト（本物のウィンドウを画面なしで作る）は、Slint のデバッグ情報を入れてビルドしたときだけ動く:
+
+```bash
+SLINT_EMIT_DEBUG_INFO=1 cargo test -p inocode-desktop -- --ignored ui_tests
 ```
 
 - テストは [cargo-nextest](https://nexte.st/) で 1 件ずつ別のプロセスで動かす。server の統合テストは 1 つの実行ファイル（`server/tests/integration.rs`）にまとめてあり、ファイルが違う試験もホームフォルダーやプロセスに 1 回だけの設定を共有するため、`cargo test` で一度に動かすと互いに影響しうる。
@@ -335,7 +369,7 @@ INOCODE_TEST_PROVIDER=claude-oauth INOCODE_TEST_MODEL=claude-haiku-5-5 cargo tes
 
 実装済み:
 
-- **接続:** フレームプロトコル、合言葉の認証、任意のパスワード付きのリモート操作（WebSocket）、複数のクライアント、別の接続からのスレッドの購読
+- **接続:** フレームプロトコル、合言葉の認証、パスワード必須で回数制限付きのリモート操作（WebSocket）、複数のクライアント、別の接続からのスレッドの購読
 - **モデル:** OpenAI 互換・Anthropic Messages・Responses の接続、Claude OAuth・GPT OAuth・Muse Code・DeepAI Code のログイン、アカウントのプール、モデル一覧と価格、使用量
 - **ターン:** サーバー側のエージェントループ、ファイル・シェル・検索・Web 取得などの道具、承認の 4 つのモード、サンドボックス、プランモード、圧縮、中断と方向の修正、質問への答え（`turn/answer`）
 - **スレッド:** 保存・題名・分岐・巻き戻し（ファイルも戻す）・差分・検索・書き出し・グループ、ターンの間に並べる文の列、裏で動くコマンド
@@ -344,9 +378,20 @@ INOCODE_TEST_PROVIDER=claude-oauth INOCODE_TEST_MODEL=claude-haiku-5-5 cargo tes
 
 未実装:
 
-- GUI
 - 対話式の製品用 CLI（今あるのは `run`・`login`・`key`・`models`・`usage`）
 - 編集の後の LSP の診断、ファイルの種類を返す道具（どちらも研究の裏付けが無く、承認待ち）
 - モデルの自動の割り振り
 
 機能ごとの設計と根拠の状態は [docs/evidence/README.md](docs/evidence/README.md) の一覧にある。
+
+## ライセンス
+
+[LICENSE](LICENSE) にある「inocode License（GNU AGPL-3.0 に Anthropic の除外を足したもの）1.0」。AGPL-3.0 の本文は変えずに載せ、その前に追加の条項を置いている。
+
+- Anthropic, PBC、その支配下・支配元の会社、それらの現役の役員・社員・契約者（個人としての利用も含む）と、その代わりに動く人には、使う権利を与えない。
+- それ以外の人は AGPL-3.0 のすべての権利を持つ。Claude・Claude Code・Claude API を含む、どの AI でもこのソフトと一緒に使ってよく、開発に使ってもよい。
+- 除外があるので、ライセンス全体は AGPL-3.0 そのものではなく、OSI の定めるオープンソースにも当たらない（ソースを公開したソフト）。法的にどこまで効くかは確かめていない。
+
+使っている部品の表記は [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。画面の部品 Slint は、Slint Royalty-free Desktop, Mobile, and Web Applications License 2.0 で使っている（GPL-3.0 は追加の条項と両立しないため）。
+
+[![Made with Slint](https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png)](https://slint.dev)

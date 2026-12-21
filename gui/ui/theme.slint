@@ -39,8 +39,10 @@ export global Theme {
     out property <length> panel-width: 288px;
     out property <length> composer-max-width: 672px;
     out property <length> body-font: 14px;
-    out property <string> font-sans: "Segoe UI";
-    out property <string> font-serif: "Georgia";
+    // Set from Rust for the system and the language (src/i18n.rs).
+    in-out property <string> font-sans: "Segoe UI";
+    in-out property <string> font-mono: "Consolas";
+    in-out property <string> font-serif: "Georgia";
 }
 
 // The height of the window, for the popups that must stay inside it (set by the window).

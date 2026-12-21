@@ -14,13 +14,13 @@ pub(super) fn item_id(item: &Value) -> Option<String> {
     item.get("id").and_then(Value::as_str).map(str::to_string)
 }
 
-pub(super) fn status_label(status: &str) -> &'static str {
+pub(super) fn status_label(status: &str) -> String {
     match status {
-        "inProgress" => "実行中",
-        "completed" => "完了",
-        "failed" => "失敗",
-        "declined" => "拒否",
-        _ => "",
+        "inProgress" => crate::i18n::tr("実行中"),
+        "completed" => crate::i18n::tr("完了"),
+        "failed" => crate::i18n::tr("失敗"),
+        "declined" => crate::i18n::tr("拒否"),
+        _ => String::new(),
     }
 }
 
@@ -55,9 +55,9 @@ fn tool_text_lines(item: &Value) -> Option<String> {
                 .get("exitCode")
                 .and_then(Value::as_i64)
                 .filter(|c| *c != 0)
-                .map(|c| format!(" (終了コード {c})"))
+                .map(|c| crate::i18n::trf(" (終了コード {})", &[&c]))
                 .unwrap_or_default();
-            Some(format!("実行: {cmd}{suffix}{exit}"))
+            Some(crate::i18n::trf("実行: {}{}{}", &[&cmd, &suffix, &exit]))
         }
         "fileChange" => {
             let n = item
@@ -65,7 +65,12 @@ fn tool_text_lines(item: &Value) -> Option<String> {
                 .and_then(Value::as_array)
                 .map(Vec::len)
                 .unwrap_or(0);
-            Some(format!("ファイル変更 {n} 件{suffix}"))
+            // "ファイル変更" is its own text: events.rs finds these rows by it.
+            Some(format!(
+                "{} {}",
+                crate::i18n::tr("ファイル変更"),
+                crate::i18n::trf("{} 件{}", &[&n, &suffix])
+            ))
         }
         "mcpToolCall" => {
             let server = item.get("server").and_then(Value::as_str).unwrap_or("");
@@ -73,7 +78,7 @@ fn tool_text_lines(item: &Value) -> Option<String> {
             Some(if tool == "exec" {
                 exec_text(item)
             } else {
-                format!("ツール {server}/{tool}{suffix}")
+                crate::i18n::trf("ツール {}/{}{}", &[&server, &tool, &suffix])
             })
         }
         "dynamicToolCall" => {
@@ -84,7 +89,7 @@ fn tool_text_lines(item: &Value) -> Option<String> {
             Some(if tool == "exec" {
                 exec_text(item)
             } else {
-                format!("ツール {tool}{suffix}")
+                crate::i18n::trf("ツール {}{}", &[&tool, &suffix])
             })
         }
         // Claude: "Thinking…" while it runs, "Thought for {s}s" afterwards; no seconds when they
@@ -98,16 +103,16 @@ fn tool_text_lines(item: &Value) -> Option<String> {
             let done =
                 secs.is_some() || item.get("status").and_then(Value::as_str) == Some("completed");
             Some(match secs {
-                _ if !done => "思考しています…".to_string(),
-                Some(s) if s >= 1 => format!("{s}秒間思考しました"),
-                _ => "思考しました".to_string(),
+                _ if !done => crate::i18n::tr("思考しています…"),
+                Some(s) if s >= 1 => crate::i18n::trf("{}秒間思考しました", &[&s]),
+                _ => crate::i18n::tr("思考しました"),
             })
         }
         // /review: the start (what is reviewed) and the result (the findings, as the body).
-        "enteredReviewMode" => Some("レビューを開始しました".to_string()),
-        "exitedReviewMode" => Some("レビューの結果".to_string()),
-        "plan" => Some("プラン".to_string()),
-        "contextCompaction" => Some("コンテキストを圧縮しました".to_string()),
+        "enteredReviewMode" => Some(crate::i18n::tr("レビューを開始しました")),
+        "exitedReviewMode" => Some(crate::i18n::tr("レビューの結果")),
+        "plan" => Some(crate::i18n::tr("プラン")),
+        "contextCompaction" => Some(crate::i18n::tr("コンテキストを圧縮しました")),
         // Claude: "Searching web" / "Searched web" / "Failed to search web" + the query; Codex:
         // "Searching the web" / "Searched the web" + "for {query}". The item has no status: it
         // starts with no query, action and results, and completes with them.
@@ -134,25 +139,25 @@ fn tool_text_lines(item: &Value) -> Option<String> {
             };
             // What is searched: the item's `tool` (an older server has none: the web).
             let target = match item.get("tool").and_then(Value::as_str) {
-                Some("shopping_search") => "ショッピング",
-                Some("media_search") => "メディア",
-                _ => "ウェブ",
+                Some("shopping_search") => crate::i18n::tr("ショッピング"),
+                Some("media_search") => crate::i18n::tr("メディア"),
+                _ => crate::i18n::tr("ウェブ"),
             };
             Some(if !done {
-                format!("{target}を検索しています…")
+                crate::i18n::trf("{}を検索しています…", &[&target])
             } else if failed {
-                with(&format!("{target}の検索に失敗しました"), q)
+                with(&crate::i18n::trf("{}の検索に失敗しました", &[&target]), q)
             } else {
                 match item.pointer("/action/type").and_then(Value::as_str) {
-                    Some("openPage") => with("ページを開きました", act("url")),
-                    Some("findInPage") => with("ページ内を検索しました", act("pattern")),
-                    _ => with(&format!("{target}を検索しました"), q),
+                    Some("openPage") => with(&crate::i18n::tr("ページを開きました"), act("url")),
+                    Some("findInPage") => with(&crate::i18n::tr("ページ内を検索しました"), act("pattern")),
+                    _ => with(&crate::i18n::trf("{}を検索しました", &[&target]), q),
                 }
             })
         }
-        "imageView" => Some(format!(
+        "imageView" => Some(crate::i18n::trf(
             "画像を表示: {}",
-            item.get("path").and_then(Value::as_str).unwrap_or("")
+            &[&item.get("path").and_then(Value::as_str).unwrap_or("")],
         )),
         "collabAgentToolCall" => {
             let states = item.get("agentsStates").and_then(Value::as_object);
@@ -172,32 +177,32 @@ fn tool_text_lines(item: &Value) -> Option<String> {
             let done = item.get("status").and_then(Value::as_str) != Some("inProgress");
             Some(
                 match item.get("tool").and_then(Value::as_str).unwrap_or("") {
-                    "spawnAgent" => "サブエージェントを起動".to_string(),
-                    "wait" if done => format!(
+                    "spawnAgent" => crate::i18n::tr("サブエージェントを起動"),
+                    "wait" if done => crate::i18n::trf(
                         "待機が完了 ({} 件完了)",
-                        count(&["completed", "errored", "shutdown", "interrupted"])
+                        &[&count(&["completed", "errored", "shutdown", "interrupted"])],
                     ),
-                    "wait" => format!("待機中 ({} 件実行中)", count(&["running", "pendingInit"])),
+                    "wait" => crate::i18n::trf("待機中 ({} 件実行中)", &[&count(&["running", "pendingInit"])]),
                     "sendInput" | "sendMessage" | "followupTask" => {
-                        "サブエージェントへメッセージを送信".to_string()
+                        crate::i18n::tr("サブエージェントへメッセージを送信")
                     }
-                    "closeAgent" => "サブエージェントを終了".to_string(),
-                    "interruptAgent" => "サブエージェントを中断".to_string(),
-                    "resumeAgent" => "サブエージェントを再開".to_string(),
-                    _ => "サブエージェントの一覧".to_string(),
+                    "closeAgent" => crate::i18n::tr("サブエージェントを終了"),
+                    "interruptAgent" => crate::i18n::tr("サブエージェントを中断"),
+                    "resumeAgent" => crate::i18n::tr("サブエージェントを再開"),
+                    _ => crate::i18n::tr("サブエージェントの一覧"),
                 },
             )
         }
         "subAgentActivity" => {
             let path = item.get("agentPath").and_then(Value::as_str).unwrap_or("");
             let what = match item.get("kind").and_then(Value::as_str).unwrap_or("") {
-                "started" => "が起動",
-                "interacted" => "が応答",
-                "interrupted" => "が中断",
-                "completed" => "が完了",
-                _ => "",
+                "started" => crate::i18n::tr("が起動"),
+                "interacted" => crate::i18n::tr("が応答"),
+                "interrupted" => crate::i18n::tr("が中断"),
+                "completed" => crate::i18n::tr("が完了"),
+                _ => String::new(),
             };
-            Some(format!("サブエージェント {path} {what}"))
+            Some(crate::i18n::trf("サブエージェント {} {}", &[&path, &what]))
         }
         _ => None,
     }
@@ -325,15 +330,15 @@ pub fn shell_inner(cmd: &str) -> String {
 /// The code mode's `exec` (a script that calls the other tools): what it is doing.
 fn exec_text(item: &Value) -> String {
     match item.get("status").and_then(Value::as_str).unwrap_or("") {
-        "completed" => "コードを実行しました".to_string(),
-        "failed" => "コードの実行に失敗しました".to_string(),
-        _ => "コードを実行しています…".to_string(),
+        "completed" => crate::i18n::tr("コードを実行しました"),
+        "failed" => crate::i18n::tr("コードの実行に失敗しました"),
+        _ => crate::i18n::tr("コードを実行しています…"),
     }
 }
 
 /// Whether a row's text is of something that is still going on.
 pub fn is_running(text: &str) -> bool {
-    text.ends_with('…') || text.ends_with("実行中")
+    text.ends_with('…') || text.ends_with(&crate::i18n::tr("実行中"))
 }
 
 /// The changes of a fileChange item (what an apply_patch writes, also while it is still being
@@ -399,13 +404,13 @@ pub fn tool_detail(item: &Value) -> String {
         "mcpToolCall" | "dynamicToolCall" => {
             let mut out = String::new();
             if let Some(a) = item.get("arguments").filter(|a| !a.is_null()) {
-                out.push_str(&format!("引数: {a}\n"));
+                out.push_str(&crate::i18n::trf("引数: {}\n", &[&a]));
             }
             if let Some(r) = item.get("result").filter(|r| !r.is_null()) {
-                out.push_str(&format!("結果: {r}\n"));
+                out.push_str(&crate::i18n::trf("結果: {}\n", &[&r]));
             }
             if let Some(e) = item.get("error").filter(|e| !e.is_null()) {
-                out.push_str(&format!("エラー: {e}\n"));
+                out.push_str(&crate::i18n::trf("エラー: {}\n", &[&e]));
             }
             out.trim_end().to_string()
         }
@@ -437,7 +442,7 @@ pub fn tool_detail(item: &Value) -> String {
                 .and_then(Value::as_str)
                 .filter(|p| !p.is_empty())
             {
-                out.push(format!("提供元: {p}"));
+                out.push(crate::i18n::trf("提供元: {}", &[&p]));
             }
             for r in item
                 .get("results")
@@ -495,7 +500,7 @@ pub(super) fn thread_title(thread: &Value) -> String {
     };
     let first_line = text.lines().next().unwrap_or("");
     if first_line.is_empty() {
-        "(無題)".to_string()
+        crate::i18n::tr("(無題)")
     } else {
         first_line.chars().take(60).collect()
     }
@@ -661,7 +666,7 @@ pub fn own_tool_text(item: &Value) -> Option<String> {
         .unwrap_or(Value::Null);
     let count = output.get("count").and_then(Value::as_u64);
     let with = |what: &str, q: String| {
-        let n = count.map(|n| format!(" — {n} 件")).unwrap_or_default();
+        let n = count.map(|n| crate::i18n::trf(" — {} 件", &[&n])).unwrap_or_default();
         if q.is_empty() {
             format!("{what}{n}")
         } else {
@@ -669,29 +674,46 @@ pub fn own_tool_text(item: &Value) -> Option<String> {
         }
     };
     Some(match tool {
-        "search_knowledge" => with("知識を検索しました", arg("query")),
-        "search_evidence" => with("根拠を検索しました", arg("query")),
-        "read_knowledge" => format!("知識を読みました: {}", arg("id")),
-        "record_evidence" => format!("根拠を記録しました: {}", arg("claim")),
-        "verify_evidence_document" => "文書を根拠と照合しました".to_string(),
+        "search_knowledge" => with(&crate::i18n::tr("知識を検索しました"), arg("query")),
+        "search_evidence" => with(&crate::i18n::tr("根拠を検索しました"), arg("query")),
+        "read_knowledge" => crate::i18n::trf("知識を読みました: {}", &[&arg("id")]),
+        "record_evidence" => format!("{}{}", evidence_prefix(), arg("claim")),
+        "verify_evidence_document" => crate::i18n::tr("文書を根拠と照合しました"),
         "kb_propose" => {
             let what = match arg("kind").as_str() {
-                "failure" => "失敗を記録しました",
-                "fact" => "事実を記録しました",
-                _ => "ページを登録しました",
+                "failure" => crate::i18n::tr("失敗を記録しました"),
+                "fact" => crate::i18n::tr("事実を記録しました"),
+                _ => crate::i18n::tr("ページを登録しました"),
             };
             format!("{what}: {}", arg("title"))
         }
-        "kb_prohibit" => format!("禁止事項を登録しました: {}", arg("title")),
-        "kb_reject" => format!("記録を却下しました: {}", arg("id")),
+        "kb_prohibit" => crate::i18n::trf("禁止事項を登録しました: {}", &[&arg("title")]),
+        "kb_reject" => crate::i18n::trf("記録を却下しました: {}", &[&arg("id")]),
         _ => return None,
     })
+}
+
+/// The start of a "recorded evidence" row, which group_evidence finds the rows by.
+fn evidence_prefix() -> String {
+    format!("{}: ", crate::i18n::tr("根拠を記録しました"))
+}
+
+/// Whether a row is a thinking row ("思考しています…", "{}秒間思考しました", "思考しました").
+fn is_thinking(text: &str) -> bool {
+    let seconds = crate::i18n::tr("{}秒間思考しました");
+    let (before, after) = seconds.split_once("{}").unwrap_or((&seconds, ""));
+    text == crate::i18n::tr("思考しています…")
+        || text == crate::i18n::tr("思考しました")
+        || text
+            .strip_prefix(before)
+            .and_then(|rest| rest.strip_suffix(after))
+            .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
 }
 
 /// Evidence recorded one after another is one row: "recorded n pieces of evidence", the claims
 /// in its body.
 fn group_evidence(rows: Vec<Msg>) -> Vec<Msg> {
-    const ONE: &str = "根拠を記録しました: ";
+    let one = evidence_prefix();
     let mut out: Vec<Msg> = Vec::new();
     let mut run: Vec<Msg> = Vec::new();
     let flush = |run: &mut Vec<Msg>, out: &mut Vec<Msg>| {
@@ -699,13 +721,13 @@ fn group_evidence(rows: Vec<Msg>) -> Vec<Msg> {
             let mut first = run[0].clone();
             first.detail = run
                 .iter()
-                .map(|m| format!("- {}", m.text.trim_start_matches(ONE)))
+                .map(|m| format!("- {}", m.text.trim_start_matches(one.as_str())))
                 .collect::<Vec<_>>()
                 .join(
                     "
 ",
                 );
-            first.text = format!("根拠を {} 件記録しました", run.len());
+            first.text = crate::i18n::trf("根拠を {} 件記録しました", &[&run.len()]);
             out.push(first);
         } else {
             out.append(run);
@@ -713,9 +735,9 @@ fn group_evidence(rows: Vec<Msg>) -> Vec<Msg> {
         run.clear();
     };
     for m in rows {
-        if m.role == "tool" && m.text.starts_with(ONE) {
+        if m.role == "tool" && m.text.starts_with(&one) {
             run.push(m);
-        } else if m.role == "tool" && !run.is_empty() && !m.text.contains("思考") {
+        } else if m.role == "tool" && !run.is_empty() && !is_thinking(&m.text) {
             // a thinking row between two records does not split them; anything else does
             flush(&mut run, &mut out);
             out.push(m);
@@ -976,14 +998,14 @@ pub fn parse_account(result: &Value) -> (bool, String) {
             (
                 true,
                 if plan.is_empty() {
-                    "アカウント".to_string()
+                    crate::i18n::tr("アカウント")
                 } else {
                     plan.to_string()
                 },
             )
         }
-        Some("apiKey") => (true, "API キー".to_string()),
-        Some(_) => (true, "アカウント".to_string()),
+        Some("apiKey") => (true, crate::i18n::tr("API キー")),
+        Some(_) => (true, crate::i18n::tr("アカウント")),
         None => {
             let need = result
                 .get("requiresOpenaiAuth")
@@ -992,9 +1014,9 @@ pub fn parse_account(result: &Value) -> (bool, String) {
             (
                 !need,
                 if need {
-                    "未ログイン".to_string()
+                    crate::i18n::tr("未ログイン")
                 } else {
-                    "ローカル".to_string()
+                    crate::i18n::tr("ローカル")
                 },
             )
         }
@@ -1003,10 +1025,10 @@ pub fn parse_account(result: &Value) -> (bool, String) {
 
 pub fn window_label(mins: Option<i64>) -> String {
     match mins {
-        Some(m) if m >= 10_000 => "週".to_string(),
-        Some(m) if m >= 60 => format!("{}時間", m / 60),
-        Some(m) => format!("{m}分"),
-        None => "枠".to_string(),
+        Some(m) if m >= 10_000 => crate::i18n::tr("週"),
+        Some(m) if m >= 60 => crate::i18n::trf("{}時間", &[&(m / 60)]),
+        Some(m) => crate::i18n::trf("{}分", &[&m]),
+        None => crate::i18n::tr("枠"),
     }
 }
 

@@ -41,23 +41,23 @@ thread_local! {
 const SLASH: [(&str, &str); 16] = [
     (
         "/review",
-        "変更をレビューして問題を見つける(続けて指示も書ける)",
+        crate::i18n::mark("変更をレビューして問題を見つける(続けて指示も書ける)"),
     ),
-    ("/diff", "git の差分と、ステージ・コミット・ブランチ"),
-    ("/init", "AGENTS.md を作成"),
-    ("/compact", "このセッションのコンテキストを圧縮"),
-    ("/status", "このセッションの設定とトークンの使用量"),
-    ("/new", "新規セッションを開始"),
-    ("/clear", "新規セッションを開始"),
-    ("/fork", "このセッションを分岐"),
-    ("/rename", "このセッションの名前を変更"),
-    ("/archive", "このセッションをアーカイブ"),
-    ("/copy", "最後の回答をコピー"),
-    ("/export", "会話を Markdown ファイルにエクスポート"),
-    ("/mention", "ファイルを @ で指定する"),
-    ("/cd", "作業フォルダーを変更"),
-    ("/pwd", "作業フォルダーを表示"),
-    ("/stop", "バックグラウンドのターミナルをすべて停止"),
+    ("/diff", crate::i18n::mark("git の差分と、ステージ・コミット・ブランチ")),
+    ("/init", crate::i18n::mark("AGENTS.md を作成")),
+    ("/compact", crate::i18n::mark("このセッションのコンテキストを圧縮")),
+    ("/status", crate::i18n::mark("このセッションの設定とトークンの使用量")),
+    ("/new", crate::i18n::mark("新規セッションを開始")),
+    ("/clear", crate::i18n::mark("新規セッションを開始")),
+    ("/fork", crate::i18n::mark("このセッションを分岐")),
+    ("/rename", crate::i18n::mark("このセッションの名前を変更")),
+    ("/archive", crate::i18n::mark("このセッションをアーカイブ")),
+    ("/copy", crate::i18n::mark("最後の回答をコピー")),
+    ("/export", crate::i18n::mark("会話を Markdown ファイルにエクスポート")),
+    ("/mention", crate::i18n::mark("ファイルを @ で指定する")),
+    ("/cd", crate::i18n::mark("作業フォルダーを変更")),
+    ("/pwd", crate::i18n::mark("作業フォルダーを表示")),
+    ("/stop", crate::i18n::mark("バックグラウンドのターミナルをすべて停止")),
 ];
 
 /// What /init sends (the same task as Codex's /init).
@@ -149,7 +149,7 @@ pub(crate) fn attach_file(app: &AppWindow, f: &std::path::Path) {
 
 fn pick_files(app: &AppWindow) {
     let Some(files) = rfd::FileDialog::new()
-        .set_title("ファイルまたは写真を追加")
+        .set_title(crate::i18n::tr("ファイルまたは写真を追加"))
         .pick_files()
     else {
         return;
@@ -162,7 +162,7 @@ fn pick_files(app: &AppWindow) {
 /// An RGBA picture (what the clipboard gives) as PNG bytes.
 fn rgba_to_png(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, String> {
     if rgba.len() as u64 != width as u64 * height as u64 * 4 || width == 0 || height == 0 {
-        return Err("画像のサイズが正しくありません".into());
+        return Err(crate::i18n::tr("画像のサイズが正しくありません"));
     }
     let mut out = Vec::new();
     {
@@ -196,19 +196,19 @@ fn paste_image(app: &AppWindow) -> bool {
             match std::fs::write(&path, png) {
                 Ok(()) => add(
                     app,
-                    "貼り付けた画像".to_string(),
+                    crate::i18n::tr("貼り付けた画像"),
                     "image",
                     json!({ "type": "localImage", "path": path.to_string_lossy() }),
                 ),
                 Err(e) => app
                     .global::<AppState>()
-                    .set_status(format!("画像を保存できません: {e}").into()),
+                    .set_status(crate::i18n::trf("画像を保存できません: {}", &[&e]).into()),
             }
             true
         }
         Err(e) => {
             app.global::<AppState>()
-                .set_status(format!("画像を貼り付けられません: {e}").into());
+                .set_status(crate::i18n::trf("画像を貼り付けられません: {}", &[&e]).into());
             true
         }
     }
@@ -221,7 +221,7 @@ pub(crate) fn menu_pick(app: &AppWindow, action: &str) -> bool {
         "plus:paste" => {
             if !paste_image(app) {
                 app.global::<AppState>()
-                    .set_status("クリップボードに画像がありません".into());
+                    .set_status(crate::i18n::tr("クリップボードに画像がありません").into());
             }
         }
         "plus:slash" => {
@@ -267,9 +267,9 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     app.global::<AttachState>().on_open_plus(move |x, y| {
         let Some(app) = weak.upgrade() else { return };
         let mut items = vec![
-            menus::simple_item("plus:file", "ファイルまたは写真を追加", "\u{e145}"),
-            menus::simple_item("plus:paste", "クリップボードの画像を貼り付け", "\u{e14f}"),
-            menus::simple_item("plus:slash", "スラッシュコマンド", "\u{e86f}"),
+            menus::simple_item("plus:file", &crate::i18n::tr("ファイルまたは写真を追加"), "\u{e145}"),
+            menus::simple_item("plus:paste", &crate::i18n::tr("クリップボードの画像を貼り付け"), "\u{e14f}"),
+            menus::simple_item("plus:slash", &crate::i18n::tr("スラッシュコマンド"), "\u{e86f}"),
         ];
         let skills = DATA.with(|d| d.borrow().skills.clone());
         if !skills.is_empty() {
@@ -295,7 +295,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     app.global::<AttachState>().on_choose_folder(move || {
         let Some(app) = weak.upgrade() else { return };
         if let Some(dir) = rfd::FileDialog::new()
-            .set_title("作業フォルダーを選択")
+            .set_title(crate::i18n::tr("作業フォルダーを選択"))
             .pick_folder()
         {
             // The folder becomes a project of the server, and a new session starts in it.
@@ -403,7 +403,7 @@ fn on_text(app: &AppWindow, text: &str) {
             .map(|(c, d)| SuggestRow {
                 id: format!("slash:{c}").into(),
                 label: (*c).into(),
-                sub: (*d).into(),
+                sub: crate::i18n::tr(d).into(),
             })
             .collect();
         set_suggestions(app, "slash", rows);
@@ -568,11 +568,11 @@ fn say(app: &AppWindow, id: &str, text: &str, detail: &str) {
 
 /// The conversation as a Markdown file: who spoke, and what was run.
 pub(crate) fn export_markdown(rows: &[(String, String, String)]) -> String {
-    let mut out = String::from("# 会話\n");
+    let mut out = crate::i18n::tr("# 会話\n");
     for (role, text, detail) in rows {
         match role.as_str() {
-            "user" => out.push_str(&format!("\n## ユーザー\n\n{text}\n")),
-            "assistant" => out.push_str(&format!("\n## アシスタント\n\n{text}\n")),
+            "user" => out.push_str(&crate::i18n::trf("\n## ユーザー\n\n{}\n", &[&text])),
+            "assistant" => out.push_str(&crate::i18n::trf("\n## アシスタント\n\n{}\n", &[&text])),
             _ => {
                 out.push_str(&format!("\n> {text}\n"));
                 if !detail.trim().is_empty() {
@@ -587,10 +587,10 @@ pub(crate) fn export_markdown(rows: &[(String, String, String)]) -> String {
 /// "/status": what this session runs with.
 fn status_text(st: &State) -> String {
     let perm = match crate::state::current_perm(st) {
-        Perm::Ask => "承認を依頼",
-        Perm::Guardian => "代わりに承認",
-        Perm::Full => "フルアクセス",
-        Perm::Server => "カスタム",
+        Perm::Ask => crate::i18n::tr("承認を依頼"),
+        Perm::Guardian => crate::i18n::tr("代わりに承認"),
+        Perm::Full => crate::i18n::tr("フルアクセス"),
+        Perm::Server => crate::i18n::tr("カスタム"),
     };
     let model = if st.settings.model.is_some() {
         st.settings.model.clone().unwrap_or_default()
@@ -603,13 +603,13 @@ fn status_text(st: &State) -> String {
         .clone()
         .unwrap_or_else(|| st.applied_effort.clone());
     let mut lines = vec![
-        format!("モデル: {model}"),
-        format!("思考量: {effort}"),
-        format!("権限: {perm}"),
-        format!("作業フォルダー: {}", st.active_cwd),
+        crate::i18n::trf("モデル: {}", &[&model]),
+        crate::i18n::trf("思考量: {}", &[&effort]),
+        crate::i18n::trf("権限: {}", &[&perm]),
+        crate::i18n::trf("作業フォルダー: {}", &[&st.active_cwd]),
     ];
     if !st.branch.is_empty() {
-        lines.push(format!("ブランチ: {}", st.branch));
+        lines.push(crate::i18n::trf("ブランチ: {}", &[&st.branch]));
     }
     lines.join("\n")
 }
@@ -636,12 +636,13 @@ fn run_slash(app: &AppWindow, h: &client::Handle, cmd: &str, arg: &str) -> bool 
             let mut text = STATE.with(|s| status_text(&s.borrow()));
             let usage = app.global::<AppState>().get_usage_text().to_string();
             if !usage.is_empty() {
-                text.push_str(&format!(
+                text.push_str(&crate::i18n::trf(
                     "
-コンテキスト: {usage}"
+コンテキスト: {}",
+                    &[&usage],
                 ));
             }
-            say(app, "slash:status", "セッションの状態", &text);
+            say(app, "slash:status", &crate::i18n::tr("セッションの状態"), &text);
         }
         ("/clear", _) => h.send(Command::NewThread),
         ("/fork", Some(_)) => {
@@ -673,14 +674,14 @@ fn run_slash(app: &AppWindow, h: &client::Handle, cmd: &str, arg: &str) -> bool 
                 return false;
             }
             if let Some(path) = rfd::FileDialog::new()
-                .set_title("会話をエクスポート")
+                .set_title(crate::i18n::tr("会話をエクスポート"))
                 .set_file_name("conversation.md")
                 .add_filter("Markdown", &["md"])
                 .save_file()
             {
                 if let Err(e) = std::fs::write(&path, export_markdown(&rows)) {
                     app.global::<AppState>()
-                        .set_status(format!("エクスポートできません: {e}").into());
+                        .set_status(crate::i18n::trf("エクスポートできません: {}", &[&e]).into());
                 }
             }
         }
@@ -694,7 +695,7 @@ fn run_slash(app: &AppWindow, h: &client::Handle, cmd: &str, arg: &str) -> bool 
         ("/cd", _) => app.global::<AttachState>().invoke_choose_folder(),
         ("/pwd", _) => {
             let cwd = active_cwd();
-            say(app, "slash:pwd", "作業フォルダー", &cwd);
+            say(app, "slash:pwd", &crate::i18n::tr("作業フォルダー"), &cwd);
         }
         ("/stop", Some(t)) => rpc(
             "slash.stop".into(),

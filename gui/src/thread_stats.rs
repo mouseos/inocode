@@ -65,13 +65,13 @@ pub(crate) fn short_count(n: i64) -> String {
 /// 7.2 -> "7.2 秒", 72 -> "1 分 12 秒", 3900 -> "1 時間 5 分".
 pub(crate) fn duration_label(secs: f64) -> String {
     if secs < 60.0 {
-        format!("{secs:.1} 秒")
+        crate::i18n::trf("{} 秒", &[&format!("{secs:.1}")])
     } else if secs < 3600.0 {
         let s = secs.round() as i64;
-        format!("{} 分 {} 秒", s / 60, s % 60)
+        crate::i18n::trf("{} 分 {} 秒", &[&(s / 60), &(s % 60)])
     } else {
         let m = (secs / 60.0).round() as i64;
-        format!("{} 時間 {} 分", m / 60, m % 60)
+        crate::i18n::trf("{} 時間 {} 分", &[&(m / 60), &(m % 60)])
     }
 }
 
@@ -93,9 +93,9 @@ pub(crate) fn line(f: &Figures) -> String {
         return String::new();
     }
     let mut parts: Vec<String> = Vec::new();
-    let mut first = format!("{} ターン", f.turns);
+    let mut first = crate::i18n::trf("{} ターン", &[&f.turns]);
     if f.steps > 0 {
-        first.push_str(&format!(" · {} ステップ", f.steps));
+        first.push_str(&crate::i18n::trf(" · {} ステップ", &[&f.steps]));
     }
     parts.push(first);
     if f.llm_secs > 0.0 {
@@ -106,19 +106,18 @@ pub(crate) fn line(f: &Figures) -> String {
         .filter(|s| *s > 0.0)
         .map(|s| format!("{} tok/s", s.round() as i64));
     match (f.ttft, speed) {
-        (Some(t), Some(s)) => parts.push(format!("初回応答 平均 {t:.1} 秒 · {s}")),
-        (Some(t), None) => parts.push(format!("初回応答 平均 {t:.1} 秒")),
+        (Some(t), Some(s)) => parts.push(crate::i18n::trf("初回応答 平均 {} 秒 · {}", &[&format!("{t:.1}"), &s])),
+        (Some(t), None) => parts.push(crate::i18n::trf("初回応答 平均 {} 秒", &[&format!("{t:.1}")])),
         (None, Some(s)) => parts.push(s),
         (None, None) => {}
     }
     if let Some(p) = f.cache_pct {
-        parts.push(format!("キャッシュ {}%", p.round() as i64));
+        parts.push(crate::i18n::trf("キャッシュ {}%", &[&(p.round() as i64)]));
     }
     if f.input > 0 || f.output > 0 {
-        parts.push(format!(
+        parts.push(crate::i18n::trf(
             "入力 {} · 出力 {}",
-            short_count(f.input),
-            short_count(f.output)
+            &[&short_count(f.input), &short_count(f.output)],
         ));
     }
     parts.join(" | ")

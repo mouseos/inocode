@@ -67,27 +67,27 @@ fn payload(v: &Value) -> &Value {
     v.get("response").unwrap_or(v)
 }
 
-pub(crate) fn strength_label(w: &str) -> &'static str {
+pub(crate) fn strength_label(w: &str) -> String {
     match w {
-        "warn" | "warning" => "警告",
-        _ => "ブロック",
+        "warn" | "warning" => crate::i18n::tr("警告"),
+        _ => crate::i18n::tr("ブロック"),
     }
 }
 
-fn scope_label(w: &str) -> &'static str {
+fn scope_label(w: &str) -> String {
     match w {
-        "session" => "このセッション",
-        "until" => "期限まで",
-        "always" => "取り消すまで",
-        _ => "この依頼の間",
+        "session" => crate::i18n::tr("このセッション"),
+        "until" => crate::i18n::tr("期限まで"),
+        "always" => crate::i18n::tr("取り消すまで"),
+        _ => crate::i18n::tr("この依頼の間"),
     }
 }
 
-fn effect_label(w: &str) -> &'static str {
+fn effect_label(w: &str) -> String {
     match w {
-        "warnOnly" => "警告にする",
-        "disable" => "無効にする",
-        _ => "この条件の行為だけ許す",
+        "warnOnly" => crate::i18n::tr("警告にする"),
+        "disable" => crate::i18n::tr("無効にする"),
+        _ => crate::i18n::tr("この条件の行為だけ許す"),
     }
 }
 
@@ -135,7 +135,7 @@ fn one_line(t: &str) -> String {
 fn cond_text(c: &str) -> String {
     let t = c.trim();
     if t.is_empty() || t.eq_ignore_ascii_case("unknown") || t == "条件不明" {
-        "不明".to_string()
+        crate::i18n::tr("不明")
     } else {
         t.to_string()
     }
@@ -143,18 +143,18 @@ fn cond_text(c: &str) -> String {
 
 fn cand_kind_label(c: &Value) -> String {
     let base = match s(c, "kind") {
-        "failureCase" | "failure" => "失敗の記録",
-        "checklistItem" => "チェックリストの項目",
-        "overviewAppend" => "概要への追記",
-        "procedure" => "手順",
-        "page" => "ページ",
-        "fact" => "事実",
-        _ => "",
+        "failureCase" | "failure" => crate::i18n::tr("失敗の記録"),
+        "checklistItem" => crate::i18n::tr("チェックリストの項目"),
+        "overviewAppend" => crate::i18n::tr("概要への追記"),
+        "procedure" => crate::i18n::tr("手順"),
+        "page" => crate::i18n::tr("ページ"),
+        "fact" => crate::i18n::tr("事実"),
+        _ => String::new(),
     };
     if s(c, "op") == "update" {
-        format!("{base} · 更新の提案")
+        crate::i18n::trf("{} · 更新の提案", &[&base])
     } else {
-        base.to_string()
+        base
     }
 }
 
@@ -166,7 +166,7 @@ fn cand_rows(list: &[Value], sel: i32) -> Vec<KbRow> {
             row(
                 s(c, "title"),
                 &cand_kind_label(c),
-                "承認待ち",
+                &crate::i18n::tr("承認待ち"),
                 1,
                 i as i32 == sel,
             )
@@ -185,13 +185,13 @@ fn failure_fields(rec: &Value, current: Option<&Value>) -> Vec<(&'static str, St
         }
     };
     let fields: [(&'static str, &str, &str); 7] = [
-        ("条件", "conditions", "conditions"),
-        ("実行したこと", "attempted", "attempted"),
-        ("結果", "outcome", "outcome"),
-        ("回避・予防", "avoid", "avoid"),
-        ("原因", "cause", "cause"),
-        ("出典", "source", "source"),
-        ("確認日", "checked_at", "checkedAt"),
+        (crate::i18n::mark("条件"), "conditions", "conditions"),
+        (crate::i18n::mark("実行したこと"), "attempted", "attempted"),
+        (crate::i18n::mark("結果"), "outcome", "outcome"),
+        (crate::i18n::mark("回避・予防"), "avoid", "avoid"),
+        (crate::i18n::mark("原因"), "cause", "cause"),
+        (crate::i18n::mark("出典"), "source", "source"),
+        (crate::i18n::mark("確認日"), "checked_at", "checkedAt"),
     ];
     let mut out = Vec::new();
     for (label, k, k2) in fields {
@@ -210,7 +210,7 @@ fn failure_fields(rec: &Value, current: Option<&Value>) -> Vec<(&'static str, St
             out.push((label, show(&new)));
         } else if label == "条件" {
             // a failure with no condition at all is shown as unknown, not left blank
-            out.push((label, "不明".to_string()));
+            out.push((label, crate::i18n::tr("不明")));
         }
     }
     out
@@ -231,11 +231,11 @@ fn prohib_rows(list: &[Value], sel: i32) -> Vec<KbRow> {
         .enumerate()
         .map(|(i, p)| {
             let end = if relaxed_now(p) {
-                "緩和中"
+                crate::i18n::tr("緩和中")
             } else {
                 strength_label(s(p, "strength"))
             };
-            row(s(p, "title"), s(p, "reason"), end, 0, i as i32 == sel)
+            row(s(p, "title"), s(p, "reason"), &end, 0, i as i32 == sel)
         })
         .collect()
 }
@@ -259,7 +259,7 @@ fn hist_rows(p: &Value) -> Vec<KbHist> {
                         meta.push_str(&format!(" · {allow}"));
                     }
                     if revoked {
-                        meta.push_str(" · 取り消し済み");
+                        meta.push_str(&crate::i18n::tr(" · 取り消し済み"));
                     }
                     KbHist {
                         text: format!("「{}」", s(r, "quote")).into(),
@@ -304,7 +304,7 @@ fn page_rows(list: &[Value], sel_title: &Option<String>) -> Vec<KbRow> {
             row(
                 s(p, "title"),
                 s(p, "snippet"),
-                if confirmed { "" } else { "下書き" },
+                &if confirmed { String::new() } else { crate::i18n::tr("下書き") },
                 0,
                 selected,
             )
@@ -333,7 +333,7 @@ fn check_row(it: &Value) -> KbCheck {
         text: s(it, "text").into(),
         // 自己申告は、そうだと見える(自己申告の判定はほぼ偶然水準)
         detail: if check == "self" && done {
-            "自己申告".into()
+            crate::i18n::tr("自己申告").into()
         } else {
             SharedString::default()
         },
@@ -432,8 +432,8 @@ fn render(app: &AppWindow) {
             SUB_OVERVIEW => meta = Some(render_overview(app, &k)),
             SUB_PROHIB => {
                 st.set_can_new(true);
-                st.set_new_label("新規".into());
-                st.set_search_hint("知識を検索".into());
+                st.set_new_label(crate::i18n::tr("新規").into());
+                st.set_search_hint(crate::i18n::tr("知識を検索").into());
                 st.set_tags(ModelRc::default());
                 st.set_rows(model(prohib_rows(&k.prohib, k.sel)));
                 st.set_extra_heading("".into());
@@ -445,7 +445,7 @@ fn render(app: &AppWindow) {
             }
             SUB_FAIL => {
                 st.set_can_new(false);
-                st.set_search_hint("知識を検索".into());
+                st.set_search_hint(crate::i18n::tr("知識を検索").into());
                 st.set_tags(ModelRc::default());
                 // 承認済みの記録 / 承認待ちの候補 / 旧データ(読み取り専用)
                 let rows: Vec<KbRow> = k
@@ -462,7 +462,7 @@ fn render(app: &AppWindow) {
                             } else {
                                 s(f, "conditions")
                             }),
-                            if confirmed { "" } else { "下書き" },
+                            &if confirmed { String::new() } else { crate::i18n::tr("下書き") },
                             0,
                             i as i32 == k.sel,
                         )
@@ -471,9 +471,9 @@ fn render(app: &AppWindow) {
                 st.set_rows(model(rows));
                 st.set_extra_heading(
                     if k.cands.is_empty() {
-                        ""
+                        String::new()
                     } else {
-                        "承認待ち"
+                        crate::i18n::tr("承認待ち")
                     }
                     .into(),
                 );
@@ -491,7 +491,7 @@ fn render(app: &AppWindow) {
                     let confirmed =
                         matches!(s(f, "status"), "confirmed" | "verified" | "registered" | "");
                     if !confirmed {
-                        st.set_d_meta("下書き".into());
+                        st.set_d_meta(crate::i18n::tr("下書き").into());
                     }
                     st.set_d_body(strs(if s(f, "body").is_empty() {
                         vec![]
@@ -502,12 +502,12 @@ fn render(app: &AppWindow) {
                         failure_fields(f, None)
                             .into_iter()
                             .map(|(a, b)| KbKv {
-                                k: a.into(),
+                                k: crate::i18n::tr(a).into(),
                                 v: b.into(),
                             })
                             .collect(),
                     ));
-                    st.set_d_acts(model(vec![act("reject", "却下", false)]));
+                    st.set_d_acts(model(vec![act("reject", &crate::i18n::tr("却下"), false)]));
                 } else {
                     clear_detail(&st);
                 }
@@ -521,8 +521,8 @@ fn render(app: &AppWindow) {
             }
             SUB_PAGES => {
                 st.set_can_new(true);
-                st.set_new_label("新規".into());
-                st.set_search_hint("資料を検索".into());
+                st.set_new_label(crate::i18n::tr("新規").into());
+                st.set_search_hint(crate::i18n::tr("資料を検索").into());
                 st.set_extra_rows(ModelRc::default());
                 st.set_tags(strs(k.tags.iter().map(|t| format!("#{t}")).collect()));
                 st.set_rows(model(page_rows(&k.pages, &k.sel_title)));
@@ -537,7 +537,7 @@ fn render(app: &AppWindow) {
             }
             SUB_QUOTES => {
                 st.set_can_new(false);
-                st.set_search_hint("資料を検索".into());
+                st.set_search_hint(crate::i18n::tr("資料を検索").into());
                 st.set_tags(ModelRc::default());
                 st.set_extra_rows(ModelRc::default());
                 let quotes = all_quotes(&k.read);
@@ -559,7 +559,7 @@ fn render(app: &AppWindow) {
                             source: s(q, "sourceTitle").into(),
                             broken: !q.get("matches").and_then(Value::as_bool).unwrap_or(true),
                         }]));
-                        st.set_d_links_heading("使っているページ".into());
+                        st.set_d_links_heading(crate::i18n::tr("使っているページ").into());
                         st.set_d_links(strs(vec![page.clone()]));
                     }
                     None => clear_detail(&st),
@@ -586,7 +586,7 @@ fn detail_candidate(st: &KbState<'_>, c: &Value) {
     let current = c.get("current");
     st.set_d_title(s(c, "title").into());
     st.set_d_meta(cand_kind_label(c).into());
-    st.set_d_badge("承認待ち".into());
+    st.set_d_badge(crate::i18n::tr("承認待ち").into());
     st.set_d_badge_tone(1);
     let mut kv: Vec<KbKv> = Vec::new();
     match s(c, "kind") {
@@ -596,7 +596,7 @@ fn detail_candidate(st: &KbState<'_>, c: &Value) {
                 .filter(|t| !t.is_empty() && *t != s(c, "title"))
             {
                 kv.push(KbKv {
-                    k: "タイトル".into(),
+                    k: crate::i18n::tr("タイトル").into(),
                     v: format!("{old}\n→ {}", s(c, "title")).into(),
                 });
             }
@@ -604,7 +604,7 @@ fn detail_candidate(st: &KbState<'_>, c: &Value) {
                 failure_fields(&payload, current)
                     .into_iter()
                     .map(|(a, b)| KbKv {
-                        k: a.into(),
+                        k: crate::i18n::tr(a).into(),
                         v: b.into(),
                     }),
             );
@@ -612,12 +612,12 @@ fn detail_candidate(st: &KbState<'_>, c: &Value) {
         "checklistItem" => {
             if !s(&payload, "role").is_empty() {
                 kv.push(KbKv {
-                    k: "担当".into(),
+                    k: crate::i18n::tr("担当").into(),
                     v: s(&payload, "role").into(),
                 });
             }
             kv.push(KbKv {
-                k: "項目".into(),
+                k: crate::i18n::tr("項目").into(),
                 v: s(&payload, "text").into(),
             });
         }
@@ -629,7 +629,7 @@ fn detail_candidate(st: &KbState<'_>, c: &Value) {
                 .filter(|t| !t.is_empty() && *t != s(c, "title"));
             if let Some(old) = old_title {
                 kv.push(KbKv {
-                    k: "タイトル".into(),
+                    k: crate::i18n::tr("タイトル").into(),
                     v: format!(
                         "{old}
 → {}",
@@ -643,7 +643,7 @@ fn detail_candidate(st: &KbState<'_>, c: &Value) {
                 .filter(|t| !t.is_empty() && *t != s(&payload, "body"))
             {
                 kv.push(KbKv {
-                    k: "前の本文".into(),
+                    k: crate::i18n::tr("前の本文").into(),
                     v: old.into(),
                 });
             }
@@ -652,8 +652,8 @@ fn detail_candidate(st: &KbState<'_>, c: &Value) {
     }
     st.set_d_kv(model(kv));
     st.set_d_acts(model(vec![
-        act("cand-approve", "承認", true),
-        act("cand-reject", "却下", false),
+        act("cand-approve", &crate::i18n::tr("承認"), true),
+        act("cand-reject", &crate::i18n::tr("却下"), false),
     ]));
 }
 
@@ -672,23 +672,23 @@ fn detail_prohib(st: &KbState<'_>, p: &Value) {
     let cond = match_text(p.get("match").unwrap_or(&Value::Null));
     if !cond.is_empty() {
         kv.push(KbKv {
-            k: "条件".into(),
+            k: crate::i18n::tr("条件").into(),
             v: cond.into(),
         });
     }
     if !s(&origin, "quote").is_empty() {
         kv.push(KbKv {
-            k: "原文".into(),
+            k: crate::i18n::tr("原文").into(),
             v: format!("「{}」", s(&origin, "quote")).into(),
         });
     }
     st.set_d_kv(model(kv));
     let hist = hist_rows(p);
-    st.set_d_hist_heading("緩和の履歴".into());
+    st.set_d_hist_heading(crate::i18n::tr("緩和の履歴").into());
     st.set_d_hist(model(hist));
     st.set_d_acts(model(vec![
-        act("proh-edit", "編集", true),
-        act("proh-retract", "撤回", false),
+        act("proh-edit", &crate::i18n::tr("編集"), true),
+        act("proh-retract", &crate::i18n::tr("撤回"), false),
     ]));
 }
 
@@ -735,17 +735,18 @@ fn detail_page(st: &KbState<'_>, p: &Value) {
         .and_then(|a| a.first())
         .map(|r| s(r, "by"))
         .unwrap_or("");
+    let me = crate::i18n::tr("自分");
     let who = if by == "model" {
         "AI"
     } else if by == "user" {
-        "自分"
+        me.as_str()
     } else {
         ""
     };
     st.set_d_meta(
         match (who, confirmed) {
-            ("", false) => "下書き".to_string(),
-            (w, false) => format!("{w} · 下書き"),
+            ("", false) => crate::i18n::tr("下書き"),
+            (w, false) => crate::i18n::trf("{} · 下書き", &[&w]),
             (w, true) => w.to_string(),
         }
         .into(),
@@ -770,7 +771,7 @@ fn detail_page(st: &KbState<'_>, p: &Value) {
         .and_then(Value::as_array)
         .map(|a| a.iter().map(|l| s(l, "title").to_string()).collect())
         .unwrap_or_default();
-    st.set_d_links_heading("リンク".into());
+    st.set_d_links_heading(crate::i18n::tr("リンク").into());
     st.set_d_links(strs(links));
     st.set_d_backlinks(strs(
         p.get("backlinks")
@@ -783,11 +784,11 @@ fn detail_page(st: &KbState<'_>, p: &Value) {
             })
             .unwrap_or_default(),
     ));
-    let mut acts = vec![act("page-edit", "編集", true)];
+    let mut acts = vec![act("page-edit", &crate::i18n::tr("編集"), true)];
     if last_change_by_model(p) {
-        acts.push(act("reject", "却下", false));
+        acts.push(act("reject", &crate::i18n::tr("却下"), false));
     }
-    acts.push(act("page-delete", "削除", false));
+    acts.push(act("page-delete", &crate::i18n::tr("削除"), false));
     st.set_d_acts(model(acts));
 }
 
@@ -818,7 +819,7 @@ fn render_overview(app: &AppWindow, k: &K) -> (Vec<&'static str>, Vec<Vec<i32>>)
         .unwrap_or_default();
     if !tags.is_empty() {
         sections.push(KbSection {
-            heading: "タグ".into(),
+            heading: crate::i18n::tr("タグ").into(),
             rows: ModelRc::default(),
             chips: strs(tags),
         });
@@ -839,8 +840,8 @@ fn render_overview(app: &AppWindow, k: &K) -> (Vec<&'static str>, Vec<Vec<i32>>)
                 row(
                     s(p, "title"),
                     "",
-                    if p.get("relaxed").and_then(Value::as_bool).unwrap_or(false) {
-                        "緩和中"
+                    &if p.get("relaxed").and_then(Value::as_bool).unwrap_or(false) {
+                        crate::i18n::tr("緩和中")
                     } else {
                         strength_label(s(p, "strength"))
                     },
@@ -850,7 +851,7 @@ fn render_overview(app: &AppWindow, k: &K) -> (Vec<&'static str>, Vec<Vec<i32>>)
             })
             .collect();
         sections.push(KbSection {
-            heading: "禁止事項".into(),
+            heading: crate::i18n::tr("禁止事項").into(),
             rows: model(rows),
             chips: ModelRc::default(),
         });
@@ -880,9 +881,9 @@ fn render_overview(app: &AppWindow, k: &K) -> (Vec<&'static str>, Vec<Vec<i32>>)
         .unwrap_or(0);
     if total > 0 {
         sections.push(KbSection {
-            heading: "チェックリスト".into(),
+            heading: crate::i18n::tr("チェックリスト").into(),
             rows: model(vec![row(
-                &format!("未了の項目 {open} 件"),
+                &crate::i18n::trf("未了の項目 {} 件", &[&open]),
                 "",
                 "",
                 0,
@@ -902,7 +903,7 @@ fn render_overview(app: &AppWindow, k: &K) -> (Vec<&'static str>, Vec<Vec<i32>>)
         .unwrap_or_default();
     if !unresolved.is_empty() {
         sections.push(KbSection {
-            heading: "未作成のリンク".into(),
+            heading: crate::i18n::tr("未作成のリンク").into(),
             rows: ModelRc::default(),
             chips: strs(unresolved),
         });
@@ -913,7 +914,7 @@ fn render_overview(app: &AppWindow, k: &K) -> (Vec<&'static str>, Vec<Vec<i32>>)
     if !k.cands.is_empty() {
         let n = k.cands.len() as i32;
         sections.push(KbSection {
-            heading: "承認待ち".into(),
+            heading: crate::i18n::tr("承認待ち").into(),
             rows: model(cand_rows(&k.cands, -1)),
             chips: ModelRc::default(),
         });
@@ -930,7 +931,7 @@ fn render_overview(app: &AppWindow, k: &K) -> (Vec<&'static str>, Vec<Vec<i32>>)
     if !recent.is_empty() {
         let n = recent.len() as i32;
         sections.push(KbSection {
-            heading: "最近の失敗の記録".into(),
+            heading: crate::i18n::tr("最近の失敗の記録").into(),
             rows: model(recent),
             chips: ModelRc::default(),
         });
@@ -1084,7 +1085,7 @@ fn show_error(app: &AppWindow, e: &str) {
     let st = app.global::<KbState>();
     // 競合は読み直す。理由があれば、その理由(人が読める文)を出す
     let text = if e.contains("-32010") || e.to_lowercase().contains("conflict") {
-        "別の場所で更新されています。再読み込みしてください".to_string()
+        crate::i18n::tr("別の場所で更新されています。再読み込みしてください")
     } else {
         crate::errmsg::short(e)
     };
@@ -1322,7 +1323,7 @@ pub fn install(app: &AppWindow, host: &Host) {
             "proh-edit" => {
                 let cur = selected_prohibition();
                 if let Some(p) = cur {
-                    begin_edit(&app, 3, false, s(&p, "title"), "", s(&p, "reason"), if strength_label(s(&p, "strength")) == "警告" { 1 } else { 0 });
+                    begin_edit(&app, 3, false, s(&p, "title"), "", s(&p, "reason"), if strength_label(s(&p, "strength")) == crate::i18n::tr("警告") { 1 } else { 0 });
                 }
             }
             "proh-retract" => {
@@ -1433,7 +1434,7 @@ pub fn install(app: &AppWindow, host: &Host) {
             2 => {
                 let title = st.get_edit_title().trim().to_string();
                 if title.is_empty() {
-                    st.set_note("タイトルを入力してください".into());
+                    st.set_note(crate::i18n::tr("タイトルを入力してください").into());
                     return;
                 }
                 let mut p = json!({ "cwd": cwd, "title": title, "body": st.get_edit_body().to_string(), "by": "user", "confirm": true });
@@ -1447,7 +1448,7 @@ pub fn install(app: &AppWindow, host: &Host) {
             3 => {
                 let title = st.get_edit_title().trim().to_string();
                 if title.is_empty() {
-                    st.set_note("タイトルを入力してください".into());
+                    st.set_note(crate::i18n::tr("タイトルを入力してください").into());
                     return;
                 }
                 let existing = if st.get_edit_new() { None } else { selected_prohibition() };
@@ -1842,7 +1843,7 @@ fn on_rpc(app: &AppWindow, host: &Host, tag: &str, result: &Result<Value, String
                 .unwrap_or(0);
             st.set_edit_kind(0);
             if errors > 0 {
-                st.set_note(format!("原資料の本文に無い引用が {errors} 件あります").into());
+                st.set_note(crate::i18n::trf("原資料の本文に無い引用が {} 件あります", &[&errors]).into());
             }
             // 保存したページを読み直す
             let title = K.with(|k| k.borrow().sel_title.clone());

@@ -1,0 +1,38 @@
+<!-- The Windows installer: `wix build` (WiX Toolset 5) with -d Version=<x.y.z> -d BinDir=<folder of the built exes>.
+     .github/workflows/release.yml builds it. UpgradeCode never changes, so a newer MSI replaces an older one. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="InoCode" Manufacturer="yuma shimizu" Version="$(Version)"
+           UpgradeCode="7fd77725-ac23-46a0-974b-2c3c90aaa2a5" Scope="perMachine" Compressed="yes">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of InoCode is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="InoCodeIcon" SourceFile="$(sys.SOURCEFILEDIR)..\assets\app\icon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="InoCodeIcon" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/mouseos/inocode" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="InoCode">
+        <Component Id="Desktop">
+          <File Id="DesktopExe" Source="$(BinDir)\inocode-desktop.exe" KeyPath="yes">
+            <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="InoCode"
+                      Icon="InoCodeIcon" WorkingDirectory="INSTALLFOLDER" Advertise="yes" />
+          </File>
+        </Component>
+        <Component Id="Server">
+          <File Id="ServerExe" Source="$(BinDir)\inocode-server.exe" KeyPath="yes" />
+        </Component>
+        <Component Id="Notices">
+          <File Id="License" Source="$(sys.SOURCEFILEDIR)..\..\LICENSE" Name="LICENSE.txt" KeyPath="yes" />
+          <File Id="ThirdParty" Source="$(sys.SOURCEFILEDIR)..\..\THIRD_PARTY_NOTICES.md" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <Feature Id="Main">
+      <ComponentRef Id="Desktop" />
+      <ComponentRef Id="Server" />
+      <ComponentRef Id="Notices" />
+    </Feature>
+  </Package>
+</Wix>

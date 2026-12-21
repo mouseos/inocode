@@ -319,7 +319,7 @@ fn finish(out: std::process::Output) -> Result<String, String> {
         Err(msg
             .lines()
             .next()
-            .unwrap_or("コマンドが失敗しました")
+            .unwrap_or(&crate::i18n::tr("コマンドが失敗しました"))
             .to_string())
     }
 }
@@ -335,7 +335,7 @@ fn git(cwd: &str, args: &[&str]) -> Result<String, String> {
     quiet(&mut cmd);
     finish(
         cmd.output()
-            .map_err(|e| format!("git を起動できません: {e}"))?,
+            .map_err(|e| crate::i18n::trf("git を起動できません: {}", &[&e]))?,
     )
 }
 
@@ -351,7 +351,7 @@ fn git_in(cwd: &str, args: &[&str], input: &str) -> Result<String, String> {
     quiet(&mut cmd);
     let mut child = cmd
         .spawn()
-        .map_err(|e| format!("git を起動できません: {e}"))?;
+        .map_err(|e| crate::i18n::trf("git を起動できません: {}", &[&e]))?;
     if let Some(mut stdin) = child.stdin.take() {
         stdin
             .write_all(input.as_bytes())
@@ -367,7 +367,7 @@ fn gh(cwd: &str, args: &[&str]) -> Result<String, String> {
     quiet(&mut cmd);
     finish(
         cmd.output()
-            .map_err(|e| format!("gh を起動できません: {e}"))?,
+            .map_err(|e| crate::i18n::trf("gh を起動できません: {}", &[&e]))?,
     )
 }
 
@@ -494,7 +494,7 @@ fn refresh(app: &AppWindow) {
     let cwd = cwd();
     let g = app.global::<GitState>();
     if cwd.is_empty() {
-        set_note(app, "作業フォルダーがありません");
+        set_note(app, &crate::i18n::tr("作業フォルダーがありません"));
         return;
     }
     match git(&cwd, &["rev-parse", "--abbrev-ref", "HEAD"]) {
@@ -509,7 +509,7 @@ fn refresh(app: &AppWindow) {
             render_files(app, None, &HashMap::new());
             DATA.with(|d| d.borrow_mut().cur = None);
             render_diff(app);
-            set_note(app, &format!("Git リポジトリではありません: {e}"));
+            set_note(app, &crate::i18n::trf("Git リポジトリではありません: {}", &[&e]));
             return;
         }
     }
@@ -562,7 +562,7 @@ fn select(app: &AppWindow, i: usize) {
                 bytes.truncate(MAX_BYTES);
                 text_of(bytes)
             }
-            Err(e) => format!("読めません: {e}"),
+            Err(e) => crate::i18n::trf("読めません: {}", &[&e]),
         }
     } else if base.is_empty() {
         git(&cwd, &["diff", "HEAD", "--", &entry.path])
@@ -621,7 +621,7 @@ fn set_mode(app: &AppWindow, mode: i32) {
     match mode {
         2 => {
             let current = g.get_branch().to_string();
-            let mut bases = vec![("未コミットの変更 (HEAD)".to_string(), String::new())];
+            let mut bases = vec![(crate::i18n::tr("未コミットの変更 (HEAD)"), String::new())];
             for b in git(&cwd, &["branch", "--format=%(refname:short)"])
                 .map(|o| branch_names(&o))
                 .unwrap_or_default()
@@ -714,7 +714,7 @@ fn confirmed(app: &AppWindow) {
             match result {
                 Ok(()) => {
                     refresh(app);
-                    set_note(app, &format!("元に戻しました: {path}"));
+                    set_note(app, &crate::i18n::trf("元に戻しました: {}", &[&path]));
                 }
                 Err(e) => set_note(app, &e),
             }
@@ -734,7 +734,7 @@ fn confirmed(app: &AppWindow) {
             match git_in(&cwd, &["apply", "-R", "--recount", "-"], &patch) {
                 Ok(_) => {
                     refresh(app);
-                    set_note(app, &format!("hunk を元に戻しました: {path}"));
+                    set_note(app, &crate::i18n::trf("hunk を元に戻しました: {}", &[&path]));
                 }
                 Err(e) => set_note(app, &e),
             }
@@ -742,7 +742,7 @@ fn confirmed(app: &AppWindow) {
         Pending::RemoveWorktree(path) => match git(&cwd, &["worktree", "remove", &path]) {
             Ok(_) => {
                 refresh_worktrees(app);
-                set_note(app, &format!("ワークツリーを削除しました: {path}"));
+                set_note(app, &crate::i18n::trf("ワークツリーを削除しました: {}", &[&path]));
             }
             Err(e) => set_note(app, &e),
         },
@@ -815,19 +815,19 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             return;
         };
         if can_stage(&e) {
-            change(&app, &["add", "--", &e.path], "ステージしました");
+            change(&app, &["add", "--", &e.path], &crate::i18n::tr("ステージしました"));
         } else {
             change(
                 &app,
                 &["restore", "--staged", "--", &e.path],
-                "ステージングを解除しました",
+                &crate::i18n::tr("ステージングを解除しました"),
             );
         }
     });
     let weak = app.as_weak();
     g.on_stage_all(move || {
         if let Some(app) = weak.upgrade() {
-            change(&app, &["add", "-A"], "すべてステージしました");
+            change(&app, &["add", "-A"], &crate::i18n::tr("すべてステージしました"));
         }
     });
     let weak = app.as_weak();
@@ -836,14 +836,14 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         let g = app.global::<GitState>();
         let message = g.get_commit_message().trim().to_string();
         if message.is_empty() {
-            set_note(&app, "コミットのメッセージを入力してください");
+            set_note(&app, &crate::i18n::tr("コミットのメッセージを入力してください"));
             return;
         }
         if !ENTRIES.with(|x| x.borrow().iter().any(is_staged)) {
-            set_note(&app, "ステージした変更がありません");
+            set_note(&app, &crate::i18n::tr("ステージした変更がありません"));
             return;
         }
-        if change(&app, &["commit", "-m", &message], "コミットしました") {
+        if change(&app, &["commit", "-m", &message], &crate::i18n::tr("コミットしました")) {
             g.set_commit_message("".into());
         }
     });
@@ -853,7 +853,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         if name.as_str() == app.global::<GitState>().get_branch().as_str() {
             return;
         }
-        if change(&app, &["switch", &name], "ブランチを切り替えました") {
+        if change(&app, &["switch", &name], &crate::i18n::tr("ブランチを切り替えました")) {
             app.global::<GitState>().set_mode(0);
         }
     });
@@ -863,10 +863,10 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         let g = app.global::<GitState>();
         let name = g.get_new_branch().trim().to_string();
         if !valid_branch_name(&name) {
-            set_note(&app, "ブランチの名前に使えない文字があります");
+            set_note(&app, &crate::i18n::tr("ブランチの名前に使えない文字があります"));
             return;
         }
-        if change(&app, &["switch", "-c", &name], "ブランチを作成しました") {
+        if change(&app, &["switch", "-c", &name], &crate::i18n::tr("ブランチを作成しました")) {
             g.set_new_branch("".into());
             g.set_mode(0);
         }
@@ -906,10 +906,11 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         };
         ask(
             &app,
-            &format!(
-                "「{path}」の変更をすべて捨てて、HEAD の状態に戻します。この操作は元に戻せません。"
+            &crate::i18n::trf(
+                "「{}」の変更をすべて捨てて、HEAD の状態に戻します。この操作は元に戻せません。",
+                &[&path],
             ),
-            "元に戻す",
+            &crate::i18n::tr("元に戻す"),
             Pending::RevertFile,
         );
     });
@@ -924,8 +925,8 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         }
         ask(
             &app,
-            &format!("「{path}」のこの hunk の変更を捨てます。この操作は元に戻せません。"),
-            "元に戻す",
+            &crate::i18n::trf("「{}」のこの hunk の変更を捨てます。この操作は元に戻せません。", &[&path]),
+            &crate::i18n::tr("元に戻す"),
             Pending::RevertHunk(h as usize),
         );
     });
@@ -1026,10 +1027,10 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         let Some(app) = weak.upgrade() else { return };
         let branch = app.global::<GitState>().get_branch().to_string();
         if branch.is_empty() || branch == "HEAD" {
-            set_note(&app, "ブランチがありません");
+            set_note(&app, &crate::i18n::tr("ブランチがありません"));
             return;
         }
-        background(&app, "プッシュしています", move |cwd| {
+        background(&app, &crate::i18n::tr("プッシュしています"), move |cwd| {
             let has_upstream = git(
                 &cwd,
                 &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
@@ -1040,13 +1041,13 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             } else {
                 git(&cwd, &["push", "-u", "origin", &branch])?;
             }
-            Ok(format!("プッシュしました: {branch}"))
+            Ok(crate::i18n::trf("プッシュしました: {}", &[&branch]))
         });
     });
     let weak = app.as_weak();
     g.on_create_pr(move |draft| {
         let Some(app) = weak.upgrade() else { return };
-        background(&app, "PR を作成しています", move |cwd| {
+        background(&app, &crate::i18n::tr("PR を作成しています"), move |cwd| {
             let mut args = vec!["pr", "create", "--fill"];
             if draft {
                 args.push("--draft");
@@ -1060,9 +1061,9 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
                 .trim()
                 .to_string();
             Ok(if url.is_empty() {
-                "PR を作成しました".to_string()
+                crate::i18n::tr("PR を作成しました")
             } else {
-                format!("PR を作成しました: {url}")
+                crate::i18n::trf("PR を作成しました: {}", &[&url])
             })
         });
     });
@@ -1074,7 +1075,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         let g = app.global::<GitState>();
         let name = g.get_new_worktree_name().trim().to_string();
         if !valid_branch_name(&name) {
-            set_note(&app, "ブランチの名前に使えない文字があります");
+            set_note(&app, &crate::i18n::tr("ブランチの名前に使えない文字があります"));
             return;
         }
         let cwd = cwd();
@@ -1108,7 +1109,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             Ok(_) => {
                 g.set_new_worktree_name("".into());
                 refresh_worktrees(&app);
-                set_note(&app, &format!("ワークツリーを作成しました: {dir}"));
+                set_note(&app, &crate::i18n::trf("ワークツリーを作成しました: {}", &[&dir]));
             }
             Err(e) => set_note(&app, &e),
         }
@@ -1130,10 +1131,10 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         let Some(app) = weak.upgrade() else { return };
         let Some((path, _)) = DATA.with(|d| d.borrow().worktrees.get(i.max(0) as usize).cloned()) else { return };
         if i == 0 {
-            set_note(&app, "元のフォルダーは削除できません");
+            set_note(&app, &crate::i18n::tr("元のフォルダーは削除できません"));
             return;
         }
-        ask(&app, &format!("ワークツリー「{path}」を削除します。コミットしていない変更がある場合、git は削除を拒否します。"), "削除", Pending::RemoveWorktree(path));
+        ask(&app, &crate::i18n::trf("ワークツリー「{}」を削除します。コミットしていない変更がある場合、git は削除を拒否します。", &[&path]), &crate::i18n::tr("削除"), Pending::RemoveWorktree(path));
     });
 
     demo(app);

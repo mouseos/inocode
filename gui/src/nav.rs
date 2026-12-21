@@ -246,39 +246,39 @@ pub(crate) fn app_menu(app: &AppWindow) -> Vec<MenuItem> {
     let fullscreen = app.window().is_fullscreen();
     let maximized = app.window().is_maximized();
     vec![
-        head("ファイル"),
-        it("app:new", "新規セッション", ""),
-        it("app:palette", "コマンドパレット", ""),
-        it("app:settings", "設定", ""),
-        it("app:quit", "終了", ""),
+        head(&crate::i18n::tr("ファイル")),
+        it("app:new", &crate::i18n::tr("新規セッション"), ""),
+        it("app:palette", &crate::i18n::tr("コマンドパレット"), ""),
+        it("app:settings", &crate::i18n::tr("設定"), ""),
+        it("app:quit", &crate::i18n::tr("終了"), ""),
         menus::separator(),
-        head("表示"),
-        it("app:sidebar", "サイドバーの表示切り替え", ""),
-        it("app:panel", "右パネルの表示切り替え", ""),
+        head(&crate::i18n::tr("表示")),
+        it("app:sidebar", &crate::i18n::tr("サイドバーの表示切り替え"), ""),
+        it("app:panel", &crate::i18n::tr("右パネルの表示切り替え"), ""),
         it(
             "app:fullscreen",
-            if fullscreen {
-                "全画面表示を終了"
+            &if fullscreen {
+                crate::i18n::tr("全画面表示を終了")
             } else {
-                "全画面表示"
+                crate::i18n::tr("全画面表示")
             },
             "",
         ),
         menus::separator(),
-        head("ウィンドウ"),
-        it("app:min", "最小化", ""),
+        head(&crate::i18n::tr("ウィンドウ")),
+        it("app:min", &crate::i18n::tr("最小化"), ""),
         it(
             "app:max",
-            if maximized {
-                "元のサイズに戻す"
+            &if maximized {
+                crate::i18n::tr("元のサイズに戻す")
             } else {
-                "最大化"
+                crate::i18n::tr("最大化")
             },
             "",
         ),
         menus::separator(),
-        head("ヘルプ"),
-        it("app:about", "バージョン情報", ""),
+        head(&crate::i18n::tr("ヘルプ")),
+        it("app:about", &crate::i18n::tr("バージョン情報"), ""),
     ]
 }
 
@@ -299,11 +299,7 @@ pub(crate) fn menu_pick(app: &AppWindow, action: &str) -> bool {
         "fullscreen" => app.window().set_fullscreen(!app.window().is_fullscreen()),
         "min" => app.window().set_minimized(true),
         "max" => app.window().set_maximized(!app.window().is_maximized()),
-        "about" => crate::sidebar::show_info(
-            app,
-            "InoCode Desktop",
-            &format!("バージョン {}", env!("CARGO_PKG_VERSION")),
-        ),
+        "about" => crate::settings_page::open_about(app),
         t if t.starts_with("tab:") => {
             let i: i32 = t[4..].parse().unwrap_or(0);
             app.global::<SettingsPageState>().set_open(false);

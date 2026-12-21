@@ -333,7 +333,7 @@ impl<F: Fn(Event)> Session<'_, F> {
                 if files > 0 {
                     (self.on_event)(Event::Note {
                         id: "turn-diff".into(),
-                        text: format!("{files} 件のファイルを編集しました"),
+                        text: crate::i18n::trf("{} 件のファイルを編集しました", &[&files]),
                         detail: diff.to_string(),
                     });
                 }
@@ -355,9 +355,9 @@ impl<F: Fn(Event)> Session<'_, F> {
                     .to_string();
                 for s in &steps {
                     let mark = match s.get("status").and_then(Value::as_str) {
-                        Some("completed") => "完了",
-                        Some("inProgress") => "進行中",
-                        _ => "未着手",
+                        Some("completed") => crate::i18n::tr("完了"),
+                        Some("inProgress") => crate::i18n::tr("進行中"),
+                        _ => crate::i18n::tr("未着手"),
                     };
                     detail.push_str(&format!(
                         "\n[{mark}] {}",
@@ -370,7 +370,7 @@ impl<F: Fn(Event)> Session<'_, F> {
                 });
                 (self.on_event)(Event::Note {
                     id: "turn-plan".into(),
-                    text: format!("{done}/{} 件のタスク", steps.len()),
+                    text: crate::i18n::trf("{}/{} 件のタスク", &[&done, &steps.len()]),
                     detail: detail.trim().to_string(),
                 });
             }
@@ -391,9 +391,9 @@ impl<F: Fn(Event)> Session<'_, F> {
                         .and_then(Value::as_str)
                         .unwrap_or("");
                     let text = if status == "denied" {
-                        "自動承認レビュー: 拒否されました(/approve で承認)"
+                        crate::i18n::tr("自動承認レビュー: 拒否されました(/approve で承認)")
                     } else {
-                        "自動承認レビュー: 時間切れでした"
+                        crate::i18n::tr("自動承認レビュー: 時間切れでした")
                     };
                     (self.on_event)(Event::Note {
                         id: format!("guardian:{id}"),
@@ -407,7 +407,7 @@ impl<F: Fn(Event)> Session<'_, F> {
                 if !message.is_empty() {
                     (self.on_event)(Event::Note {
                         id: format!("warning:{message}"),
-                        text: format!("警告: {message}"),
+                        text: crate::i18n::trf("警告: {}", &[&message]),
                         detail: String::new(),
                     });
                 }
@@ -447,7 +447,7 @@ impl<F: Fn(Event)> Session<'_, F> {
                         == Some("interrupted");
                     self.turn_id = None;
                     (self.on_event)(Event::TurnDone { interrupted });
-                    (self.on_event)(Event::Status("接続済み".into(), Level::Ok));
+                    (self.on_event)(Event::Status(crate::i18n::tr("接続済み"), Level::Ok));
                 }
                 let _ = self.list_threads();
             }
@@ -470,9 +470,9 @@ impl<F: Fn(Event)> Session<'_, F> {
                     0
                 };
                 let text = if window > 0 {
-                    format!("{last} / {window} トークン (累計 {total})")
+                    crate::i18n::trf("{} / {} トークン (累計 {})", &[&last, &window, &total])
                 } else {
-                    format!("累計 {total} トークン")
+                    crate::i18n::trf("累計 {} トークン", &[&total])
                 };
                 (self.on_event)(Event::Usage { percent, text });
                 let last_output = params

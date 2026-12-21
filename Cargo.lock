@@ -3366,6 +3366,7 @@ dependencies = [
  "swash",
  "sys-locale",
  "taffy",
+ "tr",
  "unicode-linebreak",
  "unicode-script",
  "unicode-segmentation",
@@ -3809,6 +3810,8 @@ name = "inocode-desktop"
 version = "0.1.0"
 dependencies = [
  "arboard",
+ "i-slint-backend-testing",
+ "i-slint-core",
  "libc",
  "png",
  "pulldown-cmark",
@@ -3816,6 +3819,8 @@ dependencies = [
  "serde_json",
  "slint",
  "slint-build",
+ "sys-locale",
+ "tr",
  "tungstenite",
  "windows-sys 0.61.2",
 ]
@@ -8208,6 +8213,12 @@ name = "tower-service"
 version = "0.3.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8df9b6e13f2d32c91b9bd719c00d1958837bc7dec474d94952798cc8e69eeec3"
+
+[[package]]
+name = "tr"
+version = "0.1.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "79d30c7e79732253d80e9d619007002c8f3a362b0816e37340af648d4e2c6092"
 
 [[package]]
 name = "tracing"

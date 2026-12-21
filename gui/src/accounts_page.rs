@@ -218,29 +218,29 @@ pub(crate) fn begin(app: &AppWindow, kind: &str) {
     match kind {
         "chatgpt" => {
             st.set_add_kind("chatgpt".into());
-            st.set_add_title("ChatGPT でログイン".into());
+            st.set_add_title(crate::i18n::tr("ChatGPT でログイン").into());
             st.set_add_step(2);
         }
         "claude" => {
             st.set_add_kind("claude".into());
-            st.set_add_title("Claude でログイン".into());
+            st.set_add_title(crate::i18n::tr("Claude でログイン").into());
             st.set_add_step(2);
         }
         "deepai" => {
             st.set_add_kind("deepai".into());
-            st.set_add_title("DeepAI でログイン".into());
+            st.set_add_title(crate::i18n::tr("DeepAI でログイン").into());
             st.set_add_step(2);
         }
         k if k.starts_with("key:") => {
             st.set_add_kind(k.into());
             st.set_add_title(
-                format!("{} API キー", crate::settings_page::provider_name(&k[4..])).into(),
+                crate::i18n::trf("{} API キー", &[&crate::settings_page::provider_name(&k[4..])]).into(),
             );
             st.set_add_step(2);
         }
         other => {
             st.set_search(if other == "key" {
-                "API キー".into()
+                crate::i18n::tr("API キー").into()
             } else {
                 "".into()
             });
@@ -370,13 +370,13 @@ fn set_rows(app: &AppWindow) {
     for (id, name, kinds) in providers.iter().filter(|p| pid.is_empty() || p.0 == pid) {
         for k in kinds {
             let (rid, title, kind) = match k.as_str() {
-                "chatgpt" => ("chatgpt".to_string(), "ChatGPT".to_string(), "ログイン"),
+                "chatgpt" => ("chatgpt".to_string(), "ChatGPT".to_string(), crate::i18n::tr("ログイン")),
                 "claudeOauth" => (
                     "claude".to_string(),
-                    "Claude(サブスクリプション)".to_string(),
-                    "ログイン",
+                    crate::i18n::tr("Claude(サブスクリプション)"),
+                    crate::i18n::tr("ログイン"),
                 ),
-                "apiKey" => (format!("key:{id}"), format!("{name} API キー"), "API キー"),
+                "apiKey" => (format!("key:{id}"), crate::i18n::trf("{} API キー", &[&name]), crate::i18n::tr("API キー")),
                 _ => continue,
             };
             if q.is_empty()
@@ -398,10 +398,10 @@ fn set_rows(app: &AppWindow) {
         .iter()
         .find(|p| p.0 == "deepai" && (pid.is_empty() || p.0 == pid))
     {
-        let title = format!("{name} でログイン");
+        let title = crate::i18n::trf("{} でログイン", &[&name]);
         if q.is_empty()
             || title.to_lowercase().contains(&q)
-            || "ログイン".contains(&q)
+            || crate::i18n::tr("ログイン").contains(&q)
             || name.to_lowercase().contains(&q)
         {
             rows.insert(
@@ -409,7 +409,7 @@ fn set_rows(app: &AppWindow) {
                 AddRow {
                     id: "deepai".into(),
                     title: title.into(),
-                    kind: "ログイン".into(),
+                    kind: crate::i18n::tr("ログイン").into(),
                     provider: id.as_str().into(),
                 },
             );
@@ -440,11 +440,11 @@ fn span_jp(secs: i64) -> String {
     let secs = secs.max(0);
     let (d, h, m) = (secs / 86_400, (secs % 86_400) / 3600, (secs % 3600) / 60);
     if d > 0 {
-        format!("{d}日{h}時間")
+        crate::i18n::trf("{}日{}時間", &[&d, &h])
     } else if h > 0 {
-        format!("{h}時間{m}分")
+        crate::i18n::trf("{}時間{}分", &[&h, &m])
     } else {
-        format!("{}分", m.max(1))
+        crate::i18n::trf("{}分", &[&m.max(1)])
     }
 }
 
@@ -480,17 +480,16 @@ fn when_text(at: i64) -> String {
     if at - now_secs() < 86_400 {
         format!("{hh}:{mm:02}")
     } else {
-        format!("{m}月{d}日の{hh}:{mm:02}")
+        crate::i18n::trf("{}月{}日の{}:{}", &[&m, &d, &hh, &format!("{mm:02}")])
     }
 }
 
 /// "18:20にリセット · あと2時間11分"; empty when the time is past or unknown.
 fn reset_text(at: Option<i64>) -> String {
     match at.filter(|t| *t > now_secs()) {
-        Some(t) => format!(
+        Some(t) => crate::i18n::trf(
             "{}にリセット · あと{}",
-            when_text(t),
-            span_jp(t - now_secs())
+            &[&when_text(t), &span_jp(t - now_secs())],
         ),
         None => String::new(),
     }
@@ -533,15 +532,15 @@ fn provider_of(a: &Value) -> &str {
 /// The mean usage of the accounts as two bars (5 hours, week); none when they report none.
 fn mean_bars(accounts: &[Value], provider: &str) -> Vec<RowBar> {
     let mut bars = Vec::new();
-    for (key, label) in [("fiveHour", "5時間"), ("weekly", "週")] {
+    for (key, label) in [("fiveHour", crate::i18n::tr("5時間")), ("weekly", crate::i18n::tr("週"))] {
         if let Some(n) = mean(accounts, key) {
             let (fill, text) = if shows_remaining(provider) {
                 (
                     (100 - n).clamp(0, 100) as f32,
-                    format!("残り {}%", (100 - n).clamp(0, 100)),
+                    crate::i18n::trf("残り {}%", &[&(100 - n).clamp(0, 100)]),
                 )
             } else {
-                (n as f32, format!("{n}% 使用"))
+                (n as f32, crate::i18n::trf("{}% 使用", &[&n]))
             };
             bars.push(RowBar {
                 label: label.into(),
@@ -639,7 +638,7 @@ pub(crate) fn credit_view(a: &Value) -> (bool, i32, String, Vec<GrantRow>) {
             return (
                 true,
                 0,
-                "利用量リセットの情報を取得できていません".to_string(),
+                crate::i18n::tr("利用量リセットの情報を取得できていません"),
                 Vec::new(),
             )
         }
@@ -651,7 +650,7 @@ pub(crate) fn credit_view(a: &Value) -> (bool, i32, String, Vec<GrantRow>) {
         match at.filter(|t| *t > now) {
             Some(t) => {
                 let (_, m, d, hh, mm) = local_parts(t);
-                format!("有効期限 {m}/{d} {hh}:{mm:02}")
+                crate::i18n::trf("有効期限 {}/{} {}:{}", &[&m, &d, &hh, &format!("{mm:02}")])
             }
             None => String::new(),
         }
@@ -659,7 +658,7 @@ pub(crate) fn credit_view(a: &Value) -> (bool, i32, String, Vec<GrantRow>) {
     let title = |v: &Value| -> String {
         let t = s(v, "label").trim();
         if t.is_empty() {
-            "利用量リセット".to_string()
+            crate::i18n::tr("利用量リセット")
         } else {
             t.to_string()
         }
@@ -690,13 +689,13 @@ pub(crate) fn credit_view(a: &Value) -> (bool, i32, String, Vec<GrantRow>) {
     if grants.is_empty() && left > 0 {
         grants.push(GrantRow {
             id: "".into(),
-            title: "利用量リセット".into(),
+            title: crate::i18n::tr("利用量リセット").into(),
             expires: expires(c.get("endsAt").and_then(Value::as_i64)).into(),
             usable: usable_all,
         });
     }
     let line = if left <= 0 {
-        "利用可能なリセットはありません".to_string()
+        crate::i18n::tr("利用可能なリセットはありません")
     } else {
         String::new()
     };
@@ -765,14 +764,14 @@ fn history_rows(v: &Value) -> Vec<HistRow> {
     list.into_iter()
         .map(|e| {
             let kind = match s(e, "kind") {
-                "granted" => "付与された".to_string(),
-                "used" => "使った(このアプリから)".to_string(),
-                "usedElsewhere" => "使われた(ほかで)".to_string(),
-                "expired" => "期限切れ".to_string(),
-                "quotaReset" => "枠がリセットされた".to_string(),
-                "error" => "取得失敗".to_string(),
+                "granted" => crate::i18n::tr("付与された"),
+                "used" => crate::i18n::tr("使った(このアプリから)"),
+                "usedElsewhere" => crate::i18n::tr("使われた(ほかで)"),
+                "expired" => crate::i18n::tr("期限切れ"),
+                "quotaReset" => crate::i18n::tr("枠がリセットされた"),
+                "error" => crate::i18n::tr("取得失敗"),
                 other if !other.is_empty() => other.to_string(),
-                _ => "不明".to_string(),
+                _ => crate::i18n::tr("不明"),
             };
             // A use whose result was never confirmed says so.
             let unknown = s(e, "kind") == "used"
@@ -780,7 +779,7 @@ fn history_rows(v: &Value) -> Vec<HistRow> {
                     || e.get("ok").is_some_and(Value::is_null)
                     || e.get("confirmed").and_then(Value::as_bool) == Some(false));
             let detail = if unknown && s(e, "detail").is_empty() {
-                "結果を確認できていません".to_string()
+                crate::i18n::tr("結果を確認できていません")
             } else {
                 s(e, "detail").to_string()
             };
@@ -854,11 +853,11 @@ fn card(a: &Value, now: i64, cyber: &str) -> AcctCard {
     let provider = provider_of(a);
     let mut bars = Vec::new();
     if let Some(u) = a.get("usage").filter(|u| u.is_object()) {
-        for (key, name) in [("fiveHour", "5時間"), ("weekly", "週")] {
+        for (key, name) in [("fiveHour", crate::i18n::tr("5時間")), ("weekly", crate::i18n::tr("週"))] {
             if let Some(b) = u
                 .get(key)
                 .filter(|w| !w.is_null())
-                .and_then(|w| bar(name, w, shows_remaining(provider)))
+                .and_then(|w| bar(&name, w, shows_remaining(provider)))
             {
                 bars.push(b);
             }
@@ -878,9 +877,9 @@ fn card(a: &Value, now: i64, cyber: &str) -> AcctCard {
                         _ => 0.0,
                     };
                     let label = if granted.is_empty() {
-                        format!("Theos 残高 {bal}")
+                        crate::i18n::trf("Theos 残高 {}", &[&bal])
                     } else {
-                        format!("Theos 残高 {bal} / {granted}")
+                        crate::i18n::trf("Theos 残高 {} / {}", &[&bal, &granted])
                     };
                     bars.push(AcctBar {
                         label: label.into(),
@@ -892,7 +891,7 @@ fn card(a: &Value, now: i64, cyber: &str) -> AcctCard {
             }
             "error" => {
                 balance_error = if s(d, "error").is_empty() {
-                    "残高を読めませんでした".to_string()
+                    crate::i18n::tr("残高を読めませんでした")
                 } else {
                     crate::errmsg::short(s(d, "error"))
                 }
@@ -905,17 +904,17 @@ fn card(a: &Value, now: i64, cyber: &str) -> AcctCard {
         .get("cooldownUntil")
         .and_then(Value::as_i64)
         .filter(|t| *t > now)
-        .map(|t| format!("{}に回復 · あと{}", when_text(t), span_jp(t - now)))
+        .map(|t| crate::i18n::trf("{}に回復 · あと{}", &[&when_text(t), &span_jp(t - now)]))
         .unwrap_or(balance_error);
     let in_use = a.get("inUse").and_then(Value::as_bool).unwrap_or(false);
     let (badge, tone) = match s(a, "state") {
-        "cooldown" if full => ("上限に達しています", "warn"),
-        "cooldown" => ("今は使えません", "warn"),
-        "disabled" => ("停止中", "off"),
-        "active" | "" if in_use => ("使用中", "ok"),
-        "active" | "" => ("使用できます", "ok"),
+        "cooldown" if full => (crate::i18n::tr("上限に達しています"), "warn"),
+        "cooldown" => (crate::i18n::tr("今は使えません"), "warn"),
+        "disabled" => (crate::i18n::tr("停止中"), "off"),
+        "active" | "" if in_use => (crate::i18n::tr("使用中"), "ok"),
+        "active" | "" => (crate::i18n::tr("使用できます"), "ok"),
         // A state this version does not know: not shown as it is.
-        _ => ("状態を取得できません", "off"),
+        _ => (crate::i18n::tr("状態を取得できません"), "off"),
     };
     AcctCard {
         id: s(a, "id").into(),
@@ -924,9 +923,9 @@ fn card(a: &Value, now: i64, cyber: &str) -> AcctCard {
         owner: s(a, "name").into(),
         provider: crate::settings_page::provider_name(provider).into(),
         kind_label: match kind {
-            "apiKey" => "API キー",
-            "claudeOauth" => "サブスクリプション",
-            _ => "ChatGPT",
+            "apiKey" => crate::i18n::tr("API キー"),
+            "claudeOauth" => crate::i18n::tr("サブスクリプション"),
+            _ => "ChatGPT".to_string(),
         }
         .into(),
         plan: s(a, "plan").into(),
@@ -1093,7 +1092,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
                 json!({ "alias": alias, "provider": provider, "method": method.as_str() }),
             );
         }
-        login_note(&app, "ログインを開始しています…");
+        login_note(&app, &crate::i18n::tr("ログインを開始しています…"));
     });
     let weak = app.as_weak();
     st.on_cancel_login(move || {
@@ -1106,8 +1105,8 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         let Some(app) = weak.upgrade() else { return };
         let url = DATA.with(|d| d.borrow().auth_url.clone());
         match arboard::Clipboard::new().and_then(|mut c| c.set_text(url)) {
-            Ok(()) => login_note(&app, "リンクをコピーしました"),
-            Err(_) => login_note(&app, "コピーできませんでした"),
+            Ok(()) => login_note(&app, &crate::i18n::tr("リンクをコピーしました")),
+            Err(_) => login_note(&app, &crate::i18n::tr("コピーできませんでした")),
         }
     });
     let weak = app.as_weak();
@@ -1127,7 +1126,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             "inocode/accounts/login/complete",
             json!({ "loginId": login_id, "code": code }),
         );
-        login_note(&app, "確認しています…");
+        login_note(&app, &crate::i18n::tr("確認しています…"));
     });
     let weak = app.as_weak();
     st.on_add_key_now(move || {
@@ -1135,7 +1134,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         let st = app.global::<AccountsState>();
         let key = st.get_add_key().trim().to_string();
         if key.is_empty() {
-            login_note(&app, "API キーを入力してください");
+            login_note(&app, &crate::i18n::tr("API キーを入力してください"));
             return;
         }
         let kind = st.get_add_kind().to_string();
@@ -1155,7 +1154,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
                 "inocode/accounts/update",
                 json!({ "id": id, "apiKey": key }),
             );
-            login_note(&app, "変更しています…");
+            login_note(&app, &crate::i18n::tr("変更しています…"));
             return;
         }
         let mut params = json!({ "alias": alias, "apiKey": key });
@@ -1166,7 +1165,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             DATA.with(|d| d.borrow_mut().pending_key = Some(key));
         }
         rpc("acct.addkey", "inocode/accounts/addApiKey", params);
-        login_note(&app, "追加しています…");
+        login_note(&app, &crate::i18n::tr("追加しています…"));
     });
     st.on_use_next(|id| {
         let thread = STATE.with(|s| s.borrow().active.clone());
@@ -1260,7 +1259,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             },
         );
         let st = app.global::<AccountsState>();
-        st.set_add_title("再ログイン".into());
+        st.set_add_title(crate::i18n::tr("再ログイン").into());
         DATA.with(|d| d.borrow_mut().reauth_id = Some(id.to_string()));
     });
     let weak = app.as_weak();
@@ -1281,7 +1280,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         Ok(n) if (1..=100).contains(&n) => write_policy(|p| p["thresholdPercent"] = json!(n)),
         _ => {
             if let Some(app) = weak.upgrade() {
-                note(&app, "しきい値は 1 から 100 の数で入力してください");
+                note(&app, &crate::i18n::tr("しきい値は 1 から 100 の数で入力してください"));
             }
         }
     });
@@ -1304,7 +1303,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             .iter()
             .map(|mut r| {
                 if r.key == key {
-                    r.value = (*shown).into();
+                    r.value = crate::i18n::tr(shown).into();
                 }
                 r
             })
@@ -1397,7 +1396,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             json!({ "modelProvider": pid })
         };
         rpc("acct.mrefresh", "inocode/models/refresh", params);
-        note(&app, "モデルを再読み込みしています…");
+        note(&app, &crate::i18n::tr("モデルを再読み込みしています…"));
     });
     let weak = app.as_weak();
     st.on_replace_key(move |id| {
@@ -1414,7 +1413,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         begin(&app, &format!("key:{provider}"));
         let st = app.global::<AccountsState>();
         DATA.with(|d| d.borrow_mut().replace_id = Some(id.to_string()));
-        st.set_add_title("API キーを変更".into());
+        st.set_add_title(crate::i18n::tr("API キーを変更").into());
     });
     let weak = app.as_weak();
     st.on_edit_provider(move || {
@@ -1435,7 +1434,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         st.set_np_env("".into());
         st.set_np_key("".into());
         st.set_login_note("".into());
-        st.set_add_title("プロバイダーを編集".into());
+        st.set_add_title(crate::i18n::tr("プロバイダーを編集").into());
         st.set_add_step(3);
     });
     let weak = app.as_weak();
@@ -1447,7 +1446,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         crate::settings_page::write_config(&format!("model_providers.{id}"), Value::Null);
         st.set_provider_id("".into());
         st.set_account_id("".into());
-        note(&app, "プロバイダーを削除しました");
+        note(&app, &crate::i18n::tr("プロバイダーを削除しました"));
         reload_endpoints();
         crate::model_init::refresh_providers();
     });
@@ -1460,7 +1459,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         let editing = st.get_edit_id().to_string();
         // Editing: an empty key field keeps the key the provider has.
         if name.is_empty() || url.is_empty() || (editing.is_empty() && env.is_empty() && key.is_empty()) {
-            login_note(&app, "名前、ベース URL、API キー(環境変数名か値)を入力してください");
+            login_note(&app, &crate::i18n::tr("名前、ベース URL、API キー(環境変数名か値)を入力してください"));
             return;
         }
         let mut cfg = json!({ "name": name, "base_url": url, "wire_api": "responses", "requires_openai_auth": false });
@@ -1483,7 +1482,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         st.set_np_url("".into());
         st.set_np_env("".into());
         st.set_add_step(0);
-        note(&app, if editing.is_empty() { "プロバイダーを追加しました" } else { "プロバイダーを保存しました" });
+        note(&app, &if editing.is_empty() { crate::i18n::tr("プロバイダーを追加しました") } else { crate::i18n::tr("プロバイダーを保存しました") });
         if !editing.is_empty() {
             reload_endpoints();
             crate::model_init::refresh_providers();
@@ -1516,9 +1515,9 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                     } else {
                         detailed(
                             app,
-                            &format!(
+                            &crate::i18n::trf(
                                 "アカウントを読み込めませんでした: {}",
-                                crate::errmsg::short(e)
+                                &[&crate::errmsg::short(e)],
                             ),
                             e,
                         );
@@ -1535,39 +1534,39 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                     } else {
                         login_note(
                             app,
-                            &format!("追加できませんでした: {}", crate::errmsg::short(e)),
+                            &crate::i18n::trf("追加できませんでした: {}", &[&crate::errmsg::short(e)]),
                         );
                     }
                 }
                 "acct.login.start" | "acct.login.complete" => login_error(app, e),
                 "acct.login.key" => login_note(
                     app,
-                    &format!("できませんでした: {}", crate::errmsg::short(e)),
+                    &crate::i18n::trf("できませんでした: {}", &[&crate::errmsg::short(e)]),
                 ),
                 // The key was refused (or the account is gone): nothing changed.
                 "acct.update" => login_note(
                     app,
-                    &format!("変更できませんでした: {}", crate::errmsg::short(e)),
+                    &crate::i18n::trf("変更できませんでした: {}", &[&crate::errmsg::short(e)]),
                 ),
                 "acct.mrefresh" => note(
                     app,
-                    &format!(
+                    &crate::i18n::trf(
                         "モデルを再読み込みできませんでした: {}",
-                        crate::errmsg::short(e)
+                        &[&crate::errmsg::short(e)],
                     ),
                 ),
                 "acct.poll" => {}
                 "acct.history" => {
                     st.set_history_loading(false);
                     st.set_history_error(
-                        format!("履歴を取得できませんでした: {}", crate::errmsg::short(e)).into(),
+                        crate::i18n::trf("履歴を取得できませんでした: {}", &[&crate::errmsg::short(e)]).into(),
                     );
                 }
                 "acct.credit" => {
                     st.set_credit_result(
-                        format!(
+                        crate::i18n::trf(
                             "使用量をリセットできませんでした: {}",
-                            crate::errmsg::short(e)
+                            &[&crate::errmsg::short(e)],
                         )
                         .into(),
                     );
@@ -1575,7 +1574,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 "acct.providers" | "acct.policy" => {}
                 _ => detailed(
                     app,
-                    &format!("できませんでした: {}", crate::errmsg::short(e)),
+                    &crate::i18n::trf("できませんでした: {}", &[&crate::errmsg::short(e)]),
                     e,
                 ),
             }
@@ -1637,17 +1636,17 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                         .unwrap_or("");
                     let cur = opts.iter().position(|(_, w)| *w == wire);
                     let desc = match *key {
-                        "model_verbosity" => "応答の長さの目安(Responses API の text.verbosity)。",
-                        _ => "推論の要約の詳細度(Responses API の reasoning.summary)。",
+                        "model_verbosity" => crate::i18n::tr("応答の長さの目安(Responses API の text.verbosity)。"),
+                        _ => crate::i18n::tr("推論の要約の詳細度(Responses API の reasoning.summary)。"),
                     };
                     ProvSetting {
                         key: (*key).into(),
-                        title: (*label).into(),
+                        title: crate::i18n::tr(label).into(),
                         desc: desc.into(),
-                        value: cur.map(|i| opts[i].0).unwrap_or("").into(),
+                        value: cur.map(|i| crate::i18n::tr(opts[i].0)).unwrap_or_default().into(),
                         opts: ModelRc::from(Rc::new(VecModel::from(
                             opts.iter()
-                                .map(|o| SharedString::from(o.0))
+                                .map(|o| SharedString::from(crate::i18n::tr(o.0)))
                                 .collect::<Vec<_>>(),
                         ))),
                     }
@@ -1699,7 +1698,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         "acct.credit" => {
             if v.get("ok").and_then(Value::as_bool).unwrap_or(true) {
                 DATA.with(|d| d.borrow_mut().credit_op = None);
-                st.set_credit_result("使用量をリセットしました".into());
+                st.set_credit_result(crate::i18n::tr("使用量をリセットしました").into());
                 refresh(true);
             } else {
                 let f = v.get("failure").cloned().unwrap_or(Value::Null);
@@ -1714,20 +1713,20 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                     }
                 });
                 let why = match s(&f, "reason") {
-                    "notUsable" => "いまは使えません".to_string(),
-                    "expired" => "期限が切れています".to_string(),
-                    "cooldown" => "しばらく使えません".to_string(),
-                    "alreadyUsed" => "このリセットはすでに使用済みです".to_string(),
-                    "networkError" => "通信できませんでした。もう一度お試しください".to_string(),
-                    "authFailed" => "ログインが必要です。再ログインしてください".to_string(),
-                    "rateLimited" => "しばらくしてから、もう一度お試しください".to_string(),
-                    "inProgress" => "処理中です".to_string(),
-                    "unsupported" => "このアカウントでは使えません".to_string(),
-                    "journalError" => "記録できなかったので、使われていない可能性があります。使用量を確認してください".to_string(),
+                    "notUsable" => crate::i18n::tr("いまは使えません"),
+                    "expired" => crate::i18n::tr("期限が切れています"),
+                    "cooldown" => crate::i18n::tr("しばらく使えません"),
+                    "alreadyUsed" => crate::i18n::tr("このリセットはすでに使用済みです"),
+                    "networkError" => crate::i18n::tr("通信できませんでした。もう一度お試しください"),
+                    "authFailed" => crate::i18n::tr("ログインが必要です。再ログインしてください"),
+                    "rateLimited" => crate::i18n::tr("しばらくしてから、もう一度お試しください"),
+                    "inProgress" => crate::i18n::tr("処理中です"),
+                    "unsupported" => crate::i18n::tr("このアカウントでは使えません"),
+                    "journalError" => crate::i18n::tr("記録できなかったので、使われていない可能性があります。使用量を確認してください"),
                     _ if !s(&f, "detail").is_empty() => crate::errmsg::short(s(&f, "detail")),
-                    _ => "使えませんでした".to_string(),
+                    _ => crate::i18n::tr("使えませんでした"),
                 };
-                st.set_credit_result(format!("使用量をリセットできませんでした: {why}").into());
+                st.set_credit_result(crate::i18n::trf("使用量をリセットできませんでした: {}", &[&why]).into());
             }
         }
         "acct.poll" => {
@@ -1754,12 +1753,12 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 st.set_waiting(false);
                 st.set_code_open(false);
                 st.set_add_step(0);
-                note(app, "ログインしました");
+                note(app, &crate::i18n::tr("ログインしました"));
                 render(app);
             } else if ticks > 100 {
                 // Five minutes: stop waiting.
                 cancel_login_now(app);
-                login_note(app, "時間切れです。もう一度ログインしてください");
+                login_note(app, &crate::i18n::tr("時間切れです。もう一度ログインしてください"));
             }
         }
         "acct.login.start" => {
@@ -1786,14 +1785,14 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
             st.set_code_open(entry);
             login_note(
                 app,
-                if entry {
-                    "ブラウザーでログインし、表示されたコードを貼り付けてください"
+                &if entry {
+                    crate::i18n::tr("ブラウザーでログインし、表示されたコードを貼り付けてください")
                 } else {
-                    ""
+                    String::new()
                 },
             );
         }
-        "acct.login.complete" => login_note(app, "確認しました。完了を待っています…"),
+        "acct.login.complete" => login_note(app, &crate::i18n::tr("確認しました。完了を待っています…")),
         "acct.update" => {
             DATA.with(|d| d.borrow_mut().replace_id = None);
             st.set_add_step(0);
@@ -1806,10 +1805,10 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 == Some("unverified");
             note(
                 app,
-                if unverified {
-                    "API キーを変更しました(検証できませんでした)"
+                &if unverified {
+                    crate::i18n::tr("API キーを変更しました(検証できませんでした)")
                 } else {
-                    "API キーを変更しました"
+                    crate::i18n::tr("API キーを変更しました")
                 },
             );
             refresh(false);
@@ -1821,7 +1820,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 .and_then(Value::as_array)
                 .map(Vec::len)
                 .unwrap_or(0);
-            note(app, &format!("モデルを再読み込みしました({n} 件)"));
+            note(app, &crate::i18n::trf("モデルを再読み込みしました({} 件)", &[&n]));
             crate::model_init::refresh_providers();
         }
         "acct.login.key" | "acct.addkey" => {
@@ -1835,10 +1834,10 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 == Some("unverified");
             note(
                 app,
-                if unverified {
-                    "API キーを追加しました(検証できませんでした)"
+                &if unverified {
+                    crate::i18n::tr("API キーを追加しました(検証できませんでした)")
                 } else {
-                    "API キーを追加しました"
+                    crate::i18n::tr("API キーを追加しました")
                 },
             );
             refresh(false);
@@ -1873,12 +1872,12 @@ pub(crate) fn on_notify(app: &AppWindow, method: &str, params: &Value) {
                 .unwrap_or(false)
             {
                 st.set_add_step(0);
-                note(app, "ログインしました");
+                note(app, &crate::i18n::tr("ログインしました"));
                 refresh(false);
             } else {
                 let e = s(params, "error");
                 if e.is_empty() {
-                    login_note(app, "ログインできませんでした");
+                    login_note(app, &crate::i18n::tr("ログインできませんでした"));
                 } else {
                     login_error(app, e);
                 }

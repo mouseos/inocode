@@ -58,7 +58,7 @@ fn window_label(w: Option<&Value>) -> (f32, String) {
     let reset = w
         .get("resetsAt")
         .and_then(Value::as_i64)
-        .map(|t| format!(" · リセット {}", time_label(t)))
+        .map(|t| crate::i18n::trf(" · リセット {}", &[&time_label(t)]))
         .unwrap_or_default();
     (pct as f32, format!("{}%{reset}", pct.round() as i64))
 }
@@ -68,23 +68,23 @@ fn cooldown_label(until: Option<i64>, now: i64) -> String {
         Some(t) if t > now => {
             let left = t - now;
             if left >= 3600 {
-                format!("あと {} 時間 {} 分", left / 3600, left % 3600 / 60)
+                crate::i18n::trf("あと {} 時間 {} 分", &[&(left / 3600), &(left % 3600 / 60)])
             } else if left >= 60 {
-                format!("あと {} 分", left / 60)
+                crate::i18n::trf("あと {} 分", &[&(left / 60)])
             } else {
-                format!("あと {left} 秒")
+                crate::i18n::trf("あと {} 秒", &[&left])
             }
         }
         _ => String::new(),
     }
 }
 
-fn state_label(st: &str) -> &str {
+fn state_label(st: &str) -> String {
     match st {
-        "active" => "利用可能",
-        "cooldown" => "クールダウン中",
-        "disabled" => "無効",
-        other => other,
+        "active" => crate::i18n::tr("利用可能"),
+        "cooldown" => crate::i18n::tr("クールダウン中"),
+        "disabled" => crate::i18n::tr("無効"),
+        other => other.to_string(),
     }
 }
 
@@ -97,10 +97,10 @@ fn account_row(a: &Value, now: i64) -> AccountRow {
         id: s(a, "id").into(),
         alias: s(a, "alias").into(),
         kind_label: match (s(a, "provider"), s(a, "kind")) {
-            ("claude", "apiKey") => "Claude · API キー",
-            ("claude", _) => "Claude · サブスクリプション",
-            (_, "apiKey") => "API キー",
-            _ => "ChatGPT",
+            ("claude", "apiKey") => crate::i18n::tr("Claude · API キー"),
+            ("claude", _) => crate::i18n::tr("Claude · サブスクリプション"),
+            (_, "apiKey") => crate::i18n::tr("API キー"),
+            _ => "ChatGPT".to_string(),
         }
         .into(),
         plan: s(a, "plan").into(),
@@ -151,16 +151,16 @@ fn build_policy(
     let t: f64 = threshold
         .trim()
         .parse()
-        .map_err(|_| "しきい値には数値を入力してください")?;
+        .map_err(|_| crate::i18n::tr("しきい値には数値を入力してください"))?;
     if !(0.0..=100.0).contains(&t) {
-        return Err("しきい値は 0〜100 の範囲で入力してください".into());
+        return Err(crate::i18n::tr("しきい値は 0〜100 の範囲で入力してください"));
     }
     let c: i64 = cooldown
         .trim()
         .parse()
-        .map_err(|_| "クールダウンの既定値には整数(秒)を入力してください")?;
+        .map_err(|_| crate::i18n::tr("クールダウンの既定値には整数(秒)を入力してください"))?;
     if c < 0 {
-        return Err("クールダウンの既定値は 0 以上で入力してください".into());
+        return Err(crate::i18n::tr("クールダウンの既定値は 0 以上で入力してください"));
     }
     let mut p = if base.is_object() {
         base.clone()
@@ -255,7 +255,7 @@ pub fn install(app: &AppWindow, host: &Host) {
         let st = app.global::<SettingsTabState>();
         let alias = st.get_new_alias().trim().to_string();
         if alias.is_empty() {
-            st.set_acc_note("別名を入力してください".into());
+            st.set_acc_note(crate::i18n::tr("別名を入力してください").into());
             return;
         }
         st.set_acc_note("".into());
@@ -291,7 +291,7 @@ pub fn install(app: &AppWindow, host: &Host) {
             st.get_new_key().trim().to_string(),
         );
         if alias.is_empty() || key.is_empty() {
-            st.set_acc_note("別名と API キーを入力してください".into());
+            st.set_acc_note(crate::i18n::tr("別名と API キーを入力してください").into());
             return;
         }
         st.set_acc_note("".into());
@@ -350,7 +350,7 @@ pub fn install(app: &AppWindow, host: &Host) {
             st.get_rename_text().trim().to_string(),
         );
         if alias.is_empty() {
-            st.set_acc_note("別名を入力してください".into());
+            st.set_acc_note(crate::i18n::tr("別名を入力してください").into());
             return;
         }
         st.set_renaming_id("".into());
@@ -453,13 +453,12 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
                 A.with(|a| a.borrow_mut().login_id = Some(s(p, "loginId").to_string()));
                 if !s(p, "authUrl").is_empty() {
                     open_url(s(p, "authUrl"));
-                    st.set_login_note("ブラウザーでログインしてください".into());
+                    st.set_login_note(crate::i18n::tr("ブラウザーでログインしてください").into());
                 } else if !s(p, "verificationUrl").is_empty() {
                     st.set_login_note(
-                        format!(
+                        crate::i18n::trf(
                             "{} を開いてコード {} を入力してください",
-                            s(p, "verificationUrl"),
-                            s(p, "userCode")
+                            &[&s(p, "verificationUrl"), &s(p, "userCode")],
                         )
                         .into(),
                     );
@@ -513,7 +512,7 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
                     host.rpc(TAG_LIST, "inocode/accounts/list", json!({}));
                 } else {
                     st.set_acc_note(
-                        format!("ログインに失敗しました: {}", s(params, "error")).into(),
+                        crate::i18n::trf("ログインに失敗しました: {}", &[&s(params, "error")]).into(),
                     );
                 }
             }

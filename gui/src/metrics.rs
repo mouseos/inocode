@@ -45,7 +45,7 @@ fn estimate(text: &str) -> f64 {
 
 /// The line under one answer: its output tokens and, when known, its speed.
 pub(crate) fn answer_label(output: i64, per_second: Option<f64>) -> String {
-    let mut text = format!("{} トークン", fmt_int(output));
+    let mut text = crate::i18n::trf("{} トークン", &[&fmt_int(output)]);
     if let Some(rate) = per_second.filter(|rate| *rate > 0.0) {
         text.push_str(&format!(" · {} tok/s", rate.round() as i64));
     }
@@ -93,7 +93,7 @@ fn paint(app: &AppWindow, m: &M, final_: bool) {
     };
     // The estimate during the turn is marked with "~"; the exact figures carry no mark.
     let mark = if approx { "~" } else { "" };
-    let mut text = format!("{mark}{} トークン", fmt_int(total.round() as i64));
+    let mut text = crate::i18n::trf("{}{} トークン", &[&mark, &fmt_int(total.round() as i64)]);
     if rate > 0.0 {
         text.push_str(&format!(" · {mark}{} tok/s", rate.round() as i64));
     }

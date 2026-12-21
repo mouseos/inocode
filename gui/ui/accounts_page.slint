@@ -207,12 +207,12 @@ component HistoryDialog inherits Rectangle {
             spacing: 10px;
             HorizontalLayout {
                 spacing: 8px;
-                Text { text: "利用量リセットの履歴"; color: Theme.fg; font-size: 16px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+                Text { text: @tr("利用量リセットの履歴"); color: Theme.fg; font-size: 16px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
                 IconButton { glyph: Glyph.close; clicked => { AccountsState.close-history(); } }
             }
-            if AccountsState.history-loading: Text { text: "読み込み中…"; color: Theme.fg-tertiary; font-size: 13px; }
+            if AccountsState.history-loading: Text { text: @tr("読み込み中…"); color: Theme.fg-tertiary; font-size: 13px; }
             if !AccountsState.history-loading && AccountsState.history-error != "": Text { text: AccountsState.history-error; color: Theme.fg-secondary; font-size: 13px; wrap: word-wrap; }
-            if !AccountsState.history-loading && AccountsState.history-error == "" && AccountsState.history.length == 0: Text { text: "記録はまだありません"; color: Theme.fg-secondary; font-size: 13px; }
+            if !AccountsState.history-loading && AccountsState.history-error == "" && AccountsState.history.length == 0: Text { text: @tr("記録はまだありません"); color: Theme.fg-secondary; font-size: 13px; }
             Flickable {
                 content-height: hcol.preferred-height;
                 hcol := VerticalLayout {
@@ -236,7 +236,7 @@ component HistoryDialog inherits Rectangle {
             }
             HorizontalLayout {
                 alignment: end;
-                Chip { label: "閉じる"; clicked => { AccountsState.close-history(); } }
+                Chip { label: @tr("閉じる"); clicked => { AccountsState.close-history(); } }
             }
         }
     }
@@ -262,7 +262,7 @@ component AddDialog inherits Rectangle {
                 spacing: 8px;
                 if AccountsState.add-step >= 2: IconButton { glyph: Glyph.arrow-back; clicked => { AccountsState.begin(""); } }
                 Text {
-                    text: AccountsState.add-step == 1 ? "アカウントを追加" : AccountsState.add-title;
+                    text: AccountsState.add-step == 1 ? @tr("アカウントを追加") : AccountsState.add-title;
                     color: Theme.fg;
                     font-size: 16px;
                     font-weight: 600;
@@ -274,7 +274,7 @@ component AddDialog inherits Rectangle {
             if AccountsState.add-step == 1: VerticalLayout {
                 spacing: 8px;
                 if AccountsState.provider-id == "": Field {
-                    placeholder: "プロバイダーを検索";
+                    placeholder: @tr("プロバイダーを検索");
                     text <=> AccountsState.search;
                     edited(t) => { AccountsState.search-changed(t); }
                 }
@@ -304,60 +304,60 @@ component AddDialog inherits Rectangle {
                     height: 32px;
                     border-radius: Theme.radius-row;
                     background: fa.has-hover ? Theme.hover : transparent;
-                    Text { x: 10px; text: "一覧にないプロバイダーを追加"; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
-                    fa := TouchArea { mouse-cursor: pointer; clicked => { AccountsState.add-step = 3; AccountsState.add-title = "OpenAI 互換のプロバイダーを追加"; AccountsState.login-note = ""; } }
+                    Text { x: 10px; text: @tr("一覧にないプロバイダーを追加"); color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
+                    fa := TouchArea { mouse-cursor: pointer; clicked => { AccountsState.add-step = 3; AccountsState.add-title = @tr("OpenAI 互換のプロバイダーを追加"); AccountsState.login-note = ""; } }
                 }
             }
             if AccountsState.add-step == 2 && (AccountsState.add-kind == "chatgpt" || AccountsState.add-kind == "claude" || AccountsState.add-kind == "deepai"): VerticalLayout {
                 spacing: 8px;
-                Field { placeholder: "別名(任意)"; text <=> AccountsState.add-alias; }
+                Field { placeholder: @tr("別名(任意)"); text <=> AccountsState.add-alias; }
                 if !AccountsState.waiting: HorizontalLayout {
                     spacing: 8px;
                     alignment: start;
                     Chip {
-                        label: AccountsState.add-kind == "chatgpt" ? "ChatGPT でログイン" : AccountsState.add-kind == "deepai" ? "DeepAI でログイン" : "Claude でログイン";
+                        label: AccountsState.add-kind == "chatgpt" ? @tr("ChatGPT でログイン") : AccountsState.add-kind == "deepai" ? @tr("DeepAI でログイン") : @tr("Claude でログイン");
                         active: true;
                         clicked => { AccountsState.start-login("browser"); }
                     }
-                    if AccountsState.add-kind == "chatgpt": Chip { label: "デバイスコードでログイン"; clicked => { AccountsState.start-login("deviceCode"); } }
-                    if AccountsState.add-kind == "claude": Chip { label: "コードを貼り付けてログイン"; clicked => { AccountsState.start-login("oauthCode"); } }
+                    if AccountsState.add-kind == "chatgpt": Chip { label: @tr("デバイスコードでログイン"); clicked => { AccountsState.start-login("deviceCode"); } }
+                    if AccountsState.add-kind == "claude": Chip { label: @tr("コードを貼り付けてログイン"); clicked => { AccountsState.start-login("oauthCode"); } }
                 }
                 if !AccountsState.waiting: HorizontalLayout {
                     spacing: 8px;
                     Switch { on <=> AccountsState.no-browser; }
-                    Text { text: "ブラウザーを自動で開かない"; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
+                    Text { text: @tr("ブラウザーを自動で開かない"); color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
                 }
                 if AccountsState.waiting: VerticalLayout {
                     spacing: 8px;
-                    Text { text: "ブラウザーの承認を待っています…"; color: Theme.fg; font-size: 13px; }
+                    Text { text: @tr("ブラウザーの承認を待っています…"); color: Theme.fg; font-size: 13px; }
                     if AccountsState.device-code != "": Text { text: AccountsState.device-code; color: Theme.fg; font-size: 22px; font-weight: 600; }
                     HorizontalLayout {
                         spacing: 8px;
                         alignment: start;
-                        Chip { label: "リンクをコピー"; clicked => { AccountsState.copy-link(); } }
-                        Chip { label: "キャンセル"; clicked => { AccountsState.cancel-login(); } }
+                        Chip { label: @tr("リンクをコピー"); clicked => { AccountsState.copy-link(); } }
+                        Chip { label: @tr("キャンセル"); clicked => { AccountsState.cancel-login(); } }
                     }
                 }
                 if AccountsState.code-open: VerticalLayout {
                     spacing: 6px;
-                    Text { text: "リダイレクトの URL またはコードを貼り付けてください。"; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
+                    Text { text: @tr("リダイレクトの URL またはコードを貼り付けてください。"); color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
                     HorizontalLayout {
                         spacing: 8px;
                         Field {
                             horizontal-stretch: 1;
-                            placeholder: "URL またはコード";
+                            placeholder: @tr("URL またはコード");
                             secret: !AccountsState.show-key;
                             text <=> AccountsState.code-value;
                             accepted(t) => { AccountsState.submit-code(); }
                         }
-                        Chip { label: AccountsState.show-key ? "隠す" : "表示"; clicked => { AccountsState.show-key = !AccountsState.show-key; } }
-                        Chip { label: "送信"; active: true; clicked => { AccountsState.submit-code(); } }
+                        Chip { label: AccountsState.show-key ? @tr("隠す") : @tr("表示"); clicked => { AccountsState.show-key = !AccountsState.show-key; } }
+                        Chip { label: @tr("送信"); active: true; clicked => { AccountsState.submit-code(); } }
                     }
                 }
                 if AccountsState.login-note != "": Text { text: AccountsState.login-note; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
                 if AccountsState.login-detail != "": HorizontalLayout {
                     alignment: start;
-                    Chip { label: AccountsState.login-detail-open ? "詳細を隠す" : "詳細を表示"; clicked => { AccountsState.login-detail-open = !AccountsState.login-detail-open; } }
+                    Chip { label: AccountsState.login-detail-open ? @tr("詳細を隠す") : @tr("詳細を表示"); clicked => { AccountsState.login-detail-open = !AccountsState.login-detail-open; } }
                 }
                 if AccountsState.login-detail-open && AccountsState.login-detail != "": Rectangle {
                     height: 80px;
@@ -370,37 +370,37 @@ component AddDialog inherits Rectangle {
             }
             if AccountsState.add-step == 3: VerticalLayout {
                 spacing: 8px;
-                Field { placeholder: "名前"; text <=> AccountsState.np-name; }
-                Field { placeholder: "ベース URL(OpenAI 互換のエンドポイント)"; text <=> AccountsState.np-url; }
-                Field { placeholder: "API キーの環境変数名"; text <=> AccountsState.np-env; }
+                Field { placeholder: @tr("名前"); text <=> AccountsState.np-name; }
+                Field { placeholder: @tr("ベース URL(OpenAI 互換のエンドポイント)"); text <=> AccountsState.np-url; }
+                Field { placeholder: @tr("API キーの環境変数名"); text <=> AccountsState.np-env; }
                 HorizontalLayout {
                     spacing: 8px;
                     Field {
                         horizontal-stretch: 1;
-                        placeholder: "API キーの値(環境変数名か、どちらか一方を入力)";
+                        placeholder: @tr("API キーの値(環境変数名か、どちらか一方を入力)");
                         secret: !AccountsState.show-key;
                         text <=> AccountsState.np-key;
                         accepted(t) => { AccountsState.add-compatible(); }
                     }
-                    Chip { label: AccountsState.show-key ? "隠す" : "表示"; clicked => { AccountsState.show-key = !AccountsState.show-key; } }
-                    Chip { label: AccountsState.edit-id != "" ? "保存" : "追加"; active: true; clicked => { AccountsState.add-compatible(); } }
+                    Chip { label: AccountsState.show-key ? @tr("隠す") : @tr("表示"); clicked => { AccountsState.show-key = !AccountsState.show-key; } }
+                    Chip { label: AccountsState.edit-id != "" ? @tr("保存") : @tr("追加"); active: true; clicked => { AccountsState.add-compatible(); } }
                 }
                 if AccountsState.login-note != "": Text { text: AccountsState.login-note; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
             }
             if AccountsState.add-step == 2 && AccountsState.add-kind.starts-with("key:"): VerticalLayout {
                 spacing: 8px;
-                Field { placeholder: "別名"; text <=> AccountsState.add-alias; }
+                Field { placeholder: @tr("別名"); text <=> AccountsState.add-alias; }
                 HorizontalLayout {
                     spacing: 8px;
                     Field {
                         horizontal-stretch: 1;
-                        placeholder: "API キー";
+                        placeholder: @tr("API キー");
                         secret: !AccountsState.show-key;
                         text <=> AccountsState.add-key;
                         accepted(t) => { AccountsState.add-key-now(); }
                     }
-                    Chip { label: AccountsState.show-key ? "隠す" : "表示"; clicked => { AccountsState.show-key = !AccountsState.show-key; } }
-                    Chip { label: "追加"; active: true; clicked => { AccountsState.add-key-now(); } }
+                    Chip { label: AccountsState.show-key ? @tr("隠す") : @tr("表示"); clicked => { AccountsState.show-key = !AccountsState.show-key; } }
+                    Chip { label: @tr("追加"); active: true; clicked => { AccountsState.add-key-now(); } }
                 }
                 if AccountsState.login-note != "": Text { text: AccountsState.login-note; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
             }
@@ -420,7 +420,7 @@ export component AccountsView inherits Rectangle {
             if AccountsState.note != "": Text { text: AccountsState.note; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
             if AccountsState.note-detail != "": HorizontalLayout {
                 alignment: start;
-                Chip { label: AccountsState.detail-open ? "詳細を隠す" : "詳細を表示"; clicked => { AccountsState.detail-open = !AccountsState.detail-open; } }
+                Chip { label: AccountsState.detail-open ? @tr("詳細を隠す") : @tr("詳細を表示"); clicked => { AccountsState.detail-open = !AccountsState.detail-open; } }
             }
             if AccountsState.detail-open && AccountsState.note-detail != "": Rectangle {
                 height: 120px;
@@ -434,19 +434,19 @@ export component AccountsView inherits Rectangle {
             // Level 1: the providers
             if AccountsState.provider-id == "" && AccountsState.unsupported: VerticalLayout {
                 spacing: 10px;
-                ScreenHead { title: "プロバイダー"; }
-                Text { text: "サーバーが対応していません。inocode.exe を新しいビルドに更新してください"; color: Theme.fg-secondary; font-size: 13px; wrap: word-wrap; }
+                ScreenHead { title: @tr("プロバイダー"); }
+                Text { text: @tr("サーバーが対応していません。inocode.exe を新しいビルドに更新してください"); color: Theme.fg-secondary; font-size: 13px; wrap: word-wrap; }
             }
             if AccountsState.provider-id == "" && !AccountsState.unsupported: VerticalLayout {
                 spacing: 10px;
-                ScreenHead { title: "プロバイダー"; }
-                if AccountsState.loading && AccountsState.provs.length == 0: Text { text: "読み込み中…"; color: Theme.fg-tertiary; font-size: 13px; }
+                ScreenHead { title: @tr("プロバイダー"); }
+                if AccountsState.loading && AccountsState.provs.length == 0: Text { text: @tr("読み込み中…"); color: Theme.fg-tertiary; font-size: 13px; }
                 Group {
                     for p[i] in AccountsState.provs: Row {
                         label: p.name;
                         sub: p.summary;
                         bars: p.bars;
-                        value: p.count >= 0 ? p.count + " アカウント" : "";
+                        value: p.count >= 0 ? @tr("{} アカウント", p.count) : "";
                         tone: p.tone;
                         chevron: true;
                         separator: i < AccountsState.provs.length - 1;
@@ -454,7 +454,7 @@ export component AccountsView inherits Rectangle {
                     }
                 }
                 Group {
-                    Row { label: "プロバイダーを追加"; chevron: true; separator: false; clicked => { AccountsState.begin(""); } }
+                    Row { label: @tr("プロバイダーを追加"); chevron: true; separator: false; clicked => { AccountsState.begin(""); } }
                 }
             }
 
@@ -463,16 +463,16 @@ export component AccountsView inherits Rectangle {
                 spacing: 10px;
                 ScreenHead { title: AccountsState.provider-name; }
                 if AccountsState.total.length > 0: Group {
-                    Row { label: "全体の使用量"; bars: AccountsState.total; clickable: false; separator: false; }
+                    Row { label: @tr("全体の使用量"); bars: AccountsState.total; clickable: false; separator: false; }
                 }
                 if AccountsState.has-endpoint: VerticalLayout {
                     spacing: 0px;
-                    GroupTitle { text: "接続先"; }
+                    GroupTitle { text: @tr("接続先"); }
                     Group {
                         if AccountsState.endpoint-url != "": Row { label: "base URL"; value: AccountsState.endpoint-url; clickable: false; }
-                        if !AccountsState.pooled: Row { label: "編集"; chevron: true; clicked => { AccountsState.edit-provider(); } }
+                        if !AccountsState.pooled: Row { label: @tr("編集"); chevron: true; clicked => { AccountsState.edit-provider(); } }
                         if !AccountsState.pooled: Row {
-                            label: AccountsState.confirm-id == "prov:" + AccountsState.provider-id ? "削除する(設定から消えます)" : "このプロバイダーを削除";
+                            label: AccountsState.confirm-id == "prov:" + AccountsState.provider-id ? @tr("削除する(設定から消えます)") : @tr("このプロバイダーを削除");
                             danger: true;
                             clicked => {
                                 if AccountsState.confirm-id == "prov:" + AccountsState.provider-id {
@@ -483,7 +483,7 @@ export component AccountsView inherits Rectangle {
                             }
                         }
                         Row {
-                            label: AccountsState.is-default ? "既定のプロバイダー" : "既定値に設定";
+                            label: AccountsState.is-default ? @tr("既定のプロバイダー") : @tr("既定値に設定");
                             value: AccountsState.is-default ? "✓" : "";
                             value-color: Theme.accent;
                             clickable: !AccountsState.is-default;
@@ -517,19 +517,19 @@ export component AccountsView inherits Rectangle {
                     }
                 }
                 Group {
-                    if AccountsState.pooled: Row { label: "アカウントを追加"; chevron: true; clicked => { AccountsState.begin(""); } }
-                    Row { label: "モデルを再読み込み"; clicked => { AccountsState.reload-models(); } }
+                    if AccountsState.pooled: Row { label: @tr("アカウントを追加"); chevron: true; clicked => { AccountsState.begin(""); } }
+                    Row { label: @tr("モデルを再読み込み"); clicked => { AccountsState.reload-models(); } }
                     if AccountsState.cards.length > 1: Row {
-                        label: "並べ替え";
-                        sub: "上から順に使います。";
+                        label: @tr("並べ替え");
+                        sub: @tr("上から順に使います。");
                         clickable: false;
-                        Chip { label: AccountsState.reorder ? "完了" : "並べ替える"; clicked => { AccountsState.reorder = !AccountsState.reorder; } }
+                        Chip { label: AccountsState.reorder ? @tr("完了") : @tr("並べ替える"); clicked => { AccountsState.reorder = !AccountsState.reorder; } }
                     }
-                    if AccountsState.pooled && AccountsState.cards.length > 0: Row { label: "使用量を更新"; separator: false; clicked => { AccountsState.refresh(); } }
+                    if AccountsState.pooled && AccountsState.cards.length > 0: Row { label: @tr("使用量を更新"); separator: false; clicked => { AccountsState.refresh(); } }
                 }
                 if AccountsState.settings.length > 0: VerticalLayout {
                     spacing: 0px;
-                    GroupTitle { text: "設定"; }
+                    GroupTitle { text: @tr("設定"); }
                     Group {
                         for st[i] in AccountsState.settings: Row {
                             label: st.title;
@@ -546,8 +546,8 @@ export component AccountsView inherits Rectangle {
                 }
                 if AccountsState.cards.length > 1: Group {
                     Row {
-                        label: "使用量が超える前に次のアカウントへ";
-                        sub: "上のアカウントの使用量が、この値を超える前に、次のアカウントへ切り替えます。";
+                        label: @tr("使用量が超える前に次のアカウントへ");
+                        sub: @tr("上のアカウントの使用量が、この値を超える前に、次のアカウントへ切り替えます。");
                         separator: false;
                         clickable: false;
                         HorizontalLayout {
@@ -572,7 +572,7 @@ export component AccountsView inherits Rectangle {
                 ScreenHead { title: AccountsState.cur.alias; }
                 Group {
                     Row {
-                        label: "別名";
+                        label: @tr("別名");
                         clickable: false;
                         VerticalLayout {
                             alignment: center;
@@ -583,13 +583,13 @@ export component AccountsView inherits Rectangle {
                             }
                         }
                     }
-                    if AccountsState.cur.email != "": Row { label: "メールアドレス"; value: AccountsState.cur.email; clickable: false; }
-                    if AccountsState.cur.owner != "": Row { label: "所有者"; value: AccountsState.cur.owner; clickable: false; }
-                    Row { label: "プロバイダー"; value: AccountsState.provider-name; clickable: false; }
-                    Row { label: "認証"; value: AccountsState.cur.plan != "" ? AccountsState.cur.kind-label + " · " + AccountsState.cur.plan : AccountsState.cur.kind-label; clickable: false; }
-                    if AccountsState.cur.cyber != "": Row { label: "サイバー検証"; value: AccountsState.cur.cyber; clickable: false; }
+                    if AccountsState.cur.email != "": Row { label: @tr("メールアドレス"); value: AccountsState.cur.email; clickable: false; }
+                    if AccountsState.cur.owner != "": Row { label: @tr("所有者"); value: AccountsState.cur.owner; clickable: false; }
+                    Row { label: @tr("プロバイダー"); value: AccountsState.provider-name; clickable: false; }
+                    Row { label: @tr("認証"); value: AccountsState.cur.plan != "" ? AccountsState.cur.kind-label + " · " + AccountsState.cur.plan : AccountsState.cur.kind-label; clickable: false; }
+                    if AccountsState.cur.cyber != "": Row { label: @tr("サイバー検証"); value: AccountsState.cur.cyber; clickable: false; }
                     Row {
-                        label: "状態";
+                        label: @tr("状態");
                         sub: AccountsState.cur.recover;
                         value: AccountsState.cur.badge;
                         value-color: AccountsState.cur.tone == "warn" ? Theme.warning : AccountsState.cur.in-use ? Theme.accent : Theme.fg-secondary;
@@ -599,9 +599,9 @@ export component AccountsView inherits Rectangle {
                 }
                 if AccountsState.cur.bars.length > 0: Group {
                     for b[i] in AccountsState.cur.bars: Row {
-                        label: b.label == "5時間" ? "5 時間の利用制限" : "週あたりの利用制限";
+                        label: b.label == @tr("5時間") ? @tr("5 時間の利用制限") : @tr("週あたりの利用制限");
                         sub: b.reset;
-                        value: b.pct >= 99.5 ? "上限に達しました" : b.remaining ? "残り " + Math.round(100 - b.pct) + "%" : Math.round(b.pct) + "% 使用";
+                        value: b.pct >= 99.5 ? @tr("上限に達しました") : b.remaining ? @tr("残り {}%", Math.round(100 - b.pct)) : @tr("{}% 使用", Math.round(b.pct));
                         value-color: b.pct >= 99.5 ? Theme.danger : Theme.fg-secondary;
                         pct: b.remaining ? 100 - b.pct : b.pct;
                         used: b.pct;
@@ -612,17 +612,17 @@ export component AccountsView inherits Rectangle {
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: start;
-                    if !AccountsState.cur.in-use && AccountsState.cur.enabled && AccountsState.cards.length > 1: ActionButton { primary: true; label: "このアカウントを使う"; clicked => { AccountsState.use-next(AccountsState.cur.id); } }
-                    ActionButton { label: AccountsState.cur.enabled ? "一時停止する" : "再開する"; clicked => { AccountsState.toggle(AccountsState.cur.id, !AccountsState.cur.enabled); } }
-                    if AccountsState.cur.can-reauth: ActionButton { label: "再ログイン"; clicked => { AccountsState.reauth(AccountsState.cur.id); } }
+                    if !AccountsState.cur.in-use && AccountsState.cur.enabled && AccountsState.cards.length > 1: ActionButton { primary: true; label: @tr("このアカウントを使う"); clicked => { AccountsState.use-next(AccountsState.cur.id); } }
+                    ActionButton { label: AccountsState.cur.enabled ? @tr("一時停止する") : @tr("再開する"); clicked => { AccountsState.toggle(AccountsState.cur.id, !AccountsState.cur.enabled); } }
+                    if AccountsState.cur.can-reauth: ActionButton { label: @tr("再ログイン"); clicked => { AccountsState.reauth(AccountsState.cur.id); } }
                 }
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: start;
-                    if AccountsState.cur.kind-label == "API キー": ActionButton { label: "API キーを変更"; clicked => { AccountsState.replace-key(AccountsState.cur.id); } }
-                    if AccountsState.confirm-id != AccountsState.cur.id: ActionButton { danger: true; label: "このアカウントを削除"; clicked => { AccountsState.confirm-id = AccountsState.cur.id; } }
-                    if AccountsState.confirm-id == AccountsState.cur.id: ActionButton { danger: true; label: "削除する(ログイン情報も消えます)"; clicked => { AccountsState.remove(AccountsState.cur.id); } }
-                    if AccountsState.confirm-id == AccountsState.cur.id: ActionButton { label: "キャンセル"; clicked => { AccountsState.confirm-id = ""; } }
+                    if AccountsState.cur.kind-label == @tr("API キー"): ActionButton { label: @tr("API キーを変更"); clicked => { AccountsState.replace-key(AccountsState.cur.id); } }
+                    if AccountsState.confirm-id != AccountsState.cur.id: ActionButton { danger: true; label: @tr("このアカウントを削除"); clicked => { AccountsState.confirm-id = AccountsState.cur.id; } }
+                    if AccountsState.confirm-id == AccountsState.cur.id: ActionButton { danger: true; label: @tr("削除する(ログイン情報も消えます)"); clicked => { AccountsState.remove(AccountsState.cur.id); } }
+                    if AccountsState.confirm-id == AccountsState.cur.id: ActionButton { label: @tr("キャンセル"); clicked => { AccountsState.confirm-id = ""; } }
                 }
             }
         }

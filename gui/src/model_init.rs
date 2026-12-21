@@ -65,7 +65,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 Some(id) => {
                     // The fork carries the name of the thread it was made from.
                     let name = app.global::<AppState>().get_session_title().to_string();
-                    if !name.is_empty() && name != "新しいセッション" && name != "(無題)"
+                    if !name.is_empty() && name != crate::i18n::tr("新しいセッション") && name != crate::i18n::tr("(無題)")
                     {
                         h.send(Command::Rpc {
                             tag: "model.fork.name".into(),

@@ -71,7 +71,7 @@ export component QuestionCard inherits Rectangle {
         HorizontalLayout {
             spacing: 6px;
             Text {
-                text: PromptState.question-header != "" ? PromptState.question-header : "質問";
+                text: PromptState.question-header != "" ? PromptState.question-header : @tr("質問");
                 color: Theme.fg;
                 font-size: 13px;
                 font-weight: 600;
@@ -127,7 +127,7 @@ export component QuestionCard inherits Rectangle {
             }
             if other.text == "" && other.preedit-text == "": Text {
                 x: 10px;
-                text: "その他";
+                text: @tr("その他");
                 color: Theme.fg-tertiary;
                 font-size: 13px;
                 vertical-alignment: center;
@@ -136,9 +136,9 @@ export component QuestionCard inherits Rectangle {
         HorizontalLayout {
             alignment: end;
             spacing: 6px;
-            FlatButton { label: "スキップ"; clicked => { PromptState.skip-question(); } }
+            FlatButton { label: @tr("スキップ"); clicked => { PromptState.skip-question(); } }
             FlatButton {
-                label: "送信";
+                label: @tr("送信");
                 primary: true;
                 clicked => {
                     if other.text != "" {
@@ -169,10 +169,10 @@ export component QueueList inherits VerticalLayout {
                 overflow: elide;
                 horizontal-stretch: 1;
             }
-            if q.state == "sending": Text { text: "送信中"; color: Theme.fg-tertiary; font-size: 12px; vertical-alignment: center; }
-            if q.state == "failed": FlatButton { y: 1px; height: 28px; label: "再試行"; clicked => { PromptState.queue-act("retry", q.id); } }
+            if q.state == "sending": Text { text: @tr("送信中"); color: Theme.fg-tertiary; font-size: 12px; vertical-alignment: center; }
+            if q.state == "failed": FlatButton { y: 1px; height: 28px; label: @tr("再試行"); clicked => { PromptState.queue-act("retry", q.id); } }
             IconButton { glyph: Glyph.edit-note; box-size: 24px; icon-size: 14px; y: 3px; clicked => { PromptState.queue-act("edit", q.id); } }
-            if q.state == "": IconButton { glyph: Glyph.arrow-upward; box-size: 24px; icon-size: 14px; y: 3px; clicked => { PromptState.queue-act("now", q.id); } }
+            if q.state == "": IconButton { glyph: Glyph.arrow-upward; label: @tr("今すぐ送る"); box-size: 24px; icon-size: 14px; y: 3px; clicked => { PromptState.queue-act("now", q.id); } }
             IconButton { glyph: Glyph.close; box-size: 24px; icon-size: 14px; y: 3px; clicked => { PromptState.queue-act("remove", q.id); } }
         }
     }
@@ -194,7 +194,7 @@ export component ErrorBanner inherits Rectangle {
             overflow: elide;
             horizontal-stretch: 1;
         }
-        FlatButton { y: 4px; height: 28px; label: "再試行"; clicked => { PromptState.banner-retry(); } }
+        FlatButton { y: 4px; height: 28px; label: @tr("再試行"); clicked => { PromptState.banner-retry(); } }
         IconButton { glyph: Glyph.close; box-size: 24px; icon-size: 14px; y: 6px; clicked => { PromptState.banner-close(); } }
     }
 }

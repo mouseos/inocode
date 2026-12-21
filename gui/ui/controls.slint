@@ -4,6 +4,9 @@ export component Chip inherits Rectangle {
     in property <string> label;
     in property <bool> active;
     callback clicked;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
     height: 26px;
     width: t.preferred-width + 20px;
     border-radius: Theme.radius-row;

@@ -16,36 +16,35 @@ const TAG_PARAMS_WRITE: &str = "settings.params.write";
 
 /// パラメータの表示名(inocode/params/read のキー)。無いキーはキーのまま「その他」に出す。
 const PARAM_LABELS: [(&str, &str); 14] = [
-    ("advisor.model", "アドバイザーのモデル"),
-    ("advisor.same_failure_k", "同じ失敗の回数"),
-    ("advisor.repeat_n", "同じ操作の回数"),
-    ("advisor.no_progress_turns", "進捗のない操作の回数"),
-    ("advisor.alternation_len", "往復の長さ"),
-    ("compaction.reattach_files", "再添付のファイル数"),
-    ("compaction.reattach_tokens", "再添付のトークン上限"),
+    ("advisor.model", crate::i18n::mark("アドバイザーのモデル")),
+    ("advisor.same_failure_k", crate::i18n::mark("同じ失敗の回数")),
+    ("advisor.repeat_n", crate::i18n::mark("同じ操作の回数")),
+    ("advisor.no_progress_turns", crate::i18n::mark("進捗のない操作の回数")),
+    ("advisor.alternation_len", crate::i18n::mark("往復の長さ")),
+    ("compaction.reattach_files", crate::i18n::mark("再添付のファイル数")),
+    ("compaction.reattach_tokens", crate::i18n::mark("再添付のトークン上限")),
     (
         "compaction.max_consecutive_failures",
-        "自動圧縮を止める連続失敗の回数",
+        crate::i18n::mark("自動圧縮を止める連続失敗の回数"),
     ),
     (
         "compaction.preview_bytes",
-        "退避した出力のプレビュー(バイト)",
+        crate::i18n::mark("退避した出力のプレビュー(バイト)"),
     ),
-    ("team.speedup_threshold", "複数にする速度向上の閾値"),
-    ("team.split_overhead_secs", "分割の所要時間(秒)"),
-    ("team.integrate_overhead_secs", "統合の所要時間(秒)"),
-    ("team.task_secs", "1 件あたりの既定の所要時間(秒)"),
-    ("team.fork_turns_default", "fork_turns の既定"),
+    ("team.speedup_threshold", crate::i18n::mark("複数にする速度向上の閾値")),
+    ("team.split_overhead_secs", crate::i18n::mark("分割の所要時間(秒)")),
+    ("team.integrate_overhead_secs", crate::i18n::mark("統合の所要時間(秒)")),
+    ("team.task_secs", crate::i18n::mark("1 件あたりの既定の所要時間(秒)")),
+    ("team.fork_turns_default", crate::i18n::mark("fork_turns の既定")),
 ];
 
 /// 選択肢の表示名
 fn option_label(o: &str) -> String {
     match o {
-        "none" => "なし",
-        "all" => "すべて",
-        other => other,
+        "none" => crate::i18n::tr("なし"),
+        "all" => crate::i18n::tr("すべて"),
+        other => other.to_string(),
     }
-    .to_string()
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -135,7 +134,7 @@ fn param_row(p: &Param) -> ParamRow {
     let label = PARAM_LABELS
         .iter()
         .find(|(k, _)| *k == p.key)
-        .map(|(_, l)| l.to_string())
+        .map(|(_, l)| crate::i18n::tr(l))
         .unwrap_or_else(|| p.key.clone());
     ParamRow {
         key: p.key.as_str().into(),
@@ -255,7 +254,7 @@ fn install_params(app: &AppWindow, host: &Host) {
             }
             None => app
                 .global::<SettingsTabState>()
-                .set_error(format!("{} には数値を入力してください", p.key).into()),
+                .set_error(crate::i18n::trf("{} には数値を入力してください", &[&p.key]).into()),
         }
     });
     let h = host.clone();
@@ -272,20 +271,20 @@ thread_local! {
 
 /// 契約書 2 章のキー(表示順)と日本語ラベル。出すのはサーバーが flags/read で返したキーだけ。
 const FLAGS: [(&str, &str); 11] = [
-    ("metrics.enabled", "測定の記録"),
-    ("wait.event_driven", "完了のイベント通知"),
-    ("knowledge.enabled", "知識データベース"),
-    ("knowledge.pinned_rules", "常時表示の禁止リスト"),
-    ("knowledge.guard", "操作のガード"),
-    ("protocol.enabled", "内部通信の電報文"),
-    ("peer_messaging.enabled", "兄弟同士の直接メッセージ"),
-    ("advisor.enabled", "停滞の検出とアドバイザー"),
+    ("metrics.enabled", crate::i18n::mark("測定の記録")),
+    ("wait.event_driven", crate::i18n::mark("完了のイベント通知")),
+    ("knowledge.enabled", crate::i18n::mark("知識データベース")),
+    ("knowledge.pinned_rules", crate::i18n::mark("常時表示の禁止リスト")),
+    ("knowledge.guard", crate::i18n::mark("操作のガード")),
+    ("protocol.enabled", crate::i18n::mark("内部通信の電報文")),
+    ("peer_messaging.enabled", crate::i18n::mark("兄弟同士の直接メッセージ")),
+    ("advisor.enabled", crate::i18n::mark("停滞の検出とアドバイザー")),
     (
         "compaction.persist_large_output",
-        "大きな出力のディスク退避",
+        crate::i18n::mark("大きな出力のディスク退避"),
     ),
-    ("team.auto_select", "1 人か複数かの自動選択"),
-    ("evidence.enabled", "根拠データベース"),
+    ("team.auto_select", crate::i18n::mark("1 人か複数かの自動選択")),
+    ("evidence.enabled", crate::i18n::mark("根拠データベース")),
 ];
 
 thread_local! {
@@ -393,7 +392,7 @@ fn render(app: &AppWindow) {
                 let label = FLAGS
                     .iter()
                     .find(|(k, _)| k == key)
-                    .map_or(key.as_str(), |(_, l)| l);
+                    .map_or(key.to_string(), |(_, l)| crate::i18n::tr(l));
                 FlagRow {
                     key: key.as_str().into(),
                     label: label.into(),

@@ -89,18 +89,17 @@ pub(crate) fn rows(items: Vec<MenuRow>) -> ModelRc<MenuRow> {
 /// Official reasoning labels (composer.mode.local.reasoning.*), Japanese.
 pub(crate) fn effort_label(e: &str) -> String {
     match e {
-        "none" => "なし",
-        "minimal" => "最小",
-        "low" => "低",
-        "medium" => "中",
-        "high" => "高",
-        "xhigh" => "極高",
-        "max" => "マックス",
-        "ultra" => "ウルトラ",
-        "persistent" => "パーシステント",
-        other => other,
+        "none" => crate::i18n::tr("なし"),
+        "minimal" => crate::i18n::tr("最小"),
+        "low" => crate::i18n::tr("低"),
+        "medium" => crate::i18n::tr("中"),
+        "high" => crate::i18n::tr("高"),
+        "xhigh" => crate::i18n::tr("極高"),
+        "max" => crate::i18n::tr("マックス"),
+        "ultra" => crate::i18n::tr("ウルトラ"),
+        "persistent" => crate::i18n::tr("パーシステント"),
+        other => other.to_string(),
     }
-    .to_string()
 }
 
 /// Models offered in the picker: the ones the server lists as visible (not hidden).

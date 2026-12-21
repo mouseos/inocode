@@ -270,7 +270,7 @@ fn spawn(app: &AppWindow, host: &Host) {
         let (cols, rows) = (t.cols, t.rows);
         t.list.push(Term {
             handle: format!("inocode-term-{n}"),
-            title: format!("ターミナル {n}"),
+            title: crate::i18n::trf("ターミナル {}", &[&n]),
             screen: Screen::new(cols, rows),
             exited: false,
             offset: 0,
@@ -479,7 +479,10 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
                 if let Some(term) = t.borrow_mut().list.iter_mut().find(|x| x.handle == handle) {
                     term.exited = true;
                     term.screen.feed(
-                        format!("\r\n\x1b[90m[プロセスは終了しました (コード {code})]\x1b[0m\r\n")
+                        format!(
+                            "\r\n\x1b[90m[{}]\x1b[0m\r\n",
+                            crate::i18n::trf("プロセスは終了しました (コード {})", &[&code])
+                        )
                             .as_bytes(),
                     );
                 }

@@ -97,11 +97,12 @@ thread_local! {
 
 /// The name of a tab: the plugin's `view.title`, else the view's title, else a placeholder.
 fn tab_label(own: Option<&str>, view_title: &str) -> String {
+    let placeholder = crate::i18n::tr("新しいタブ");
     let name = [own.unwrap_or(""), view_title]
         .into_iter()
         .map(str::trim)
         .find(|name| !name.is_empty())
-        .unwrap_or("新しいタブ");
+        .unwrap_or(placeholder.as_str());
     match name.chars().count() > TITLE_LIMIT {
         true => name
             .chars()
@@ -469,7 +470,7 @@ fn reply(frames: &mut Frames, id: u64) -> Result<Value, String> {
             return answer(&v);
         }
         if Instant::now() > deadline {
-            return Err("サーバーから応答がありません".into());
+            return Err(crate::i18n::tr("サーバーから応答がありません"));
         }
     }
 }
@@ -479,8 +480,8 @@ fn answer(v: &Value) -> Result<Value, String> {
         return Err(e
             .get("message")
             .and_then(Value::as_str)
-            .unwrap_or("サーバーがエラーを返しました")
-            .to_string());
+            .map(str::to_string)
+            .unwrap_or_else(|| crate::i18n::tr("サーバーがエラーを返しました")));
     }
     Ok(v.get("result").cloned().unwrap_or(Value::Null))
 }
@@ -490,9 +491,9 @@ fn outcome(result: Result<Value, String>) -> String {
     match result {
         Ok(v) => match v.get("text").and_then(Value::as_str).map(str::trim) {
             Some(text) if !text.is_empty() => text.split_whitespace().collect::<Vec<_>>().join(" "),
-            _ => "実行しました".to_string(),
+            _ => crate::i18n::tr("実行しました"),
         },
-        Err(why) => format!("実行できませんでした: {why}"),
+        Err(why) => crate::i18n::trf("実行できませんでした: {}", &[&why]),
     }
 }
 
@@ -535,7 +536,7 @@ impl Buffer {
             || stride < width * 4
             || stride > MAX_SIDE * 4
         {
-            return Err("プラグインのバッファの形が読めません".into());
+            return Err(crate::i18n::tr("プラグインのバッファの形が読めません"));
         }
         let id = m.get("buffer").and_then(Value::as_i64).unwrap_or(0);
         let name = m.get("shm").and_then(Value::as_str).unwrap_or("");
@@ -578,12 +579,12 @@ impl Shm {
         let wide: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
         let handle = unsafe { OpenFileMappingW(FILE_MAP_READ, 0, wide.as_ptr()) };
         if handle.is_null() {
-            return Err(format!("プラグインの共有メモリ {name} を開けません"));
+            return Err(crate::i18n::trf("プラグインの共有メモリ {} を開けません", &[&name]));
         }
         let view = unsafe { MapViewOfFile(handle, FILE_MAP_READ, 0, 0, len) };
         if view.Value.is_null() {
             unsafe { CloseHandle(handle) };
-            return Err(format!("プラグインの共有メモリ {name} を読めません"));
+            return Err(crate::i18n::trf("プラグインの共有メモリ {} を読めません", &[&name]));
         }
         Ok(Shm {
             ptr: view.Value as *const u8,
@@ -597,7 +598,7 @@ impl Shm {
         let cname = std::ffi::CString::new(name).map_err(|e| e.to_string())?;
         let fd = unsafe { libc::shm_open(cname.as_ptr(), libc::O_RDONLY, 0) };
         if fd < 0 {
-            return Err(format!("プラグインの共有メモリ {name} を開けません"));
+            return Err(crate::i18n::trf("プラグインの共有メモリ {} を開けません", &[&name]));
         }
         let mut stat: libc::stat = unsafe { std::mem::zeroed() };
         let big_enough =
@@ -617,7 +618,7 @@ impl Shm {
         };
         unsafe { libc::close(fd) };
         if ptr == libc::MAP_FAILED {
-            return Err(format!("プラグインの共有メモリ {name} を読めません"));
+            return Err(crate::i18n::trf("プラグインの共有メモリ {} を読めません", &[&name]));
         }
         Ok(Shm {
             ptr: ptr as *const u8,
@@ -683,10 +684,10 @@ fn run(
     weak: &slint::Weak<AppWindow>,
 ) -> Result<(), String> {
     let mut frames = Frames::connect(crate::client::port())
-        .map_err(|e| format!("inocode-server につながりません: {e}"))?;
+        .map_err(|e| crate::i18n::trf("inocode-server につながりません: {}", &[&e]))?;
     let path = crate::client::home().join("server-token");
     let token = std::fs::read_to_string(&path)
-        .map_err(|e| format!("{} を読み取れません: {e}", path.display()))?;
+        .map_err(|e| crate::i18n::trf("{} を読み取れません: {}", &[&path.display(), &e]))?;
     frames.send(
         1,
         &json!({"id": 1, "method": "auth", "params": {"token": token.trim()}}),
@@ -694,7 +695,7 @@ fn run(
     reply(&mut frames, 1)?;
     frames.send(2, &json!({"id": 2, "method": "plugins/list", "params": {}}))?;
     let found = frames_view(&reply(&mut frames, 2)?)
-        .ok_or("右の作業域に出せる画面を持つプラグインが入っていないか、無効です")?;
+        .ok_or(crate::i18n::tr("右の作業域に出せる画面を持つプラグインが入っていないか、無効です"))?;
     {
         let found = found.clone();
         let weak = weak.clone();
@@ -779,8 +780,8 @@ fn run(
                     return Err(v
                         .pointer("/error/message")
                         .and_then(Value::as_str)
-                        .unwrap_or("プラグインの画面が閉じました")
-                        .to_string());
+                        .map(str::to_string)
+                        .unwrap_or_else(|| crate::i18n::tr("プラグインの画面が閉じました")));
                 }
             }
         }
@@ -1126,8 +1127,8 @@ pub fn install(app: &AppWindow, _host: &Host) {
         });
         let Some(title) = title else { return };
         match to_active(Out::Run(id.to_string())) {
-            true => set_note(&app, &format!("「{title}」を実行しています…")),
-            false => set_note(&app, "画面を開いてから実行してください"),
+            true => set_note(&app, &crate::i18n::trf("「{}」を実行しています…", &[&title])),
+            false => set_note(&app, &crate::i18n::tr("画面を開いてから実行してください")),
         }
     });
     let weak = app.as_weak();

@@ -54,7 +54,7 @@ export struct ThreadMetricRow {
 export global TeamState {
     // 測定の期間: 0 = 24 時間、1 = 7 日、2 = 30 日、3 = すべて
     in-out property <int> period: 0;
-    out property <[string]> periods: ["24 時間", "7 日", "30 日", "すべて"];
+    out property <[string]> periods: [@tr("24 時間"), @tr("7 日"), @tr("30 日"), @tr("すべて")];
     in property <[ThreadMetricRow]> thread-metrics;
     in property <[MetricRow]> history;
     in property <[MetricRow]> tasks;
@@ -311,7 +311,7 @@ export component TeamMetrics inherits VerticalLayout {
         font-size: 12px;
         wrap: word-wrap;
     }
-    if TeamState.has-estimate: Heading { text: "チームの見積もり"; }
+    if TeamState.has-estimate: Heading { text: @tr("チームの見積もり"); }
     if TeamState.has-estimate: Rectangle {
         height: est.preferred-height;
         border-radius: Theme.radius-row + 2px;
@@ -320,14 +320,14 @@ export component TeamMetrics inherits VerticalLayout {
             padding: 10px;
             padding-left: 14px;
             padding-right: 14px;
-            KeyValue { label: "判断"; value: TeamState.decision; }
-            KeyValue { label: "速度向上"; value: TeamState.speedup; }
-            KeyValue { label: "費用"; value: TeamState.cost; }
+            KeyValue { label: @tr("判断"); value: TeamState.decision; }
+            KeyValue { label: @tr("速度向上"); value: TeamState.speedup; }
+            KeyValue { label: @tr("費用"); value: TeamState.cost; }
             Text { text: TeamState.reason; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
         }
     }
     if TeamState.tasks.length > 0: Rectangle { height: 8px; }
-    if TeamState.tasks.length > 0: Heading { text: "検出した作業"; }
+    if TeamState.tasks.length > 0: Heading { text: @tr("検出した作業"); }
     if TeamState.tasks.length > 0: Rectangle {
         height: tk.preferred-height;
         border-radius: Theme.radius-row + 2px;
@@ -342,7 +342,7 @@ export component TeamMetrics inherits VerticalLayout {
 
 
     Rectangle { height: 8px; }
-    Heading { text: "測定"; }
+    Heading { text: @tr("測定"); }
     HorizontalLayout {
         spacing: 6px;
         alignment: start;
@@ -363,7 +363,7 @@ export component TeamMetrics inherits VerticalLayout {
             for m in TeamState.metrics: KeyValue { label: m.label; value: m.value; }
         }
     }
-    if TeamState.history.length > 0: Heading { text: "時間ごとの推移"; }
+    if TeamState.history.length > 0: Heading { text: @tr("時間ごとの推移"); }
     if TeamState.history.length > 0: Rectangle {
         height: hs.preferred-height;
         border-radius: Theme.radius-row + 2px;
@@ -375,7 +375,7 @@ export component TeamMetrics inherits VerticalLayout {
             for h in TeamState.history: KeyValue { label: h.label; value: h.value; }
         }
     }
-    if TeamState.thread-metrics.length > 0: Heading { text: "スレッド別"; }
+    if TeamState.thread-metrics.length > 0: Heading { text: @tr("スレッド別"); }
     if TeamState.thread-metrics.length > 0: Rectangle {
         height: tm.preferred-height;
         border-radius: Theme.radius-row + 2px;
@@ -387,11 +387,11 @@ export component TeamMetrics inherits VerticalLayout {
             HorizontalLayout {
                 spacing: 10px;
                 height: 22px;
-                Text { text: "スレッド"; color: Theme.fg-tertiary; font-size: 11px; horizontal-stretch: 2; vertical-alignment: center; }
-                Text { text: "経過時間"; color: Theme.fg-tertiary; font-size: 11px; horizontal-stretch: 1; vertical-alignment: center; }
-                Text { text: "入力 / 出力"; color: Theme.fg-tertiary; font-size: 11px; horizontal-stretch: 1.6; vertical-alignment: center; }
+                Text { text: @tr("スレッド"); color: Theme.fg-tertiary; font-size: 11px; horizontal-stretch: 2; vertical-alignment: center; }
+                Text { text: @tr("経過時間"); color: Theme.fg-tertiary; font-size: 11px; horizontal-stretch: 1; vertical-alignment: center; }
+                Text { text: @tr("入力 / 出力"); color: Theme.fg-tertiary; font-size: 11px; horizontal-stretch: 1.6; vertical-alignment: center; }
                 Text { text: "wait_agent"; color: Theme.fg-tertiary; font-size: 11px; width: 70px; vertical-alignment: center; }
-                Text { text: "聞き返し"; color: Theme.fg-tertiary; font-size: 11px; width: 56px; vertical-alignment: center; }
+                Text { text: @tr("聞き返し"); color: Theme.fg-tertiary; font-size: 11px; width: 56px; vertical-alignment: center; }
             }
             for t in TeamState.thread-metrics: HorizontalLayout {
                 spacing: 10px;
@@ -461,14 +461,14 @@ export component TeamTab inherits Rectangle {
 
             HorizontalLayout {
                 height: 32px;
-                Text { text: "メンバー"; color: Theme.fg; font-size: 14px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+                Text { text: @tr("メンバー"); color: Theme.fg; font-size: 14px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
                 Rectangle {
                     width: al.preferred-width + 20px;
                     height: 28px;
                     y: 2px;
                     border-radius: Theme.radius-row;
                     background: aa.has-hover ? Theme.pressed : Theme.selected;
-                    al := Text { text: "メンバーを追加"; color: Theme.fg; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+                    al := Text { text: @tr("メンバーを追加"); color: Theme.fg; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
                     aa := TouchArea { mouse-cursor: pointer; clicked => { MockData.add-member(); } }
                 }
             }
@@ -485,32 +485,32 @@ export component TeamTab inherits Rectangle {
                     spacing: 8px;
                     HorizontalLayout {
                         spacing: 8px;
-                        Text { text: "名前"; color: Theme.fg-secondary; font-size: 12px; width: 48px; vertical-alignment: center; }
+                        Text { text: @tr("名前"); color: Theme.fg-secondary; font-size: 12px; width: 48px; vertical-alignment: center; }
                         LineEdit { text <=> addform.name; horizontal-stretch: 1; }
                     }
                     HorizontalLayout {
                         spacing: 8px;
-                        Text { text: "モデル"; color: Theme.fg-secondary; font-size: 12px; width: 48px; vertical-alignment: center; }
+                        Text { text: @tr("モデル"); color: Theme.fg-secondary; font-size: 12px; width: 48px; vertical-alignment: center; }
                         SelectChip {
                             options: MockData.member-models;
                             current: addform.pick;
                             picked(i) => { addform.pick = i; }
                         }
-                        if MockData.member-models.length == 0: Text { text: "モデルの一覧をまだ読めていません"; color: Theme.fg-tertiary; font-size: 12px; vertical-alignment: center; }
+                        if MockData.member-models.length == 0: Text { text: @tr("モデルの一覧をまだ読めていません"); color: Theme.fg-tertiary; font-size: 12px; vertical-alignment: center; }
                         Rectangle { horizontal-stretch: 1; }
                     }
                     HorizontalLayout {
                         spacing: 8px;
-                        Text { text: "役割"; color: Theme.fg-secondary; font-size: 12px; width: 48px; vertical-alignment: center; }
+                        Text { text: @tr("役割"); color: Theme.fg-secondary; font-size: 12px; width: 48px; vertical-alignment: center; }
                         LineEdit { text <=> addform.role; horizontal-stretch: 1; }
                     }
                     if MockData.add-error != "": Text { text: MockData.add-error; color: Theme.danger; font-size: 12px; wrap: word-wrap; }
                     HorizontalLayout {
                         spacing: 8px;
                         alignment: end;
-                        Button { label: "やめる"; clicked => { MockData.adding = false; } }
+                        Button { label: @tr("やめる"); clicked => { MockData.adding = false; } }
                         Button {
-                            label: "追加";
+                            label: @tr("追加");
                             primary: true;
                             clicked => { MockData.add-member-confirm(addform.name, addform.pick, addform.role); }
                         }
@@ -522,7 +522,7 @@ export component TeamTab inherits Rectangle {
                 MemberCard { member: m; pulse: root.pulse; }
             }
             Rectangle { height: 16px; }
-            Text { text: "実行中"; color: Theme.fg; font-size: 14px; font-weight: 600; height: 32px; vertical-alignment: center; }
+            Text { text: @tr("実行中"); color: Theme.fg; font-size: 14px; font-weight: 600; height: 32px; vertical-alignment: center; }
             if TeamState.graph-edges.length > 0: TeamGraph { }
             if TeamState.error != "": Text {
                 text: TeamState.error;
@@ -533,7 +533,7 @@ export component TeamTab inherits Rectangle {
 
             // No agent: one quiet line, as the lists of other agents have it when they are empty.
             if TeamState.agents.length == 0: Text {
-                text: "実行中のエージェントはいません";
+                text: @tr("実行中のエージェントはいません");
                 color: Theme.fg-tertiary;
                 font-size: 13px;
                 height: 40px;
@@ -578,14 +578,14 @@ export component TeamTab inherits Rectangle {
                 }
             }
             for agent in TeamState.attention: AgentLine { agent: agent; pulse: root.pulse; }
-            if TeamState.active.length > 0: GroupHead { group: "実行中"; count: TeamState.active.length; }
+            if TeamState.active.length > 0: GroupHead { group: @tr("実行中"); count: TeamState.active.length; }
             for agent in TeamState.active: AgentLine { agent: agent; pulse: root.pulse; }
-            if TeamState.finished.length > 0: GroupHead { group: "完了"; count: TeamState.finished.length; }
+            if TeamState.finished.length > 0: GroupHead { group: @tr("完了"); count: TeamState.finished.length; }
             for agent in TeamState.finished: AgentLine { agent: agent; pulse: root.pulse; }
 
 
             if TeamState.messages.length > 0: Fold {
-                title: "やり取り";
+                title: @tr("やり取り");
                 if TeamState.messages.length > 0: Flickable {
                     height: 28px;
                     content-width: agents.preferred-width;
@@ -606,7 +606,7 @@ export component TeamTab inherits Rectangle {
                 }
             }
             if TeamState.compaction.length > 0: Fold {
-                title: "圧縮";
+                title: @tr("圧縮");
                 if TeamState.compaction.length > 0: Rectangle {
                     height: cp.preferred-height;
                     border-radius: Theme.radius-row + 2px;
@@ -622,7 +622,7 @@ export component TeamTab inherits Rectangle {
                 }
             }
             if TeamState.outputs.length > 0: Fold {
-                title: "退避した出力";
+                title: @tr("退避した出力");
                 LogList {
                     rows: TeamState.outputs;
                     mono-detail: true;

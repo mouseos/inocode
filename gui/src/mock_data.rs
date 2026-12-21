@@ -164,7 +164,7 @@ pub(crate) fn on_notify(app: &AppWindow, method: &str, params: &serde_json::Valu
                             &text(m, "model"),
                             &text(m, "role"),
                             "idle",
-                            "待機",
+                            &crate::i18n::tr("待機"),
                             "",
                             vec![],
                         )
@@ -205,11 +205,11 @@ pub(crate) fn on_notify(app: &AppWindow, method: &str, params: &serde_json::Valu
                     .filter(|n| text(n, "status") != "retired")
                     .map(|n| {
                         let kind = match text(n, "kind").as_str() {
-                            "lesson" => "教訓",
-                            "procedure" => "手順",
-                            _ => "",
+                            "lesson" => crate::i18n::tr("教訓"),
+                            "procedure" => crate::i18n::tr("手順"),
+                            _ => String::new(),
                         };
-                        item(&text(n, "title"), kind, false)
+                        item(&text(n, "title"), &kind, false)
                     })
                     .collect(),
             ));
@@ -226,15 +226,15 @@ pub(crate) fn on_notify(app: &AppWindow, method: &str, params: &serde_json::Valu
                     .map(|i| {
                         let state = text(i, "state");
                         let (label, done) = match state.as_str() {
-                            "open" => ("未対応", false),
-                            "in_progress" => ("対応中", false),
-                            "blocked" => ("ほかの issue 待ち", false),
-                            "done" => ("対応済み", true),
-                            "wontfix" => ("対応しない", true),
-                            other => (other, false),
+                            "open" => (crate::i18n::tr("未対応"), false),
+                            "in_progress" => (crate::i18n::tr("対応中"), false),
+                            "blocked" => (crate::i18n::tr("ほかの issue 待ち"), false),
+                            "done" => (crate::i18n::tr("対応済み"), true),
+                            "wontfix" => (crate::i18n::tr("対応しない"), true),
+                            other => (other.to_string(), false),
                         };
                         let number = i.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
-                        item(&format!("#{number} {}", text(i, "title")), label, done)
+                        item(&format!("#{number} {}", text(i, "title")), &label, done)
                     })
                     .collect(),
             ));
@@ -261,18 +261,18 @@ pub(crate) fn fill_inbox(app: &AppWindow, threads: &[crate::client::ThreadInfo])
     let mut items = Vec::new();
     for t in threads.iter().filter(|t| t.parent.is_empty()) {
         let (detail, done) = match (t.status, t.unread) {
-            (4, _) => ("承認か答えを待っています", false),
-            (3, _) => ("エラーで止まりました", false),
-            (0, true) => ("ターンが終わりました（未読）", true),
+            (4, _) => (crate::i18n::tr("承認か答えを待っています"), false),
+            (3, _) => (crate::i18n::tr("エラーで止まりました"), false),
+            (0, true) => (crate::i18n::tr("ターンが終わりました（未読）"), true),
             _ => continue,
         };
         let title = if t.title.trim().is_empty() {
-            "（名前のない会話）"
+            crate::i18n::tr("（名前のない会話）")
         } else {
-            t.title.as_str()
+            t.title.to_string()
         };
         ids.push(t.id.clone());
-        items.push(item(title, detail, done));
+        items.push(item(&title, &detail, done));
     }
     INBOX.with(|i| *i.borrow_mut() = ids);
     app.global::<MockData>().set_inbox(model(items));
@@ -313,18 +313,18 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<serde_json::Val
                 .and_then(|t| t.as_str())
                 .unwrap_or("")
                 .to_string(),
-            Err(e) => format!("答えられませんでした: {e}"),
+            Err(e) => crate::i18n::trf("答えられませんでした: {}", &[&e]),
         }),
         TAG_MEMBER => match result {
             Ok(_) => {
                 crate::settings_page::rpc(TAG_MEMBERS, "members/list", serde_json::json!({}));
                 app.global::<MockData>().set_adding(false);
                 app.global::<AppState>()
-                    .set_status("メンバーを追加しました".into());
+                    .set_status(crate::i18n::tr("メンバーを追加しました").into());
             }
             Err(e) => app
                 .global::<MockData>()
-                .set_add_error(format!("追加できませんでした: {e}").into()),
+                .set_add_error(crate::i18n::trf("追加できませんでした: {}", &[&e]).into()),
         },
         TAG_MEMBERS => {
             if let Ok(r) = result {
@@ -354,13 +354,13 @@ fn show_work(d: &MockData) {
                 .collect();
             let running = mine.iter().find(|a| text(a, "state") == "running");
             (m.state, m.state_label, m.task) = match (running, mine.last()) {
-                (Some(a), _) => ("running".into(), "作業中".into(), text(a, "name").into()),
+                (Some(a), _) => ("running".into(), crate::i18n::tr("作業中").into(), text(a, "name").into()),
                 (None, Some(a)) => (
                     "idle".into(),
-                    "待機".into(),
-                    format!("最後: {}", text(a, "name")).into(),
+                    crate::i18n::tr("待機").into(),
+                    crate::i18n::trf("最後: {}", &[&text(a, "name")]).into(),
                 ),
-                (None, None) => ("idle".into(), "待機".into(), "".into()),
+                (None, None) => ("idle".into(), crate::i18n::tr("待機").into(), "".into()),
             };
             members.set_row_data(i, m);
         }
@@ -461,7 +461,7 @@ pub(crate) fn install(app: &AppWindow) {
         v.push(MockMsg { user: true, text: text.clone() });
         let thread = crate::state::STATE.with(|s| s.borrow().active.clone());
         if thread.is_empty() {
-            v.push(MockMsg { user: false, text: "会話を開いてから聞いてください。横の質問は、開いている会話の内容をもとに答えます。".into() });
+            v.push(MockMsg { user: false, text: crate::i18n::tr("会話を開いてから聞いてください。横の質問は、開いている会話の内容をもとに答えます。").into() });
             return;
         }
         v.push(MockMsg { user: false, text: "…".into() });
@@ -494,8 +494,8 @@ pub(crate) fn install(app: &AppWindow) {
         let name = name.trim().to_string();
         let chosen = usize::try_from(pick).ok().and_then(|i| member_models().into_iter().nth(i));
         match (name.is_empty(), chosen) {
-            (true, _) => d.set_add_error("名前を入れてください".into()),
-            (_, None) => d.set_add_error("モデルを選んでください".into()),
+            (true, _) => d.set_add_error(crate::i18n::tr("名前を入れてください").into()),
+            (_, None) => d.set_add_error(crate::i18n::tr("モデルを選んでください").into()),
             (false, Some((provider, model, _))) => {
                 d.set_add_error("".into());
                 crate::settings_page::rpc(

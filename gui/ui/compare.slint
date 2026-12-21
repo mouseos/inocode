@@ -141,7 +141,7 @@ component SpeedCell inherits Rectangle {
                 border-width: root.measured ? 0px : 1px;
                 border-color: Theme.border;
                 tag := Text {
-                    text: root.measured ? "実測" : "公開";
+                    text: root.measured ? @tr("実測") : @tr("公開");
                     color: root.measured ? Theme.accent : Theme.fg-tertiary;
                     font-size: 10px;
                     font-weight: 600;
@@ -250,7 +250,7 @@ export component CompareModal inherits Rectangle {
                 padding-right: 16px;
                 padding-top: 14px;
                 padding-bottom: 8px;
-                Text { text: "モデルを比較"; color: Theme.fg; font-size: 18px; font-family: Theme.font-serif; vertical-alignment: center; horizontal-stretch: 1; }
+                Text { text: @tr("モデルを比較"); color: Theme.fg; font-size: 18px; font-family: Theme.font-serif; vertical-alignment: center; horizontal-stretch: 1; }
                 IconButton { glyph: Glyph.close; clicked => { CompareState.open = false; } }
             }
             // filters
@@ -292,7 +292,7 @@ export component CompareModal inherits Rectangle {
                                     width: parent.width;
                                     horizontal-alignment: left;
                                     height: parent.height;
-                                    text: "モデルを検索";
+                                    text: @tr("モデルを検索");
                                     color: Theme.fg-tertiary;
                                     font-size: 12px;
                                     vertical-alignment: center;
@@ -308,16 +308,16 @@ export component CompareModal inherits Rectangle {
                         clicked => { CompareState.toggle-provider(i); }
                     }
                     Rectangle { width: 1px; height: 18px; y: 6px; background: Theme.border; }
-                    FilterChip { y: 3px; label: "無料のみ"; on: CompareState.free-only; clicked => { CompareState.toggle-free(); } }
+                    FilterChip { y: 3px; label: @tr("無料のみ"); on: CompareState.free-only; clicked => { CompareState.toggle-free(); } }
                 }
                 HorizontalLayout {
                     spacing: 10px;
                     alignment: start;
-                    Text { text: "料金"; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
+                    Text { text: @tr("料金"); color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
                     Dropdown { options: CompareState.price-options; current: CompareState.price-current; selected(i) => { CompareState.pick-filter("price", i); } }
-                    Text { text: "総合順位"; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
+                    Text { text: @tr("総合順位"); color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
                     Dropdown { options: CompareState.rank-options; current: CompareState.rank-current; selected(i) => { CompareState.pick-filter("rank", i); } }
-                    Text { text: "コーディング"; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
+                    Text { text: @tr("コーディング"); color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
                     Dropdown { options: CompareState.code-options; current: CompareState.code-current; selected(i) => { CompareState.pick-filter("code", i); } }
                 }
             }
@@ -328,8 +328,8 @@ export component CompareModal inherits Rectangle {
                 Rectangle {
                     width: root.w-left;
                     HorizontalLayout {
-                        HeadCell { width: 104px; key: "pv"; title: "プロバイダ"; }
-                        HeadCell { width: 190px; key: "n"; title: "モデル"; }
+                        HeadCell { width: 104px; key: "pv"; title: @tr("プロバイダ"); }
+                        HeadCell { width: 190px; key: "n"; title: @tr("モデル"); }
                     }
                     Rectangle { x: parent.width - 1px; width: 1px; background: Theme.border; }
                 }
@@ -338,14 +338,14 @@ export component CompareModal inherits Rectangle {
                     content-x <=> root.side;
                     HorizontalLayout {
                         width: root.w-right;
-                        HeadCell { width: root.w-price; key: "pr"; title: "料金"; unit: "入力 / 出力 ($/100万)"; }
-                        HeadCell { width: root.w-rank; key: "r"; title: "総合順位"; unit: "AA Intelligence"; align-right: true; }
-                        HeadCell { width: root.w-general; key: "g"; title: "一般"; unit: "AA Intelligence"; align-right: true; }
-                        HeadCell { width: root.w-coding; key: "c"; title: "コーディング"; unit: "LiveBench Coding"; align-right: true; }
-                        HeadCell { width: root.w-agentic; key: "a"; title: "エージェント"; unit: "LiveBench Agentic"; align-right: true; }
-                        HeadCell { width: root.w-reasoning; key: "s"; title: "推論"; unit: "GPQA Diamond"; align-right: true; }
-                        HeadCell { width: root.w-ctx; key: "x"; title: "文脈長"; align-right: true; }
-                        HeadCell { width: root.w-speed; key: "v"; title: "速度"; unit: "tok/s"; align-right: true; }
+                        HeadCell { width: root.w-price; key: "pr"; title: @tr("料金"); unit: @tr("入力 / 出力 ($/100万)"); }
+                        HeadCell { width: root.w-rank; key: "r"; title: @tr("総合順位"); unit: "AA Intelligence"; align-right: true; }
+                        HeadCell { width: root.w-general; key: "g"; title: @tr("一般"); unit: "AA Intelligence"; align-right: true; }
+                        HeadCell { width: root.w-coding; key: "c"; title: @tr("コーディング"); unit: "LiveBench Coding"; align-right: true; }
+                        HeadCell { width: root.w-agentic; key: "a"; title: @tr("エージェント"); unit: "LiveBench Agentic"; align-right: true; }
+                        HeadCell { width: root.w-reasoning; key: "s"; title: @tr("推論"); unit: "GPQA Diamond"; align-right: true; }
+                        HeadCell { width: root.w-ctx; key: "x"; title: @tr("文脈長"); align-right: true; }
+                        HeadCell { width: root.w-speed; key: "v"; title: @tr("速度"); unit: "tok/s"; align-right: true; }
                     }
                 }
                 Rectangle { width: 12px; }
@@ -390,7 +390,7 @@ export component CompareModal inherits Rectangle {
                 if CompareState.rows.length == 0: Text {
                     y: 40px;
                     width: parent.width;
-                    text: "条件に合うモデルはありません";
+                    text: @tr("条件に合うモデルはありません");
                     color: Theme.fg-tertiary;
                     font-size: 13px;
                     horizontal-alignment: center;
@@ -425,11 +425,11 @@ export component CompareModal inherits Rectangle {
                     horizontal-stretch: 1;
                     alignment: center;
                     spacing: 2px;
-                    Text { text: "速度の「実測」は、あなたが inocode でそのモデルを使ったときの中央値です。「公開」は OpenRouter で測られた値 (LLMBenchmark) で、実際の速度とずれることがあります。"; color: Theme.fg-secondary; font-size: 11px; overflow: elide; }
+                    Text { text: @tr("速度の「実測」は、あなたが inocode でそのモデルを使ったときの中央値です。「公開」は OpenRouter で測られた値 (LLMBenchmark) で、実際の速度とずれることがあります。"); color: Theme.fg-secondary; font-size: 11px; overflow: elide; }
                     Text { text: CompareState.credit; color: Theme.fg-tertiary; font-size: 10px; overflow: elide; }
                 }
-                Button { label: "閉じる"; clicked => { CompareState.open = false; } }
-                Button { label: "このモデルを使う"; primary: true; enabled: CompareState.can-use; clicked => { CompareState.use-picked(); } }
+                Button { label: @tr("閉じる"); clicked => { CompareState.open = false; } }
+                Button { label: @tr("このモデルを使う"); primary: true; enabled: CompareState.can-use; clicked => { CompareState.use-picked(); } }
             }
         }
     }

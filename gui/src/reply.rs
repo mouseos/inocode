@@ -319,9 +319,9 @@ fn card_of(r: &Ref, active: &str) -> ReplyRef {
         None => (0, "", r.hint.as_str()),
     };
     let speaker = match role {
-        "user" => "自分",
-        "assistant" => "AI",
-        _ => "",
+        "user" => crate::i18n::tr("自分"),
+        "assistant" => "AI".to_string(),
+        _ => String::new(),
     };
     let other = !r.thread.is_empty() && r.thread != active;
     let thread_name = if other {
@@ -337,15 +337,15 @@ fn card_of(r: &Ref, active: &str) -> ReplyRef {
         String::new()
     };
     let mut head: Vec<&str> = Vec::new();
-    for part in [speaker, r.id.as_str(), thread_name.as_str()] {
+    for part in [speaker.as_str(), r.id.as_str(), thread_name.as_str()] {
         if !part.is_empty() {
             head.push(part);
         }
     }
     let lines: Vec<SharedString> = match state {
-        1 => vec!["メッセージが見つかりません".into()],
-        2 => vec!["このメッセージは開けません".into()],
-        3 => vec!["メッセージが見つかりません".into()],
+        1 => vec![crate::i18n::tr("メッセージが見つかりません").into()],
+        2 => vec![crate::i18n::tr("このメッセージは開けません").into()],
+        3 => vec![crate::i18n::tr("メッセージが見つかりません").into()],
         _ => excerpt_lines(text).into_iter().map(Into::into).collect(),
     };
     ReplyRef {
@@ -557,10 +557,10 @@ fn reply_to(app: &AppWindow, index: usize, part: Option<(usize, usize)>) {
     // first (the thread is read), and the button is pressed again when it has its number.
     if m.turn_id.is_empty() || thread.is_empty() {
         if thread.is_empty() {
-            status(app, "この発言の番号を取得できません");
+            status(app, &crate::i18n::tr("この発言の番号を取得できません"));
         } else {
             PENDING_ACT.with(|p| *p.borrow_mut() = Some(("reply".to_string(), index)));
-            status(app, "番号を取得しています…");
+            status(app, &crate::i18n::tr("番号を取得しています…"));
             after_turn(app);
         }
         return;
@@ -721,9 +721,9 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                         },
                     );
                 }
-                None => status(app, "この発言の番号を取得できません"),
+                None => status(app, &crate::i18n::tr("この発言の番号を取得できません")),
             },
-            Err(e) => status(app, &format!("この発言の番号を取得できません: {e}")),
+            Err(e) => status(app, &crate::i18n::trf("この発言の番号を取得できません: {}", &[&e])),
         }
         return;
     }
@@ -802,21 +802,21 @@ pub(crate) fn context_menu(app: &AppWindow, index: usize, x: f32, y: f32) {
     let mut items = vec![
         it(
             "copy",
-            if m.role == "user" {
-                "メッセージをコピー"
+            &if m.role == "user" {
+                crate::i18n::tr("メッセージをコピー")
             } else {
-                "Markdown としてコピー"
+                crate::i18n::tr("Markdown としてコピー")
             },
             "\u{e14d}",
         ),
-        it("copy-link", "リンクをコピー", "\u{e157}"),
-        it("reply", "引用", "\u{e15e}"),
+        it("copy-link", &crate::i18n::tr("リンクをコピー"), "\u{e157}"),
+        it("reply", &crate::i18n::tr("引用"), "\u{e15e}"),
         crate::sidebar::separator(),
     ];
     if m.role == "user" {
-        items.push(it("rewind", "ここまで巻き戻す", "\u{e042}"));
+        items.push(it("rewind", &crate::i18n::tr("ここまで巻き戻す"), "\u{e042}"));
     } else {
-        items.push(it("fork", "ここから分岐", "\u{e0b6}"));
+        items.push(it("fork", &crate::i18n::tr("ここから分岐"), "\u{e0b6}"));
     }
     crate::sidebar::open_menu(app, items, x, y);
 }
@@ -964,16 +964,16 @@ pub(crate) fn act(app: &AppWindow, kind: &str, index: usize) -> bool {
                     if let Err(e) = arboard::Clipboard::new()
                         .and_then(|mut c| c.set_text(link_of(&thread, m.ref_id.as_str())))
                     {
-                        status(app, &format!("コピーできませんでした: {e}"));
+                        status(app, &crate::i18n::trf("コピーできませんでした: {}", &[&e]));
                     }
                 }
                 // No number yet: the thread is read, the rows are numbered, and this is done again.
                 Some(_) if !thread.is_empty() => {
                     PENDING_ACT.with(|p| *p.borrow_mut() = Some(("copy-link".to_string(), index)));
-                    status(app, "番号を取得しています…");
+                    status(app, &crate::i18n::tr("番号を取得しています…"));
                     after_turn(app);
                 }
-                _ => status(app, "この発言の番号を取得できません"),
+                _ => status(app, &crate::i18n::tr("この発言の番号を取得できません")),
             }
         }
         "copy-id" => {
@@ -982,7 +982,7 @@ pub(crate) fn act(app: &AppWindow, kind: &str, index: usize) -> bool {
                 if let Err(e) =
                     arboard::Clipboard::new().and_then(|mut c| c.set_text(m.ref_id.to_string()))
                 {
-                    status(app, &format!("コピーできませんでした: {e}"));
+                    status(app, &crate::i18n::trf("コピーできませんでした: {}", &[&e]));
                 }
             }
         }

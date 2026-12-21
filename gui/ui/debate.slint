@@ -59,7 +59,7 @@ component VerdictTag inherits Rectangle {
     border-radius: 9px;
     background: root.verdict == 2 ? Theme.accent.transparentize(0.82) : root.verdict == 5 ? Theme.warning.transparentize(0.82) : Theme.selected;
     vt := Text {
-        text: root.verdict == 0 ? "最初の案" : root.verdict == 1 ? "修正案" : root.verdict == 2 ? "承諾" : root.verdict == 4 ? "依頼への回答" : root.verdict == 5 ? "行き詰まり" : root.verdict == 6 ? "進捗の確認" : "考え中…";
+        text: root.verdict == 0 ? @tr("最初の案") : root.verdict == 1 ? @tr("修正案") : root.verdict == 2 ? @tr("承諾") : root.verdict == 4 ? @tr("依頼への回答") : root.verdict == 5 ? @tr("行き詰まり") : root.verdict == 6 ? @tr("進捗の確認") : @tr("考え中…");
         color: root.verdict == 2 ? Theme.accent : root.verdict == 5 ? Theme.warning : Theme.fg-secondary;
         font-size: 11px;
         horizontal-alignment: center;
@@ -81,17 +81,17 @@ export component DebateView inherits Rectangle {
         HorizontalLayout {
             spacing: 8px;
             height: 22px;
-            Text { text: "議論: " + root.debate.title; color: Theme.fg; font-size: 13px; font-weight: 600; vertical-alignment: center; overflow: elide; }
+            Text { text: @tr("議論: {}", root.debate.title); color: Theme.fg; font-size: 13px; font-weight: 600; vertical-alignment: center; overflow: elide; }
             Text { text: root.debate.pair; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
             Text { text: root.debate.progress; color: Theme.fg-tertiary; font-size: 12px; vertical-alignment: center; }
-            Text { text: "開く"; color: Theme.accent; font-size: 12px; vertical-alignment: center; }
+            Text { text: @tr("開く"); color: Theme.accent; font-size: 12px; vertical-alignment: center; }
             Icon { width: 14px; text: "\u{e5cc}"; font-size: 14px; color: Theme.accent; }
         }
         for t in root.debate.turns: HorizontalLayout {
             spacing: 8px;
             Text {
                 width: 150px;
-                text: t.mine ? "あなた" : t.speaker;
+                text: t.mine ? @tr("あなた") : t.speaker;
                 color: t.mine ? Theme.accent : Theme.fg-secondary;
                 font-size: 12px;
                 font-weight: 600;
@@ -99,7 +99,7 @@ export component DebateView inherits Rectangle {
             }
             Text {
                 horizontal-stretch: 1;
-                text: t.said != "" ? t.said : t.asked != "" ? "依頼: " + t.asked : t.design != "" ? "設計: " + t.design : "考え中…";
+                text: t.said != "" ? t.said : t.asked != "" ? @tr("依頼: {}", t.asked) : t.design != "" ? @tr("設計: {}", t.design) : @tr("考え中…");
                 color: t.verdict == 3 ? Theme.fg-tertiary : Theme.fg;
                 font-size: 12px;
                 wrap: word-wrap;
@@ -107,9 +107,9 @@ export component DebateView inherits Rectangle {
                 max-height: 34px;
             }
         }
-        if root.debate.agreed != "": Text { text: "合意: " + root.debate.agreed; color: Theme.accent; font-size: 12px; wrap: word-wrap; }
+        if root.debate.agreed != "": Text { text: @tr("合意: {}", root.debate.agreed); color: Theme.accent; font-size: 12px; wrap: word-wrap; }
         if root.debate.halt != 0: Text {
-            text: (root.debate.halt == 1 ? "一時停止: " : "合意せず終了: ") + root.debate.halt-note;
+            text: root.debate.halt == 1 ? @tr("一時停止: {}", root.debate.halt-note) : @tr("合意せず終了: {}", root.debate.halt-note);
             color: root.debate.halt == 2 ? Theme.warning : Theme.fg-secondary;
             font-size: 12px;
             wrap: word-wrap;
@@ -154,7 +154,7 @@ component Bubble inherits HorizontalLayout {
         }
         if root.turn.reply-to > 0: Text {
             horizontal-alignment: root.turn.mine ? right : left;
-            text: "#" + root.turn.reply-to + " への返信「" + root.turn.quote + "」";
+            text: @tr("#{} への返信「{}」", root.turn.reply-to, root.turn.quote);
             color: Theme.fg-tertiary;
             font-size: 11px;
             overflow: elide;
@@ -170,9 +170,9 @@ component Bubble inherits HorizontalLayout {
                 padding-right: 12px;
                 spacing: 6px;
                 if root.turn.said != "": Text { text: root.turn.said; color: Theme.fg; font-size: 13px; wrap: word-wrap; }
-                if root.turn.asked != "": Text { text: "メイン担当への依頼: " + root.turn.asked; color: Theme.warning; font-size: 13px; wrap: word-wrap; }
-                if root.turn.design != "": Text { text: "設計: " + root.turn.design; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
-                if root.turn.verdict == 3 && root.turn.said == "": Text { text: "考え中…"; color: Theme.fg-tertiary; font-size: 13px; }
+                if root.turn.asked != "": Text { text: @tr("メイン担当への依頼: {}", root.turn.asked); color: Theme.warning; font-size: 13px; wrap: word-wrap; }
+                if root.turn.design != "": Text { text: @tr("設計: {}", root.turn.design); color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
+                if root.turn.verdict == 3 && root.turn.said == "": Text { text: @tr("考え中…"); color: Theme.fg-tertiary; font-size: 13px; }
             }
         }
     }
@@ -194,7 +194,7 @@ export component DebateDetail inherits Rectangle {
                 Icon { text: "\u{e5c4}"; font-size: 18px; color: Theme.fg-secondary; }
                 TouchArea { mouse-cursor: pointer; clicked => { DebateState.open = false; } }
             }
-            Text { text: "議論: " + DebateState.shown.title; color: Theme.fg; font-size: 14px; font-weight: 600; vertical-alignment: center; overflow: elide; }
+            Text { text: @tr("議論: {}", DebateState.shown.title); color: Theme.fg; font-size: 14px; font-weight: 600; vertical-alignment: center; overflow: elide; }
             Text { text: DebateState.shown.pair; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
             Text { text: DebateState.shown.progress; color: Theme.fg-tertiary; font-size: 12px; vertical-alignment: center; }
         }
@@ -218,7 +218,7 @@ export component DebateDetail inherits Rectangle {
                         padding: 10px;
                         padding-left: 12px;
                         spacing: 4px;
-                        Text { text: "合意した設計"; color: Theme.accent; font-size: 12px; font-weight: 600; }
+                        Text { text: @tr("合意した設計"); color: Theme.accent; font-size: 12px; font-weight: 600; }
                         Text { text: DebateState.shown.agreed; color: Theme.fg; font-size: 13px; wrap: word-wrap; }
                     }
                 }
@@ -231,7 +231,7 @@ export component DebateDetail inherits Rectangle {
                         padding-left: 12px;
                         spacing: 6px;
                         Text {
-                            text: DebateState.shown.halt == 1 ? "一時停止中" : "合意せず終了";
+                            text: DebateState.shown.halt == 1 ? @tr("一時停止中") : @tr("合意せず終了");
                             color: DebateState.shown.halt == 2 ? Theme.warning : Theme.fg-secondary;
                             font-size: 12px;
                             font-weight: 600;
@@ -239,7 +239,7 @@ export component DebateDetail inherits Rectangle {
                         Text { text: DebateState.shown.halt-note; color: Theme.fg; font-size: 13px; wrap: word-wrap; }
                         for d in DebateState.shown.designs: VerticalLayout {
                             spacing: 2px;
-                            Text { text: d.by + " の最後の設計"; color: Theme.fg-secondary; font-size: 12px; font-weight: 600; }
+                            Text { text: @tr("{} の最後の設計", d.by); color: Theme.fg-secondary; font-size: 12px; font-weight: 600; }
                             Text { text: d.design; color: Theme.fg; font-size: 13px; wrap: word-wrap; }
                         }
                     }
@@ -248,7 +248,7 @@ export component DebateDetail inherits Rectangle {
         }
         if DebateState.shown.halt == 2: Text {
             height: 40px;
-            text: "この議論は終わりました。";
+            text: @tr("この議論は終わりました。");
             color: Theme.fg-tertiary;
             font-size: 12px;
             horizontal-alignment: center;
@@ -260,7 +260,7 @@ export component DebateDetail inherits Rectangle {
             padding-right: 28px;
             spacing: 6px;
             Text {
-                text: "ここに書いた文は、次の発言の前に議論へ入り、2 人とも指示として読みます。";
+                text: @tr("ここに書いた文は、次の発言の前に議論へ入り、2 人とも指示として読みます。");
                 color: Theme.fg-tertiary;
                 font-size: 11px;
             }
@@ -269,7 +269,7 @@ export component DebateDetail inherits Rectangle {
                 spacing: 6px;
                 Icon { width: 16px; text: "\u{e15e}"; font-size: 14px; color: Theme.accent; }
                 Text {
-                    text: "#" + DebateState.replying + " への返信「" + DebateState.reply-quote + "」";
+                    text: @tr("#{} への返信「{}」", DebateState.replying, DebateState.reply-quote);
                     color: Theme.fg-secondary;
                     font-size: 12px;
                     vertical-alignment: center;

@@ -409,7 +409,7 @@ s"
             };
             println!("{e:?}");
             match e {
-                Event::Status(s, Level::Ok) if !sent && s == "接続済み" => {
+                Event::Status(s, Level::Ok) if !sent && s == crate::i18n::tr("接続済み") => {
                     sent = true;
                     if std::env::var("LIVE_SETTINGS").is_ok() {
                         // thread/settings/update and thread/metadata/update, without a model call.

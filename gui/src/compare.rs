@@ -11,22 +11,22 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 
 const PRICE_OPTS: [(&str, Option<f64>); 4] = [
-    ("すべて", None),
-    ("$1 以下", Some(1.0)),
-    ("$5 以下", Some(5.0)),
-    ("$10 以下", Some(10.0)),
+    (crate::i18n::mark("すべて"), None),
+    (crate::i18n::mark("$1 以下"), Some(1.0)),
+    (crate::i18n::mark("$5 以下"), Some(5.0)),
+    (crate::i18n::mark("$10 以下"), Some(10.0)),
 ];
 const RANK_OPTS: [(&str, Option<i64>); 4] = [
-    ("すべて", None),
-    ("10位以内", Some(10)),
-    ("20位以内", Some(20)),
-    ("30位以内", Some(30)),
+    (crate::i18n::mark("すべて"), None),
+    (crate::i18n::mark("10位以内"), Some(10)),
+    (crate::i18n::mark("20位以内"), Some(20)),
+    (crate::i18n::mark("30位以内"), Some(30)),
 ];
 const CODE_OPTS: [(&str, Option<i64>); 4] = [
-    ("すべて", None),
-    ("5位以内", Some(5)),
-    ("10位以内", Some(10)),
-    ("20位以内", Some(20)),
+    (crate::i18n::mark("すべて"), None),
+    (crate::i18n::mark("5位以内"), Some(5)),
+    (crate::i18n::mark("10位以内"), Some(10)),
+    (crate::i18n::mark("20位以内"), Some(20)),
 ];
 
 struct Cmp {
@@ -249,7 +249,7 @@ pub(crate) fn rebuild(app: &AppWindow) {
                     provider: l.provider.into(),
                     model: l.model.into(),
                     price: l.price.into(),
-                    rank: dash(l.rank.map(|(r, n)| format!("{r}位 / {n}"))).into(),
+                    rank: dash(l.rank.map(|(r, n)| crate::i18n::trf("{}位 / {}", &[&r, &n]))).into(),
                     general: dash(l.general.map(|v| format!("{v:.1}"))).into(),
                     coding: dash(l.coding.map(|(v, _)| format!("{v:.1}"))).into(),
                     agentic: dash(l.agentic.map(|v| format!("{v:.1}"))).into(),
@@ -279,9 +279,9 @@ pub(crate) fn rebuild(app: &AppWindow) {
             g.set_free_only(c.free_only);
             g.set_sort_key(c.sort.as_str().into());
             g.set_sort_desc(c.desc);
-            g.set_price_current(PRICE_OPTS[c.price].0.into());
-            g.set_rank_current(RANK_OPTS[c.rank].0.into());
-            g.set_code_current(CODE_OPTS[c.code].0.into());
+            g.set_price_current(crate::i18n::tr(PRICE_OPTS[c.price].0).into());
+            g.set_rank_current(crate::i18n::tr(RANK_OPTS[c.rank].0).into());
+            g.set_code_current(crate::i18n::tr(CODE_OPTS[c.code].0).into());
             g.set_credit(st.enrich_credits.join(" / ").into());
         });
     });
@@ -299,19 +299,19 @@ pub(crate) fn register(app: &AppWindow) {
     g.set_price_options(ModelRc::from(Rc::new(VecModel::from(
         PRICE_OPTS
             .iter()
-            .map(|o| SharedString::from(o.0))
+            .map(|o| SharedString::from(crate::i18n::tr(o.0)))
             .collect::<Vec<_>>(),
     ))));
     g.set_rank_options(ModelRc::from(Rc::new(VecModel::from(
         RANK_OPTS
             .iter()
-            .map(|o| SharedString::from(o.0))
+            .map(|o| SharedString::from(crate::i18n::tr(o.0)))
             .collect::<Vec<_>>(),
     ))));
     g.set_code_options(ModelRc::from(Rc::new(VecModel::from(
         CODE_OPTS
             .iter()
-            .map(|o| SharedString::from(o.0))
+            .map(|o| SharedString::from(crate::i18n::tr(o.0)))
             .collect::<Vec<_>>(),
     ))));
 

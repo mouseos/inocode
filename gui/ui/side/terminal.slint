@@ -103,7 +103,7 @@ export component TerminalView inherits Rectangle {
             measure := Text {
                 visible: false;
                 text: "0000000000";
-                font-family: "Consolas";
+                font-family: Theme.font-mono;
                 font-size: 12px;
             }
             property <length> cell-w: measure.preferred-width / 10;
@@ -169,7 +169,7 @@ export component TerminalView inherits Rectangle {
                             Text {
                                 width: parent.width;
                                 text: r.text;
-                                font-family: "Consolas";
+                                font-family: Theme.font-mono;
                                 font-size: 12px;
                                 font-weight: r.bold ? 700 : 400;
                                 color: r.inverse ? (r.has-bg ? r.bg : Theme.surface) : (r.has-fg ? r.fg : Theme.fg);

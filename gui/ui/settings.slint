@@ -47,17 +47,17 @@ export component SettingsDialog inherits Rectangle {
             spacing: 10px;
 
             HorizontalLayout {
-                Text { text: "設定"; color: Theme.fg; font-size: 16px; font-weight: 600; horizontal-stretch: 1; vertical-alignment: center; }
+                Text { text: @tr("設定"); color: Theme.fg; font-size: 16px; font-weight: 600; horizontal-stretch: 1; vertical-alignment: center; }
                 IconButton { glyph: Glyph.close; clicked => { root.close(); } }
             }
-            Text { text: "モデルの探索"; color: Theme.fg; font-size: 13px; font-weight: 600; }
+            Text { text: @tr("モデルの探索"); color: Theme.fg; font-size: 13px; font-weight: 600; }
 
-            Line { label: "基準のバージョン"; value: root.discovery.base == "" ? "—" : root.discovery.base; }
+            Line { label: @tr("基準のバージョン"); value: root.discovery.base == "" ? "—" : root.discovery.base; }
 
             HorizontalLayout {
                 spacing: 12px;
                 height: 28px;
-                Text { text: "探索の上限"; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; width: 120px; }
+                Text { text: @tr("探索の上限"); color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; width: 120px; }
                 IconButton { glyph: "\u{e15b}"; enabled: root.discovery.headroom > 0; clicked => { root.headroom-down(); } }
                 Text {
                     text: root.discovery.limit;
@@ -72,7 +72,7 @@ export component SettingsDialog inherits Rectangle {
             HorizontalLayout {
                 spacing: 12px;
                 height: 28px;
-                Text { text: "探索"; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; width: 120px; }
+                Text { text: @tr("探索"); color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; width: 120px; }
                 Rectangle {
                     width: 28px;
                     height: 16px;
@@ -82,11 +82,11 @@ export component SettingsDialog inherits Rectangle {
                     }
                     TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.toggle-enabled(); } }
                 }
-                Text { text: root.discovery.enabled ? "オン" : "オフ"; color: Theme.fg; font-size: 12px; vertical-alignment: center; }
+                Text { text: root.discovery.enabled ? @tr("オン") : @tr("オフ"); color: Theme.fg; font-size: 12px; vertical-alignment: center; }
                 Rectangle { horizontal-stretch: 1; }
             }
 
-            Line { label: "最後の探索"; value: root.discovery.last == "" ? "—" : root.discovery.last; }
+            Line { label: @tr("最後の探索"); value: root.discovery.last == "" ? "—" : root.discovery.last; }
 
             HorizontalLayout {
                 alignment: end;
@@ -98,7 +98,7 @@ export component SettingsDialog inherits Rectangle {
                     opacity: root.discovery.running ? 0.5 : 1.0;
                     background: ra.has-hover ? Theme.pressed : Theme.selected;
                     rt := Text {
-                        text: root.discovery.running ? "探索中…" : "今すぐ探索";
+                        text: root.discovery.running ? @tr("探索中…") : @tr("今すぐ探索");
                         color: Theme.fg;
                         font-size: 13px;
                         horizontal-alignment: center;

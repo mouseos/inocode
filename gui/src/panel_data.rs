@@ -120,14 +120,14 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 let status = match m.get("runtimeStatus").and_then(Value::as_str).unwrap_or("") {
                     "connected" => {
                         connected += 1;
-                        "接続済み"
+                        crate::i18n::tr("接続済み")
                     }
-                    "disabled" => "オフ",
-                    "authenticationRequired" => "ログインが必要",
-                    "failed" => "起動できませんでした",
-                    "starting" => "起動中",
-                    "notStarted" => "未起動",
-                    other => other,
+                    "disabled" => crate::i18n::tr("オフ"),
+                    "authenticationRequired" => crate::i18n::tr("ログインが必要"),
+                    "failed" => crate::i18n::tr("起動できませんでした"),
+                    "starting" => crate::i18n::tr("起動中"),
+                    "notStarted" => crate::i18n::tr("未起動"),
+                    other => other.to_string(),
                 };
                 rows.push(McpRow {
                     name: name.into(),
@@ -137,7 +137,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
             s.set_mcp_summary(if rows.is_empty() {
                 "".into()
             } else {
-                format!("{connected} / {} 件接続", rows.len()).into()
+                crate::i18n::trf("{} / {} 件接続", &[&connected, &rows.len()]).into()
             });
             s.set_mcp(ModelRc::from(Rc::new(VecModel::from(rows))));
         }
@@ -217,8 +217,8 @@ pub(crate) fn thread_menu_extras(more: bool) -> Vec<MenuItem> {
     }
     vec![
         crate::sidebar::separator(),
-        crate::sidebar::simple_item("copymd", "Markdown でコピー", "\u{e14d}"),
-        crate::sidebar::simple_item("copycwd", "作業フォルダーをコピー", "\u{e2c7}"),
+        crate::sidebar::simple_item("copymd", &crate::i18n::tr("Markdown でコピー"), "\u{e14d}"),
+        crate::sidebar::simple_item("copycwd", &crate::i18n::tr("作業フォルダーをコピー"), "\u{e2c7}"),
     ]
 }
 
@@ -228,8 +228,8 @@ fn markdown(app: &AppWindow) -> String {
     for i in 0..model.row_count() {
         let Some(m) = model.row_data(i) else { continue };
         match m.role.as_str() {
-            "user" => out.push_str(&format!("## ユーザー\n\n{}\n\n", m.text)),
-            "assistant" => out.push_str(&format!("## アシスタント\n\n{}\n\n", m.text)),
+            "user" => out.push_str(&crate::i18n::trf("## ユーザー\n\n{}\n\n", &[&m.text])),
+            "assistant" => out.push_str(&crate::i18n::trf("## アシスタント\n\n{}\n\n", &[&m.text])),
             _ => {}
         }
     }
@@ -245,7 +245,7 @@ pub(crate) fn menu_pick(app: &AppWindow, action: &str) -> bool {
     };
     if let Err(e) = arboard::Clipboard::new().and_then(|mut c| c.set_text(text)) {
         app.global::<AppState>()
-            .set_status(format!("コピーできませんでした: {e}").into());
+            .set_status(crate::i18n::trf("コピーできませんでした: {}", &[&e]).into());
         app.global::<AppState>().set_status_level(2);
     }
     true

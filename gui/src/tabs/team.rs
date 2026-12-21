@@ -371,13 +371,13 @@ fn payload(v: &Value) -> &Value {
     v.get("response").unwrap_or(v)
 }
 
-fn state_label(state: &str) -> &str {
+fn state_label(state: &str) -> String {
     match state {
-        "running" => "実行中",
-        "waiting" => "待機中",
-        "blocked" => "ブロック中",
-        "done" => "完了",
-        other => other,
+        "running" => crate::i18n::tr("実行中"),
+        "waiting" => crate::i18n::tr("待機中"),
+        "blocked" => crate::i18n::tr("ブロック中"),
+        "done" => crate::i18n::tr("完了"),
+        other => other.to_string(),
     }
 }
 
@@ -405,7 +405,7 @@ fn render(app: &AppWindow) {
                 let tokens = a
                     .get("tokens")
                     .and_then(Value::as_i64)
-                    .map(|t| format!("{} トークン", group(t)))
+                    .map(|t| crate::i18n::trf("{} トークン", &[&group(t)]))
                     .unwrap_or_default();
                 let started = parse_rfc3339(s("startedAt"))
                     .map(|t| ago(now - t))
@@ -460,10 +460,10 @@ fn render(app: &AppWindow) {
                         .into(),
                 );
                 let decision = match e.get("decision").and_then(Value::as_str) {
-                    Some("multi") => "複数",
-                    Some("single") => "1 人",
-                    Some(other) => other,
-                    None => "",
+                    Some("multi") => crate::i18n::tr("複数"),
+                    Some("single") => crate::i18n::tr("1 人"),
+                    Some(other) => other.to_string(),
+                    None => String::new(),
                 };
                 ts.set_decision(decision.into());
                 ts.set_reason(
@@ -527,7 +527,7 @@ fn task_row(t: &Value) -> MetricRow {
                 .join("、")
         })
         .unwrap_or_default();
-    let mut value = format!("約 {}", duration(secs));
+    let mut value = crate::i18n::trf("約 {}", &[&duration(secs)]);
     if !paths.is_empty() {
         value.push_str(&format!(" · {paths}"));
     }
@@ -548,16 +548,16 @@ fn counter_rows(c: &Value) -> Vec<MetricRow> {
             });
         }
     };
-    add("経過時間", n("wallClockMs").map(|ms| duration(ms / 1000)));
-    add("入力トークン", n("tokensIn").map(group));
-    add("出力トークン", n("tokensOut").map(group));
+    add(&crate::i18n::tr("経過時間"), n("wallClockMs").map(|ms| duration(ms / 1000)));
+    add(&crate::i18n::tr("入力トークン"), n("tokensIn").map(group));
+    add(&crate::i18n::tr("出力トークン"), n("tokensOut").map(group));
     add(
-        "wait_agent の呼び出し",
+        &crate::i18n::tr("wait_agent の呼び出し"),
         n("waitAgentCalls").map(|x| x.to_string()),
     );
-    add("聞き返し", n("clarifications").map(|x| x.to_string()));
-    add("停滞の検出", n("stallsDetected").map(|x| x.to_string()));
-    add("誤検知", n("falsePositives").map(|x| x.to_string()));
+    add(&crate::i18n::tr("聞き返し"), n("clarifications").map(|x| x.to_string()));
+    add(&crate::i18n::tr("停滞の検出"), n("stallsDetected").map(|x| x.to_string()));
+    add(&crate::i18n::tr("誤検知"), n("falsePositives").map(|x| x.to_string()));
     rows
 }
 
@@ -624,12 +624,14 @@ fn history_rows(v: &Value, period: i32) -> Vec<MetricRow> {
                 .map(|b| {
                     let c = b.get("counters").unwrap_or(&Value::Null);
                     let n = |k: &str| c.get(k).and_then(Value::as_i64).unwrap_or(0);
-                    let value = format!(
+                    let value = crate::i18n::trf(
                         "経過 {} · 入力 {} · 出力 {} · 停滞 {}",
-                        duration(n("wallClockMs") / 1000),
-                        group(n("tokensIn")),
-                        group(n("tokensOut")),
-                        n("stallsDetected")
+                        &[
+                            &duration(n("wallClockMs") / 1000),
+                            &group(n("tokensIn")),
+                            &group(n("tokensOut")),
+                            &n("stallsDetected"),
+                        ],
                     );
                     MetricRow {
                         label: bucket_label(
@@ -673,11 +675,11 @@ fn group(n: i64) -> String {
 fn duration(secs: i64) -> String {
     let (h, m, s) = (secs / 3600, secs % 3600 / 60, secs % 60);
     if h > 0 {
-        format!("{h} 時間 {m} 分")
+        crate::i18n::trf("{} 時間 {} 分", &[&h, &m])
     } else if m > 0 {
-        format!("{m} 分 {s} 秒")
+        crate::i18n::trf("{} 分 {} 秒", &[&m, &s])
     } else {
-        format!("{s} 秒")
+        crate::i18n::trf("{} 秒", &[&s])
     }
 }
 
@@ -686,13 +688,13 @@ fn ago(secs: i64) -> String {
         return String::new();
     }
     if secs < 60 {
-        "たった今開始".into()
+        crate::i18n::tr("たった今開始")
     } else if secs < 3600 {
-        format!("{} 分前に開始", secs / 60)
+        crate::i18n::trf("{} 分前に開始", &[&(secs / 60)])
     } else if secs < 86400 {
-        format!("{} 時間前に開始", secs / 3600)
+        crate::i18n::trf("{} 時間前に開始", &[&(secs / 3600)])
     } else {
-        format!("{} 日前に開始", secs / 86400)
+        crate::i18n::trf("{} 日前に開始", &[&(secs / 86400)])
     }
 }
 

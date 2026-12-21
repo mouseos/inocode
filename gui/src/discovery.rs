@@ -69,7 +69,7 @@ impl Outcome {
     pub fn summary(&self) -> String {
         self.steps
             .iter()
-            .map(|(v, ids)| format!("{v}: {} 件", ids.len()))
+            .map(|(v, ids)| crate::i18n::trf("{}: {} 件", &[&v, &ids.len()]))
             .collect::<Vec<_>>()
             .join(" / ")
     }
