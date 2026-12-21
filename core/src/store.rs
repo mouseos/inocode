@@ -1210,7 +1210,7 @@ impl Store {
         let opened = path.clone();
         let (writer, last_elicitation) = blocking(move || {
             let mut connection = connect(&opened)?;
-            migrate(&mut connection)?;
+            migrate(&mut connection, &opened)?;
             // Ids go on after the saved questions, so an expired question is
             // never mistaken for a new one.
             let last: i64 = connection
@@ -1242,10 +1242,23 @@ impl Store {
     ) -> Result<T, ErrorInfo> {
         let inner = Arc::clone(&self.inner);
         blocking(move || {
-            let mut connection = inner.writer.lock().map_err(|_| poisoned())?;
+            // A task that panicked while holding the writer left no
+            // transaction open (dropping one rolls it back), so the
+            // connection is still good to use.
+            let mut connection = inner
+                .writer
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             work(&mut connection)
         })
         .await
+    }
+
+    /// Writes a consistent copy of the whole database to `to`, replacing a
+    /// file already there; the store stays in use meanwhile.
+    pub async fn backup(&self, to: PathBuf) -> Result<(), ErrorInfo> {
+        let path = self.inner.path.clone();
+        blocking(move || copy_database(&connect(&path)?, &to)).await
     }
 
     /// Runs `work` on a reader that SQLite interrupts once `budget` passes.
@@ -2214,7 +2227,11 @@ fn connect(path: &Path) -> Result<Connection, ErrorInfo> {
     Ok(connection)
 }
 
-fn migrate(connection: &mut Connection) -> Result<(), ErrorInfo> {
+/// Brings the database at `path` to [`SCHEMA_VERSION`]. A database made
+/// by an older build is first copied beside itself
+/// (`<name>.v<version>.backup`), so a failed or unwanted upgrade can be
+/// undone by putting the copy back.
+fn migrate(connection: &mut Connection, path: &Path) -> Result<(), ErrorInfo> {
     let version: i64 = connection
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .map_err(store_error)?;
@@ -2226,6 +2243,11 @@ fn migrate(connection: &mut Connection) -> Result<(), ErrorInfo> {
             ),
         ));
     }
+    if version > 0 && version < SCHEMA_VERSION {
+        let mut name = path.as_os_str().to_owned();
+        name.push(format!(".v{version}.backup"));
+        copy_database(connection, Path::new(&name))?;
+    }
     for (step, sql) in MIGRATIONS.iter().enumerate().skip(version as usize) {
         let tx = connection.transaction().map_err(store_error)?;
         tx.execute_batch(sql).map_err(store_error)?;
@@ -2233,6 +2255,28 @@ fn migrate(connection: &mut Connection) -> Result<(), ErrorInfo> {
             .map_err(store_error)?;
         tx.commit().map_err(store_error)?;
     }
+    Ok(())
+}
+
+/// Writes a consistent copy of the open database to `to` (`VACUUM INTO`),
+/// replacing a file already there.
+fn copy_database(connection: &Connection, to: &Path) -> Result<(), ErrorInfo> {
+    match std::fs::remove_file(to) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(ErrorInfo::new(
+                "store",
+                format!("{}: {error}", to.display()),
+            ))
+        }
+    }
+    let target = to
+        .to_str()
+        .ok_or_else(|| ErrorInfo::new("store", format!("{}: not UTF-8", to.display())))?;
+    connection
+        .execute("VACUUM INTO ?1", [target])
+        .map_err(store_error)?;
     Ok(())
 }
 
@@ -3089,6 +3133,15 @@ mod migration {
             .query_row("PRAGMA user_version", [], |row| row.get(0))
             .expect("version");
         assert_eq!(version, SCHEMA_VERSION);
+        let backup = connect(&dir.path().join("old.db.v1.backup")).expect("the copy");
+        let (old, kept): (i64, String) = backup
+            .query_row(
+                "SELECT (SELECT user_version FROM pragma_user_version), key FROM projects",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .expect("the copy is the version 1 database");
+        assert_eq!((old, kept.as_str()), (1, "kept"));
         connection
             .query_row("SELECT COUNT(*) FROM note_events", [], |row| {
                 row.get::<_, i64>(0)

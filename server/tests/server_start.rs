@@ -143,16 +143,23 @@ async fn remote_answers(port: u16) -> bool {
         tokio_tungstenite::client_async(format!("ws://127.0.0.1:{port}/"), stream)
             .await
             .expect("handshake");
-    let ping = json!({"stream_id": 1, "message": {"id": 1, "method": "ping"}});
-    socket
-        .send(Message::text(ping.to_string()))
-        .await
-        .expect("send");
+    for message in [
+        json!({"id": 0, "method": "auth", "params": {"password": "open sesame"}}),
+        json!({"id": 1, "method": "ping"}),
+    ] {
+        let envelope = json!({"stream_id": 1, "message": message});
+        socket
+            .send(Message::text(envelope.to_string()))
+            .await
+            .expect("send");
+    }
     loop {
         match socket.next().await.expect("an answer").expect("message") {
             Message::Text(text) => {
                 let answer: Value = serde_json::from_str(text.as_str()).expect("JSON");
-                return answer["message"]["result"]["pong"] == true;
+                if answer["message"]["id"] == 1 {
+                    return answer["message"]["result"]["pong"] == true;
+                }
             }
             _ => continue,
         }
@@ -160,7 +167,7 @@ async fn remote_answers(port: u16) -> bool {
 }
 
 #[tokio::test]
-async fn remote_access_listens_only_when_turned_on_and_warns_without_a_password() {
+async fn remote_access_listens_only_when_turned_on_with_a_password() {
     let remote_port = free_port();
     let off_home = home(
         "remote-off",
@@ -173,19 +180,33 @@ async fn remote_access_listens_only_when_turned_on_and_warns_without_a_password(
     drop(off);
 
     let remote_port = free_port();
-    let on_home = home(
-        "remote-on",
+    let open_home = home(
+        "remote-no-password",
         &json!({"server": {"credentials": "plaintext", "remote": true, "remote_port": remote_port}})
             .to_string(),
     );
-    let mut child = server(&on_home, free_port()).spawn().expect("start");
+    let mut child = server(&open_home, free_port()).spawn().expect("start");
     until_listening(&mut child);
-    assert!(remote_answers(remote_port).await, "remote access is on");
+    assert!(
+        !remote_answers(remote_port).await,
+        "remote access without a password is not started"
+    );
     let _ = child.kill();
     let output = child.wait_with_output().expect("output");
     let warning = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        warning.contains("remote access is on without a password"),
-        "{warning}"
+    assert!(warning.contains("no password is set, so it is not started"), "{warning}");
+
+    let remote_port = free_port();
+    let hash = inocode_core::remote_password::hash("open sesame").expect("hash");
+    let on_home = home(
+        "remote-on",
+        &json!({"server": {"credentials": "plaintext", "remote": true,
+            "remote_port": remote_port, "remote_password_hash": hash}})
+        .to_string(),
     );
+    let mut child = server(&on_home, free_port()).spawn().expect("start");
+    until_listening(&mut child);
+    let on = Killed(child);
+    assert!(remote_answers(remote_port).await, "remote access is on");
+    drop(on);
 }

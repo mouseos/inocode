@@ -874,3 +874,32 @@ async fn switching_to_auto_during_a_turn_uses_the_reviewer_the_settings_name() {
     })
     .await;
 }
+
+#[tokio::test]
+async fn the_app_requests_are_served_over_tcp() {
+    with_timeout(async {
+        let folder = folder();
+        let mock = mock(0, Vec::new()).await;
+        let core = core_with(&folder, mock_settings(&mock)).await;
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+
+        let copy = folder.join("copy.db");
+        let backup = request(
+            &mut client,
+            1,
+            "store/backup",
+            json!({"path": copy.display().to_string()}),
+        )
+        .await;
+        assert!(backup["error"].is_null(), "{backup}");
+        assert!(copy.is_file());
+
+        // Answered by the screen-translation request itself, not as an unknown method.
+        let translate = request(&mut client, 2, "locale/translate", json!({})).await;
+        assert_eq!(translate["error"]["code"], "invalid_params", "{translate}");
+        let proposal = request(&mut client, 3, "locale/pullRequest", json!({})).await;
+        assert_eq!(proposal["error"]["code"], "invalid_params", "{proposal}");
+    })
+    .await;
+}

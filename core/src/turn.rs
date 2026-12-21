@@ -1827,6 +1827,10 @@ impl Thread<'_> {
             name,
             crate::fetch::FETCH | crate::web_search::SEARCH | crate::transcribe::TRANSCRIBE
         );
+        if self.mode == Mode::OnRequest && command.as_ref().is_some_and(|c| shell::deletes(&c.command))
+        {
+            return person("it deletes or discards files or history, which cannot be undone".into());
+        }
         match self.mode {
             Mode::Ask if changes => person("every change waits for the person in this mode".into()),
             Mode::Ask if sends => {

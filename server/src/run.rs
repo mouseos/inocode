@@ -22,6 +22,7 @@ const MODES: [&str; 4] = ["ask", "on-request", "auto", "full"];
 /// What `run` was asked for.
 #[derive(Debug, Default, PartialEq)]
 struct Request {
+    help: bool,
     json: bool,
     mode: Option<String>,
     thread: Option<i64>,
@@ -40,6 +41,7 @@ fn parse(words: Vec<String>) -> io::Result<Request> {
                 .ok_or_else(|| invalid(format!("{flag} needs a value; {USAGE}")))
         };
         match word.as_str() {
+            "--help" | "-h" => request.help = true,
             "--json" => request.json = true,
             "--mode" => {
                 let mode = value("--mode")?;
@@ -118,6 +120,10 @@ pub(super) async fn run(
     sandbox_flag: Option<bool>,
 ) -> io::Result<()> {
     let mut request = parse(words)?;
+    if request.help {
+        println!("{USAGE}");
+        return Ok(());
+    }
     if request.prompt.trim().is_empty() {
         io::stdin().read_to_string(&mut request.prompt)?;
     }
@@ -507,6 +513,7 @@ mod tests {
         assert_eq!(
             request,
             Request {
+                help: false,
                 json: true,
                 mode: Some("full".into()),
                 thread: Some(7),
@@ -516,6 +523,8 @@ mod tests {
         );
         assert!(parse(words(&["--mode", "yolo"])).is_err());
         assert!(parse(words(&["--thread"])).is_err());
+        assert!(parse(words(&["--help"])).expect("parsed").help);
+        assert!(parse(words(&["-h"])).expect("parsed").help);
     }
 
     #[test]

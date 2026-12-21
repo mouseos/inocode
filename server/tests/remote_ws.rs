@@ -21,12 +21,13 @@ use tokio_tungstenite::WebSocketStream;
 
 type Remote = WebSocketStream<TcpStream>;
 
-/// Starts remote access on an ephemeral loopback port. Dropping the sender
-/// stops it.
-async fn start_remote(
-    core: Arc<Core>,
-    password_hash: Option<String>,
-) -> (SocketAddr, oneshot::Sender<()>) {
+/// The password the tests' remote access is started with.
+const PASSWORD: &str = "open sesame";
+
+/// Starts remote access on an ephemeral loopback port with [`PASSWORD`].
+/// Dropping the sender stops it.
+async fn start_remote(core: Arc<Core>) -> (SocketAddr, oneshot::Sender<()>) {
+    let password_hash = inocode_core::remote_password::hash(PASSWORD).expect("hash");
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let addr = listener.local_addr().expect("address");
     let (stop, stopped) = oneshot::channel();
@@ -46,6 +47,19 @@ async fn open(addr: SocketAddr) -> Remote {
     let (socket, _) = tokio_tungstenite::client_async(format!("ws://{addr}/"), stream)
         .await
         .expect("WebSocket handshake");
+    socket
+}
+
+/// A connection that has given [`PASSWORD`].
+async fn open_signed_in(addr: SocketAddr) -> Remote {
+    let mut socket = open(addr).await;
+    let accepted = call(
+        &mut socket,
+        0,
+        json!({"id": 0, "method": "auth", "params": {"password": PASSWORD}}),
+    )
+    .await;
+    assert_eq!(accepted["result"]["authenticated"], true, "{accepted}");
     socket
 }
 
@@ -90,10 +104,10 @@ async fn ping(socket: &mut Remote, id: u64) {
 }
 
 #[tokio::test]
-async fn without_a_password_requests_are_served_as_over_tcp() {
+async fn after_the_password_requests_are_served_as_over_tcp() {
     with_timeout(async {
-        let (addr, _stop) = start_remote(Arc::new(Core::new()), None).await;
-        let mut socket = open(addr).await;
+        let (addr, _stop) = start_remote(Arc::new(Core::new())).await;
+        let mut socket = open_signed_in(addr).await;
         ping(&mut socket, 1).await;
         let echoed = call(
             &mut socket,
@@ -139,8 +153,8 @@ async fn without_a_password_requests_are_served_as_over_tcp() {
         assert_eq!(bad["error"]["code"], "invalid_request", "{bad}");
         ping(&mut socket, 6).await;
 
-        // An `auth` request is not needed, and is answered as any
-        // method the server does not have.
+        // A second `auth` request is answered as any method the server
+        // does not have.
         let auth = call(
             &mut socket,
             7,
@@ -178,8 +192,8 @@ async fn a_chat_streams_its_events_and_can_be_cancelled() {
             reasoning: Default::default(),
         })
         .expect("provider client");
-        let (addr, _stop) = start_remote(Arc::new(Core::with_llm(llm)), None).await;
-        let mut socket = open(addr).await;
+        let (addr, _stop) = start_remote(Arc::new(Core::with_llm(llm))).await;
+        let mut socket = open_signed_in(addr).await;
 
         send(
             &mut socket,
@@ -242,8 +256,7 @@ async fn a_chat_streams_its_events_and_can_be_cancelled() {
 #[tokio::test]
 async fn with_a_password_only_the_right_one_is_let_in() {
     with_timeout(async {
-        let hash = inocode_core::remote_password::hash("open sesame").expect("hash");
-        let (addr, _stop) = start_remote(Arc::new(Core::new()), Some(hash)).await;
+        let (addr, _stop) = start_remote(Arc::new(Core::new())).await;
 
         let refused = [
             json!({"id": 1, "method": "ping"}),
@@ -279,7 +292,7 @@ async fn with_a_password_only_the_right_one_is_let_in() {
 #[tokio::test]
 async fn an_upgrade_with_an_origin_header_is_refused_with_403() {
     with_timeout(async {
-        let (addr, _stop) = start_remote(Arc::new(Core::new()), None).await;
+        let (addr, _stop) = start_remote(Arc::new(Core::new())).await;
         let mut request = format!("ws://{addr}/")
             .into_client_request()
             .expect("request");
@@ -292,8 +305,32 @@ async fn an_upgrade_with_an_origin_header_is_refused_with_403() {
             Err(other) => panic!("refused otherwise: {other}"),
             Ok(_) => panic!("a request with Origin was upgraded"),
         }
-        let mut socket = open(addr).await;
+        let mut socket = open_signed_in(addr).await;
         ping(&mut socket, 1).await;
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn an_address_that_keeps_giving_wrong_passwords_is_refused_for_a_while() {
+    with_timeout(async {
+        let (addr, _stop) = start_remote(Arc::new(Core::new())).await;
+        let wrong = json!({"id": 1, "method": "auth", "params": {"password": "guess"}});
+        for attempt in 0..5 {
+            let mut socket = open(addr).await;
+            let answer = call(&mut socket, 1, wrong.clone()).await;
+            assert_eq!(answer["error"]["code"], "unauthorized", "{attempt}: {answer}");
+        }
+        // Even the right password is not checked while the address waits.
+        let mut socket = open(addr).await;
+        let answer = call(
+            &mut socket,
+            1,
+            json!({"id": 1, "method": "auth", "params": {"password": PASSWORD}}),
+        )
+        .await;
+        assert_eq!(answer["error"]["code"], "too_many_attempts", "{answer}");
+        assert!(receive(&mut socket).await.is_none(), "closed");
     })
     .await;
 }
@@ -323,8 +360,8 @@ async fn the_settings_show_whether_a_password_is_set_but_never_it_or_its_hash() 
                 .with_store(store)
                 .with_credentials(folder.join("auth.json")),
         );
-        let (addr, _stop) = start_remote(core, None).await;
-        let mut socket = open(addr).await;
+        let (addr, _stop) = start_remote(core).await;
+        let mut socket = open_signed_in(addr).await;
 
         let set = call(
             &mut socket,

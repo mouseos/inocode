@@ -1170,6 +1170,109 @@ fn reads_only_in(command: &str, powershell: bool) -> bool {
         .is_some_and(|reader| allowed(reader, arguments))
 }
 
+/// Whether `command` deletes or discards files or history: `rm`, `del`,
+/// `Remove-Item` and the like, `find -delete`, and the git commands that
+/// throw away work (`clean`, `reset --hard`, `checkout --`, `restore`,
+/// `stash drop`, `branch -D`, forced pushes). Every program in the text is
+/// looked at, also after `&&`, `|`, `xargs`, `sudo` or inside `bash -c`, so
+/// a quoted mention may be taken for a command: this errs on the side of
+/// asking (docs/evidence/approval-modes.md).
+pub(crate) fn deletes(command: &str) -> bool {
+    const BREAKS: &[char] = &[';', '&', '|', '(', ')', '{', '}', '`', '\n', '\r'];
+    const DELETERS: &[&str] = &[
+        "rm", "rmdir", "rd", "del", "erase", "unlink", "shred", "remove-item", "ri", "rimraf",
+    ];
+    // Words after which the next word is a program again.
+    const LEADS: &[&str] = &[
+        "sudo", "doas", "env", "exec", "nohup", "time", "command", "xargs", "then", "do", "else",
+        "-c", "/c", "/k", "-command", "-encodedcommand",
+    ];
+    let spaced: String = command
+        .chars()
+        .map(|c| match c {
+            '"' | '\'' => ' ',
+            c if BREAKS.contains(&c) => '\n',
+            c => c,
+        })
+        .collect();
+    let program = |word: &str| {
+        let word = word.rsplit(['/', '\\']).next().unwrap_or(word).to_ascii_lowercase();
+        word.strip_suffix(".exe").map(str::to_string).unwrap_or(word)
+    };
+    for segment in spaced.split('\n') {
+        let words: Vec<&str> = segment.split_whitespace().collect();
+        for (at, word) in words.iter().enumerate() {
+            let starts = at == 0
+                || LEADS.contains(&words[at - 1].to_ascii_lowercase().as_str())
+                || words[at - 1].contains('=') && at == 1;
+            if !starts {
+                continue;
+            }
+            let name = program(word);
+            let rest = &words[at + 1..];
+            if DELETERS.contains(&name.as_str()) {
+                return true;
+            }
+            if name == "find"
+                && rest
+                    .iter()
+                    .any(|w| *w == "-delete" || (*w == "-exec" || *w == "-execdir"))
+                && rest.iter().any(|w| *w == "-delete" || DELETERS.contains(&program(w).as_str()))
+            {
+                return true;
+            }
+            if name == "git" && git_discards(rest) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Whether the git command with these words after `git` throws away work.
+fn git_discards(words: &[&str]) -> bool {
+    // Options before the subcommand, such as `-C dir`, are skipped.
+    let mut words = words.iter().copied().peekable();
+    while let Some(word) = words.peek() {
+        if *word == "-C" || *word == "-c" {
+            words.next();
+            words.next();
+        } else if word.starts_with('-') {
+            words.next();
+        } else {
+            break;
+        }
+    }
+    let Some(sub) = words.next() else {
+        return false;
+    };
+    let rest: Vec<&str> = words.collect();
+    let has = |flags: &[&str]| rest.iter().any(|word| flags.contains(word));
+    let short = |letter: char| {
+        rest.iter()
+            .any(|word| word.starts_with('-') && !word.starts_with("--") && word.contains(letter))
+    };
+    match sub {
+        "clean" => !has(&["-n", "--dry-run"]) && !short('n'),
+        "rm" => !has(&["--cached", "-n", "--dry-run"]),
+        "reset" => has(&["--hard", "--merge", "--keep"]),
+        "checkout" => has(&["--", ".", "-f", "--force"]),
+        "restore" => !has(&["--staged", "-S"]) || has(&["--worktree", "-W"]),
+        "switch" => has(&["-f", "--force", "--discard-changes"]),
+        "stash" => rest.first().is_some_and(|word| matches!(*word, "drop" | "clear")),
+        "branch" => has(&["-D", "--delete"]) || short('D'),
+        "push" => {
+            has(&["--force", "--force-with-lease", "--delete", "-d", "--mirror", "--prune"])
+                || short('f')
+                || rest.iter().any(|word| word.starts_with("--force") || word.starts_with('+'))
+                || rest.iter().any(|word| word.starts_with(':'))
+        }
+        "worktree" => rest.first().is_some_and(|word| *word == "remove"),
+        "filter-branch" | "filter-repo" => true,
+        _ => false,
+    }
+}
+
 /// Whether a `job` call types into its command, which is a change like a
 /// command of its own.
 pub(crate) fn job_types(arguments: &str) -> bool {
@@ -1969,6 +2072,54 @@ pub(crate) fn cut(text: &str, chars: usize) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn commands_that_delete_or_discard_are_told_apart() {
+        for command in [
+            "rm -rf build",
+            "cd src && rm old.rs",
+            "find . -name '*.tmp' -delete",
+            "find . -name '*.o' -exec rm {} +",
+            "ls | xargs rm",
+            "sudo rm /tmp/x",
+            "bash -c \"rm -rf out\"",
+            "cmd /c del /q out\\*",
+            "Remove-Item -Recurse dist",
+            "/bin/rm a",
+            "git clean -fd",
+            "git -C repo clean -xdf",
+            "git reset --hard HEAD~1",
+            "git checkout -- src/main.rs",
+            "git checkout .",
+            "git restore src/main.rs",
+            "git stash drop",
+            "git branch -D topic",
+            "git push --force origin main",
+            "git push -f",
+            "git push origin +main",
+            "git push origin :old",
+            "git rm notes.txt",
+        ] {
+            assert!(deletes(command), "{command}");
+        }
+        for command in [
+            "ls -la",
+            "cargo build",
+            "git status",
+            "git clean -n",
+            "git reset HEAD file",
+            "git restore --staged file",
+            "git checkout main",
+            "git push origin main",
+            "git rm --cached notes.txt",
+            "git branch topic",
+            "find . -name '*.rs'",
+            "npm run format",
+            "echo done",
+        ] {
+            assert!(!deletes(command), "{command}");
+        }
+    }
     use super::*;
 
     #[test]

@@ -80,6 +80,8 @@ mod title;
 mod transcribe;
 pub mod translate;
 pub mod turn;
+pub mod ui_locale;
+pub mod update;
 mod usage;
 pub mod usage_log;
 mod web_search;
@@ -2161,6 +2163,17 @@ impl Core {
             .ok_or_else(|| ErrorInfo::new("internal", "the provider was not kept"))?;
         let credentials = oauth::Store::load(self.credentials_path()?).ok();
         Ok(json!({ "provider": provider_view(id, provider, credentials.as_ref()) }))
+    }
+
+    /// Copies the whole database to `path` (`store/backup {path}`).
+    pub async fn backup_store(&self, params: &Value) -> Result<Value, ErrorInfo> {
+        let path = params
+            .get("path")
+            .and_then(Value::as_str)
+            .filter(|path| !path.trim().is_empty())
+            .ok_or_else(|| ErrorInfo::new("invalid_params", "\"path\" names the copy to write"))?;
+        self.store()?.backup(std::path::PathBuf::from(path)).await?;
+        Ok(json!({ "path": path }))
     }
 
     /// The `default`, `roles` and `server` sections as written, the server

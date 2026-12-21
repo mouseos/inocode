@@ -133,27 +133,63 @@ where
 /// Accepts remote WebSocket connections until `shutdown` completes, then
 /// returns (docs/evidence/remote-access.md). Each text message carries one
 /// frame of the TCP protocol as `{"stream_id": n, "message": {...}}`, and
-/// the connection is served like a TCP one. With `password_hash`, the first
-/// request must be `auth` with the password; without it every connection
-/// is served. An upgrade request with an `Origin` header, which browsers
-/// send, is refused with 403.
+/// the connection is served like a TCP one. The first request must be
+/// `auth` with the password whose hash is `password_hash`; an address that
+/// keeps giving a wrong one is refused for a while ([`Attempts`]). An
+/// upgrade request with an `Origin` header, which browsers send, is refused
+/// with 403.
 pub async fn run_remote<F>(
     listener: TcpListener,
     core: Arc<Core>,
-    password_hash: Option<String>,
+    password_hash: String,
     shutdown: F,
 ) -> std::io::Result<()>
 where
     F: Future<Output = ()> + Send,
 {
-    let admission = match password_hash {
-        Some(hash) => Admission::Password(Arc::from(hash)),
-        None => Admission::Open,
-    };
+    let hash: Arc<str> = Arc::from(password_hash);
+    let attempts = Arc::new(Attempts::default());
     accept(listener, shutdown, move |stream| {
-        serve_remote(stream, Arc::clone(&core), admission.clone())
+        let peer = stream.peer_addr().ok().map(|address| address.ip());
+        let admission = Admission::Password(Arc::clone(&hash), Arc::clone(&attempts), peer);
+        serve_remote(stream, Arc::clone(&core), admission)
     })
     .await
+}
+
+/// The wrong passwords each address gave to remote access. After
+/// [`Attempts::FREE`] wrong ones in a row, the address is refused without
+/// a check for [`Attempts::FIRST_WAIT`], doubling with each further wrong
+/// one up to [`Attempts::LONGEST_WAIT`]; the right password clears it.
+#[derive(Default)]
+struct Attempts(std::sync::Mutex<HashMap<std::net::IpAddr, (u32, std::time::Instant)>>);
+
+impl Attempts {
+    const FREE: u32 = 5;
+    const FIRST_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+    const LONGEST_WAIT: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+
+    /// How long `peer` must still wait before its password is checked.
+    fn wait(&self, peer: std::net::IpAddr) -> Option<std::time::Duration> {
+        let map = self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let (wrong, last) = *map.get(&peer)?;
+        if wrong < Self::FREE {
+            return None;
+        }
+        let doubled = Self::FIRST_WAIT.saturating_mul(1 << (wrong - Self::FREE).min(10));
+        let until = last + doubled.min(Self::LONGEST_WAIT);
+        until.checked_duration_since(std::time::Instant::now())
+    }
+
+    fn record(&self, peer: std::net::IpAddr, right: bool) {
+        let mut map = self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if right {
+            map.remove(&peer);
+        } else {
+            let entry = map.entry(peer).or_insert((0, std::time::Instant::now()));
+            *entry = (entry.0 + 1, std::time::Instant::now());
+        }
+    }
 }
 
 async fn accept<F, S, C>(listener: TcpListener, shutdown: F, serve: S) -> std::io::Result<()>
@@ -249,11 +285,9 @@ fn refuse_origin(
 enum Admission {
     /// The loopback listener: an `auth` request with the token of this start.
     Token(Arc<str>),
-    /// Remote access with a password: an `auth` request with the password
-    /// whose hash this is.
-    Password(Arc<str>),
-    /// Remote access without a password: every connection is served.
-    Open,
+    /// Remote access: an `auth` request with the password whose hash this
+    /// is, from the address (when known) whose wrong attempts are counted.
+    Password(Arc<str>, Arc<Attempts>, Option<std::net::IpAddr>),
 }
 
 /// Where a connection's requests are read from.
@@ -501,12 +535,11 @@ async fn authenticate(
     admission: &Admission,
 ) -> bool {
     let (field, refusal) = match admission {
-        Admission::Open => return false,
         Admission::Token(_) => (
             "token",
             "the first request must be auth with the token of this server's start",
         ),
-        Admission::Password(_) => (
+        Admission::Password(..) => (
             "password",
             "the first request must be auth with the password of remote access",
         ),
@@ -524,11 +557,26 @@ async fn authenticate(
             .and_then(Value::as_str),
         _ => None,
     };
+    if let (Some(_), Admission::Password(_, attempts, Some(peer))) = (given, admission) {
+        if let Some(wait) = attempts.wait(*peer) {
+            let error = ErrorInfo::new(
+                "too_many_attempts",
+                format!(
+                    "too many wrong passwords from this address; try again in {} seconds",
+                    wait.as_secs().max(1)
+                ),
+            );
+            let answer = serde_json::to_value(Response { id, body: ResponseBody::Error { error } })
+                .unwrap_or(Value::Null);
+            send(queue, stream_id, answer).await;
+            return true;
+        }
+    }
     let accepted = match (given, admission) {
-        (None, _) | (_, Admission::Open) => false,
+        (None, _) => false,
         (Some(given), Admission::Token(token)) => same_secret(given.as_bytes(), token.as_bytes()),
         (Some(given), _) if given.len() > inocode_core::remote_password::MAX_LEN => false,
-        (Some(given), Admission::Password(hash)) => {
+        (Some(given), Admission::Password(hash, ..)) => {
             // Slow on purpose: off the runtime's threads, and only a few at
             // once, so many connections guessing cannot take every core.
             static CHECKING: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
@@ -543,6 +591,9 @@ async fn authenticate(
             .unwrap_or(false)
         }
     };
+    if let (Some(_), Admission::Password(_, attempts, Some(peer))) = (given, admission) {
+        attempts.record(*peer, accepted);
+    }
     let body = if accepted {
         ResponseBody::Result {
             result: json!({ "authenticated": true }),
@@ -726,6 +777,10 @@ async fn dispatch(
         | "thread/settings"
         | "settings/get"
         | "settings/set"
+        | "app/update"
+        | "store/backup"
+        | "locale/translate"
+        | "locale/pullRequest"
         | "accounts/list"
         | "accounts/login/start"
         | "accounts/login/code"
@@ -1071,6 +1126,10 @@ async fn settings_request(
             "providers/update" => core.update_provider(&params).await,
             "providers/remove" => core.remove_provider(&params).await,
             "settings/get" => core.get_settings().await,
+            "app/update" => inocode_core::update::check().await,
+            "store/backup" => core.backup_store(&params).await,
+            "locale/translate" => core.translate_screen(&params).await,
+            "locale/pullRequest" => core.propose_screen_language(&params).await,
             "settings/set" => core.set_settings(&params).await,
             "models/visibility" => core.set_model_visibility(&params).await,
             "accounts/list" => core.accounts_list(&params).await,
