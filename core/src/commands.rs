@@ -686,6 +686,17 @@ pub const BUILTINS: &[Builtin] = &[
         None,
     ),
     builtin(
+        "extract",
+        "Draw the lessons, rules, ways that worked and the overview from this thread, imported \
+         from another harness, as candidates to review.",
+        &[form(
+            "Draw them with the thread's model, or with provider/model or model.",
+            &[optional("model", Text)],
+            AfterTurn,
+        )],
+        None,
+    ),
+    builtin(
         "roles",
         "The models of the helper roles, or change one.",
         &[form(
@@ -2807,6 +2818,13 @@ impl Core {
                     .set_thread_settings(thread, &json!({ "plan": sub == "on" }))
                     .await?;
                 json!({ "plan": settings["plan"], "applies": When::NextRequest })
+            }
+            ("extract", _) => {
+                let choice = crate::history_lessons::Choice {
+                    extract: true,
+                    model: value(0).map(str::to_string),
+                };
+                self.extract_imported(thread, &choice).await?
             }
             (name @ ("fast" | "daybreak"), sub) => {
                 match sub {

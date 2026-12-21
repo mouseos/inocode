@@ -325,8 +325,20 @@ fn first_request(id: u64, thread: i64, request: &Request) -> Value {
 
 async fn turn(connection: &mut Connection, thread: i64, request: &Request) -> io::Result<Ended> {
     const TURN: u64 = 2;
+    // The thread's events while `/extract` draws, to tell which part it reads.
+    const WATCH: u64 = 1_000_000;
     let first = first_request(TURN, thread, request);
     let method = first["method"].as_str().unwrap_or_default().to_string();
+    if request.prompt.trim().starts_with("/extract") {
+        connection
+            .1
+            .write_json(
+                WATCH,
+                &json!({"id": WATCH, "method": "thread/subscribe", "params": {"thread_id": thread}}),
+            )
+            .await
+            .map_err(io::Error::other)?;
+    }
     connection
         .1
         .write_json(TURN, &first)
@@ -341,6 +353,11 @@ async fn turn(connection: &mut Connection, thread: i64, request: &Request) -> io
     loop {
         let (from, event): (u64, Value) =
             connection.0.read_json().await.map_err(io::Error::other)?;
+        if from == WATCH && !request.json {
+            if let Some(line) = drawing_line(&event) {
+                eprintln!("{line}");
+            }
+        }
         if from != TURN {
             continue;
         }
@@ -436,6 +453,13 @@ async fn turn(connection: &mut Connection, thread: i64, request: &Request) -> io
     }
 }
 
+/// The line for an event that tells which part of an imported thread is being drawn from.
+fn drawing_line(event: &Value) -> Option<String> {
+    let result = &event["result"];
+    (event["event"] == "background" && result["kind"] == "extraction" && result["state"] == "running")
+        .then(|| format!("reading part {} of {}", result["part"], result["parts"]))
+}
+
 /// The line for one answer, as the GUI writes it under the answer: its output tokens and, when
 /// known, its speed.
 fn answer_stats(output: u64, per_second: Option<f64>) -> String {
@@ -527,6 +551,15 @@ mod tests {
             PathBuf::from(r"\\host\share\x")
         );
         assert_eq!(plain_path(PathBuf::from("/home/a")), PathBuf::from("/home/a"));
+    }
+
+    #[test]
+    fn the_part_being_drawn_from_is_told() {
+        let running = json!({"event": "background",
+            "result": {"kind": "extraction", "state": "running", "part": 2, "parts": 5}});
+        assert_eq!(drawing_line(&running).as_deref(), Some("reading part 2 of 5"));
+        let done = json!({"event": "background", "result": {"kind": "extraction", "state": "done"}});
+        assert_eq!(drawing_line(&done), None);
     }
 
     #[test]
