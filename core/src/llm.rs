@@ -956,8 +956,11 @@ impl Llm {
             match status {
                 401 => self.refused(account, credential).await,
                 // Reference `isAccountRefusal`: an Anthropic 403 is no
-                // verdict on the sign-in.
-                403 if !denial && self.config.auth != AuthKind::ClaudeOauth => {
+                // verdict on the sign-in. DeepAI answers a missing sign-in
+                // with 401 and an empty Theos balance with 403.
+                403 if !denial
+                    && !matches!(self.config.auth, AuthKind::ClaudeOauth | AuthKind::DeepAi) =>
+                {
                     self.mark_refused(account).await
                 }
                 _ => {}

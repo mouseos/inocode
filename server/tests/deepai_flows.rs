@@ -327,6 +327,29 @@ async fn refusals_are_reported_with_their_cause() {
 }
 
 #[tokio::test]
+async fn an_empty_balance_does_not_ask_for_a_new_sign_in() {
+    let mock = start_mock(|request: &MockRequest| match request.path.as_str() {
+        "/v1/models" => catalog(),
+        "/v1/theos" => theos(600),
+        _ => MockReply::status(
+            403,
+            r#"{"error":{"message":"You have no Theos","code":"insufficient_theos"}}"#,
+        ),
+    })
+    .await;
+    let path = signed_in_store("no-theos");
+    let llm = client_of(&mock, "glm-5.3-flash", path.clone());
+    let error = with_timeout(collect(&llm)).await.expect_err("fails");
+    assert!(error.message.contains("HTTP 403"), "{}", error.message);
+    let accounts = Store::load(path).expect("load the store").accounts("deepai");
+    assert_eq!(accounts.len(), 1);
+    assert!(
+        accounts.iter().all(|account| !account.info.needs_reauth),
+        "a 403 is no verdict on the DeepAI sign-in"
+    );
+}
+
+#[tokio::test]
 async fn models_lists_the_account_catalog() {
     let mock = start_mock(|request: &MockRequest| match request.path.as_str() {
         "/v1/models" => catalog(),
