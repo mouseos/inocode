@@ -154,6 +154,21 @@ impl Frames {
         })
     }
 
+    /// The same connection read without the poll interval, for a thread that only waits for
+    /// frames; reads of both share the socket, so only one of them may read.
+    fn blocking_reader(&mut self) -> Result<Frames, String> {
+        let stream = self.stream.try_clone().map_err(|e| e.to_string())?;
+        stream.set_read_timeout(None).map_err(|e| e.to_string())?;
+        Ok(Frames {
+            stream,
+            buf: std::mem::take(&mut self.buf),
+        })
+    }
+
+    fn close(&self) {
+        let _ = self.stream.shutdown(std::net::Shutdown::Both);
+    }
+
     pub(crate) fn send(&mut self, id: u64, value: &Value) -> Result<(), String> {
         let mut frame = vec![0, 0, 0, 0, 1, 0, 0, 0];
         frame.extend_from_slice(&id.to_be_bytes());
@@ -532,6 +547,15 @@ struct Session<'a, F: Fn(Event)> {
 enum End {
     Quit,
     Lost(String),
+}
+
+/// What the connection's thread waits for: a command of the screens, or frames read from the
+/// server by the connection numbered by the first field (frames of an earlier one are dropped).
+enum Input {
+    Command(Command),
+    Frames(u64, Result<Vec<Value>, String>),
+    /// The screens are gone.
+    Closed,
 }
 
 const LOGIN_POLL: Duration = Duration::from_secs(2);
@@ -1934,40 +1958,86 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
         }
     }
 
-    fn run(&mut self, rx: &Receiver<Command>) -> End {
+    /// Serves the connection numbered `connection`: a thread reads its frames into `inputs`,
+    /// so this one sleeps until a frame or a command comes, or a sign-in is due to be asked.
+    fn run(&mut self, inputs: &mpsc::Sender<Input>, rx: &Receiver<Input>, connection: u64) -> End {
         if let Err(e) = self.start() {
             return End::Lost(e);
         }
-        loop {
-            loop {
-                match rx.try_recv() {
-                    Ok(cmd) => match self.command(cmd) {
-                        Ok(Some(end)) => return end,
-                        Ok(None) => {}
-                        Err(e) => return End::Lost(e),
-                    },
-                    Err(mpsc::TryRecvError::Empty) => break,
-                    Err(mpsc::TryRecvError::Disconnected) => return End::Quit,
-                }
+        let mut reader = match self.frames.blocking_reader() {
+            Ok(reader) => reader,
+            Err(e) => return End::Lost(e),
+        };
+        let to = inputs.clone();
+        std::thread::spawn(move || loop {
+            let read = reader.poll();
+            let failed = read.is_err();
+            if to.send(Input::Frames(connection, read)).is_err() || failed {
+                break;
             }
+        });
+        let end = self.serve(rx, connection);
+        self.frames.close();
+        end
+    }
+
+    fn serve(&mut self, rx: &Receiver<Input>, connection: u64) -> End {
+        loop {
             if let Err(e) = self.poll_logins() {
                 return End::Lost(e);
             }
-            match self.frames.poll() {
-                Ok(values) => {
+            let next = self.logins.iter().map(|(_, _, at)| *at).min();
+            let input = match next {
+                Some(at) => match rx.recv_timeout(at.saturating_duration_since(Instant::now())) {
+                    Ok(input) => input,
+                    Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                    Err(mpsc::RecvTimeoutError::Disconnected) => return End::Quit,
+                },
+                None => match rx.recv() {
+                    Ok(input) => input,
+                    Err(_) => return End::Quit,
+                },
+            };
+            match input {
+                Input::Closed => return End::Quit,
+                Input::Command(cmd) => match self.command(cmd) {
+                    Ok(Some(end)) => return end,
+                    Ok(None) => {}
+                    Err(e) => return End::Lost(e),
+                },
+                Input::Frames(from, _) if from != connection => {}
+                Input::Frames(_, Err(e)) => return End::Lost(e),
+                Input::Frames(_, Ok(values)) => {
                     for v in values {
                         if let Err(e) = self.handle(v) {
                             return End::Lost(e);
                         }
                     }
                 }
-                Err(e) => return End::Lost(e),
             }
         }
     }
 }
 
-pub(super) fn supervise(rx: Receiver<Command>, on_event: impl Fn(Event)) {
+/// The server this client started has ended.
+fn own_ended(child: &mut Option<Child>) -> bool {
+    child
+        .as_mut()
+        .is_some_and(|c| c.try_wait().ok().flatten().is_some())
+}
+
+pub(super) fn supervise(commands: Receiver<Command>, on_event: impl Fn(Event)) {
+    let (inputs, rx) = mpsc::channel();
+    let forward = inputs.clone();
+    std::thread::spawn(move || {
+        for cmd in commands {
+            if forward.send(Input::Command(cmd)).is_err() {
+                return;
+            }
+        }
+        let _ = forward.send(Input::Closed);
+    });
+    let mut connection: u64 = 0;
     let mut active: Option<i64> = None;
     let mut cwd: Option<String> = None;
     let mut settings = Settings::default();
@@ -1984,16 +2054,25 @@ pub(super) fn supervise(rx: Receiver<Command>, on_event: impl Fn(Event)) {
             Level::Info,
         ));
         let port = port();
-        let frames = Frames::connect(port).or_else(|first| {
-            if child
-                .as_mut()
-                .is_some_and(|c| c.try_wait().ok().flatten().is_none())
-            {
-                return Err(first);
-            }
-            child = Some(start_server()?);
-            Frames::connect(port)
-        });
+        // Windows takes about 2 s to refuse a connection to a closed port, so a server known
+        // to have ended is started without trying it first.
+        let frames = if own_ended(&mut child) {
+            start_server().and_then(|started| {
+                child = Some(started);
+                Frames::connect(port)
+            })
+        } else {
+            Frames::connect(port).or_else(|first| {
+                if child
+                    .as_mut()
+                    .is_some_and(|c| c.try_wait().ok().flatten().is_none())
+                {
+                    return Err(first);
+                }
+                child = Some(start_server()?);
+                Frames::connect(port)
+            })
+        };
         let end = match frames {
             Ok(frames) => {
                 let mut session = Session {
@@ -2020,7 +2099,8 @@ pub(super) fn supervise(rx: Receiver<Command>, on_event: impl Fn(Event)) {
                     asked: HashMap::new(),
                     logins: Vec::new(),
                 };
-                let end = session.run(&rx);
+                connection += 1;
+                let end = session.run(&inputs, &rx, connection);
                 if session.live {
                     on_event(Event::TurnDone { interrupted: true });
                 }
@@ -2041,20 +2121,29 @@ pub(super) fn supervise(rx: Receiver<Command>, on_event: impl Fn(Event)) {
                 let deadline = Instant::now() + delay;
                 let mut quit = false;
                 while Instant::now() < deadline {
+                    // A server this client started that has ended is started again at once the
+                    // first time; one that keeps ending waits as any lost connection does.
+                    if attempt == 1 && own_ended(&mut child) {
+                        break;
+                    }
                     match rx.recv_timeout(Duration::from_millis(100)) {
-                        Ok(Command::Quit) | Err(mpsc::RecvTimeoutError::Disconnected) => {
+                        Ok(Input::Command(Command::Quit))
+                        | Ok(Input::Closed)
+                        | Err(mpsc::RecvTimeoutError::Disconnected) => {
                             quit = true;
                             break;
                         }
-                        Ok(Command::Reconnect) | Ok(Command::SwitchTransport) => break,
-                        Ok(Command::Prompt(_)) | Ok(Command::PromptWith(..)) => {
+                        Ok(Input::Command(Command::Reconnect))
+                        | Ok(Input::Command(Command::SwitchTransport)) => break,
+                        Ok(Input::Command(Command::Prompt(_)))
+                        | Ok(Input::Command(Command::PromptWith(..))) => {
                             on_event(Event::Error("未接続のため送信できません".into()))
                         }
-                        Ok(Command::Rpc {
+                        Ok(Input::Command(Command::Rpc {
                             tag,
                             method,
                             params,
-                        }) => {
+                        })) => {
                             if !mock_rpc(&on_event, &tag, &method, &params) {
                                 on_event(Event::Rpc {
                                     tag,

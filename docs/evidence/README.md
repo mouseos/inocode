@@ -24,6 +24,7 @@
 | 記録 | 対象 | 根拠の状態 | 主なコード |
 |---|---|---|---|
 | [tcp-frame-protocol.md](tcp-frame-protocol.md) | TCP フレームプロトコル（JSON＋生バイナリ、16 バイトヘッダー） | UNSUPPORTED_APPROVED | `src/` |
+| [gui-connection.md](gui-connection.md) | GUI とサーバーの接続（受信を待つスレッド、落ちたサーバーの起動し直し、実測） | UNSUPPORTED_APPROVED | `gui/src/client/ino.rs` |
 | [server-core-requests.md](server-core-requests.md) | Server と Core の分割、要求処理 | UNSUPPORTED_APPROVED | `server/src/lib.rs`、`core/src/lib.rs` |
 | [llm-streaming.md](llm-streaming.md) | OpenAI 互換 API 接続と逐次配送 | UNSUPPORTED_APPROVED | `core/src/llm.rs`、`core/src/sse.rs` |
 | [anthropic-messages.md](anthropic-messages.md) | Anthropic Messages 互換接続 | UNSUPPORTED_APPROVED | `core/src/llm.rs` |
