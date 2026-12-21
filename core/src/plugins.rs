@@ -184,13 +184,17 @@ pub(crate) async fn install_by_person(store: &Store, plugin: &str) -> Result<Str
     Ok(answer)
 }
 
-/// What the person is shown before installing `plugin` from a screen; the
-/// plugin is kept so that what they approve is what is installed.
-pub(crate) async fn preview_for_person(store: &Store, plugin: &str) -> Result<String, String> {
+/// What the person is shown before installing `plugin` from a screen, and
+/// whether they must approve it first (an inocode plugin); the plugin is
+/// kept so that what they approve is what is installed.
+pub(crate) async fn preview_for_person(
+    store: &Store,
+    plugin: &str,
+) -> Result<(String, Vec<Value>, bool), String> {
     let arguments = json!({ "plugin": plugin }).to_string();
     preview_in(&folder(store), &catalogs(&folder(store)), &arguments)
         .await
-        .map(|shown| format!("{plugin}{shown}"))
+        .map(|(items, approve)| (format!("{plugin}{}", describe(&items)), items, approve))
 }
 
 /// One plugin a catalog lists.
@@ -439,12 +443,17 @@ fn preview_at(root: &Path, entry: &Entry) -> PathBuf {
 /// variables of the environment they ask for. The plugin is fetched for
 /// this and kept, so that the approved files are the ones installed.
 pub(crate) async fn preview(store: &Store, arguments: &str) -> String {
-    preview_in(&folder(store), &catalogs(&folder(store)), arguments)
-        .await
-        .unwrap_or_else(|error| format!(". Its contents could not be shown: {error}"))
+    match preview_in(&folder(store), &catalogs(&folder(store)), arguments).await {
+        Ok((items, _)) => describe(&items),
+        Err(error) => format!(". Its contents could not be shown: {error}"),
+    }
 }
 
-async fn preview_in(root: &Path, catalogs: &[Catalog], arguments: &str) -> Result<String, String> {
+async fn preview_in(
+    root: &Path,
+    catalogs: &[Catalog],
+    arguments: &str,
+) -> Result<(Vec<Value>, bool), String> {
     #[derive(Deserialize)]
     struct Arguments {
         plugin: String,
@@ -471,39 +480,40 @@ async fn preview_in(root: &Path, catalogs: &[Catalog], arguments: &str) -> Resul
         let _ = std::fs::remove_dir_all(&plugin.root);
         return Err(format!("it cannot be installed: {error}"));
     }
-    Ok(describe(&plugin))
+    Ok((brings(&plugin), plugin.inocode().is_some()))
 }
 
-/// The servers of `plugin` as the person reads them before approving.
-fn describe(plugin: &Installed) -> String {
-    let mut lines = Vec::new();
+/// What `plugin` brings, as the person reads it before approving: one item
+/// for each server and for each thing its manifest asks for
+/// (docs/plugin-spec.md, section 6.1). Screens show the items in their own
+/// words; the model reads them as `describe` puts them.
+fn brings(plugin: &Installed) -> Vec<Value> {
+    let mut items = Vec::new();
     for (name, settings) in plugin.listed() {
         let text = |key: &str| settings.get(key).and_then(Value::as_str);
-        let mut line = match (text("command"), text("url")) {
+        let mut item = match (text("command"), text("url")) {
             (Some(command), _) => {
-                let args: Vec<&str> = settings
+                let args = settings
                     .get("args")
                     .and_then(Value::as_array)
                     .into_iter()
                     .flatten()
-                    .filter_map(Value::as_str)
-                    .collect();
-                format!(
-                    "MCP server {name} runs `{}` outside the sandbox",
-                    std::iter::once(command)
-                        .chain(args)
-                        .collect::<Vec<_>>()
-                        .join(" ")
-                )
+                    .filter_map(Value::as_str);
+                let line = std::iter::once(command)
+                    .chain(args)
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                json!({"kind": "server", "name": name, "command": line})
             }
-            (None, Some(url)) => format!(
-                "MCP server {name} connects to {}",
-                reqwest::Url::parse(url)
+            (None, Some(url)) => json!({
+                "kind": "server",
+                "name": name,
+                "host": reqwest::Url::parse(url)
                     .ok()
                     .and_then(|url| url.host_str().map(str::to_string))
-                    .unwrap_or_else(|| url.to_string())
-            ),
-            (None, None) => format!("MCP server {name} names neither a command nor an address"),
+                    .unwrap_or_else(|| url.to_string()),
+            }),
+            (None, None) => json!({"kind": "server", "name": name}),
         };
         let mut variables = Vec::new();
         variables_in(&settings, &mut variables);
@@ -515,33 +525,26 @@ fn describe(plugin: &Installed) -> String {
         variables.sort();
         variables.dedup();
         if !variables.is_empty() {
-            line.push_str(&format!(
-                " and asks for the variables {} (filled only when listed in pluginVariables of mcp.json)",
-                variables.join(", ")
-            ));
+            item["variables"] = json!(variables);
         }
-        lines.push(line);
+        items.push(item);
     }
     let unused: Vec<&str> = ["agents", "hooks"]
         .into_iter()
         .filter(|part| plugin.root.join(part).exists())
         .collect();
     if !unused.is_empty() {
-        lines.push(format!("not used here: {}", unused.join(", ")));
+        items.push(json!({"kind": "unused", "parts": unused}));
     }
     if let Some(manifest) = plugin.inocode() {
-        lines.extend(describe_inocode(plugin, manifest));
+        items.extend(brings_inocode(plugin, manifest));
     }
-    match lines.is_empty() {
-        true => ". It has no MCP servers".to_string(),
-        false => format!(". It brings: {}", lines.join("; ")),
-    }
+    items
 }
 
-/// What an inocode plugin's manifest asks for, as the person reads it
-/// before approving (docs/plugin-spec.md, section 6.1).
-fn describe_inocode(plugin: &Installed, manifest: &Value) -> Vec<String> {
-    let mut lines = Vec::new();
+/// What an inocode plugin's manifest asks for.
+fn brings_inocode(plugin: &Installed, manifest: &Value) -> Vec<Value> {
+    let mut items = Vec::new();
     let names = |key: &str, field: &str| -> Vec<String> {
         manifest
             .get(key)
@@ -552,25 +555,12 @@ fn describe_inocode(plugin: &Installed, manifest: &Value) -> Vec<String> {
             .collect()
     };
     if let Some(version) = manifest.get("version").and_then(Value::as_str) {
-        lines.push(format!("version {version}"));
+        items.push(json!({"kind": "version", "version": version}));
     }
     let permissions = manifest.get("permissions").unwrap_or(&Value::Null);
-    for (key, warning) in [
-        (
-            "browser",
-            "PERMISSION browser: it drives a browser and reads the pages",
-        ),
-        (
-            "provider",
-            "PERMISSION provider: it gets whole conversations and API keys",
-        ),
-        (
-            "background",
-            "PERMISSION background: it runs work that keeps going",
-        ),
-    ] {
+    for key in ["browser", "provider", "background"] {
         if permissions.get(key) == Some(&Value::Bool(true)) {
-            lines.push(warning.to_string());
+            items.push(json!({"kind": "permission", "permission": key}));
         }
     }
     let events: Vec<&str> = permissions
@@ -581,61 +571,130 @@ fn describe_inocode(plugin: &Installed, manifest: &Value) -> Vec<String> {
         .filter_map(Value::as_str)
         .collect();
     if !events.is_empty() {
-        lines.push(format!(
-            "PERMISSION hooks: it can stop or comment on {}",
-            events.join(", ")
-        ));
+        items.push(json!({"kind": "hooks", "events": events}));
     }
     for key in ["network", "files", "process"] {
         if let Some(value) = permissions.get(key) {
-            lines.push(format!("declares {key} {value}"));
+            items.push(json!({"kind": "declares", "what": key, "value": value}));
         }
     }
-    lines.push(
-        "what it declares for network, files and programs is not enforced: its programs can \
-         do what the person can"
-            .to_string(),
-    );
-    for (label, key, field) in [
-        ("views", "views", "id"),
-        ("commands", "commands", "id"),
-        ("key bindings", "keybindings", "key"),
-        ("background work", "background", "id"),
+    items.push(json!({"kind": "not_enforced"}));
+    for (key, field) in [
+        ("views", "id"),
+        ("commands", "id"),
+        ("keybindings", "key"),
+        ("background", "id"),
     ] {
         let found = names(key, field);
         if !found.is_empty() {
-            lines.push(format!("{label}: {}", found.join(", ")));
+            items.push(json!({"kind": "parts", "what": key, "names": found}));
         }
     }
     if let Some(binaries) = manifest
         .get("binaries")
         .and_then(|binaries| binaries.get(crate::plugin_host::platform()))
     {
-        lines.push(format!(
-            "programs from {} (sha256 {})",
-            binaries.get("url").and_then(Value::as_str).unwrap_or(""),
-            binaries.get("sha256").and_then(Value::as_str).unwrap_or("")
-        ));
+        items.push(json!({
+            "kind": "programs",
+            "url": binaries.get("url").and_then(Value::as_str).unwrap_or(""),
+            "sha256": binaries.get("sha256").and_then(Value::as_str).unwrap_or(""),
+        }));
     }
     let runnable = crate::plugin_host::runnable_in_skills(plugin);
     if !runnable.is_empty() {
-        lines.push(format!(
-            "its skills hold files that can run: {}",
-            runnable.join(", ")
-        ));
+        items.push(json!({"kind": "runnable", "files": runnable}));
     }
     if let Some(installed) = &plugin.installed {
         if installed.join(INOCODE_MANIFEST).exists() {
             let changed = crate::plugin_host::changes(&self::manifest(installed), manifest);
             if !changed.is_empty() {
-                lines.push(format!(
-                    "changed since the installed version: {}",
-                    changed.join(", ")
-                ));
+                items.push(json!({"kind": "changed", "parts": changed}));
             }
         }
     }
-    lines
+    items
+}
+
+/// The items of `brings` as the model reads them.
+fn describe(items: &[Value]) -> String {
+    let joined = |item: &Value, key: &str| -> String {
+        item.get(key)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let lines: Vec<String> = items
+        .iter()
+        .map(|item| {
+            let text = |key: &str| item.get(key).and_then(Value::as_str).unwrap_or("");
+            let name = text("name");
+            match text("kind") {
+                "server" => {
+                    let mut line = match (item.get("command"), item.get("host")) {
+                        (Some(_), _) => {
+                            format!("MCP server {name} runs `{}` outside the sandbox", text("command"))
+                        }
+                        (None, Some(_)) => format!("MCP server {name} connects to {}", text("host")),
+                        (None, None) => {
+                            format!("MCP server {name} names neither a command nor an address")
+                        }
+                    };
+                    if item.get("variables").is_some() {
+                        line.push_str(&format!(
+                            " and asks for the variables {} (filled only when listed in pluginVariables of mcp.json)",
+                            joined(item, "variables")
+                        ));
+                    }
+                    line
+                }
+                "unused" => format!("not used here: {}", joined(item, "parts")),
+                "version" => format!("version {}", text("version")),
+                "permission" => match text("permission") {
+                    "browser" => "PERMISSION browser: it drives a browser and reads the pages",
+                    "provider" => "PERMISSION provider: it gets whole conversations and API keys",
+                    _ => "PERMISSION background: it runs work that keeps going",
+                }
+                .to_string(),
+                "hooks" => format!(
+                    "PERMISSION hooks: it can stop or comment on {}",
+                    joined(item, "events")
+                ),
+                "declares" => format!(
+                    "declares {} {}",
+                    text("what"),
+                    item.get("value").unwrap_or(&Value::Null)
+                ),
+                "not_enforced" => "what it declares for network, files and programs is not \
+                                   enforced: its programs can do what the person can"
+                    .to_string(),
+                "parts" => format!(
+                    "{}: {}",
+                    match text("what") {
+                        "keybindings" => "key bindings",
+                        "background" => "background work",
+                        what => what,
+                    },
+                    joined(item, "names")
+                ),
+                "programs" => format!("programs from {} (sha256 {})", text("url"), text("sha256")),
+                "runnable" => format!(
+                    "its skills hold files that can run: {}",
+                    joined(item, "files")
+                ),
+                _ => format!(
+                    "changed since the installed version: {}",
+                    joined(item, "parts")
+                ),
+            }
+        })
+        .collect();
+    match lines.is_empty() {
+        true => ". It has no MCP servers".to_string(),
+        false => format!(". It brings: {}", lines.join("; ")),
+    }
 }
 
 /// The names of the `${NAME}`s in `value`.
@@ -2187,9 +2246,12 @@ mod tests {
             .await
             .is_err());
 
-        let shown = preview_in(&root, &catalogs, r#"{"plugin": "notes@test-catalog"}"#)
-            .await
-            .expect("preview");
+        let shown = describe(
+            &preview_in(&root, &catalogs, r#"{"plugin": "notes@test-catalog"}"#)
+                .await
+                .expect("preview")
+                .0,
+        );
         assert!(
             shown.contains("MCP server store runs `${CLAUDE_PLUGIN_ROOT}/server --root ${CLAUDE_PLUGIN_ROOT}` outside the sandbox")
                 && shown.contains("asks for the variables NOTES_TOKEN"),
@@ -2464,7 +2526,14 @@ mod tests {
         let wrong = preview_in(&root, &catalogs, r#"{"plugin": "wrong@test-catalog"}"#).await;
         assert!(wrong.expect_err("wrong archive").contains("SHA-256"));
 
-        let shown = preview_in(&root, &catalogs, board).await.expect("preview");
+        let (items, approve) = preview_in(&root, &catalogs, board).await.expect("preview");
+        assert!(
+            approve,
+            "an inocode plugin is approved before it is installed"
+        );
+        assert!(items.contains(&json!({"kind": "hooks", "events": ["PreToolUse"]})));
+        assert!(items.contains(&json!({"kind": "parts", "what": "views", "names": ["results"]})));
+        let shown = describe(&items);
         for part in [
             "PERMISSION hooks: it can stop or comment on PreToolUse",
             "views: results",

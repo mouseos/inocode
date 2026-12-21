@@ -360,7 +360,7 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
             None => missing("ファイル"),
         },
         "plugin/list" => Send("plugin/list", json!({}), Conv::Raw),
-        "plugin/install" => {
+        "plugin/install" | "plugin/preview" => {
             let name = text(params, "pluginName").unwrap_or_default();
             let catalog = text(params, "remoteMarketplaceName")
                 .or_else(|| text(params, "marketplaceName"))
@@ -372,11 +372,18 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
                     })
                 });
             match catalog {
-                Some(c) if !name.is_empty() => Send(
-                    "plugins/install",
-                    json!({ "plugin": format!("{name}@{c}") }),
-                    Conv::Done,
-                ),
+                Some(c) if !name.is_empty() => match method {
+                    "plugin/preview" => Send(
+                        "plugins/preview",
+                        json!({ "plugin": format!("{name}@{c}") }),
+                        Conv::Raw,
+                    ),
+                    _ => Send(
+                        "plugins/install",
+                        json!({ "plugin": format!("{name}@{c}") }),
+                        Conv::Done,
+                    ),
+                },
                 _ => missing("プラグイン"),
             }
         }

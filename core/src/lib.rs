@@ -2820,10 +2820,10 @@ impl Core {
     /// Fetches `name@catalog` and tells what it brings and asks for, before
     /// the person installs it.
     pub async fn preview_plugin(&self, plugin: &str) -> Result<Value, ErrorInfo> {
-        let text = plugins::preview_for_person(self.store()?, plugin)
+        let (text, items, approve) = plugins::preview_for_person(self.store()?, plugin)
             .await
             .map_err(|error| ErrorInfo::new("plugins", error))?;
-        Ok(json!({ "plugin": plugin, "text": text }))
+        Ok(json!({ "plugin": plugin, "text": text, "items": items, "approve": approve }))
     }
 
     /// Deletes an installed plugin; its data folder and settings go with

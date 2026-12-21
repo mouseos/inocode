@@ -1,8 +1,11 @@
 //! 設定の「プラグイン」: マーケットプレースごとのプラグインの一覧、インストール、アンインストール、
 //! 有効・無効、マーケットプレースの追加・削除・更新。構造と文言は Codex Desktop の設定(plugins.card.*)に合わせる。
 //!
-//! plugin/list、plugin/install、plugin/uninstall、marketplace/add|remove|upgrade、
+//! plugin/list、plugin/preview、plugin/install、plugin/uninstall、marketplace/add|remove|upgrade、
 //! config/value/write(plugins."<id>".enabled)。
+//!
+//! インストールは、まず plugins/preview で取ってきて、承認の要るもの(inocode のプラグイン)は
+//! 中身を日本語の行で見せ、「承認してインストール」で入れる(docs/plugin-spec.md の Q10)。
 
 use crate::settings_page::{refresh_plugins, row, rpc};
 use crate::state::STATE;
@@ -25,6 +28,8 @@ struct Data {
     marketplaces: Vec<String>,
     source: String,
     busy: Vec<String>,
+    /// 承認を待つプラグインの id と、plugins/preview の items。
+    asking: Option<(String, Vec<Value>)>,
 }
 
 thread_local! {
@@ -56,6 +61,7 @@ pub fn rows(v: &Value) -> Vec<SRow> {
     let mut items: Vec<Item> = Vec::new();
     let mut marketplaces: Vec<String> = Vec::new();
     let busy = D.with(|d| d.borrow().busy.clone());
+    let asking = D.with(|d| d.borrow().asking.clone());
     let list = v
         .get("marketplaces")
         .and_then(Value::as_array)
@@ -129,6 +135,21 @@ pub fn rows(v: &Value) -> Vec<SRow> {
                     "インストール"
                 };
                 out.push(row(&format!("plginst:{idx}"), shown, desc, label, 2, false));
+                if let Some((_, items)) = asking.as_ref().filter(|(asked, _)| asked == id) {
+                    out.push(row("", "入れる前に確かめてください", "", "", 0, false));
+                    for (title, detail) in items.iter().map(shown_item) {
+                        out.push(row("", &title, &detail, "", 0, false));
+                    }
+                    out.push(row(
+                        &format!("plgok:{idx}"),
+                        "",
+                        "",
+                        "承認してインストール",
+                        2,
+                        false,
+                    ));
+                    out.push(row(&format!("plgno:{idx}"), "", "", "やめる", 2, false));
+                }
             }
         }
     }
@@ -187,6 +208,131 @@ fn op(tag: &str, method: &str, params: Value) {
     rpc(tag, method, params);
 }
 
+fn names(item: &Value, key: &str) -> String {
+    item.get(key)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(|name| if name == "*" { "すべて" } else { name })
+        .collect::<Vec<_>>()
+        .join("、")
+}
+
+/// 宣言された通信先・ファイル・プログラムを読める形に。知らない形は JSON のまま。
+fn declared(what: &str, value: &Value) -> String {
+    match what {
+        "network" if value.get("hosts").is_some() => names(value, "hosts"),
+        "files" => ["read", "write"]
+            .into_iter()
+            .filter(|key| value.get(key).is_some())
+            .map(|key| {
+                let label = if key == "read" { "読む" } else { "書く" };
+                format!("{label}:{}", names(value, key))
+            })
+            .collect::<Vec<_>>()
+            .join(" / "),
+        "process" if value.get("exec").is_some() => value["exec"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|exec| {
+                std::iter::once(exec.get("command").and_then(Value::as_str).unwrap_or(""))
+                    .chain(
+                        exec.get("args")
+                            .and_then(Value::as_array)
+                            .into_iter()
+                            .flatten()
+                            .filter_map(Value::as_str),
+                    )
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .collect::<Vec<_>>()
+            .join("、"),
+        _ => value.to_string(),
+    }
+}
+
+/// plugins/preview の items の 1 つを、見出しと中身の行に。
+fn shown_item(item: &Value) -> (String, String) {
+    let text = |key: &str| item.get(key).and_then(Value::as_str).unwrap_or("");
+    let pair = |title: &str, detail: String| (title.to_string(), detail);
+    match text("kind") {
+        "server" => {
+            let mut shown = match (item.get("command"), item.get("host")) {
+                (Some(_), _) => pair(
+                    "動かすプログラム(サンドボックスの外)",
+                    text("command").to_string(),
+                ),
+                (None, Some(_)) => pair("つなぐ先", text("host").to_string()),
+                (None, None) => pair(
+                    "MCP サーバー",
+                    format!("{}:命令もつなぐ先も書いていない", text("name")),
+                ),
+            };
+            if item.get("variables").is_some() {
+                shown.1.push_str(&format!(
+                    "\n使う環境変数:{}(mcp.json の pluginVariables に書いたときだけ渡す)",
+                    names(item, "variables")
+                ));
+            }
+            shown
+        }
+        "unused" => pair("ここでは使わない部分", names(item, "parts")),
+        "version" => pair("バージョン", text("version").to_string()),
+        "permission" => pair(
+            match text("permission") {
+                "browser" => "権限:ブラウザーを操り、ページを読む",
+                "provider" => "権限:会話の全部と API キーを受け取る",
+                _ => "権限:続けて動く仕事を走らせる",
+            },
+            String::new(),
+        ),
+        "hooks" => pair(
+            "権限:次の時点で止めたり口を出したりできる",
+            names(item, "events"),
+        ),
+        "declares" => pair(
+            match text("what") {
+                "network" => "通信先",
+                "files" => "ファイル",
+                _ => "起動するプログラム",
+            },
+            declared(text("what"), item.get("value").unwrap_or(&Value::Null)),
+        ),
+        "not_enforced" => pair(
+            "※ 通信・ファイル・プログラムの宣言は強制されません",
+            "このプラグインのプログラムは、あなたと同じことができます".to_string(),
+        ),
+        "parts" => pair(
+            match text("what") {
+                "views" => "画面",
+                "commands" => "コマンド",
+                "keybindings" => "キー割り当て",
+                _ => "続けて動く仕事",
+            },
+            names(item, "names"),
+        ),
+        "programs" => pair(
+            "取ってくるプログラム",
+            format!("{}\nSHA-256 {}", text("url"), text("sha256")),
+        ),
+        "runnable" => pair("スキルの中の実行できるファイル", names(item, "files")),
+        _ => pair("入っている版から変わったところ", names(item, "parts")),
+    }
+}
+
+/// インストールの引数。plugin/preview も同じ。
+fn install_params(it: &Item) -> Value {
+    let mut params = json!({ "pluginName": it.name });
+    match &it.path {
+        Some(p) => params["marketplacePath"] = json!(p),
+        None => params["remoteMarketplaceName"] = json!(it.marketplace),
+    }
+    params
+}
+
 /// ボタンの行。使ったら true。
 pub fn action(app: &AppWindow, id: &str) -> bool {
     let item = |s: &str| {
@@ -196,13 +342,28 @@ pub fn action(app: &AppWindow, id: &str) -> bool {
     };
     if let Some(i) = id.strip_prefix("plginst:") {
         let Some(it) = item(i) else { return true };
-        D.with(|d| d.borrow_mut().busy.push(it.id.clone()));
-        let mut params = json!({ "pluginName": it.name });
-        match &it.path {
-            Some(p) => params["marketplacePath"] = json!(p),
-            None => params["remoteMarketplaceName"] = json!(it.marketplace),
-        }
-        op("spage.plg.install", "plugin/install", params);
+        D.with(|d| {
+            let mut d = d.borrow_mut();
+            d.asking = None;
+            d.busy.push(it.id.clone());
+        });
+        op("spage.plg.preview", "plugin/preview", install_params(&it));
+        refresh_plugins(app);
+        return true;
+    }
+    if let Some(i) = id.strip_prefix("plgok:") {
+        let Some(it) = item(i) else { return true };
+        D.with(|d| {
+            let mut d = d.borrow_mut();
+            d.asking = None;
+            d.busy.push(it.id.clone());
+        });
+        op("spage.plg.install", "plugin/install", install_params(&it));
+        refresh_plugins(app);
+        return true;
+    }
+    if id.starts_with("plgno:") {
+        D.with(|d| d.borrow_mut().asking = None);
         refresh_plugins(app);
         return true;
     }
@@ -288,6 +449,51 @@ pub fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>) -> boo
     let fail =
         |what: &str, e: &str| status(app, &format!("{what}: {}", crate::errmsg::short(e)), 2);
     match tag {
+        "spage.plg.preview" => {
+            let id = result
+                .as_ref()
+                .ok()
+                .and_then(|v| v.get("plugin"))
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            let approve = result
+                .as_ref()
+                .ok()
+                .and_then(|v| v.get("approve"))
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let installing = D.with(|d| {
+                let mut d = d.borrow_mut();
+                let it = id
+                    .as_ref()
+                    .and_then(|id| d.items.iter().find(|it| &it.id == id).cloned());
+                match (result, it) {
+                    (Ok(v), Some(it)) if approve => {
+                        d.busy.retain(|b| b != &it.id);
+                        let items = v
+                            .get("items")
+                            .and_then(Value::as_array)
+                            .cloned()
+                            .unwrap_or_default();
+                        d.asking = Some((it.id, items));
+                        None
+                    }
+                    // 承認の要らないものは、見せたものをそのまま入れる
+                    (Ok(_), Some(it)) => Some(it),
+                    _ => {
+                        d.busy.clear();
+                        None
+                    }
+                }
+            });
+            match (result, installing) {
+                (Err(e), _) => fail("プラグインを取ってこられませんでした", e),
+                (Ok(_), Some(it)) => op("spage.plg.install", "plugin/install", install_params(&it)),
+                _ => {}
+            }
+            refresh_plugins(app);
+            true
+        }
         "spage.plg.install" | "spage.plg.uninstall" => {
             D.with(|d| d.borrow_mut().busy.clear());
             match result {

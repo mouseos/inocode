@@ -43,7 +43,7 @@
 
 ### 要求（どれも流し続けない普通の要求）
 
-- `plugins/preview {plugin}` → `{plugin, text}`：取って見せる。見せた中身はそのまま `plugins/install` で入る。
+- `plugins/preview {plugin}` → `{plugin, text, items, approve}`：取って見せる。`approve` は、入れる前に人の承認が要るか（inocode のプラグインなら true。そうでなければ画面はそのまま `plugins/install` を呼んでよい）。見せた中身はそのまま `plugins/install` で入る。`text` はモデル向けの英語の文、`items` は同じ中身の一覧（`kind` が server・unused・version・permission・hooks・declares・not_enforced・parts・programs・runnable・changed）で、画面はこれを自分の言葉で見せる。
 - `plugins/install {plugin}`：上の Q10。
 - `plugins/remove {plugin, data?, secrets?}` → `{removed, data, secrets}`。先にプラグインを無効にしてサーバーを止め、Windows で動いている実行ファイルが消せない間は、10 秒まで消し直す。
 - `plugins/approve {plugin}`：変わった道具を承認し直す。
