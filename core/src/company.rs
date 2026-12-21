@@ -1149,7 +1149,7 @@ async fn run_delegated(lead: &Lead<'_>, call_id: &str, arguments: &str) -> Deleg
         tools: member.tools.clone(),
         title: None,
         refused: Vec::new(),
-        stay_after: crate::settings::DEFAULT_STAY_AFTER,
+        stay_after: None,
         tuning: lead.tuning,
         file_history: None,
     };

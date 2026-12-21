@@ -845,6 +845,9 @@ msgstr "This reset has already been used"
 msgid "この会話のモデルは変わりません"
 msgstr "The model for this conversation will not change"
 
+msgid "この会話は今後 {} が答えます"
+msgstr "{} will answer this conversation from now on"
+
 msgid "この依頼の間"
 msgstr "During this request"
 
@@ -3574,9 +3577,6 @@ msgstr "Auto-approval review: timed out"
 
 msgid "自動承認レビューが拒否した操作を承認する"
 msgstr "Approve operations rejected by auto-approval review"
-
-msgid "自動承認レビューが操作をブロックしました（/approve で許可できます）"
-msgstr "Auto-approval review blocked the operation (you can allow it with /approve)"
 
 msgid "自己申告"
 msgstr "Self-reported"

@@ -53,7 +53,7 @@ the person asked for replies in a language, name it. Say plainly which steps are
 plan; they are kept separately. Answer with the summary only.";
 
 /// The seq up to which a compaction message replaced the history.
-fn replaced_up_to(message: &Message) -> Option<i64> {
+pub(crate) fn replaced_up_to(message: &Message) -> Option<i64> {
     match &message.body {
         Body::User {
             from: Speaker::Harness(kind),

@@ -845,6 +845,9 @@ msgstr "Đặt lại này đã được dùng"
 msgid "この会話のモデルは変わりません"
 msgstr "Mô hình của cuộc trò chuyện này sẽ không thay đổi"
 
+msgid "この会話は今後 {} が答えます"
+msgstr "Từ giờ {} sẽ trả lời cuộc trò chuyện này"
+
 msgid "この依頼の間"
 msgstr "Trong suốt yêu cầu này"
 
@@ -3574,9 +3577,6 @@ msgstr "Đánh giá tự động phê duyệt: đã hết thời gian"
 
 msgid "自動承認レビューが拒否した操作を承認する"
 msgstr "Phê duyệt thao tác mà đánh giá tự động phê duyệt đã từ chối"
-
-msgid "自動承認レビューが操作をブロックしました（/approve で許可できます）"
-msgstr "Đánh giá tự động phê duyệt đã chặn thao tác (có thể cho phép bằng /approve)"
 
 msgid "自己申告"
 msgstr "Tự khai báo"

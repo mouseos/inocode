@@ -543,6 +543,12 @@ impl Llm {
     }
 
     /// The model this client asks, as an assistant turn's origin.
+    /// Whether `other` is reached with the same sign-in, so that a block of
+    /// one's account holds for the other too.
+    pub(crate) fn same_account(&self, other: &Self) -> bool {
+        self.config.auth == other.config.auth && self.config.base_url == other.config.base_url
+    }
+
     pub(crate) fn origin(&self) -> crate::conversation::Origin {
         crate::conversation::Origin {
             format: self.config.provider,

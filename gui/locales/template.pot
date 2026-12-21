@@ -848,6 +848,9 @@ msgstr ""
 msgid "この会話のモデルは変わりません"
 msgstr ""
 
+msgid "この会話は今後 {} が答えます"
+msgstr ""
+
 msgid "この依頼の間"
 msgstr ""
 
@@ -3576,9 +3579,6 @@ msgid "自動承認レビュー: 時間切れでした"
 msgstr ""
 
 msgid "自動承認レビューが拒否した操作を承認する"
-msgstr ""
-
-msgid "自動承認レビューが操作をブロックしました（/approve で許可できます）"
 msgstr ""
 
 msgid "自己申告"

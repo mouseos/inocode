@@ -6772,73 +6772,41 @@ async fn plan_mode_is_switched_by_command_and_settings_and_exit_plan_is_offered_
 #[tokio::test]
 async fn a_refused_turn_is_answered_by_the_model_for_refusals_and_the_thread_goes_back() {
     with_timeout(async {
-        let refusal = || {
-            vec![
-                sse_delta("I can't help with that."),
-                finish("content_filter"),
-                sse_done(),
-            ]
-        };
         let mock = scripted(vec![
             refusal(),
             text_turn("one"),
             text_turn("back"),
             refusal(),
             text_turn("three"),
-            refusal(),
             text_turn("four"),
-            text_turn("five"),
         ])
         .await;
-        let database = database();
-        std::fs::write(
-            database.with_file_name("settings.json"),
-            json!({"language": LANGUAGE,
-                   "roles": {"refused": {"models": [{"model": "fallback-model"}]}}})
-            .to_string(),
-        )
-        .expect("settings");
-        let llm = Llm::new(LlmConfig {
-            provider: ProviderKind::OpenAi,
-            auth: inocode_core::oauth::AuthKind::ApiKey,
-            base_url: mock.base_url.clone(),
-            model: "test-model".to_string(),
-            api_key: "test-key".to_string(),
-            auth_store_path: None,
-            reasoning: Default::default(),
-        })
-        .expect("client");
-        let store = Store::open(database).await.expect("store");
-        let (addr, _stop, _handle) =
-            start_server(Arc::new(Core::with_llm(llm).with_store(store))).await;
+        let refused = json!({"models": [{"model": "fallback-model"}]});
+        let (addr, _stop, _handle) = start_server(core_refusing(&mock, refused, None).await).await;
         let mut client = connect(addr).await;
         let thread = thread(&mut client).await;
 
-        for (id, prompt) in [
-            (2, "fix my phone"),
-            (3, "next"),
-            (4, "again"),
-            (5, "more"),
-            (6, "last"),
-        ] {
+        let mut stays = Vec::new();
+        for (id, prompt) in [(2, "fix my phone"), (3, "next"), (4, "again"), (5, "more")] {
             let events = turn(&mut client, id, thread, prompt).await;
             assert_eq!(events.last().unwrap()["event"], "completed", "{events:?}");
+            stays.extend(
+                events
+                    .iter()
+                    .filter(|event| event["event"] == "refused")
+                    .map(|event| event["result"]["stays"].clone()),
+            );
         }
+        assert_eq!(stays, [false, true]);
         let chats = chats(&mock);
-        let models: Vec<&str> = chats
-            .iter()
-            .map(|chat| chat.body["model"].as_str().unwrap_or(""))
-            .collect();
-        // Back on the thread's model after one refused turn; after two in a
-        // row the thread stays on the model that answered them.
+        // Back on the thread's model after one refused turn; when it refuses
+        // again without that turn, the thread stays on the other model.
         assert_eq!(
-            models,
+            asked_models(&chats),
             [
                 "test-model",
                 "fallback-model",
                 "test-model",
-                "test-model",
-                "fallback-model",
                 "test-model",
                 "fallback-model",
                 "fallback-model",
@@ -6853,8 +6821,146 @@ async fn a_refused_turn_is_answered_by_the_model_for_refusals_and_the_thread_goe
         }
         let answered = chats[1].body["messages"].to_string();
         assert!(answered.contains("fix my phone"), "{answered}");
-        let returned = chats[2].body["messages"].to_string();
-        assert!(returned.contains("one"), "{returned}");
+        for chat in [&chats[2], &chats[3]] {
+            let returned = chat.body["messages"].to_string();
+            assert!(!returned.contains("fix my phone"), "{returned}");
+            assert!(!returned.contains("\"one\""), "{returned}");
+            assert!(
+                returned.contains("handled by another model (fallback-model)"),
+                "{returned}"
+            );
+            assert!(returned.contains("next"), "{returned}");
+        }
+        let whole = chats[4].body["messages"].to_string();
+        for text in ["fix my phone", "\"one\"", "next", "back", "again"] {
+            assert!(whole.contains(text), "{text}: {whole}");
+        }
+    })
+    .await;
+}
+
+fn refusal() -> Vec<Vec<u8>> {
+    vec![
+        sse_delta("I can't help with that."),
+        finish("content_filter"),
+        sse_done(),
+    ]
+}
+
+/// A server whose threads run `test-model` on `mock`, with `refused` as the
+/// `roles.refused` of its settings and `other` as the provider `other`.
+async fn core_refusing(mock: &MockApi, refused: Value, other: Option<&MockApi>) -> Arc<Core> {
+    isolate_home();
+    let database = database();
+    let providers = match other {
+        Some(other) => json!({"other": {"kind": "openai", "base_url": other.base_url,
+                                        "default_model": "other-model"}}),
+        None => json!({}),
+    };
+    let credentials = database.with_file_name("auth.json");
+    inocode_core::secrets::set_mode(inocode_core::secrets::StoreMode::Plaintext);
+    inocode_core::oauth::Store::load(credentials.clone())
+        .expect("credentials")
+        .update(
+            &inocode_core::settings::api_key_name("other"),
+            |credential| credential.api_key = Some("test-key".into()),
+        )
+        .expect("key");
+    std::fs::write(
+        database.with_file_name("settings.json"),
+        json!({"language": LANGUAGE, "providers": providers, "roles": {"refused": refused}})
+            .to_string(),
+    )
+    .expect("settings");
+    let llm = Llm::new(LlmConfig {
+        provider: ProviderKind::OpenAi,
+        auth: inocode_core::oauth::AuthKind::ApiKey,
+        base_url: mock.base_url.clone(),
+        model: "test-model".to_string(),
+        api_key: "test-key".to_string(),
+        auth_store_path: None,
+        reasoning: Default::default(),
+    })
+    .expect("client");
+    let store = Store::open(database).await.expect("store");
+    Arc::new(
+        Core::with_llm(llm)
+            .with_store(store)
+            .with_credentials(credentials),
+    )
+}
+
+/// The model each request asked.
+fn asked_models(chats: &[MockRequest]) -> Vec<&str> {
+    chats
+        .iter()
+        .map(|chat| chat.body["model"].as_str().unwrap_or(""))
+        .collect()
+}
+
+#[tokio::test]
+async fn a_set_number_of_refused_turns_in_a_row_decides_when_the_thread_stays() {
+    with_timeout(async {
+        let mock = scripted(vec![
+            refusal(),
+            text_turn("one"),
+            refusal(),
+            text_turn("two"),
+            refusal(),
+            text_turn("three"),
+            text_turn("four"),
+        ])
+        .await;
+        let refused = json!({"models": [{"model": "fallback-model"}], "stay_after": 3});
+        let (addr, _stop, _handle) = start_server(core_refusing(&mock, refused, None).await).await;
+        let mut client = connect(addr).await;
+        let thread = thread(&mut client).await;
+        for id in 2..6 {
+            let events = turn(&mut client, id, thread, "go").await;
+            assert_eq!(events.last().unwrap()["event"], "completed", "{events:?}");
+        }
+        assert_eq!(
+            asked_models(&chats(&mock)),
+            [
+                "test-model",
+                "fallback-model",
+                "test-model",
+                "fallback-model",
+                "test-model",
+                "fallback-model",
+                "fallback-model",
+            ]
+        );
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn an_account_block_asks_no_other_model_of_the_account_and_leaves_the_model() {
+    with_timeout(async {
+        let mock = start_mock(|request: &MockRequest| match request.method.as_str() {
+            "GET" => MockReply::status(404, "{}"),
+            _ => MockReply::status(
+                400,
+                r#"{"error":{"code":"cyber_policy","message":"blocked"}}"#,
+            ),
+        })
+        .await;
+        let other = scripted(vec![text_turn("one"), text_turn("two")]).await;
+        let refused = json!({"models": [
+            {"model": "same-account-model"},
+            {"provider": "other", "model": "other-model"},
+        ]});
+        let (addr, _stop, _handle) =
+            start_server(core_refusing(&mock, refused, Some(&other)).await).await;
+        let mut client = connect(addr).await;
+        let thread = thread(&mut client).await;
+        for id in 2..4 {
+            let events = turn(&mut client, id, thread, "go").await;
+            assert_eq!(events.last().unwrap()["event"], "completed", "{events:?}");
+        }
+        assert_eq!(asked_models(&chats(&mock)), ["test-model"]);
+        assert_eq!(asked_models(&chats(&other)), ["other-model", "other-model"]);
     })
     .await;
 }

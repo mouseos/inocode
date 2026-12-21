@@ -590,6 +590,8 @@ struct Session<'a, F: Fn(Event)> {
     ctx: Ctx,
     /// What the active thread was last told (provider, model, effort, plan, fast, Daybreak).
     told: Option<Told>,
+    /// The thread its running turn moves to another model, after its own refused.
+    moved: Option<i64>,
     /// `thread/subscribe` of the active thread: the request id and the thread.
     sub: Option<(u64, i64)>,
     /// `thread/status/subscribe`.
@@ -1768,14 +1770,17 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             }
             "refused" => {
                 let r = v.get("result").unwrap_or(&Value::Null);
-                let detail = serde_json::to_string_pretty(r).unwrap_or_default();
-                self.emit(Event::Note {
-                    id: format!("refused-{thread}-{}", self.next_id),
-                    text: crate::i18n::tr(
-                        "自動承認レビューが操作をブロックしました（/approve で許可できます）",
-                    ),
-                    detail,
-                });
+                if r.get("stays").and_then(Value::as_bool) == Some(true) {
+                    self.moved = Some(thread);
+                }
+                if let Some((text, detail)) = refused_note(r) {
+                    let by = r.get("by").and_then(Value::as_str).unwrap_or("");
+                    self.emit(Event::Note {
+                        id: format!("refused-{thread}-{by}-{}", self.next_id),
+                        text,
+                        detail,
+                    });
+                }
             }
             "helper" => {
                 // A debate's speeches, as the engine runs them; other helpers show in their tool row.
@@ -1902,6 +1907,14 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     self.emit(Event::TurnDone {
                         interrupted: reason == "cancelled",
                     });
+                }
+                // The server moved the thread to the model that answered; the screen shows it.
+                if self.moved.take() == Some(thread) {
+                    self.request(
+                        "thread/settings",
+                        json!({ "thread_id": thread }),
+                        Pending::ThreadSettings(false),
+                    )?;
                 }
                 self.emit(Event::Threads(Vec::new()));
                 self.panels(thread)?;
@@ -2160,6 +2173,7 @@ pub(super) fn supervise(commands: Receiver<Command>, on_event: impl Fn(Event)) {
                     settings: &mut settings,
                     ctx: Ctx::default(),
                     told: None,
+                    moved: None,
                     sub: None,
                     status_sub: None,
                     live: false,
@@ -2246,9 +2260,38 @@ pub(super) fn supervise(commands: Receiver<Command>, on_event: impl Fn(Event)) {
     }
 }
 
+/// The row of a turn the model refused and another answers, and whether the thread keeps its
+/// model. None when no model is left: the turn fails, and its error says so.
+fn refused_note(refused: &Value) -> Option<(String, String)> {
+    let by = refused.get("by").and_then(Value::as_str)?;
+    let answered_by = refused.get("answered_by").and_then(Value::as_str)?;
+    let stays = refused.get("stays").and_then(Value::as_bool) == Some(true);
+    Some((
+        crate::i18n::trf("{} が断ったため、{} が答えました", &[&by, &answered_by]),
+        match stays {
+            true => crate::i18n::trf("この会話は今後 {} が答えます", &[&answered_by]),
+            false => crate::i18n::tr("この会話のモデルは変わりません"),
+        },
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_refused_turn_tells_who_answered_and_whether_the_thread_moved() {
+        let note = |refused: Value| refused_note(&refused);
+        assert_eq!(
+            note(json!({"by": "a", "answered_by": "b", "stays": false})),
+            Some(("a が断ったため、b が答えました".into(), "この会話のモデルは変わりません".into()))
+        );
+        assert_eq!(
+            note(json!({"by": "a", "answered_by": "b", "stays": true})).map(|(_, detail)| detail),
+            Some("この会話は今後 b が答えます".into())
+        );
+        assert_eq!(note(json!({"by": "a", "answered_by": null, "stays": false})), None);
+    }
 
     #[test]
     fn an_imported_call_written_as_text_is_shown_as_a_tool_row() {

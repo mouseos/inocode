@@ -845,6 +845,9 @@ msgstr "Reset ini sudah digunakan"
 msgid "この会話のモデルは変わりません"
 msgstr "Model percakapan ini tidak akan berubah"
 
+msgid "この会話は今後 {} が答えます"
+msgstr "Mulai sekarang {} yang menjawab percakapan ini"
+
 msgid "この依頼の間"
 msgstr "Selama permintaan ini"
 
@@ -3574,9 +3577,6 @@ msgstr "Tinjauan persetujuan otomatis: waktu habis"
 
 msgid "自動承認レビューが拒否した操作を承認する"
 msgstr "Setujui operasi yang ditolak oleh tinjauan persetujuan otomatis"
-
-msgid "自動承認レビューが操作をブロックしました（/approve で許可できます）"
-msgstr "Tinjauan persetujuan otomatis memblokir operasi (dapat diizinkan dengan /approve)"
 
 msgid "自己申告"
 msgstr "Pernyataan mandiri"

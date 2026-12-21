@@ -54,6 +54,7 @@ mod promise;
 mod queue;
 mod read;
 pub mod reasoning;
+mod refused;
 pub mod remote_password;
 mod reset_credit;
 mod review;
@@ -1364,8 +1365,7 @@ impl Core {
             stay_after: roles
                 .refused
                 .as_ref()
-                .and_then(|refused| refused.stay_after)
-                .unwrap_or(settings::DEFAULT_STAY_AFTER),
+                .and_then(|refused| refused.stay_after),
             tuning,
             file_history: None,
         })

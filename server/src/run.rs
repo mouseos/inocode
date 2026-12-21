@@ -510,6 +510,11 @@ async fn turn(connection: &mut Connection, thread: i64, request: &Request) -> io
                         .map_err(io::Error::other)?;
                 }
             }
+            "refused" => {
+                if let Some(line) = refused_line(&event["result"]) {
+                    eprintln!("{line}");
+                }
+            }
             "completed" => {
                 if !request.json {
                     writeln!(stdout, "{last_answer}")?;
@@ -543,6 +548,18 @@ fn drawing_line(event: &Value) -> Option<String> {
     let result = &event["result"];
     (event["event"] == "background" && result["kind"] == "extraction" && result["state"] == "running")
         .then(|| format!("reading part {} of {}", result["part"], result["parts"]))
+}
+
+/// The line for a turn the model refused and another answers, as the GUI
+/// writes it; none when no model is left, which ends the turn.
+fn refused_line(refused: &Value) -> Option<String> {
+    let by = refused["by"].as_str()?;
+    let answered_by = refused["answered_by"].as_str()?;
+    let after = match refused["stays"] == true {
+        true => format!("この会話は今後 {answered_by} が答えます"),
+        false => "この会話のモデルは変わりません".to_string(),
+    };
+    Some(format!("{by} が断ったため、{answered_by} が答えます（{after}）"))
 }
 
 /// The line for one answer, as the GUI writes it under the answer: its output tokens and, when
@@ -664,6 +681,25 @@ mod tests {
         assert_eq!(drawing_line(&running).as_deref(), Some("reading part 2 of 5"));
         let done = json!({"event": "background", "result": {"kind": "extraction", "state": "done"}});
         assert_eq!(drawing_line(&done), None);
+    }
+
+    #[test]
+    fn a_refused_turn_tells_who_answers_and_whether_the_thread_stays() {
+        let line = |stays: bool| {
+            refused_line(&json!({"by": "a", "answered_by": "b", "stays": stays}))
+        };
+        assert_eq!(
+            line(false).as_deref(),
+            Some("a が断ったため、b が答えます（この会話のモデルは変わりません）")
+        );
+        assert_eq!(
+            line(true).as_deref(),
+            Some("a が断ったため、b が答えます（この会話は今後 b が答えます）")
+        );
+        assert_eq!(
+            refused_line(&json!({"by": "a", "answered_by": null, "stays": false})),
+            None
+        );
     }
 
     #[test]

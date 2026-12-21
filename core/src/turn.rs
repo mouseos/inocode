@@ -443,9 +443,8 @@ pub struct Models {
     /// The models that answer a turn the main model refused, in order,
     /// each with the role that chose it (docs/evidence/refusal-fallback.md).
     pub refused: Vec<(crate::settings::Role, std::sync::Arc<Llm>)>,
-    /// The turns refused one after another after which the thread stays
-    /// on the model that answered.
-    pub stay_after: u32,
+    /// [`crate::settings::Refused::stay_after`].
+    pub stay_after: Option<u32>,
     /// The settings screen's switches and values, read once for the turn.
     pub tuning: crate::flags::Tuning,
     /// Where the files `edit`, `edits` and `write` change are kept before
@@ -655,11 +654,18 @@ struct Refusal {
     from: usize,
     /// The models that refused it.
     by: Vec<String>,
+    /// The thread stays on the model that answers.
+    stays: bool,
+    /// The models whose provider blocked the account for the turn.
+    blocked: Vec<std::sync::Arc<Llm>>,
 }
 
 impl Refusal {
     /// Moves the turn to the next model after `llm` refused it, or ends it
     /// when none is left. `first` is the id of the turn's first message.
+    /// `blocked` tells a block that counts against the account: no other
+    /// model of that account is asked, and the thread leaves a main model
+    /// blocked so.
     /// Each step is told as a `refused` event: the model that refused,
     /// the one that answers (`null` when none is left) and whether the
     /// thread stays on it (docs/evidence/gui-protocol.md).
@@ -667,18 +673,46 @@ impl Refusal {
         &mut self,
         thread: &mut Thread<'_>,
         first: Option<&str>,
-        llm: &Llm,
+        llm: &std::sync::Arc<Llm>,
+        blocked: bool,
     ) -> Result<(), Ending> {
         self.by.push(llm.model().to_string());
+        if blocked {
+            self.blocked.push(llm.clone());
+        }
+        let main = self.before.is_none();
+        if main {
+            let messages = &thread.conversation.messages;
+            // A compaction may have taken the turn's first message in.
+            self.from = first
+                .and_then(|first| messages.iter().position(|message| message.id == first))
+                .unwrap_or(0);
+            self.stays = blocked
+                || match thread.stay_after {
+                    Some(turns) => refused_turns(&messages[..self.from]) + 1 >= turns,
+                    None => crate::refused::any_by(&thread.left_out, &llm.origin()),
+                };
+        }
         let next = self.answering.map_or(0, |index| index + 1);
-        let Some((role, model)) = thread.refused.get(next) else {
-            thread.stay_on = None;
+        let candidate = thread
+            .refused
+            .iter()
+            .enumerate()
+            .skip(next)
+            .find(|(_, (_, model))| !self.blocked.iter().any(|by| by.same_account(model)))
+            .map(|(index, (role, model))| (index, role.clone(), model.clone()));
+        let Some((next, role, model)) = candidate else {
+            // Nobody answered, so the thread keeps its model, unless its
+            // account was blocked: then it leaves for the last one asked.
+            if blocked || self.blocked.is_empty() {
+                thread.stay_on = None;
+            }
             let _ = thread
                 .events
                 .send(TurnEvent::Refused(serde_json::json!({
                     "by": llm.model(),
                     "answered_by": serde_json::Value::Null,
-                    "stays": false,
+                    "stays": thread.stay_on.is_some(),
                 })))
                 .await;
             return Err(Ending::Failed(ErrorInfo::new(
@@ -689,19 +723,9 @@ impl Refusal {
                 ),
             )));
         };
-        if self.before.is_none() {
-            let messages = &thread.conversation.messages;
-            // A compaction may have taken the turn's first message in.
-            self.from = first
-                .and_then(|first| messages.iter().position(|message| message.id == first))
-                .unwrap_or(0);
-            self.before = Some(masked(&messages[..self.from]));
-            if refused_turns(&messages[..self.from]) + 1 >= thread.stay_after {
-                thread.stay_on = Some(role.clone());
-            }
-        }
-        if thread.stay_on.is_some() {
-            thread.stay_on = Some(role.clone());
+        self.before = Some(masked(&thread.sent_to(&model, 0..self.from)));
+        if self.stays {
+            thread.stay_on = Some(role);
         }
         let answered_by = model.model().to_string();
         thread.warnings.push(format!(
@@ -960,7 +984,10 @@ struct Thread<'a> {
     colleague: Option<std::sync::Arc<Llm>>,
     /// [`Models::refused`] and [`Models::stay_after`].
     refused: Vec<(crate::settings::Role, std::sync::Arc<Llm>)>,
-    stay_after: u32,
+    stay_after: Option<u32>,
+    /// The earlier turns models refused, each left out of what the model
+    /// that refused it is sent.
+    left_out: Vec<crate::refused::RefusedTurn>,
     /// [`Outcome::stay_on`].
     stay_on: Option<crate::settings::Role>,
     /// The project's `.inocode/mcp.json` as last put to the person in this
@@ -1276,6 +1303,21 @@ impl Thread<'_> {
         }
     }
 
+    /// The messages in `range` as `llm` is sent them, without the turns it
+    /// refused.
+    fn sent_to(&self, llm: &Llm, range: std::ops::Range<usize>) -> Vec<Message> {
+        let seqs = range.start.min(self.seqs.len())..range.end.min(self.seqs.len());
+        crate::refused::without(
+            &self.left_out,
+            &llm.origin(),
+            &self.conversation.messages[range],
+            &self.seqs[seqs],
+        )
+        .into_iter()
+        .map(|(_, message)| message)
+        .collect()
+    }
+
     async fn record(&mut self, bodies: Vec<Body>) -> Result<(), ErrorInfo> {
         let base = self.next_seq;
         let messages: Vec<Message> = bodies
@@ -1322,7 +1364,7 @@ impl Thread<'_> {
         let state = self.state().await?;
         let bytes = compaction::request_bytes(
             self.conversation.system.as_deref(),
-            &self.conversation.messages,
+            &self.sent_to(llm, 0..self.conversation.messages.len()),
             tools,
         ) + state.as_ref().map_or(0, |state| state.len() as u64);
         let (input, due) = match llm.bytes_per_token(self.session.0) {
@@ -1384,12 +1426,12 @@ impl Thread<'_> {
         window: u64,
         usage: &mut TurnUsage,
     ) -> Result<Option<i64>, ErrorInfo> {
-        let sent: Vec<(i64, Message)> = self
-            .seqs
-            .iter()
-            .copied()
-            .zip(self.conversation.messages.iter().cloned())
-            .collect();
+        let sent = crate::refused::without(
+            &self.left_out,
+            &llm.origin(),
+            &self.conversation.messages,
+            &self.seqs,
+        );
         let compacted = compaction::compact(
             llm,
             self.compactor.as_deref(),
@@ -3276,6 +3318,13 @@ pub async fn run(
                 text: left.join("\n\n"),
                 ..Prompt::default()
             };
+            match store.since(session, 0, i64::MAX as usize).await {
+                Ok(stored) => thread.left_out = crate::refused::refused_turns(&stored),
+                Err(error) => thread.warnings.push(format!(
+                    "the turns models refused could not be read again: {}",
+                    error.message
+                )),
+            }
             continue;
         }
         // An interrupted or failed turn keeps the input in the thread, for
@@ -3571,19 +3620,19 @@ pub(crate) async fn compact_now(
     let tools = agent_tools::specs(thread.sandboxed());
     let bytes = compaction::request_bytes(
         thread.conversation.system.as_deref(),
-        &thread.conversation.messages,
+        &thread.sent_to(llm, 0..thread.conversation.messages.len()),
         &tools,
     );
     let ratio = llm
         .bytes_per_token(session.0)
         .unwrap_or(compaction::FALLBACK_BYTES_PER_TOKEN);
     let input = compaction::tokens(bytes, ratio).max(window);
-    let sent: Vec<(i64, Message)> = thread
-        .seqs
-        .iter()
-        .copied()
-        .zip(thread.conversation.messages.iter().cloned())
-        .collect();
+    let sent = crate::refused::without(
+        &thread.left_out,
+        &llm.origin(),
+        &thread.conversation.messages,
+        &thread.seqs,
+    );
     let compacted = compaction::compact_reporting(
         llm,
         compactor,
@@ -3640,6 +3689,7 @@ async fn open<'a>(
     let proposed = crate::title::proposed(stored.iter().map(|stored| &stored.message))
         .into_iter()
         .collect();
+    let left_out = crate::refused::refused_turns(&stored);
     let (seqs, messages) = compaction::assemble(stored).into_iter().unzip();
     let lessons = agent_tools::render_lessons(store, project, prompt).await?;
     // One read of the settings gives the reply language and the thinking's
@@ -3683,7 +3733,8 @@ async fn open<'a>(
         explorer: None,
         colleague: None,
         refused: Vec::new(),
-        stay_after: crate::settings::DEFAULT_STAY_AFTER,
+        stay_after: None,
+        left_out,
         stay_on: None,
         project_mcp_asked: None,
         extraction: None,
@@ -3924,6 +3975,7 @@ async fn steps(
             Some(index) => thread.refused[index].1.clone(),
             None => main.borrow().clone(),
         };
+        let asked = &llm;
         let llm = llm.as_ref();
         // MCP tools found by a search are offered from the next request on.
         let mut tools = harness.clone();
@@ -3978,11 +4030,17 @@ async fn steps(
                 body: harness_note(crate::conversation::STATE, state),
             });
         }
-        let whole = refusal.before.as_ref().map(|before| {
-            let mut sent = before.clone();
-            sent.extend_from_slice(&thread.conversation.messages[refusal.from..]);
-            std::mem::replace(&mut thread.conversation.messages, sent)
-        });
+        let end = thread.conversation.messages.len();
+        let sent = match &refusal.before {
+            Some(before) => {
+                let mut sent = before.clone();
+                sent.extend(thread.sent_to(llm, refusal.from..end));
+                Some(sent)
+            }
+            None => crate::refused::any_by(&thread.left_out, &llm.origin())
+                .then(|| thread.sent_to(llm, 0..end)),
+        };
+        let whole = sent.map(|sent| std::mem::replace(&mut thread.conversation.messages, sent));
         let started = tokio::select! {
             started = llm.converse(&thread.conversation, &tools) => Some(started),
             () = cancelled(cancel) => None,
@@ -4009,7 +4067,7 @@ async fn steps(
                 if let Err(error) = thread.record(vec![refused]).await {
                     return Ending::Failed(error);
                 }
-                match refusal.next(thread, first.as_deref(), llm).await {
+                match refusal.next(thread, first.as_deref(), asked, true).await {
                     Ok(()) => continue,
                     Err(ending) => return ending,
                 }
@@ -4030,10 +4088,10 @@ async fn steps(
         let Body::Assistant { stop, .. } = &mut body else {
             unreachable!("a stream assembles an assistant turn");
         };
-        if failure
+        let blocked = failure
             .as_ref()
-            .is_some_and(|failure| failure.code == crate::llm::REFUSED)
-        {
+            .is_some_and(|failure| failure.code == crate::llm::REFUSED);
+        if blocked {
             *stop = StopReason::Refused;
         }
         let stop = *stop;
@@ -4042,7 +4100,7 @@ async fn steps(
             if let Err(error) = thread.record(vec![body]).await {
                 return Ending::Failed(error);
             }
-            match refusal.next(thread, first.as_deref(), llm).await {
+            match refusal.next(thread, first.as_deref(), asked, blocked).await {
                 Ok(()) => continue,
                 Err(ending) => return ending,
             }

@@ -578,14 +578,12 @@ pub struct Refused {
     #[serde(default)]
     pub models: Vec<Role>,
     /// The turns of a thread refused one after another after which the
-    /// thread stays on the model that answered; [`DEFAULT_STAY_AFTER`]
-    /// when absent.
+    /// thread stays on the model that answered. When absent, it stays once
+    /// its model refuses a turn again after an earlier one it refused was
+    /// left out of what it is sent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stay_after: Option<u32>,
 }
-
-/// [`Refused::stay_after`] when absent.
-pub const DEFAULT_STAY_AFTER: u32 = 2;
 
 impl Roles {
     /// Every role that is set, by its name in the settings.
