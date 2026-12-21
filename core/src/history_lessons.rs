@@ -220,6 +220,7 @@ pub async fn draw(
         .collect();
     let (parts, person) = transcript(&bodies);
     let mut drawn = Drawn::default();
+    let mut overviews = Vec::new();
     let count = parts.len();
     for (index, part) in parts.into_iter().enumerate() {
         progress(index + 1, count);
@@ -292,26 +293,40 @@ pub async fn draw(
                 .await?;
             drawn.procedures += 1;
         }
-        let overview = answer.overview.trim();
-        if !overview.is_empty() {
-            let id = store
-                .add_note(NewNote {
-                    project,
-                    kind: NoteKind::Knowledge,
-                    title: "Project overview".to_string(),
-                    summary: String::new(),
-                    keywords: String::new(),
-                    condition: String::new(),
-                    body: overview.to_string(),
-                    source: Source::Model,
-                    tags: vec![OVERVIEW_TAG.to_string()],
-                })
-                .await?;
-            store.set_status(id, "candidate").await?;
-            drawn.overviews += 1;
-        }
+        overviews.push(answer.overview);
+    }
+    let overview = one_overview(&overviews);
+    if !overview.is_empty() {
+        let id = store
+            .add_note(NewNote {
+                project,
+                kind: NoteKind::Knowledge,
+                title: "Project overview".to_string(),
+                summary: String::new(),
+                keywords: String::new(),
+                condition: String::new(),
+                body: overview,
+                source: Source::Model,
+                tags: vec![OVERVIEW_TAG.to_string()],
+            })
+            .await?;
+        store.set_status(id, "candidate").await?;
+        drawn.overviews += 1;
     }
     Ok(drawn)
+}
+
+/// The overviews each part proposed, as one: a thread is one project, so
+/// its parts add to one overview. A line already given is left out.
+fn one_overview(overviews: &[String]) -> String {
+    let mut lines: Vec<&str> = Vec::new();
+    for line in overviews.iter().flat_map(|overview| overview.lines()) {
+        let line = line.trim_end();
+        if !line.trim().is_empty() && !lines.contains(&line) {
+            lines.push(line);
+        }
+    }
+    lines.join("\n")
 }
 
 /// What is told while a thread is being drawn from: the part of the
@@ -550,5 +565,19 @@ mod tests {
         assert!(all.contains("RESULT of shell (failed): "));
         assert!(!all.contains("hidden"));
         assert!(all.len() < PART_CHARS);
+    }
+
+    #[test]
+    fn the_parts_overviews_become_one_without_repeated_lines() {
+        let overviews = [
+            "A Rust workspace.\n- build: cargo build".to_string(),
+            String::new(),
+            "- build: cargo build\n- test: cargo test\n".to_string(),
+        ];
+        assert_eq!(
+            one_overview(&overviews),
+            "A Rust workspace.\n- build: cargo build\n- test: cargo test"
+        );
+        assert_eq!(one_overview(&[String::new(), " ".to_string()]), "");
     }
 }
