@@ -5,8 +5,10 @@
 //! - 分析する: 選んだセッションを 1 件ずつ、まだなら取り込み、`inocode/import/analyse` で失敗・ルール・
 //!   うまくいった手順・プロジェクトの概要を知識タブの候補にする(入力欄で選んでいるモデルで)。
 //! - 取り込んだセッションを初めて開いたとき(`inocode/import/state` の `ask`)、チャットの下に 1 行で尋ねる。
-//!   「抽出する」は、そのセッションでモデルに、InoCode の道具(kb_propose、record_evidence、kb_prohibit)で
-//!   記録させる 1 回の発言。
+//!   抽出に使うモデルをその行で選ぶ(取り込み元のモデルが使えればそれ、なければ入力欄のモデル、どちらも
+//!   なければ選ぶまで「抽出する」を押せない)。inocode-server では `thread/extract` で抜き出し、読んでいる
+//!   部分と結果をその行に出す。もう一方のサーバーでは、そのセッションでモデルに、InoCode の道具
+//!   (kb_propose、record_evidence、kb_prohibit)で記録させる 1 回の発言。
 //! - メモリ・指示のファイルの「抽出」は、そのプロジェクトで新しいセッションを開き、ファイルの中身を渡して同じことを頼む。
 
 use crate::client::Command;
@@ -35,6 +37,11 @@ struct Data {
     pending_prompt: Option<String>,
     /// The imported thread being asked about: (thread id, source label).
     asking: Option<(String, String)>,
+    /// The models the question bar offers to draw with: (provider, model id, label).
+    ask_models: Vec<(String, String, String)>,
+    ask_model: Option<usize>,
+    /// The label of the model drawing now, for the progress on the bar.
+    drawing_with: String,
     context_tokens: i64,
 }
 
@@ -386,19 +393,52 @@ pub(crate) fn install(app: &AppWindow) {
     let weak = app.as_weak();
     st.on_extract(move || {
         let Some(app) = weak.upgrade() else { return };
-        let Some((id, source)) = D.with(|d| d.borrow_mut().asking.take()) else {
-            return;
-        };
-        app.global::<ImportState>().set_ask(false);
-        rpc(
-            "spage.import.decide",
-            "inocode/import/decide",
-            json!({ "threadId": id, "decision": "started" }),
-        );
+        let st = app.global::<ImportState>();
         // inocode-server extracts by itself when told to start; the other server is asked in the chat.
         if crate::client::legacy() {
+            let Some((id, source)) = D.with(|d| d.borrow_mut().asking.take()) else {
+                return;
+            };
+            st.set_ask(false);
+            rpc(
+                "spage.import.decide",
+                "inocode/import/decide",
+                json!({ "threadId": id, "decision": "started" }),
+            );
             app.invoke_submit(extraction_prompt(&source).into());
+            return;
         }
+        let Some((id, (provider, model, label))) = D.with(|d| {
+            let d = d.borrow();
+            let chosen = d.ask_model.and_then(|i| d.ask_models.get(i)).cloned()?;
+            Some((d.asking.as_ref()?.0.clone(), chosen))
+        }) else {
+            return;
+        };
+        D.with(|d| d.borrow_mut().drawing_with = label.clone());
+        st.set_ask_text(format!("{label} で抽出しています…").into());
+        st.set_ask_busy(true);
+        rpc(
+            &format!("spage.import.extract:{id}"),
+            "inocode/import/decide",
+            json!({ "threadId": id, "decision": "started", "provider": provider, "model": model }),
+        );
+    });
+    let weak = app.as_weak();
+    st.on_pick_model(move |i| {
+        let Some(app) = weak.upgrade() else { return };
+        if D.with(|d| (i as usize) < d.borrow().ask_models.len()) {
+            D.with(|d| d.borrow_mut().ask_model = Some(i as usize));
+            app.global::<ImportState>().set_ask_model(i);
+        }
+    });
+    let weak = app.as_weak();
+    st.on_dismiss(move || {
+        let Some(app) = weak.upgrade() else { return };
+        D.with(|d| d.borrow_mut().asking = None);
+        let st = app.global::<ImportState>();
+        st.set_ask(false);
+        st.set_ask_done(false);
     });
     for (decision, quiet) in [("later", false), ("declined", true)] {
         let weak = app.as_weak();
@@ -427,6 +467,8 @@ pub(crate) fn install(app: &AppWindow) {
 pub(crate) fn on_thread_active(app: &AppWindow, id: &str, title: &str) {
     let st = app.global::<ImportState>();
     st.set_ask(false);
+    st.set_ask_busy(false);
+    st.set_ask_done(false);
     D.with(|d| d.borrow_mut().asking = None);
     if title.is_empty() {
         if let Some(prompt) = D.with(|d| d.borrow_mut().pending_prompt.take()) {
@@ -455,6 +497,54 @@ fn ask_text(source: &str, estimate: &str, tokens: i64) -> String {
         }
     }
     t
+}
+
+/// The models offered to draw with: the one the conversation used in the other harness first
+/// (when InoCode has it), then the others. The chosen one is that model, else the composer's.
+/// Also whether the origin model is among them.
+fn drawing_models(
+    visible: &[&crate::client::ModelInfo],
+    origin: &str,
+    selected: Option<(String, String)>,
+) -> (Vec<(String, String, String)>, Option<usize>, bool) {
+    let mut models: Vec<(String, String, String)> = Vec::new();
+    if let Some(m) = visible.iter().find(|m| !origin.is_empty() && m.id == origin) {
+        models.push((m.provider.clone(), m.id.clone(), format!("{}（取り込み元）", m.name)));
+    }
+    let origin_usable = !models.is_empty();
+    for m in visible {
+        if !models.iter().any(|(p, id, _)| *p == m.provider && *id == m.id) {
+            models.push((m.provider.clone(), m.id.clone(), m.name.clone()));
+        }
+    }
+    let chosen = if origin_usable {
+        Some(0)
+    } else {
+        selected.and_then(|(p, id)| models.iter().position(|m| m.0 == p && m.1 == id))
+    };
+    (models, chosen, origin_usable)
+}
+
+/// `inocode/import/extraction`: how far drawing from the thread on the question bar is.
+pub(crate) fn on_notify(app: &AppWindow, method: &str, params: &Value) {
+    if method != "inocode/import/extraction"
+        || params.get("state").and_then(Value::as_str) != Some("running")
+    {
+        return;
+    }
+    let thread = params.get("threadId").and_then(Value::as_str);
+    let (asked, label) = D.with(|d| {
+        let d = d.borrow();
+        (d.asking.as_ref().map(|a| a.0.clone()), d.drawing_with.clone())
+    });
+    let st = app.global::<ImportState>();
+    if asked.as_deref() != thread || !st.get_ask_busy() {
+        return;
+    }
+    let n = |k: &str| params.get(k).and_then(Value::as_i64).unwrap_or(0);
+    st.set_ask_text(
+        format!("{label} で抽出しています… 会話を {} 部分に分け、{} 部分目を読んでいます。", n("parts"), n("part")).into(),
+    );
 }
 
 /// Replies of the `spage.import.*` requests. True when it was one of them.
@@ -568,12 +658,32 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         let source =
             source_label(v.get("source").and_then(Value::as_str).unwrap_or_default()).to_string();
         let tokens = v.get("contextTokens").and_then(Value::as_i64).unwrap_or(0);
+        let origin = v.get("model").and_then(Value::as_str).unwrap_or_default();
+        let (models, chosen, origin_usable) = crate::state::STATE.with(|s| {
+            let s = s.borrow();
+            let visible = crate::state::visible_models(&s);
+            let selected = crate::state::selected_model(&s, &visible)
+                .map(|m| (m.provider.clone(), m.id.clone()));
+            drawing_models(&visible, origin, selected)
+        });
+        let mut text = ask_text(&source, "", tokens);
+        if !origin.is_empty() && !origin_usable {
+            text.push_str(&format!(" 取り込み元のモデル {origin} は InoCode で使えないため、別のモデルを選んでください。"));
+        }
+        st.set_ask_models(ModelRc::from(Rc::new(VecModel::from(
+            models.iter().map(|(_, _, label)| label.into()).collect::<Vec<slint::SharedString>>(),
+        ))));
+        st.set_ask_model(chosen.map_or(-1, |i| i as i32));
         D.with(|d| {
             let mut d = d.borrow_mut();
             d.asking = Some((id.to_string(), source.clone()));
             d.context_tokens = tokens;
+            d.ask_models = models;
+            d.ask_model = chosen;
         });
-        st.set_ask_text(ask_text(&source, "", tokens).into());
+        st.set_ask_text(text.into());
+        st.set_ask_busy(false);
+        st.set_ask_done(false);
         st.set_ask(true);
         // What it would take of the windows, from the recent use of the chosen model.
         let model = crate::state::STATE.with(|s| {
@@ -588,6 +698,29 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 json!({ "model": model, "days": 3, "tokens": { "uncachedInput": tokens, "cachedInput": 0, "output": 0 } }),
             );
         }
+    } else if let Some(id) = rest.strip_prefix("extract:") {
+        if D.with(|d| d.borrow().asking.as_ref().map(|a| a.0.as_str()) != Some(id)) {
+            return true;
+        }
+        let n = |v: &Value, k: &str| v.get(k).and_then(Value::as_i64).unwrap_or(0);
+        st.set_ask_text(
+            match result {
+                Ok(v) if ["lessons", "rules", "procedures", "overviews"].iter().all(|k| n(v, k) == 0) => {
+                    "抽出しました。残すものはありませんでした。".to_string()
+                }
+                Ok(v) => format!(
+                    "抽出しました: 失敗の教訓 {} 件、ルール {} 件、うまくいった手順 {} 件、プロジェクトの概要 {} 件。候補として残し、確かめるまで使われません。",
+                    n(v, "lessons"),
+                    n(v, "rules"),
+                    n(v, "procedures"),
+                    n(v, "overviews")
+                ),
+                Err(e) => format!("抽出できませんでした: {e}。次にこのセッションを開いたときに、もう一度尋ねます。"),
+            }
+            .into(),
+        );
+        st.set_ask_busy(false);
+        st.set_ask_done(true);
     } else if rest == "estimate" {
         let Ok(v) = result else { return true };
         let Some((_, source)) = D.with(|d| d.borrow().asking.clone()) else {
@@ -602,6 +735,33 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_origin_model_comes_first_and_is_chosen_else_the_composers() {
+        let m = |provider: &str, id: &str, name: &str| crate::client::ModelInfo {
+            id: id.into(),
+            provider: provider.into(),
+            name: name.into(),
+            description: String::new(),
+            efforts: vec![],
+            default_effort: String::new(),
+            hidden: false,
+            is_default: false,
+            programs: vec![],
+            service_tiers: vec![],
+            default_service_tier: None,
+            min_version: None,
+        };
+        let (a, b) = (m("claude", "claude-opus-5-5", "Opus"), m("openai", "gpt-6-sol", "Sol"));
+        let visible = [&a, &b];
+        let sel = || Some(("openai".to_string(), "gpt-6-sol".to_string()));
+        let (models, chosen, usable) = drawing_models(&visible, "claude-opus-5-5", sel());
+        assert_eq!(models[0].2, "Opus（取り込み元）");
+        assert_eq!((models.len(), chosen, usable), (2, Some(0), true));
+        let (models, chosen, usable) = drawing_models(&visible, "claude-old", sel());
+        assert_eq!((models[chosen.unwrap()].1.as_str(), usable), ("gpt-6-sol", false));
+        assert_eq!(drawing_models(&visible, "", None).1, None);
+    }
 
     #[test]
     fn dates_sizes_and_the_question() {

@@ -1717,6 +1717,13 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             }
             "background" => {
                 let r = v.get("result").unwrap_or(&Value::Null);
+                // Drawing from an imported thread is shown on its question bar, not as a note.
+                if r.get("kind").and_then(Value::as_str) == Some("extraction") {
+                    let mut params = r.clone();
+                    params["threadId"] = json!(thread.to_string());
+                    self.emit(Event::Notify { method: "inocode/import/extraction".into(), params });
+                    return Ok(());
+                }
                 self.emit(Event::Note {
                     id: format!("background-{thread}-{}", self.next_id),
                     text: "バックグラウンドタスクの通知".into(),

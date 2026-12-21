@@ -598,8 +598,14 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
             with_thread("thread/extract", json!({ "extract": true, "model": model }), Conv::Raw)
         }
         "inocode/import/decide" => match text(params, "decision").as_deref() {
+            // With the model the person chose on the question bar (the thread's when none is).
             Some("started") => {
-                with_thread("thread/extract", json!({ "extract": true }), Conv::Done)
+                let model = match (text(params, "provider"), text(params, "model")) {
+                    (Some(p), Some(m)) => json!(format!("{}/{m}", server_provider(&p))),
+                    (None, Some(m)) => json!(m),
+                    _ => Value::Null,
+                };
+                with_thread("thread/extract", json!({ "extract": true, "model": model }), Conv::Raw)
             }
             Some("declined") => {
                 with_thread("thread/extract", json!({ "extract": false }), Conv::Done)
@@ -1173,6 +1179,7 @@ pub(super) fn convert(conv: Conv, mut results: Vec<Value>, ctx: &mut Ctx) -> Res
             json!({
                 "ask": s(&imported, "extraction") == "undecided",
                 "source": if s(&imported, "source") == "claude-code" { "claude" } else { s(&imported, "source") },
+                "model": imported.get("model").cloned().unwrap_or(Value::Null),
                 "contextTokens": 0,
             })
         }
@@ -1672,6 +1679,13 @@ mod tests {
         assert_eq!((p["extract"].as_bool(), p["model"].as_str()), (Some(true), Some("deepai/glm-5.3-flash")));
         let (_, p, _) = sent(translate("inocode/import/analyse", &json!({ "threadId": "29" }), &ctx));
         assert_eq!(p["model"], Value::Null);
+        let (name, p, _) = sent(translate(
+            "inocode/import/decide",
+            &json!({ "threadId": "29", "decision": "started", "provider": "claude", "model": "claude-opus-5-5" }),
+            &ctx,
+        ));
+        assert_eq!(name, "thread/extract");
+        assert_eq!(p["model"].as_str(), Some("claude-oauth/claude-opus-5-5"));
 
         let listed = json!({ "conversations": [
             { "harness": "codex", "id": "a", "first": "x", "size_bytes": 2048, "imported": true, "thread_id": 29 },

@@ -211,6 +211,7 @@ pub async fn draw(
     session: SessionId,
     project: Option<ProjectId>,
     llm: &Llm,
+    progress: impl Fn(usize, usize),
 ) -> Result<Drawn, ErrorInfo> {
     let stored = store.since(session, 0, usize::MAX).await?;
     let bodies: Vec<Body> = stored
@@ -219,7 +220,9 @@ pub async fn draw(
         .collect();
     let (parts, person) = transcript(&bodies);
     let mut drawn = Drawn::default();
-    for part in parts {
+    let count = parts.len();
+    for (index, part) in parts.into_iter().enumerate() {
+        progress(index + 1, count);
         let answer = ask(llm, &part)
             .await
             .map_err(|error| ErrorInfo::new("extraction_failed", error))?;
@@ -311,6 +314,12 @@ pub async fn draw(
     Ok(drawn)
 }
 
+/// What is told while a thread is being drawn from: the part of the
+/// conversation being read, of how many.
+fn running(part: usize, parts: usize) -> Value {
+    json!({ "kind": "extraction", "state": "running", "part": part, "parts": parts })
+}
+
 /// The person's answer on drawing lessons and rules from an imported
 /// thread: whether to, and the model to do it with (`provider/model`, or a
 /// model of the thread's provider) instead of the thread's.
@@ -323,13 +332,33 @@ pub struct Choice {
 impl crate::Core {
     /// Where the thread was imported from and whether lessons and rules
     /// were drawn from it, for `thread/read`; `null` for a thread made here.
+    /// `model` is the model the conversation last used in the other
+    /// harness, `null` when it names none. Claude Code writes its own
+    /// messages (errors, notices) as the model `<synthetic>`, which is not one.
     pub async fn thread_import(&self, thread: SessionId) -> Result<Value, ErrorInfo> {
-        Ok(match self.store()?.import_of(thread).await? {
-            Some(imported) => json!({
-                "source": imported.source,
-                "origin": imported.origin,
-                "extraction": imported.extraction.as_str(),
-            }),
+        let store = self.store()?;
+        Ok(match store.import_of(thread).await? {
+            Some(imported) => {
+                let model = store
+                    .since(thread, 0, usize::MAX)
+                    .await?
+                    .into_iter()
+                    .rev()
+                    .find_map(|stored| match stored.message.body {
+                        Body::Assistant { origin, .. }
+                            if !origin.model.is_empty() && !origin.model.starts_with('<') =>
+                        {
+                            Some(origin.model)
+                        }
+                        _ => None,
+                    });
+                json!({
+                    "source": imported.source,
+                    "origin": imported.origin,
+                    "extraction": imported.extraction.as_str(),
+                    "model": model,
+                })
+            }
             None => Value::Null,
         })
     }
@@ -382,7 +411,12 @@ impl crate::Core {
         }
         let llm = self.drawing_model(thread, choice.model.as_deref()).await?;
         let project = store.session_project(thread).await?.map(|(id, _)| id);
-        let drawn = crate::pool::in_thread(thread, draw(store, thread, project, &llm)).await?;
+        let activity = self.activity.clone();
+        let progress = |part: usize, parts: usize| {
+            let _ = activity.send((thread, crate::Activity::Background(running(part, parts))));
+        };
+        let drawn =
+            crate::pool::in_thread(thread, draw(store, thread, project, &llm, progress)).await?;
         store.set_extraction(thread, Extraction::Done).await?;
         Ok(json!({
             "extraction": "done",
@@ -445,22 +479,25 @@ impl crate::Core {
         let store = store.clone();
         let activity = self.activity.clone();
         tokio::spawn(async move {
-            let told =
-                match crate::pool::in_thread(thread, draw(&store, thread, project, &llm)).await {
-                    Ok(drawn) => json!({
-                        "kind": "extraction", "state": "done",
-                        "lessons": drawn.lessons, "rules": drawn.rules,
-                        "procedures": drawn.procedures, "overviews": drawn.overviews,
-                    }),
-                    Err(error) => {
-                        eprintln!(
-                            "inocode: lessons and rules of thread {} were not drawn: {}",
-                            thread.0, error.message
-                        );
-                        let _ = store.set_extraction(thread, Extraction::Undecided).await;
-                        json!({ "kind": "extraction", "state": "failed", "error": error.message })
-                    }
-                };
+            let progress = |part: usize, parts: usize| {
+                let _ = activity.send((thread, crate::Activity::Background(running(part, parts))));
+            };
+            let drawn = draw(&store, thread, project, &llm, progress);
+            let told = match crate::pool::in_thread(thread, drawn).await {
+                Ok(drawn) => json!({
+                    "kind": "extraction", "state": "done",
+                    "lessons": drawn.lessons, "rules": drawn.rules,
+                    "procedures": drawn.procedures, "overviews": drawn.overviews,
+                }),
+                Err(error) => {
+                    eprintln!(
+                        "inocode: lessons and rules of thread {} were not drawn: {}",
+                        thread.0, error.message
+                    );
+                    let _ = store.set_extraction(thread, Extraction::Undecided).await;
+                    json!({ "kind": "extraction", "state": "failed", "error": error.message })
+                }
+            };
             let _ = activity.send((thread, crate::Activity::Background(told)));
         });
     }

@@ -392,6 +392,7 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
                 crate::debate_live::on_step(app, &params);
             }
             crate::accounts_page::on_notify(app, &method, &params);
+            crate::import_page::on_notify(app, &method, &params);
             // The name of the open thread changed (a title was made, or it was renamed).
             if method == "thread/name/updated" {
                 let name = params

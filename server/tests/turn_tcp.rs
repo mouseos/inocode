@@ -7460,12 +7460,22 @@ async fn a_subscriber_hears_when_an_imported_threads_lessons_were_drawn() {
         .await;
         assert_eq!(events.last().unwrap()["event"], "completed", "{events:?}");
         assert_eq!(asked.len(), 1);
+        // How far it is comes first (each part of the conversation), then the end.
+        let mut running = Vec::new();
         let told = loop {
             let frame = next_message(&mut watcher, 5).await;
             if frame["event"] == "background" {
+                if frame["result"]["state"] == "running" {
+                    running.push(frame["result"].clone());
+                    continue;
+                }
                 break frame;
             }
         };
+        assert_eq!(
+            running,
+            vec![json!({"kind": "extraction", "state": "running", "part": 1, "parts": 1})]
+        );
         assert_eq!(told["result"]["kind"], "extraction", "{told}");
         assert_eq!(told["result"]["state"], "done", "{told}");
         assert_eq!(told["result"]["rules"], 1, "{told}");
