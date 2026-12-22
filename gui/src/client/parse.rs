@@ -442,7 +442,7 @@ pub fn tool_detail(item: &Value) -> String {
                 .and_then(Value::as_str)
                 .filter(|p| !p.is_empty())
             {
-                out.push(crate::i18n::trf("提供元: {}", &[&p]));
+                out.push(crate::i18n::trf("プロバイダー: {}", &[&p]));
             }
             for r in item
                 .get("results")
@@ -676,7 +676,7 @@ pub fn own_tool_text(item: &Value) -> Option<String> {
     Some(match tool {
         "search_knowledge" => with(&crate::i18n::tr("知識を検索しました"), arg("query")),
         "search_evidence" => with(&crate::i18n::tr("根拠を検索しました"), arg("query")),
-        "read_knowledge" => crate::i18n::trf("知識を読みました: {}", &[&arg("id")]),
+        "read_knowledge" => crate::i18n::trf("知識を読み込みました: {}", &[&arg("id")]),
         "record_evidence" => format!("{}{}", evidence_prefix(), arg("claim")),
         "verify_evidence_document" => crate::i18n::tr("文書を根拠と照合しました"),
         "kb_propose" => {

@@ -291,6 +291,8 @@ pub enum Event {
         total: i64,
         last_total: i64,
         last_output: i64,
+        /// How long the latest model call took; 0 when the server does not say.
+        last_ms: i64,
     },
     /// The same report, split: the thread's totals of input, cached input and output tokens.
     TokenSplit {

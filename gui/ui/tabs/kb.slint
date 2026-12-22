@@ -12,7 +12,7 @@ import { Field } from "../controls.slint";
 export struct KbRow {
     title: string,
     sub: string,
-    // 右端の語("緩和中"、"止める" など)と、その印: 0 = 印なし、1 = 未確認(黄)、2 = 確認済み(緑)
+    // 右端の語("緩和中"、"停止" など)と、その印: 0 = 印なし、1 = 未確認(黄)、2 = 確認済み(緑)
     end: string,
     end-tone: int,
     selected: bool,
@@ -74,7 +74,7 @@ export global KbState {
     // 各タブの副タブの選び(知識タブ: 0..5 = 4 が発動の記録、5 が引き継ぎ。根拠タブ: 10 ページ、11 引用、12 マインドマップ、13 文書の検証)
     in-out property <int> know-sub: 0;
     in-out property <int> evid-sub: 10;
-    in property <[string]> know-subs: [@tr("概要"), @tr("禁止事項"), @tr("失敗の記録"), @tr("共通知識"), @tr("発動の記録"), @tr("引き継ぎ")];
+    in property <[string]> know-subs: [@tr("概要"), @tr("禁止事項"), @tr("失敗の記録"), @tr("共通知識"), @tr("発動履歴"), @tr("引き継ぎ")];
     in property <[string]> evid-subs: [@tr("ページ"), @tr("引用"), @tr("マインドマップ"), @tr("文書の検証")];
     // side panel の副タブの帯の並び(表示の順に、タブの番号)
     in property <[int]> panel-order: [0, 4, 1, 2, 3, 5, 6];
@@ -594,7 +594,7 @@ export component ChecklistPanel inherits Rectangle {
                         Text { text: p.title; color: p.done ? Theme.fg-secondary : Theme.fg; font-size: 12px; wrap: word-wrap; }
                         if p.detail != "": Text { text: p.detail; color: Theme.fg-secondary; font-size: 11px; wrap: word-wrap; }
                     }
-                    Text { text: p.done ? @tr("守った") : @tr("未"); color: Theme.fg-tertiary; font-size: 11px; vertical-alignment: top; }
+                    Text { text: p.done ? @tr("遵守") : @tr("未"); color: Theme.fg-tertiary; font-size: 11px; vertical-alignment: top; }
                 }
             }
             if KbState.role != "": HorizontalLayout {

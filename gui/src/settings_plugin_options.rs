@@ -161,13 +161,13 @@ fn setting_rows(n: usize, setting: &Value) -> Vec<SRow> {
             &if set {
                 crate::i18n::tr("新しい値で置き換える")
             } else {
-                crate::i18n::tr("値を入れて Enter")
+                crate::i18n::tr("値を入力して Enter")
             },
             9,
             false,
         )];
         if set {
-            rows.push(row(&format!("plgclr:{n}"), "", "", &crate::i18n::tr("消す"), 2, false));
+            rows.push(row(&format!("plgclr:{n}"), "", "", &crate::i18n::tr("クリア"), 2, false));
         }
         return rows;
     }
@@ -243,13 +243,13 @@ fn typed_value(setting: &Value, text: &str) -> Result<Option<Value>, String> {
         "integer" => text
             .parse::<i64>()
             .map(|n| Some(json!(n)))
-            .map_err(|_| crate::i18n::tr("整数を入れてください")),
+            .map_err(|_| crate::i18n::tr("整数を入力してください")),
         "number" => text
             .parse::<f64>()
             .ok()
             .and_then(serde_json::Number::from_f64)
             .map(|n| Some(Value::Number(n)))
-            .ok_or_else(|| crate::i18n::tr("数を入れてください")),
+            .ok_or_else(|| crate::i18n::tr("数値を入力してください")),
         _ => Ok(Some(Value::String(text.to_string()))),
     }
 }

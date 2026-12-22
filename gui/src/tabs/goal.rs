@@ -296,9 +296,9 @@ fn usage_line(r: &Value) -> String {
 
 fn claim_label(c: &str) -> String {
     match c {
-        "met" => crate::i18n::tr("満たした"),
-        "partial" | "partially_met" => crate::i18n::tr("一部を満たした"),
-        "unmet" | "not_met" => crate::i18n::tr("満たしていない"),
+        "met" => crate::i18n::tr("達成"),
+        "partial" | "partially_met" => crate::i18n::tr("一部達成"),
+        "unmet" | "not_met" => crate::i18n::tr("未達成"),
         other => other.to_string(),
     }
 }

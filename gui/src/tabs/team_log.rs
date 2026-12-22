@@ -281,8 +281,8 @@ fn message_row(m: &Value, depth: usize) -> (String, String, String, i32) {
         format!("{indent}{label}: {heading}")
     };
     let wake = match s(m, "delivery") {
-        "followup_task" => crate::i18n::tr("起こす"),
-        "send_message" => crate::i18n::tr("起こさない"),
+        "followup_task" => crate::i18n::tr("ターンを開始"),
+        "send_message" => crate::i18n::tr("ターンを開始しない"),
         "spawn" => crate::i18n::tr("起動時"),
         "final" => crate::i18n::tr("最終結果"),
         other => other.to_string(),
@@ -825,7 +825,7 @@ mod tests {
         let list = items(&fixture("messages-list.json"), "messages");
         let (head, meta, detail, tone) = message_row(&list[0], 0);
         assert_eq!(head, "結果: done");
-        assert!(meta.contains("起こす") && meta.contains("確度 高"));
+        assert!(meta.contains("ターンを開始") && meta.contains("確度 高"));
         assert!(detail.contains("要約: done") && detail.ends_with("RESULT summary=done conf:high"));
         assert_eq!(tone, 0);
         let blocked = message_row(&list[2], 0);

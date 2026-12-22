@@ -87,7 +87,7 @@ fn effect_label(w: &str) -> String {
     match w {
         "warnOnly" => crate::i18n::tr("警告にする"),
         "disable" => crate::i18n::tr("無効にする"),
-        _ => crate::i18n::tr("この条件の行為だけ許す"),
+        _ => crate::i18n::tr("この条件の操作のみ許可"),
     }
 }
 
@@ -643,7 +643,7 @@ fn detail_candidate(st: &KbState<'_>, c: &Value) {
                 .filter(|t| !t.is_empty() && *t != s(&payload, "body"))
             {
                 kv.push(KbKv {
-                    k: crate::i18n::tr("前の本文").into(),
+                    k: crate::i18n::tr("変更前の本文").into(),
                     v: old.into(),
                 });
             }
@@ -883,7 +883,7 @@ fn render_overview(app: &AppWindow, k: &K) -> (Vec<&'static str>, Vec<Vec<i32>>)
         sections.push(KbSection {
             heading: crate::i18n::tr("チェックリスト").into(),
             rows: model(vec![row(
-                &crate::i18n::trf("未了の項目 {} 件", &[&open]),
+                &crate::i18n::trf("未完了の項目 {} 件", &[&open]),
                 "",
                 "",
                 0,

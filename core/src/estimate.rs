@@ -111,7 +111,6 @@ impl Past {
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Speed {
     pub tokens_per_second: Option<f64>,
-    pub first_output_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -270,13 +269,12 @@ fn round(minutes: f64) -> f64 {
 }
 
 /// How long `task` would take on a model of `speed`: its output at that
-/// speed, the wait for each answer to start, and its own tool time; its
-/// measured wall time when the speed is not known.
+/// speed, which counts the wait for each answer to start, and its own tool
+/// time; its measured wall time when the speed is not known.
 fn seconds(task: &Past, speed: Speed) -> f64 {
     match speed.tokens_per_second {
         Some(rate) if rate > 0.0 => {
-            let waits = speed.first_output_ms.unwrap_or(0) as f64 * task.requests as f64;
-            task.output as f64 / rate + (waits + task.tool_ms as f64) / 1000.0
+            task.output as f64 / rate + task.tool_ms as f64 / 1000.0
         }
         _ => task.wall_ms as f64 / 1000.0,
     }
@@ -1152,10 +1150,9 @@ mod tests {
         task.tool_ms = 30_000;
         let speed = Speed {
             tokens_per_second: Some(100.0),
-            first_output_ms: Some(1_500),
         };
-        // 60 s of output, 4 waits of 1.5 s, 30 s of tools.
-        assert_eq!(seconds(&task, speed), 96.0);
+        // 60 s of output, 30 s of tools.
+        assert_eq!(seconds(&task, speed), 90.0);
         assert_eq!(seconds(&task, Speed::default()), 99.0 * 60.0);
     }
 

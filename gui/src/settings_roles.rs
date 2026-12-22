@@ -22,17 +22,17 @@ const ROLES: [(&str, &str, &str); 6] = [
         crate::i18n::mark("会話の圧縮"),
         crate::i18n::mark("会話を圧縮するときの要約を書きます。"),
     ),
-    ("explore", crate::i18n::mark("調査"), crate::i18n::mark("explore の調べものに答えます。")),
-    ("check", crate::i18n::mark("目標の達成判定"), crate::i18n::mark("目標を達成したかを確かめます。")),
+    ("explore", crate::i18n::mark("調査"), crate::i18n::mark("explore の調査を担当します。")),
+    ("check", crate::i18n::mark("目標の達成判定"), crate::i18n::mark("目標を達成したかを確認します。")),
     (
         "colleague",
         crate::i18n::mark("アドバイザー"),
-        crate::i18n::mark("作業が止まって見えるときに助言します。"),
+        crate::i18n::mark("作業が停滞しているときに助言します。"),
     ),
     (
         REFUSED,
-        crate::i18n::mark("断られたときの代わり"),
-        crate::i18n::mark("モデルが安全の判定で断ったターンに答えます。チャットごとにも選べます。"),
+        crate::i18n::mark("フォールバックモデル"),
+        crate::i18n::mark("モデルが安全上の理由で回答を拒否したときに、代わりに回答します。チャットごとにも選択できます。"),
     ),
 ];
 const REFUSED: &str = "refused";

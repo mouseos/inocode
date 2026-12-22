@@ -330,7 +330,7 @@ export component SettingsPage inherits Rectangle {
                                         label: @tr("サーバーとの接続");
                                         value: AppState.transport;
                                         clickable: false;
-                                        Chip { label: @tr("つなぎ直す"); clicked => { SettingsPageState.switch-transport(); } }
+                                        Chip { label: @tr("再接続"); clicked => { SettingsPageState.switch-transport(); } }
                                     }
                                 }
                                 InocodePage { vertical-stretch: 1; }

@@ -10,6 +10,9 @@ use serde_json::{json, Value};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
 use crate::i18n::{self, tr, trf};
+use crate::state::{
+    current_rail, selected_model, shown_models, visible_models, Item, State, FAVORITES, STATE,
+};
 use crate::{AboutState, AppState, AppWindow, LangRow};
 
 const LICENSE_URL: &str = "https://github.com/mouseos/inocode/blob/HEAD/LICENSE";
@@ -27,8 +30,10 @@ struct Making {
 
 #[derive(Default)]
 struct Data {
-    models: Vec<(String, String, String)>,
-    model: Option<usize>,
+    /// The model that translates (provider, id), once the language section was opened.
+    model: Option<(String, String)>,
+    /// The language section was opened: its picker follows the models.
+    opened: bool,
     making: Option<Making>,
     told_update: bool,
 }
@@ -87,7 +92,7 @@ pub(crate) fn install(app: &AppWindow) {
                 return;
             };
             app.global::<AboutState>()
-                .set_backup_note(tr("写しています…").into());
+                .set_backup_note(tr("バックアップしています…").into());
             rpc(
                 "about.backup",
                 "inocode/store/backup",
@@ -118,10 +123,38 @@ pub(crate) fn install(app: &AppWindow) {
         let weak = app.as_weak();
         move |index| {
             let Some(app) = weak.upgrade() else { return };
-            if D.with(|d| (index as usize) < d.borrow().models.len()) {
-                D.with(|d| d.borrow_mut().model = Some(index as usize));
-                app.global::<AboutState>().set_model(index);
-            }
+            STATE.with(|s| {
+                let mut st = s.borrow_mut();
+                let picked = match shown_models(&st).get(index as usize) {
+                    Some(Item::Model(m)) => Some((m.provider.clone(), m.id.clone())),
+                    Some(Item::More(_)) => None,
+                    None => return,
+                };
+                match picked {
+                    Some(model) => D.with(|d| d.borrow_mut().model = Some(model)),
+                    None => st.show_more = !st.show_more,
+                }
+                refresh_picker(&app, &st);
+            });
+        }
+    });
+    st.on_picker_opened({
+        let weak = app.as_weak();
+        move || {
+            let Some(app) = weak.upgrade() else { return };
+            STATE.with(|s| {
+                let mut st = s.borrow_mut();
+                st.show_more = false;
+                st.model_filter.clear();
+                st.rail.clear();
+                // Without starred models the list starts on the chosen model's provider.
+                if current_rail(&st) != FAVORITES {
+                    if let Some((provider, _)) = D.with(|d| d.borrow().model.clone()) {
+                        st.rail = provider;
+                    }
+                }
+                crate::view::refresh_pickers(&app, &st);
+            });
         }
     });
     st.on_make_language({
@@ -149,7 +182,7 @@ pub(crate) fn install(app: &AppWindow) {
             };
             let name = i18n::header(&po, "Language-Name").unwrap_or_else(|| code.to_string());
             app.global::<AboutState>()
-                .set_pr_note(tr("プルリクエストを作っています…").into());
+                .set_pr_note(tr("プルリクエストを作成しています…").into());
             rpc(
                 "about.pr",
                 "inocode/locale/pullRequest",
@@ -167,33 +200,42 @@ pub(crate) fn open_about(_app: &AppWindow) {
 /// Fills the "言語" section when it is opened.
 pub(crate) fn open_languages(app: &AppWindow) {
     show_languages(app);
-    let (models, chosen) = crate::state::STATE.with(|s| {
-        let s = s.borrow();
-        let visible = crate::state::visible_models(&s);
-        let selected =
-            crate::state::selected_model(&s, &visible).map(|m| (m.provider.clone(), m.id.clone()));
-        let models: Vec<(String, String, String)> = visible
-            .iter()
-            .map(|m| (m.provider.clone(), m.id.clone(), m.name.clone()))
-            .collect();
-        let chosen = selected.and_then(|(p, id)| models.iter().position(|m| m.0 == p && m.1 == id));
-        (models, chosen)
+    STATE.with(|s| {
+        let st = s.borrow();
+        D.with(|d| {
+            let mut d = d.borrow_mut();
+            d.opened = true;
+            if d.model.is_none() {
+                d.model = selected_model(&st, &visible_models(&st))
+                    .map(|m| (m.provider.clone(), m.id.clone()));
+            }
+        });
+        refresh_picker(app, &st);
     });
-    let st = app.global::<AboutState>();
-    st.set_models(ModelRc::from(Rc::new(VecModel::from(
-        models
+}
+
+/// Rebuilds the translation's model picker from the same list as the chat's.
+pub(crate) fn refresh_picker(app: &AppWindow, st: &State) {
+    let Some(model) = D.with(|d| {
+        let d = d.borrow();
+        d.opened.then(|| d.model.clone())
+    }) else {
+        return;
+    };
+    let visible = visible_models(st);
+    let chosen = model.and_then(|(provider, id)| {
+        visible
             .iter()
-            .map(|(_, _, label)| label.into())
-            .collect::<Vec<slint::SharedString>>(),
-    ))));
-    let keep = D.with(|d| d.borrow().model).filter(|i| *i < models.len());
-    let chosen = keep.or(chosen);
-    st.set_model(chosen.map_or(-1, |i| i as i32));
-    D.with(|d| {
-        let mut d = d.borrow_mut();
-        d.models = models;
-        d.model = chosen;
+            .copied()
+            .find(|m| m.provider == provider && m.id == id)
     });
+    let mut picker = crate::view::picker_state(st, chosen);
+    // Only the model is chosen here: the button shows its name alone.
+    if let Some(m) = chosen {
+        picker.trigger = m.name.clone().into();
+    }
+    picker.badge = "".into();
+    app.global::<AboutState>().set_picker(picker);
 }
 
 /// Once the server answers: tells about a newer release on the status line, once.
@@ -227,12 +269,12 @@ fn show_languages(app: &AppWindow) {
                 tr("元の言語").into()
             } else if language.made_here {
                 trf(
-                    "{} / {} 件を訳済み（LLM で作成）",
+                    "{} / {} 件を翻訳済み（LLM で作成）",
                     &[&language.translated, &total],
                 )
                 .into()
             } else {
-                trf("{} / {} 件を訳済み", &[&language.translated, &total]).into()
+                trf("{} / {} 件を翻訳済み", &[&language.translated, &total]).into()
             },
             current: language.code == current,
             made_here: language.made_here,
@@ -282,15 +324,10 @@ fn start_making(app: &AppWindow) {
     let st = app.global::<AboutState>();
     let language = st.get_new_language().trim().to_string();
     if language.is_empty() {
-        st.set_progress(tr("言語を入れてください。").into());
+        st.set_progress(tr("言語を入力してください。").into());
         return;
     }
-    let Some(model) = D.with(|d| {
-        let d = d.borrow();
-        d.model
-            .and_then(|i| d.models.get(i))
-            .map(|(p, id, _)| (p.clone(), id.clone()))
-    }) else {
+    let Some(model) = D.with(|d| d.borrow().model.clone()) else {
         st.set_progress(tr("翻訳に使うモデルを選んでください。").into());
         return;
     };
@@ -329,7 +366,7 @@ fn send_next(app: &AppWindow) {
     });
     match batch {
         Some((language, model, texts, from)) => {
-            st.set_progress(trf("訳しています: {} / {} 件", &[&from, &total]).into());
+            st.set_progress(trf("翻訳しています: {} / {} 件", &[&from, &total]).into());
             rpc(
                 "about.translate",
                 "inocode/locale/translate",
@@ -350,7 +387,7 @@ fn finish(app: &AppWindow) {
         return;
     };
     if making.done.is_empty() {
-        st.set_progress(tr("何も訳されませんでした。").into());
+        st.set_progress(tr("翻訳された項目はありません。").into());
         return;
     }
     let po = i18n::write_po(&making.code, &making.language, &making.used, &making.done);
@@ -361,7 +398,7 @@ fn finish(app: &AppWindow) {
         Ok(()) => {
             st.set_progress(
                 trf(
-                    "{} / {} 件を訳して {} に保存しました。上の一覧から選べます。",
+                    "{} / {} 件を翻訳し、{} に保存しました。上の一覧から選択できます。",
                     &[&making.done.len(), &i18n::MESSAGES.len(), &path.display()],
                 )
                 .into(),
@@ -383,7 +420,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                     let latest = v.get("latest").and_then(Value::as_str).unwrap_or_default();
                     let url = v.get("url").and_then(Value::as_str).unwrap_or_default();
                     if v.get("newer").and_then(Value::as_bool) == Some(true) {
-                        st.set_update_note(trf("新しい版 {} があります。", &[&latest]).into());
+                        st.set_update_note(trf("新しいバージョン {} を利用できます。", &[&latest]).into());
                         st.set_update_url(url.into());
                         let first =
                             D.with(|d| !std::mem::replace(&mut d.borrow_mut().told_update, true));
@@ -391,7 +428,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                             let state = app.global::<AppState>();
                             state.set_status(
                                 trf(
-                                    "新しい版 {} があります（設定 › このアプリについて）",
+                                    "新しいバージョン {} を利用できます（設定 › このアプリについて）",
                                     &[&latest],
                                 )
                                 .into(),
@@ -399,36 +436,36 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                             state.set_status_level(1);
                         }
                     } else if latest.is_empty() {
-                        st.set_update_note(tr("まだ公開された版はありません。").into());
+                        st.set_update_note(tr("公開されたリリースはまだありません。").into());
                         st.set_update_url("".into());
                     } else {
-                        st.set_update_note(tr("最新の版です。").into());
+                        st.set_update_note(tr("最新バージョンです。").into());
                         st.set_update_url("".into());
                     }
                 }
                 Err(e) => st.set_update_note(
-                    trf("確かめられませんでした: {}", &[&crate::errmsg::short(e)]).into(),
+                    trf("確認できませんでした: {}", &[&crate::errmsg::short(e)]).into(),
                 ),
             }
         }
         "about.backup" => st.set_backup_note(
             match result {
                 Ok(v) => trf(
-                    "{} に写しました。",
+                    "{} にバックアップしました。",
                     &[&v.get("path").and_then(Value::as_str).unwrap_or_default()],
                 ),
-                Err(e) => trf("写せませんでした: {}", &[&crate::errmsg::short(e)]),
+                Err(e) => trf("バックアップできませんでした: {}", &[&crate::errmsg::short(e)]),
             }
             .into(),
         ),
         "about.pr" => st.set_pr_note(
             match result {
                 Ok(v) => trf(
-                    "プルリクエストを作りました: {}",
+                    "プルリクエストを作成しました: {}",
                     &[&v.get("url").and_then(Value::as_str).unwrap_or_default()],
                 ),
                 Err(e) => trf(
-                    "プルリクエストを作れませんでした: {}",
+                    "プルリクエストを作成できませんでした: {}",
                     &[&crate::errmsg::short(e)],
                 ),
             }
@@ -470,7 +507,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
             });
             if let Some(error) = failed {
                 st.set_progress(
-                    trf("訳せませんでした: {}", &[&crate::errmsg::short(&error)]).into(),
+                    trf("翻訳できませんでした: {}", &[&crate::errmsg::short(&error)]).into(),
                 );
             }
             send_next(app);

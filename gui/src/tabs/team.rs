@@ -555,7 +555,7 @@ fn counter_rows(c: &Value) -> Vec<MetricRow> {
         &crate::i18n::tr("wait_agent の呼び出し"),
         n("waitAgentCalls").map(|x| x.to_string()),
     );
-    add(&crate::i18n::tr("聞き返し"), n("clarifications").map(|x| x.to_string()));
+    add(&crate::i18n::tr("確認の質問"), n("clarifications").map(|x| x.to_string()));
     add(&crate::i18n::tr("停滞の検出"), n("stallsDetected").map(|x| x.to_string()));
     add(&crate::i18n::tr("誤検知"), n("falsePositives").map(|x| x.to_string()));
     rows

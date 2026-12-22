@@ -391,7 +391,7 @@ export component TeamMetrics inherits VerticalLayout {
                 Text { text: @tr("経過時間"); color: Theme.fg-tertiary; font-size: 11px; horizontal-stretch: 1; vertical-alignment: center; }
                 Text { text: @tr("入力 / 出力"); color: Theme.fg-tertiary; font-size: 11px; horizontal-stretch: 1.6; vertical-alignment: center; }
                 Text { text: "wait_agent"; color: Theme.fg-tertiary; font-size: 11px; width: 70px; vertical-alignment: center; }
-                Text { text: @tr("聞き返し"); color: Theme.fg-tertiary; font-size: 11px; width: 56px; vertical-alignment: center; }
+                Text { text: @tr("確認の質問"); color: Theme.fg-tertiary; font-size: 11px; width: 56px; vertical-alignment: center; }
             }
             for t in TeamState.thread-metrics: HorizontalLayout {
                 spacing: 10px;
@@ -496,7 +496,7 @@ export component TeamTab inherits Rectangle {
                             current: addform.pick;
                             picked(i) => { addform.pick = i; }
                         }
-                        if MockData.member-models.length == 0: Text { text: @tr("モデルの一覧をまだ読めていません"); color: Theme.fg-tertiary; font-size: 12px; vertical-alignment: center; }
+                        if MockData.member-models.length == 0: Text { text: @tr("モデル一覧はまだ読み込まれていません"); color: Theme.fg-tertiary; font-size: 12px; vertical-alignment: center; }
                         Rectangle { horizontal-stretch: 1; }
                     }
                     HorizontalLayout {
@@ -508,7 +508,7 @@ export component TeamTab inherits Rectangle {
                     HorizontalLayout {
                         spacing: 8px;
                         alignment: end;
-                        Button { label: @tr("やめる"); clicked => { MockData.adding = false; } }
+                        Button { label: @tr("キャンセル"); clicked => { MockData.adding = false; } }
                         Button {
                             label: @tr("追加");
                             primary: true;

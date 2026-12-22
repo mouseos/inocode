@@ -483,6 +483,7 @@ impl<F: Fn(Event)> Session<'_, F> {
                     total,
                     last_total: last,
                     last_output,
+                    last_ms: 0,
                 });
                 let part = |k: &str| {
                     params

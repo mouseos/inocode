@@ -175,7 +175,7 @@ export component QueueList inherits VerticalLayout {
             if q.state == "sending": Text { text: @tr("送信中"); color: Theme.fg-tertiary; font-size: 12px; vertical-alignment: center; }
             if q.state == "failed": FlatButton { y: 1px; height: 28px; label: @tr("再試行"); clicked => { PromptState.queue-act("retry", q.id); } }
             IconButton { glyph: Glyph.edit-note; box-size: 24px; icon-size: 14px; y: 3px; clicked => { PromptState.queue-act("edit", q.id); } }
-            if q.state == "": IconButton { glyph: Glyph.arrow-upward; label: @tr("今すぐ送る"); box-size: 24px; icon-size: 14px; y: 3px; clicked => { PromptState.queue-act("now", q.id); } }
+            if q.state == "": IconButton { glyph: Glyph.arrow-upward; label: @tr("今すぐ送信"); box-size: 24px; icon-size: 14px; y: 3px; clicked => { PromptState.queue-act("now", q.id); } }
             IconButton { glyph: Glyph.close; box-size: 24px; icon-size: 14px; y: 3px; clicked => { PromptState.queue-act("remove", q.id); } }
         }
     }

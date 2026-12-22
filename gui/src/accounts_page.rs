@@ -908,8 +908,8 @@ fn history_rows(v: &Value) -> Vec<HistRow> {
         .map(|e| {
             let kind = match s(e, "kind") {
                 "granted" => crate::i18n::tr("付与された"),
-                "used" => crate::i18n::tr("使った(このアプリから)"),
-                "usedElsewhere" => crate::i18n::tr("使われた(ほかで)"),
+                "used" => crate::i18n::tr("使用(このアプリ)"),
+                "usedElsewhere" => crate::i18n::tr("使用(その他)"),
                 "expired" => crate::i18n::tr("期限切れ"),
                 "quotaReset" => crate::i18n::tr("枠がリセットされた"),
                 "error" => crate::i18n::tr("取得失敗"),
@@ -1034,7 +1034,7 @@ fn card(a: &Value, now: i64, cyber: &str) -> AcctCard {
             }
             "error" => {
                 balance_error = if s(d, "error").is_empty() {
-                    crate::i18n::tr("残高を読めませんでした")
+                    crate::i18n::tr("残高を取得できませんでした")
                 } else {
                     crate::errmsg::short(s(d, "error"))
                 }
@@ -1875,7 +1875,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                     "unsupported" => crate::i18n::tr("このアカウントでは使えません"),
                     "journalError" => crate::i18n::tr("記録できなかったので、使われていない可能性があります。使用量を確認してください"),
                     _ if !s(&f, "detail").is_empty() => crate::errmsg::short(s(&f, "detail")),
-                    _ => crate::i18n::tr("使えませんでした"),
+                    _ => crate::i18n::tr("使用できませんでした"),
                 };
                 st.set_credit_result(crate::i18n::trf("使用量をリセットできませんでした: {}", &[&why]).into());
             }

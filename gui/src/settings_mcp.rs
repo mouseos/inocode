@@ -389,7 +389,7 @@ fn connector_rows() -> Vec<SRow> {
             out.push(row(
                 &format!("mcpconnadd:{account}"),
                 &title,
-                &crate::i18n::tr("公式のページを開きます。追加したものはこの一覧に出ます。"),
+                &crate::i18n::tr("公式ページを開きます。追加したものはこの一覧に表示されます。"),
                 &crate::i18n::tr("開く"),
                 2,
                 false,

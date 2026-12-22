@@ -536,7 +536,7 @@ impl Buffer {
             || stride < width * 4
             || stride > MAX_SIDE * 4
         {
-            return Err(crate::i18n::tr("プラグインのバッファの形が読めません"));
+            return Err(crate::i18n::tr("プラグインのバッファの形式を読み取れません"));
         }
         let id = m.get("buffer").and_then(Value::as_i64).unwrap_or(0);
         let name = m.get("shm").and_then(Value::as_str).unwrap_or("");
@@ -695,7 +695,7 @@ fn run(
     reply(&mut frames, 1)?;
     frames.send(2, &json!({"id": 2, "method": "plugins/list", "params": {}}))?;
     let found = frames_view(&reply(&mut frames, 2)?)
-        .ok_or(crate::i18n::tr("右の作業域に出せる画面を持つプラグインが入っていないか、無効です"))?;
+        .ok_or(crate::i18n::tr("右パネルに表示できるプラグインがインストールされていないか、無効になっています"))?;
     {
         let found = found.clone();
         let weak = weak.clone();
@@ -1189,7 +1189,7 @@ mod tests {
     #[test]
     fn the_strips_menu_holds_the_commands_placed_on_the_views_title() {
         let inocode = json!({
-        "commands": [{"id": "p.clear", "title": "消す"}, {"id": "p.other", "title": ""}],
+        "commands": [{"id": "p.clear", "title": "クリア"}, {"id": "p.other", "title": ""}],
         "menus": [
             {"place": "view/browser/title", "command": "p.clear"},
             {"place": "view/other/title", "command": "p.clear"},
@@ -1199,7 +1199,7 @@ mod tests {
         assert_eq!(
             title_menu(&inocode, "browser"),
             [
-                ("p.clear".to_string(), "消す".to_string()),
+                ("p.clear".to_string(), "クリア".to_string()),
                 ("p.other".to_string(), "p.other".to_string())
             ]
         );

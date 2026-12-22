@@ -25,7 +25,7 @@ const PARAM_LABELS: [(&str, &str); 14] = [
     ("compaction.reattach_tokens", crate::i18n::mark("再添付のトークン上限")),
     (
         "compaction.max_consecutive_failures",
-        crate::i18n::mark("自動圧縮を止める連続失敗の回数"),
+        crate::i18n::mark("自動圧縮を停止する連続失敗回数"),
     ),
     (
         "compaction.preview_bytes",
@@ -271,12 +271,12 @@ thread_local! {
 
 /// 契約書 2 章のキー(表示順)と日本語ラベル。出すのはサーバーが flags/read で返したキーだけ。
 const FLAGS: [(&str, &str); 11] = [
-    ("metrics.enabled", crate::i18n::mark("測定の記録")),
+    ("metrics.enabled", crate::i18n::mark("メトリクスの記録")),
     ("wait.event_driven", crate::i18n::mark("完了のイベント通知")),
     ("knowledge.enabled", crate::i18n::mark("知識データベース")),
     ("knowledge.pinned_rules", crate::i18n::mark("常時表示の禁止リスト")),
     ("knowledge.guard", crate::i18n::mark("操作のガード")),
-    ("protocol.enabled", crate::i18n::mark("内部通信の電報文")),
+    ("protocol.enabled", crate::i18n::mark("内部通信の簡略化")),
     ("peer_messaging.enabled", crate::i18n::mark("兄弟同士の直接メッセージ")),
     ("advisor.enabled", crate::i18n::mark("停滞の検出とアドバイザー")),
     (

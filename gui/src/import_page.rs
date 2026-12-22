@@ -706,10 +706,10 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         st.set_ask_text(
             match result {
                 Ok(v) if ["lessons", "rules", "procedures", "overviews"].iter().all(|k| n(v, k) == 0) => {
-                    crate::i18n::tr("抽出しました。残すものはありませんでした。")
+                    crate::i18n::tr("抽出しました。保存する項目はありませんでした。")
                 }
                 Ok(v) => crate::i18n::trf(
-                    "抽出しました: 失敗の教訓 {} 件、ルール {} 件、うまくいった手順 {} 件、プロジェクトの概要 {} 件。候補として残し、確かめるまで使われません。",
+                    "抽出しました: 失敗の教訓 {} 件、ルール {} 件、うまくいった手順 {} 件、プロジェクトの概要 {} 件。候補として保存され、確認するまで使用されません。",
                     &[&n(v, "lessons"), &n(v, "rules"), &n(v, "procedures"), &n(v, "overviews")],
                 ),
                 Err(e) => crate::i18n::trf("抽出できませんでした: {}。次にこのセッションを開いたときに、もう一度尋ねます。", &[&e]),

@@ -410,8 +410,8 @@ component ActionRow inherits HorizontalLayout {
     }
     if root.user: IconButton { glyph: Glyph.edit-note; box-size: 24px; icon-size: 14px; clicked => { MessageActions.act("edit", root.index); } }
     if root.user: IconButton { glyph: Glyph.replay; box-size: 24px; icon-size: 14px; clicked => { MessageActions.act("rewind", root.index); } }
-    if root.last && !root.user: IconButton { glyph: "\u{e5d5}"; label: @tr("作り直す"); box-size: 24px; icon-size: 14px; clicked => { MessageActions.act("regenerate", root.index); } }
-    if !root.user: IconButton { glyph: Glyph.branch; label: @tr("ここから分ける"); box-size: 24px; icon-size: 14px; clicked => { MessageActions.act("fork", root.index); } }
+    if root.last && !root.user: IconButton { glyph: "\u{e5d5}"; label: @tr("再生成"); box-size: 24px; icon-size: 14px; clicked => { MessageActions.act("regenerate", root.index); } }
+    if !root.user: IconButton { glyph: Glyph.branch; label: @tr("ここから分岐"); box-size: 24px; icon-size: 14px; clicked => { MessageActions.act("fork", root.index); } }
     if !root.user: IconButton { glyph: "\u{e162}"; label: @tr("選ぶ"); selected: root.selecting; box-size: 24px; icon-size: 14px; clicked => { root.toggle-select(); } }
 }
 

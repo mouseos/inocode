@@ -168,8 +168,9 @@ pub struct UsageReport {
     pub cached: Option<u64>,
     pub first_output_ms: Option<u64>,
     pub duration_ms: u64,
-    /// Output tokens per second after the first output, or over the whole
-    /// request when it had no text.
+    /// Output tokens per second over the whole request: the tokens count
+    /// thinking the provider may not show, so the wait for the first text
+    /// is part of the time they took.
     pub output_per_second: Option<f64>,
     pub outcome: &'static str,
     /// The turn's requests and tokens so far, this one included.
@@ -195,10 +196,6 @@ impl UsageReport {
         context_used: Option<u64>,
         context_window: Option<u64>,
     ) -> Self {
-        let generating = match record.first_output_ms {
-            Some(first) => record.duration_ms.saturating_sub(first),
-            None => record.duration_ms,
-        };
         let output = record.usage.map(|usage| usage.output);
         Self {
             purpose: record.purpose,
@@ -210,8 +207,8 @@ impl UsageReport {
             first_output_ms: record.first_output_ms,
             duration_ms: record.duration_ms,
             output_per_second: output
-                .filter(|_| generating > 0)
-                .map(|output| output as f64 * 1000.0 / generating as f64),
+                .filter(|_| record.duration_ms > 0)
+                .map(|output| output as f64 * 1000.0 / record.duration_ms as f64),
             outcome: record.outcome,
             total: UsageTotal {
                 requests: total.requests,

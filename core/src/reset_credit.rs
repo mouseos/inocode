@@ -476,8 +476,8 @@ impl Core {
                         "ts": granted,
                         "kind": "granted",
                         "detail": match expires.is_empty() {
-                            true => "付与されています(期限は不明)".to_string(),
-                            false => format!("付与されています。有効期限 {expires}"),
+                            true => "付与済み(有効期限は不明)".to_string(),
+                            false => format!("付与済み。有効期限 {expires}"),
                         },
                         "source": "endpoint",
                     }));
@@ -492,7 +492,7 @@ impl Core {
                 entries.push(json!({
                     "ts": now_ms() / 1000,
                     "kind": "error",
-                    "detail": format!("券の情報を取得できませんでした({why})"),
+                    "detail": format!("リセットの情報を取得できませんでした({why})"),
                     "source": "endpoint",
                 }));
             }
@@ -515,22 +515,22 @@ fn spend_entry(spend: &Spend) -> Value {
     let (kind, detail, ok) = match (spend.code.as_deref(), spend.failure.as_deref()) {
         (Some("reset"), _) => (
             "used",
-            "このアプリから使いました: リセットされました".to_string(),
+            "このアプリで使用: リセットしました".to_string(),
             json!(true),
         ),
         (Some("already_redeemed"), _) => (
             "used",
-            "このアプリから使いました: この操作ではすでに使われていました".to_string(),
+            "このアプリで使用: この操作ではすでに使用済みでした".to_string(),
             json!(true),
         ),
         (Some("nothing_to_reset"), _) => (
             "used",
-            "このアプリから使おうとしましたが、リセットする枠がありませんでした".to_string(),
+            "このアプリで使用できませんでした: リセットする枠がありません".to_string(),
             json!(false),
         ),
         (Some(_), _) => (
             "used",
-            "このアプリから使おうとしましたが、使える券がありませんでした".to_string(),
+            "このアプリで使用できませんでした: 利用可能なリセットがありません".to_string(),
             json!(false),
         ),
         (None, Some(failure))
@@ -538,7 +538,7 @@ fn spend_entry(spend: &Spend) -> Value {
         {
             (
                 "error",
-                format!("このアプリから使おうとしましたが、送れませんでした({failure})"),
+                format!("このアプリで使用できませんでした: 送信に失敗しました({failure})"),
                 json!(false),
             )
         }

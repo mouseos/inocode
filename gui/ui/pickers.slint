@@ -233,6 +233,8 @@ export global PickerDemo {
     in-out property <bool> sort-open: false;
     // INOCODE_GUI_OPEN=refused: the list of the models for refused turns open too
     in-out property <bool> refused-open: false;
+    // Opens the picker of the translation model instead
+    in-out property <bool> translate-open: false;
     // INOCODE_GUI_OPEN=project: the folder (project) popup under a new chat's composer
     in-out property <bool> project-open: false;
 }
@@ -363,6 +365,8 @@ component ModelListRow inherits Rectangle {
 // Keys: Up / Down / Enter in the list, Escape closes, Left to the rail, Right to the reasoning levels.
 export component IntelligenceMenu inherits Rectangle {
     in property <IntelligenceState> state;
+    // Only a model is chosen: no reasoning levels, comparison or refused-turn model, and choosing closes it
+    in property <bool> model-only: false;
     callback opened;
     callback search(string);
     callback pick-effort(int);
@@ -381,7 +385,14 @@ export component IntelligenceMenu inherits Rectangle {
         root.refused-open = false;
         pop.show();
     }
-    property <bool> demo: PickerDemo.open;
+    function choose(i: int) {
+        // The 「もっと見る」 row chooses nothing
+        if (root.model-only && !root.state.models[i].more) {
+            pop.close();
+        }
+        root.pick-model(i);
+    }
+    property <bool> demo: root.model-only ? PickerDemo.translate-open : PickerDemo.open;
     changed demo => {
         if (self.demo) {
             root.open();
@@ -411,7 +422,7 @@ export component IntelligenceMenu inherits Rectangle {
         close-policy: PopupClosePolicy.close-on-click-outside;
         x: root.width - self.width;
         y: -(self.height + 12px);
-        width: 720px;
+        width: root.model-only ? 528px : 720px;
         height: min(root.body-height + root.footer-height, max(160px, root.absolute-position.y - 16px));
 
         function bring-into-view() {
@@ -538,7 +549,7 @@ export component IntelligenceMenu inherits Rectangle {
                                         }
                                         accepted => {
                                             if (root.hi >= 0 && root.hi < root.state.models.length) {
-                                                root.pick-model(root.hi);
+                                                root.choose(root.hi);
                                             }
                                         }
                                         key-pressed(e) => {
@@ -564,7 +575,7 @@ export component IntelligenceMenu inherits Rectangle {
                                                 railfs.focus();
                                                 return accept;
                                             }
-                                            if (e.text == Key.RightArrow && self.text == "") {
+                                            if (e.text == Key.RightArrow && self.text == "" && !root.model-only) {
                                                 efs.focus();
                                                 return accept;
                                             }
@@ -636,7 +647,7 @@ export component IntelligenceMenu inherits Rectangle {
                                         badge-column: root.state.badge-column;
                                         picked => {
                                             root.hi = i;
-                                            root.pick-model(i);
+                                            root.choose(i);
                                         }
                                         star => { root.toggle-favorite(i); }
                                     }
@@ -646,7 +657,8 @@ export component IntelligenceMenu inherits Rectangle {
                     }
                     // The reasoning levels of the chosen model
                     Rectangle {
-                        width: 192px;
+                        width: root.model-only ? 0px : 192px;
+                        visible: !root.model-only;
                         background: Theme.hover;
                         Rectangle { x: 0px; width: 1px; background: Theme.border; }
                         efs := FocusScope {
@@ -789,7 +801,8 @@ export component IntelligenceMenu inherits Rectangle {
                         padding-right: 12px;
                         spacing: 10px;
                         cmpbtn := Rectangle {
-                            width: cl.preferred-width;
+                            width: root.model-only ? 0px : cl.preferred-width;
+                            visible: !root.model-only;
                             border-radius: 6px;
                             background: cta.has-hover ? Theme.hover : transparent;
                             cl := HorizontalLayout {
@@ -808,7 +821,7 @@ export component IntelligenceMenu inherits Rectangle {
                                 }
                             }
                         }
-                        if RefusedState.ready: refusedbtn := Rectangle {
+                        if RefusedState.ready && !root.model-only: refusedbtn := Rectangle {
                             width: min(rl.preferred-width, 330px);
                             border-radius: 6px;
                             background: rfta.has-hover || root.refused-open ? Theme.hover : transparent;
@@ -818,7 +831,7 @@ export component IntelligenceMenu inherits Rectangle {
                                 padding-right: 4px;
                                 spacing: 2px;
                                 Text {
-                                    text: @tr("断られたとき: {}", RefusedState.label);
+                                    text: @tr("フォールバック: {}", RefusedState.label);
                                     color: rfta.has-hover ? Theme.fg : Theme.fg-secondary;
                                     font-size: 12px;
                                     vertical-alignment: center;
@@ -863,7 +876,7 @@ export component IntelligenceMenu inherits Rectangle {
                     y: 4px;
                     width: parent.width - 24px;
                     height: 24px;
-                    text: @tr("このチャットで断られたターンに答えるモデル");
+                    text: @tr("モデルが拒否したときに代わりに回答するモデル（このチャット）");
                     color: Theme.fg-tertiary;
                     font-size: 11px;
                     vertical-alignment: center;

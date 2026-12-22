@@ -59,7 +59,7 @@ component VerdictTag inherits Rectangle {
     border-radius: 9px;
     background: root.verdict == 2 ? Theme.accent.transparentize(0.82) : root.verdict == 5 ? Theme.warning.transparentize(0.82) : Theme.selected;
     vt := Text {
-        text: root.verdict == 0 ? @tr("最初の案") : root.verdict == 1 ? @tr("修正案") : root.verdict == 2 ? @tr("承諾") : root.verdict == 4 ? @tr("依頼への回答") : root.verdict == 5 ? @tr("行き詰まり") : root.verdict == 6 ? @tr("進捗の確認") : @tr("考え中…");
+        text: root.verdict == 0 ? @tr("初期案") : root.verdict == 1 ? @tr("修正案") : root.verdict == 2 ? @tr("承諾") : root.verdict == 4 ? @tr("依頼への回答") : root.verdict == 5 ? @tr("行き詰まり") : root.verdict == 6 ? @tr("進捗の確認") : @tr("考え中…");
         color: root.verdict == 2 ? Theme.accent : root.verdict == 5 ? Theme.warning : Theme.fg-secondary;
         font-size: 11px;
         horizontal-alignment: center;
@@ -260,7 +260,7 @@ export component DebateDetail inherits Rectangle {
             padding-right: 28px;
             spacing: 6px;
             Text {
-                text: @tr("ここに書いた文は、次の発言の前に議論へ入り、2 人とも指示として読みます。");
+                text: @tr("ここに入力した内容は次の発言の前に議論へ追加され、2 人とも指示として扱います。");
                 color: Theme.fg-tertiary;
                 font-size: 11px;
             }

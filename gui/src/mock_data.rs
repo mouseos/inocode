@@ -122,7 +122,7 @@ fn demo_halt(demo: &str) -> i32 {
 fn demo_halt_note(demo: &str) -> &'static str {
     match demo_halt(demo) {
         1 => "4 番進んでも合意しないので止まりました。メイン担当は、続ける・問いを絞ってやり直す（1 回まで）・止めて自分で選ぶ、の中から「絞ってやり直す」を選びました。",
-        2 => "二人とも続けて「これ以上話しても合意しない」と言いました。メイン担当が二人の設計から選ぶか、あなたに聞きます。",
+        2 => "2 人とも続けて「これ以上議論しても合意できない」と判断しました。メイン担当が 2 人の設計から選ぶか、あなたに確認します。",
         _ => "",
     }
 }
@@ -261,8 +261,8 @@ pub(crate) fn fill_inbox(app: &AppWindow, threads: &[crate::client::ThreadInfo])
     let mut items = Vec::new();
     for t in threads.iter().filter(|t| t.parent.is_empty()) {
         let (detail, done) = match (t.status, t.unread) {
-            (4, _) => (crate::i18n::tr("承認か答えを待っています"), false),
-            (3, _) => (crate::i18n::tr("エラーで止まりました"), false),
+            (4, _) => (crate::i18n::tr("承認または回答を待っています"), false),
+            (3, _) => (crate::i18n::tr("エラーで停止しました"), false),
             (0, true) => (crate::i18n::tr("ターンが終わりました（未読）"), true),
             _ => continue,
         };
@@ -313,7 +313,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<serde_json::Val
                 .and_then(|t| t.as_str())
                 .unwrap_or("")
                 .to_string(),
-            Err(e) => crate::i18n::trf("答えられませんでした: {}", &[&e]),
+            Err(e) => crate::i18n::trf("回答できませんでした: {}", &[&e]),
         }),
         TAG_MEMBER => match result {
             Ok(_) => {
@@ -461,7 +461,7 @@ pub(crate) fn install(app: &AppWindow) {
         v.push(MockMsg { user: true, text: text.clone() });
         let thread = crate::state::STATE.with(|s| s.borrow().active.clone());
         if thread.is_empty() {
-            v.push(MockMsg { user: false, text: crate::i18n::tr("会話を開いてから聞いてください。横の質問は、開いている会話の内容をもとに答えます。").into() });
+            v.push(MockMsg { user: false, text: crate::i18n::tr("会話を開いてから質問してください。サイド質問には、開いている会話の内容をもとに回答します。").into() });
             return;
         }
         v.push(MockMsg { user: false, text: "…".into() });
@@ -494,7 +494,7 @@ pub(crate) fn install(app: &AppWindow) {
         let name = name.trim().to_string();
         let chosen = usize::try_from(pick).ok().and_then(|i| member_models().into_iter().nth(i));
         match (name.is_empty(), chosen) {
-            (true, _) => d.set_add_error(crate::i18n::tr("名前を入れてください").into()),
+            (true, _) => d.set_add_error(crate::i18n::tr("名前を入力してください").into()),
             (_, None) => d.set_add_error(crate::i18n::tr("モデルを選んでください").into()),
             (false, Some((provider, model, _))) => {
                 d.set_add_error("".into());

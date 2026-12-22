@@ -176,7 +176,7 @@ pub(super) async fn run(
             let person = !request.json && io::stdin().is_terminal() && io::stderr().is_terminal();
             if let (Some(account), Some(target), true) = (&account, target, person) {
                 eprintln!("{}", sign_in_notice(account));
-                eprintln!("サインインし直します。終わったら同じ指示を送り直します。");
+                eprintln!("再サインインします。完了したら同じ指示を再送信します。");
                 super::login_command(Some(target), None).await?;
                 told.retain(|told| told["id"] != account["id"] || told["kind"] != account["kind"]);
                 ended = turn(&mut connection, thread, &request).await?;
@@ -227,7 +227,7 @@ fn waiting_notice(plugin: &Value) -> String {
         })
         .collect();
     format!(
-        "{id} の道具が変わりました（{}）。承認するまで使いません。承認するには: \
+        "{id} のツールが変更されました（{}）。承認するまで使用しません。承認するには: \
          inocode-server run \"/plugins approve {id}\"",
         parts.join("、")
     )
@@ -264,10 +264,10 @@ fn sign_in_notice(account: &Value) -> String {
         .unwrap_or_default();
     match login_target(kind) {
         Some(target) => format!(
-            "{kind} のアカウント {name} のサインインが切れました。サインインし直すには: \
+            "{kind} のアカウント {name} のサインインの有効期限が切れました。再サインインするには: \
              inocode-server login {target}"
         ),
-        None => format!("{kind} のアカウント {name} のサインインが切れました。"),
+        None => format!("{kind} のアカウント {name} のサインインの有効期限が切れました。"),
     }
 }
 
@@ -556,10 +556,10 @@ fn refused_line(refused: &Value) -> Option<String> {
     let by = refused["by"].as_str()?;
     let answered_by = refused["answered_by"].as_str()?;
     let after = match refused["stays"] == true {
-        true => format!("この会話は今後 {answered_by} が答えます"),
+        true => format!("この会話は今後 {answered_by} が回答します"),
         false => "この会話のモデルは変わりません".to_string(),
     };
-    Some(format!("{by} が断ったため、{answered_by} が答えます（{after}）"))
+    Some(format!("{by} が拒否したため、{answered_by} が回答します（{after}）"))
 }
 
 /// The line for one answer, as the GUI writes it under the answer: its output tokens and, when
@@ -595,8 +595,8 @@ mod tests {
                              "kind": "claude-oauth", "needs_reauth": true});
         assert_eq!(
             sign_in_notice(&account),
-            "claude-oauth のアカウント me@example.test のサインインが切れました。\
-             サインインし直すには: inocode-server login claude"
+            "claude-oauth のアカウント me@example.test のサインインの有効期限が切れました。\
+             再サインインするには: inocode-server login claude"
         );
         assert!(is_sign_in_error(
             "the turn failed: the claude-oauth account a1 was refused and needs a new sign-in"
@@ -610,7 +610,7 @@ mod tests {
         let plugin = json!({"plugin": "web@cat", "added": ["clear", "save"], "removed": [], "changed": ["open"]});
         assert_eq!(
             waiting_notice(&plugin),
-            "web@cat の道具が変わりました（追加: clear, save、変更: open）。承認するまで使いません。\
+            "web@cat のツールが変更されました（追加: clear, save、変更: open）。承認するまで使用しません。\
              承認するには: inocode-server run \"/plugins approve web@cat\""
         );
     }
@@ -690,11 +690,11 @@ mod tests {
         };
         assert_eq!(
             line(false).as_deref(),
-            Some("a が断ったため、b が答えます（この会話のモデルは変わりません）")
+            Some("a が拒否したため、b が回答します（この会話のモデルは変わりません）")
         );
         assert_eq!(
             line(true).as_deref(),
-            Some("a が断ったため、b が答えます（この会話は今後 b が答えます）")
+            Some("a が拒否したため、b が回答します（この会話は今後 b が回答します）")
         );
         assert_eq!(
             refused_line(&json!({"by": "a", "answered_by": null, "stays": false})),

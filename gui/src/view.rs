@@ -5,11 +5,8 @@ use crate::*;
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 
-/// Rebuild what the model, permission and project pickers show.
-pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
-    let visible = visible_models(st);
-    let sel = selected_model(st, &visible);
-
+/// The model picker's contents with `sel` as the chosen model.
+pub(crate) fn picker_state(st: &State, sel: Option<&ModelInfo>) -> IntelligenceState {
     // Reasoning effort
     let efforts: Vec<String> = sel.map(efforts_of).unwrap_or_default();
     let eff = st
@@ -129,49 +126,58 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
         None if st.models_loaded => crate::i18n::tr("モデルを選んでください"),
         None => crate::i18n::tr("モデルを選択"),
     };
+    IntelligenceState {
+        trigger: trigger.into(),
+        efforts: ModelRc::from(Rc::new(VecModel::from(effort_rows))),
+        effort_index: ei.map(|i| i as i32).unwrap_or(-1),
+        effort_enabled: !efforts.is_empty(),
+        effort_label: eff_text.clone().into(),
+        model_name: sel.map(|m| m.name.clone()).unwrap_or_default().into(),
+        models: ModelRc::from(Rc::new(VecModel::from(model_rows))),
+        selected_row,
+        loading: !st.models_loaded,
+        rail: ModelRc::from(Rc::new(VecModel::from(rail_items))),
+        rail_index,
+        searching,
+        sorts: strings(crate::models_enrich::SORTS.iter().map(|s| crate::i18n::tr(s.1))),
+        sort_index: crate::models_enrich::sort_index(st.use_filter.as_deref()) as i32,
+        empty_text: if !searching && rail == FAVORITES {
+            crate::i18n::tr("お気に入りはまだありません")
+        } else {
+            crate::i18n::tr("モデルが見つかりません")
+        }
+        .into(),
+        // The ranks come with the attribution their sources ask for.
+        credit: st.enrich_credits.join(" / ").into(),
+        ultra_warning: eff.as_deref() == Some("ultra"),
+        can_reset: st.settings.effort.is_some() || st.settings.service_tier.is_some(),
+        fast_shown: fast_tier.is_some(),
+        fast_on: fast_tier.is_some() && tier_sel.as_deref() == fast_tier,
+        fast_note: match sel.map(|m| m.provider.as_str()) {
+            Some("claude") => crate::i18n::tr("サブスクの枠ではなく、利用クレジットから請求されます"),
+            _ => crate::i18n::tr("利用枠の消費が増えます"),
+        }
+        .into(),
+        daybreak_shown: sel.is_some_and(|m| m.has_daybreak_variant()),
+        daybreak_on: st.settings.daybreak && sel.is_some_and(|m| m.has_daybreak_variant()),
+        badge: sel
+            .and_then(|m| st.enrich.get(&(m.provider.clone(), m.id.clone())))
+            .map(|e| e.badge.clone())
+            .unwrap_or_default()
+            .into(),
+        badge_column,
+        missing: st.models_loaded && sel.is_none(),
+    }
+}
+
+/// Rebuild what the model, permission and project pickers show.
+pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
+    let visible = visible_models(st);
+    let sel = selected_model(st, &visible);
+
     app.global::<AppState>()
-        .set_intelligence(IntelligenceState {
-            trigger: trigger.into(),
-            efforts: ModelRc::from(Rc::new(VecModel::from(effort_rows))),
-            effort_index: ei.map(|i| i as i32).unwrap_or(-1),
-            effort_enabled: !efforts.is_empty(),
-            effort_label: eff_text.clone().into(),
-            model_name: sel.map(|m| m.name.clone()).unwrap_or_default().into(),
-            models: ModelRc::from(Rc::new(VecModel::from(model_rows))),
-            selected_row,
-            loading: !st.models_loaded,
-            rail: ModelRc::from(Rc::new(VecModel::from(rail_items))),
-            rail_index,
-            searching,
-            sorts: strings(crate::models_enrich::SORTS.iter().map(|s| crate::i18n::tr(s.1))),
-            sort_index: crate::models_enrich::sort_index(st.use_filter.as_deref()) as i32,
-            empty_text: if !searching && rail == FAVORITES {
-                crate::i18n::tr("お気に入りはまだありません")
-            } else {
-                crate::i18n::tr("モデルが見つかりません")
-            }
-            .into(),
-            // The ranks come with the attribution their sources ask for.
-            credit: st.enrich_credits.join(" / ").into(),
-            ultra_warning: eff.as_deref() == Some("ultra"),
-            can_reset: st.settings.effort.is_some() || st.settings.service_tier.is_some(),
-            fast_shown: fast_tier.is_some(),
-            fast_on: fast_tier.is_some() && tier_sel.as_deref() == fast_tier,
-            fast_note: match sel.map(|m| m.provider.as_str()) {
-                Some("claude") => crate::i18n::tr("サブスクの枠ではなく、利用クレジットから請求されます"),
-                _ => crate::i18n::tr("利用枠の消費が増えます"),
-            }
-            .into(),
-            daybreak_shown: sel.is_some_and(|m| m.has_daybreak_variant()),
-            daybreak_on: st.settings.daybreak && sel.is_some_and(|m| m.has_daybreak_variant()),
-            badge: sel
-                .and_then(|m| st.enrich.get(&(m.provider.clone(), m.id.clone())))
-                .map(|e| e.badge.clone())
-                .unwrap_or_default()
-                .into(),
-            badge_column,
-            missing: st.models_loaded && sel.is_none(),
-        });
+        .set_intelligence(picker_state(st, sel));
+    crate::about_page::refresh_picker(app, st);
 
     // Permissions
     let cur = current_perm(st);

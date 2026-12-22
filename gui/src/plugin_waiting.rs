@@ -48,7 +48,7 @@ pub(crate) fn notice(plugin: &Value) -> String {
         })
         .collect();
     crate::i18n::trf(
-        "{} の道具が変わりました（{}）。承認するまで使いません。",
+        "{} のツールが変更されました（{}）。承認するまで使用しません。",
         &[&id, &parts.join("、")],
     )
 }
@@ -137,7 +137,7 @@ mod tests {
         let plugin = json!({"plugin": "web@cat", "added": ["clear"], "removed": ["old"], "changed": []});
         assert_eq!(
             notice(&plugin),
-            "web@cat の道具が変わりました（追加: clear、削除: old）。承認するまで使いません。"
+            "web@cat のツールが変更されました（追加: clear、削除: old）。承認するまで使用しません。"
         );
     }
 }

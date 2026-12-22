@@ -483,7 +483,7 @@ fn config_rows(config: &Value) -> Vec<SRow> {
         row("", &crate::i18n::tr("サンドボックス"), "", "", 6, false),
         row(
             "sandbox",
-            &crate::i18n::tr("コマンドをサンドボックスの中で実行する"),
+            &crate::i18n::tr("コマンドをサンドボックス内で実行する"),
             &crate::i18n::tr("オンのとき、AI が実行するコマンドは、プロジェクトのフォルダーと一時フォルダーにだけ書き込めます。"),
             "",
             1,

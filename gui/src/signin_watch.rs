@@ -51,7 +51,7 @@ pub(crate) fn notice(account: &Value) -> String {
         .find(|n| !n.is_empty())
         .unwrap_or_default();
     crate::i18n::trf(
-        "{} のアカウント {} のサインインが切れました。サインインし直すまで使えません。",
+        "{} のアカウント {} のサインインの有効期限が切れました。再サインインするまで使用できません。",
         &[&crate::settings_page::provider_name(&text(account, "provider")), &name],
     )
 }

@@ -17,7 +17,7 @@ msgstr "\n…(còn tiếp)"
 msgid "\nコンテキスト: {}"
 msgstr "\nNgữ cảnh: {}"
 
-msgid "\n使う環境変数:{}(mcp.json の pluginVariables に書いたときだけ渡す)"
+msgid "\n使用する環境変数: {}(mcp.json の pluginVariables に指定した場合のみ渡す)"
 msgstr "\nBiến môi trường được dùng: {} (chỉ được truyền khi ghi trong pluginVariables của mcp.json)"
 
 msgid "\n（長いため省略）"
@@ -103,6 +103,9 @@ msgstr "Trên mỗi 1 triệu token: chưa đủ dữ liệu"
 
 msgid "10位以内"
 msgstr "Trong top 10"
+
+msgid "2 人とも続けて「これ以上議論しても合意できない」と判断しました。メイン担当が 2 人の設計から選ぶか、あなたに確認します。"
+msgstr "Cả hai người đều nói tiếp tục bàn luận sẽ không đi đến đồng thuận. Tác nhân chính sẽ chọn một trong hai thiết kế hoặc hỏi bạn."
 
 msgid "20位以内"
 msgstr "Trong top 20"
@@ -248,7 +251,7 @@ msgstr "Enter để gửi, Shift+Enter để xuống dòng"
 msgid "Enterprise ポリシーで管理されています"
 msgstr "Được quản lý bởi chính sách Enterprise"
 
-msgid "GNU AGPL-3.0 に Anthropic の除外を足したもの。Anthropic とその関係者は使えません。それ以外の人は Claude を含むどの AI とも一緒に使えます。"
+msgid "GNU AGPL-3.0 に、Anthropic を除外する条項を追加したライセンスです。Anthropic とその関係者は使用できません。それ以外の人は、Claude を含むどの AI とも組み合わせて使用できます。"
 msgstr "GNU AGPL-3.0 có thêm ngoại lệ dành cho Anthropic. Anthropic và các bên liên quan không được sử dụng. Mọi người khác có thể dùng cùng bất kỳ AI nào, kể cả Claude."
 
 msgid "Git リポジトリではありません: {}"
@@ -262,6 +265,9 @@ msgstr "Không có tệp cho INOCODE_SERVER: {}"
 
 msgid "InoCode Desktop は動的ツール「{}」を実行できません(失敗として返しました)"
 msgstr "InoCode Desktop không thể chạy công cụ động \"{}\" (đã trả về lỗi)"
+
+msgid "InoCode では使用しない項目"
+msgstr "InoCode không dùng"
 
 msgid "InoCode のメモリをすべて削除"
 msgstr "Xóa toàn bộ bộ nhớ của InoCode"
@@ -277,6 +283,9 @@ msgstr "Cách phê duyệt hành động của InoCode"
 
 msgid "Issue はありません"
 msgstr "Không có Issue"
+
+msgid "LLM で他の言語に翻訳"
+msgstr "Dịch sang ngôn ngữ khác bằng LLM"
 
 msgid "MCP サーバー"
 msgstr "Máy chủ MCP"
@@ -347,8 +356,8 @@ msgstr "app-server đã kết thúc"
 msgid "config.toml で定義された権限を使用します"
 msgstr "Dùng quyền được định nghĩa trong config.toml"
 
-msgid "explore の調べものに答えます。"
-msgstr "Trả lời các câu hỏi tìm hiểu của explore."
+msgid "explore の調査を担当します。"
+msgstr "Đảm nhận việc tìm hiểu cho explore."
 
 msgid "fork_turns の既定"
 msgstr "Mặc định fork_turns"
@@ -410,13 +419,13 @@ msgstr "{} / {} token (tổng {})"
 msgid "{} / {} ファイル · {} 件"
 msgstr "{} / {} tệp · {} mục"
 
-msgid "{} / {} 件を訳して {} に保存しました。上の一覧から選べます。"
+msgid "{} / {} 件を翻訳し、{} に保存しました。上の一覧から選択できます。"
 msgstr "Đã dịch {} / {} mục và lưu vào {}. Bạn có thể chọn từ danh sách bên trên."
 
-msgid "{} / {} 件を訳済み"
+msgid "{} / {} 件を翻訳済み"
 msgstr "Đã dịch {} / {} mục"
 
-msgid "{} / {} 件を訳済み（LLM で作成）"
+msgid "{} / {} 件を翻訳済み（LLM で作成）"
 msgstr "Đã dịch {} / {} mục (do LLM tạo)"
 
 msgid "{} / {} 件接続"
@@ -464,7 +473,7 @@ msgstr "{} đang yêu cầu nhập liệu"
 msgid "{} が完了しました"
 msgstr "{} đã hoàn tất"
 
-msgid "{} が断ったため、{} が答えました"
+msgid "{} が拒否したため、{} が回答しました"
 msgstr "Vì {} đã từ chối, {} đã trả lời"
 
 msgid "{} が見つかりません。INOCODE_BIN を指定してください"
@@ -485,29 +494,29 @@ msgstr "Đang trích xuất bằng {}… Chia hội thoại thành {} phần và
 msgid "{} には数値を入力してください"
 msgstr "Hãy nhập số vào {}"
 
-msgid "{} に任せました（スレッド {}）"
-msgstr "Đã giao cho {} (luồng {})"
+msgid "{} にバックアップしました。"
+msgstr "Đã sao lưu vào {}."
 
 msgid "{} に保存しました"
 msgstr "Đã lưu vào {}"
 
-msgid "{} に写しました。"
-msgstr "Đã sao chép vào {}."
+msgid "{} に委任しました（スレッド {}）"
+msgstr "Đã giao cho {} (luồng {})"
 
-msgid "{} のアカウント {} のサインインが切れました。サインインし直すまで使えません。"
+msgid "{} のアカウント {} のサインインの有効期限が切れました。再サインインするまで使用できません。"
 msgstr "Phiên đăng nhập của tài khoản {} {} đã hết hạn. Không thể dùng cho đến khi đăng nhập lại."
 
 msgid "{} のツール「{}」を実行しますか？"
 msgstr "Bạn có muốn chạy công cụ \"{}\" của {} không?"
+
+msgid "{} のツールが変更されました（{}）。承認するまで使用しません。"
+msgstr "Công cụ của {} đã thay đổi ({}). Sẽ không sử dụng cho đến khi bạn phê duyệt."
 
 msgid "{} の最後の設計"
 msgstr "Thiết kế cuối cùng của {}"
 
 msgid "{} の認証に失敗しました{}"
 msgstr "Xác thực {} thất bại{}"
-
-msgid "{} の道具が変わりました（{}）。承認するまで使いません。"
-msgstr "Công cụ của {} đã thay đổi ({}). Sẽ không sử dụng cho đến khi bạn phê duyệt."
 
 msgid "{} を許可しますか"
 msgstr "Cho phép {}?"
@@ -572,9 +581,6 @@ msgstr "{} giờ {} phút"
 msgid "{} 時間前に開始"
 msgstr "Bắt đầu {} giờ trước"
 
-msgid "{} 番で終了"
-msgstr "Kết thúc ở số {}"
-
 msgid "{} 番目"
 msgstr "Thứ {}"
 
@@ -593,11 +599,11 @@ msgstr "{}/{} tác vụ"
 msgid "{}: {} 件"
 msgstr "{}: {} mục"
 
+msgid "{}: コマンドも接続先も指定されていません"
+msgstr "{}: chưa chỉ định lệnh hoặc máy chủ kết nối"
+
 msgid "{}: ツール {} 件 {}"
 msgstr "{}: {} lệnh gọi công cụ {}"
-
-msgid "{}:命令もつなぐ先も書いていない"
-msgstr "{}: Chưa nhập lệnh cũng chưa có đích kết nối"
 
 msgid "{}{} トークン"
 msgstr "{}{} token"
@@ -734,19 +740,13 @@ msgstr "đã phản hồi"
 msgid "が起動"
 msgstr "đã khởi động"
 
-msgid "ここから分ける"
-msgstr "Tách từ đây"
-
 msgid "ここから分岐"
 msgstr "Rẽ nhánh từ đây"
-
-msgid "ここでは使わない部分"
-msgstr "Phần không dùng ở đây"
 
 msgid "ここで新しいスレッドを開始"
 msgstr "Bắt đầu luồng mới tại đây"
 
-msgid "ここに書いた文は、次の発言の前に議論へ入り、2 人とも指示として読みます。"
+msgid "ここに入力した内容は次の発言の前に議論へ追加され、2 人とも指示として扱います。"
 msgstr "Đoạn văn viết ở đây sẽ được đưa vào thảo luận trước lượt nói tiếp theo, và cả hai bên đều đọc nó như một chỉ dẫn."
 
 msgid "ここまで巻き戻す"
@@ -773,7 +773,7 @@ msgstr "Máy tính này"
 msgid "このコンピューター上の任意の場所にあるファイルを読み取り、作成、変更、アップロード、削除する"
 msgstr "Đọc, tạo, sửa, tải lên và xóa tệp ở bất kỳ vị trí nào trên máy tính này"
 
-msgid "このサーバーにはまだない機能です（{}）"
+msgid "このサーバーがまだ対応していない機能です（{}）"
 msgstr "Tính năng này chưa có trên máy chủ này ({})"
 
 msgid "このスレッドのターンごとの速度(tok/s)"
@@ -814,9 +814,6 @@ msgstr "Rẽ nhánh phiên này"
 
 msgid "このセッションを圧縮"
 msgstr "Nén phiên này"
-
-msgid "このチャットで断られたターンに答えるモデル"
-msgstr "Mô hình trả lời các lượt bị từ chối trong cuộc trò chuyện này"
 
 msgid "このファイルを元に戻す"
 msgstr "Hoàn tác tệp này"
@@ -860,7 +857,7 @@ msgstr "Đặt lại này đã được dùng"
 msgid "この会話のモデルは変わりません"
 msgstr "Mô hình của cuộc trò chuyện này sẽ không thay đổi"
 
-msgid "この会話は今後 {} が答えます"
+msgid "この会話は今後 {} が回答します"
 msgstr "Từ giờ {} sẽ trả lời cuộc trò chuyện này"
 
 msgid "この依頼の間"
@@ -869,7 +866,7 @@ msgstr "Trong suốt yêu cầu này"
 msgid "この期間の記録がありません"
 msgstr "Không có bản ghi cho khoảng thời gian này"
 
-msgid "この条件の行為だけ許す"
+msgid "この条件の操作のみ許可"
 msgstr "Chỉ cho phép hành động theo điều kiện này"
 
 msgid "この発言の番号を取得できません"
@@ -938,12 +935,6 @@ msgstr "Khác"
 msgid "たった今開始"
 msgstr "Vừa bắt đầu"
 
-msgid "つなぎ直す"
-msgstr "Kết nối lại"
-
-msgid "つなぐ先"
-msgstr "Kết nối tới"
-
 msgid "できませんでした: {}"
 msgstr "Không thực hiện được: {}"
 
@@ -956,20 +947,11 @@ msgstr "Có"
 msgid "ほかの issue 待ち"
 msgstr "Chờ issue khác"
 
-msgid "ほかの言語を LLM で作る"
-msgstr "Tạo ngôn ngữ khác bằng LLM"
-
-msgid "まだ公開された版はありません。"
-msgstr "Chưa có bản phát hành nào được công khai."
-
 msgid "もう一度試す"
 msgstr "Thử lại"
 
 msgid "もっと見る"
 msgstr "Xem thêm"
-
-msgid "やめる"
-msgstr "Thoát"
 
 msgid "やり取り"
 msgstr "Trao đổi"
@@ -1006,6 +988,12 @@ msgstr "Vui lòng đăng nhập từ màn hình Tài khoản"
 
 msgid "アクション"
 msgstr "Hành động"
+
+msgid "アップデート"
+msgstr "Cập nhật"
+
+msgid "アップデートを確認"
+msgstr "Kiểm tra bản cập nhật"
 
 msgid "アドバイザー"
 msgstr "Cố vấn"
@@ -1057,6 +1045,12 @@ msgstr "Không có plugin nào có thể cài đặt"
 
 msgid "インストール中"
 msgstr "Đang cài đặt"
+
+msgid "インストール前に確認してください"
+msgstr "Hãy kiểm tra trước khi áp dụng"
+
+msgid "インストール済みバージョンからの変更点"
+msgstr "Thay đổi so với phiên bản đã cài"
 
 msgid "インターネットとコンピューター上のすべてのファイルに無制限でアクセスします"
 msgstr "Truy cập không giới hạn vào Internet và mọi tệp trên máy tính"
@@ -1115,7 +1109,7 @@ msgstr "Lỗi: {}\n"
 msgid "エラー: {}\n「{}」は InoCode で動作が確認されていません（必要な公式バージョン {}）。"
 msgstr "Lỗi: {}\n「{}」chưa được xác nhận hoạt động với InoCode (cần phiên bản chính thức {})."
 
-msgid "エラーで止まりました"
+msgid "エラーで停止しました"
 msgstr "Đã dừng do lỗi"
 
 msgid "エージェント"
@@ -1178,6 +1172,9 @@ msgstr "Phím tắt"
 msgid "キー割り当て"
 msgstr "Gán phím"
 
+msgid "クリア"
+msgstr "Xóa"
+
 msgid "クリップボードに画像がありません"
 msgstr "Không có ảnh trong clipboard"
 
@@ -1229,7 +1226,7 @@ msgstr "Thực thi lệnh, cài đặt phần mềm, thay đổi cài đặt h�
 msgid "コマンドの実行を許可しますか？"
 msgstr "Cho phép thực thi lệnh?"
 
-msgid "コマンドをサンドボックスの中で実行する"
+msgid "コマンドをサンドボックス内で実行する"
 msgstr "Chạy lệnh trong sandbox"
 
 msgid "コマンドパレット"
@@ -1273,6 +1270,9 @@ msgstr "Dán mã để đăng nhập"
 
 msgid "サイドバーの表示切り替え"
 msgstr "Bật/tắt thanh bên"
+
+msgid "サイド質問"
+msgstr "Hỏi bên lề"
 
 msgid "サイバー検証"
 msgstr "Kiểm chứng an ninh mạng"
@@ -1346,11 +1346,11 @@ msgstr "Mất kết nối với máy chủ"
 msgid "サーバーに接続できません"
 msgstr "Không thể kết nối đến máy chủ"
 
+msgid "サーバーのログ"
+msgstr "Nhật ký máy chủ"
+
 msgid "サーバーの出力を読み取れません"
 msgstr "Không thể đọc đầu ra của máy chủ"
-
-msgid "サーバーの記録"
-msgstr "Nhật ký máy chủ"
 
 msgid "サーバーの認証に失敗しました: {}"
 msgstr "Xác thực máy chủ thất bại: {}"
@@ -1379,7 +1379,7 @@ msgstr "Bỏ qua"
 msgid "スキル"
 msgstr "Skill"
 
-msgid "スキルの中の実行できるファイル"
+msgid "スキル内の実行可能ファイル"
 msgstr "File có thể thực thi trong skill"
 
 msgid "ステージ"
@@ -1472,6 +1472,18 @@ msgstr "Lệnh terminal"
 msgid "ターンが終わりました（未読）"
 msgstr "Lượt đã kết thúc (chưa đọc)"
 
+msgid "ターンを開始"
+msgstr "Bắt đầu lượt"
+
+msgid "ターンを開始しない"
+msgstr "Không bắt đầu lượt"
+
+msgid "ダウンロードするプログラム"
+msgstr "Chương trình sẽ tải xuống"
+
+msgid "ダウンロードページを開く"
+msgstr "Mở trang tải xuống"
+
 msgid "ダーク"
 msgstr "Tối"
 
@@ -1508,8 +1520,8 @@ msgstr "Chủ đề"
 msgid "デバイスコードでログイン"
 msgstr "Đăng nhập bằng mã thiết bị"
 
-msgid "データベースの控え"
-msgstr "Bản sao lưu cơ sở dữ liệu"
+msgid "データベースのバックアップ"
+msgstr "Sao lưu cơ sở dữ liệu"
 
 msgid "データ不足"
 msgstr "Thiếu dữ liệu"
@@ -1529,6 +1541,15 @@ msgstr "Mạng: Cho phép"
 msgid "バイナリファイルです"
 msgstr "Đây là tệp nhị phân"
 
+msgid "バックアップ…"
+msgstr "Sao lưu…"
+
+msgid "バックアップしています…"
+msgstr "Đang sao lưu…"
+
+msgid "バックアップできませんでした: {}"
+msgstr "Không thể sao lưu: {}"
+
 msgid "バックグラウンドのターミナルをすべて停止"
 msgstr "Dừng tất cả terminal nền"
 
@@ -1538,11 +1559,11 @@ msgstr "Tác vụ nền"
 msgid "バックグラウンドタスクの通知"
 msgstr "Thông báo tác vụ nền"
 
+msgid "バックグラウンドプロセス"
+msgstr "Tiến trình nền"
+
 msgid "バージョン"
 msgstr "Phiên bản"
-
-msgid "バージョン {}"
-msgstr "Phiên bản {}"
 
 msgid "バージョン情報"
 msgstr "Thông tin phiên bản"
@@ -1597,6 +1618,12 @@ msgstr "Mở thư mục"
 
 msgid "フォローアップの動作"
 msgstr "Hành vi theo dõi"
+
+msgid "フォールバック: {}"
+msgstr "Dự phòng: {}"
+
+msgid "フォールバックモデル"
+msgstr "Mô hình dự phòng"
 
 msgid "フック"
 msgstr "Hook"
@@ -1673,7 +1700,7 @@ msgstr "Đã push: {}"
 msgid "プラグイン"
 msgstr "Plugin"
 
-msgid "プラグインのバッファの形が読めません"
+msgid "プラグインのバッファの形式を読み取れません"
 msgstr "Không đọc được định dạng bộ đệm của plugin"
 
 msgid "プラグインの共有メモリ {} を読めません"
@@ -1694,7 +1721,7 @@ msgstr "Không thể gỡ cài đặt plugin"
 msgid "プラグインをインストールできませんでした"
 msgstr "Không thể cài đặt plugin"
 
-msgid "プラグインを取ってこられませんでした"
+msgid "プラグインを取得できませんでした"
 msgstr "Không thể tải plugin"
 
 msgid "プラグインを更新できませんでした"
@@ -1712,16 +1739,16 @@ msgstr "Chế độ lập kế hoạch: Bật"
 msgid "プランモードの切り替え(続けて指示も書ける)"
 msgstr "Chuyển chế độ lập kế hoạch (vẫn có thể nhập tiếp chỉ dẫn)"
 
-msgid "プルリクエストで送る"
-msgstr "Gửi bằng pull request"
+msgid "プルリクエストを作成"
+msgstr "Tạo pull request"
 
-msgid "プルリクエストを作っています…"
+msgid "プルリクエストを作成しています…"
 msgstr "Đang tạo pull request…"
 
-msgid "プルリクエストを作りました: {}"
+msgid "プルリクエストを作成しました: {}"
 msgstr "Đã tạo pull request: {}"
 
-msgid "プルリクエストを作れませんでした: {}"
+msgid "プルリクエストを作成できませんでした: {}"
 msgstr "Không thể tạo pull request: {}"
 
 msgid "プロジェクトが見つかりません"
@@ -1741,6 +1768,9 @@ msgstr "Nhà cung cấp"
 
 msgid "プロバイダー"
 msgstr "Nhà cung cấp"
+
+msgid "プロバイダー: {}"
+msgstr "Nhà cung cấp: {}"
 
 msgid "プロバイダーにログインすると、そのモデルから選べます。"
 msgstr "Đăng nhập vào nhà cung cấp để chọn các mô hình của họ."
@@ -1823,6 +1853,9 @@ msgstr "Sao chép tin nhắn"
 msgid "メディア"
 msgstr "Phương tiện"
 
+msgid "メトリクスの記録"
+msgstr "Ghi số liệu"
+
 msgid "メモ"
 msgstr "Ghi chú"
 
@@ -1856,14 +1889,14 @@ msgstr "Mô hình: "
 msgid "モデル: {}"
 msgstr "Mô hình: {}"
 
-msgid "モデルが安全の判定で断ったターンに答えます。チャットごとにも選べます。"
+msgid "モデルが安全上の理由で回答を拒否したときに、代わりに回答します。チャットごとにも選択できます。"
 msgstr "Trả lời lượt mà mô hình từ chối vì lý do an toàn. Cũng có thể chọn riêng cho từng cuộc trò chuyện."
+
+msgid "モデルが拒否したときに代わりに回答するモデル（このチャット）"
+msgstr "Mô hình trả lời thay khi mô hình của cuộc trò chuyện này từ chối"
 
 msgid "モデルが見つかりません"
 msgstr "Không tìm thấy mô hình"
-
-msgid "モデルの一覧をまだ読めていません"
-msgstr "Chưa đọc được danh sách mô hình"
 
 msgid "モデルの一覧を読み込めていません"
 msgstr "Không tải được danh sách mô hình"
@@ -1912,6 +1945,9 @@ msgstr "Mở menu mô hình"
 
 msgid "モデル一覧の取得がタイムアウトしました"
 msgstr "Lấy danh sách mô hình đã hết thời gian chờ"
+
+msgid "モデル一覧はまだ読み込まれていません"
+msgstr "Chưa đọc được danh sách mô hình"
 
 msgid "モデル別"
 msgstr "Theo mô hình"
@@ -1979,7 +2015,7 @@ msgstr "Không thể đăng nhập: cổng {} đang được dùng. Hãy dán m�
 msgid "ログインできませんでした: ポートが使われています。コードを貼り付けてログインしてください"
 msgstr "Không thể đăng nhập: cổng đang được dùng. Hãy dán mã để đăng nhập"
 
-msgid "ログインできませんでした: ログインの確認が一致しませんでした。もう一度試してください"
+msgid "ログインできませんでした: ログインの検証に失敗しました。もう一度お試しください"
 msgstr "Không thể đăng nhập: xác nhận đăng nhập không khớp. Vui lòng thử lại"
 
 msgid "ログインに失敗しました: {}"
@@ -2036,7 +2072,7 @@ msgstr "Chung"
 msgid "一覧にないプロバイダーを追加"
 msgstr "Thêm nhà cung cấp không có trong danh sách"
 
-msgid "一部を満たした"
+msgid "一部達成"
 msgstr "Đã đáp ứng một phần"
 
 msgid "上から順に使います。"
@@ -2093,9 +2129,6 @@ msgstr "Sự kiện"
 msgid "事実を記録しました"
 msgstr "Đã ghi lại sự kiện"
 
-msgid "二人とも続けて「これ以上話しても合意しない」と言いました。メイン担当が二人の設計から選ぶか、あなたに聞きます。"
-msgstr "Cả hai người đều nói tiếp tục bàn luận sẽ không đi đến đồng thuận. Tác nhân chính sẽ chọn một trong hai thiết kế hoặc hỏi bạn."
-
 msgid "今すぐ使う"
 msgstr "Dùng ngay"
 
@@ -2105,7 +2138,7 @@ msgstr "Áp dụng ngay"
 msgid "今すぐ探索"
 msgstr "Khám phá ngay"
 
-msgid "今すぐ送る"
+msgid "今すぐ送信"
 msgstr "Gửi ngay"
 
 msgid "今のモデル: {}"
@@ -2129,14 +2162,14 @@ msgstr "Phê duyệt thay"
 msgid "以降 {} 行を省略"
 msgstr "Bỏ qua {} dòng sau"
 
-msgid "会話と記録のデータベースを、選んだファイルに写します。"
-msgstr "Ghi cơ sở dữ liệu hội thoại và nhật ký vào tệp đã chọn."
-
 msgid "会話のモデルと同じ"
 msgstr "Giống mô hình của hội thoại"
 
 msgid "会話の圧縮"
 msgstr "Nén hội thoại"
+
+msgid "会話や使用履歴のデータベースを、指定したファイルにバックアップします。"
+msgstr "Sao lưu cơ sở dữ liệu hội thoại và lịch sử sử dụng vào tệp bạn chọn."
 
 msgid "会話を Markdown ファイルにエクスポート"
 msgstr "Xuất hội thoại ra tệp Markdown"
@@ -2144,11 +2177,11 @@ msgstr "Xuất hội thoại ra tệp Markdown"
 msgid "会話をエクスポート"
 msgstr "Xuất hội thoại"
 
+msgid "会話を中断せずに質問できます。ここでのやり取りは会話に追加されません。"
+msgstr "Bạn có thể hỏi mà không dừng hội thoại. Các câu hỏi ở đây sẽ không được thêm vào hội thoại."
+
 msgid "会話を圧縮するときの要約を書きます。"
 msgstr "Viết bản tóm tắt khi nén hội thoại."
-
-msgid "会話を止めずに聞けます。ここでの問答は会話に入りません。"
-msgstr "Bạn có thể hỏi mà không dừng hội thoại. Các câu hỏi ở đây sẽ không được thêm vào hội thoại."
 
 msgid "会話を要約しています…"
 msgstr "Đang tóm tắt hội thoại…"
@@ -2156,7 +2189,7 @@ msgstr "Đang tóm tắt hội thoại…"
 msgid "会話を要約しました"
 msgstr "Đã tóm tắt hội thoại"
 
-msgid "会話を開いてから聞いてください。横の質問は、開いている会話の内容をもとに答えます。"
+msgid "会話を開いてから質問してください。サイド質問には、開いている会話の内容をもとに回答します。"
 msgstr "Hãy mở một hội thoại rồi hỏi. Câu hỏi bên cạnh sẽ được trả lời dựa trên nội dung hội thoại đang mở."
 
 msgid "会話を開くと、そのプロジェクトの AGENTS.md を編集できます"
@@ -2164,12 +2197,6 @@ msgstr "Mở một hội thoại để chỉnh sửa AGENTS.md của dự án đ
 
 msgid "低"
 msgstr "Thấp"
-
-msgid "何も訳されませんでした。"
-msgstr "Không có nội dung nào được dịch."
-
-msgid "作り直す"
-msgstr "Tạo lại"
 
 msgid "作成"
 msgstr "Tạo"
@@ -2180,7 +2207,7 @@ msgstr "Theo thứ tự tạo"
 msgid "作業"
 msgstr "Công việc"
 
-msgid "作業が止まって見えるときに助言します。"
+msgid "作業が停滞しているときに助言します。"
 msgstr "Đưa ra gợi ý khi công việc có vẻ đang dừng lại."
 
 msgid "作業しています…"
@@ -2216,23 +2243,11 @@ msgstr "Đang làm việc"
 msgid "使い方: /speed fast または /speed standard"
 msgstr "Cách dùng: /speed fast hoặc /speed standard"
 
-msgid "使えませんでした"
-msgstr "Không thể sử dụng"
-
-msgid "使った(このアプリから)"
-msgstr "Đã dùng (từ ứng dụng này)"
-
 msgid "使っているページ"
 msgstr "Trang đang dùng"
 
-msgid "使っている部品"
-msgstr "Thành phần đang dùng"
-
 msgid "使わない"
 msgstr "Không dùng"
-
-msgid "使われた(ほかで)"
-msgstr "Đã dùng (ở nơi khác)"
 
 msgid "使用 {} / {} トークン"
 msgstr "Đã dùng {} / {} token"
@@ -2240,8 +2255,20 @@ msgstr "Đã dùng {} / {} token"
 msgid "使用 {} トークン"
 msgstr "Đã dùng {} token"
 
+msgid "使用(このアプリ)"
+msgstr "Đã dùng (từ ứng dụng này)"
+
+msgid "使用(その他)"
+msgstr "Đã dùng (ở nơi khác)"
+
+msgid "使用しているライブラリ"
+msgstr "Thư viện đang dùng"
+
 msgid "使用できます"
 msgstr "Có thể sử dụng"
+
+msgid "使用できませんでした"
+msgstr "Không thể sử dụng"
 
 msgid "使用中"
 msgstr "Đang sử dụng"
@@ -2297,8 +2324,14 @@ msgstr "Tin cậy"
 msgid "修正案"
 msgstr "Phương án sửa"
 
-msgid "値を入れて Enter"
+msgid "値を入力して Enter"
 msgstr "Nhập giá trị rồi nhấn Enter"
+
+msgid "停止"
+msgstr "Dừng"
+
+msgid "停止しました"
+msgstr "Đã dừng"
 
 msgid "停止中"
 msgstr "Đã dừng"
@@ -2339,12 +2372,6 @@ msgstr "Tin nhắn trực tiếp giữa các agent cùng cấp"
 msgid "先頭から"
 msgstr "Từ đầu"
 
-msgid "入っている版から変わったところ"
-msgstr "Những điểm đã thay đổi so với bản đã áp dụng"
-
-msgid "入れる前に確かめてください"
-msgstr "Hãy kiểm tra trước khi áp dụng"
-
 msgid "入力"
 msgstr "Nhập"
 
@@ -2375,17 +2402,20 @@ msgstr "Thoát toàn màn hình"
 msgid "全般"
 msgstr "Chung"
 
-msgid "公式のページを開きます。追加したものはこの一覧に出ます。"
+msgid "公式ページを開きます。追加したものはこの一覧に表示されます。"
 msgstr "Mở trang chính thức. Những mục bạn đã thêm sẽ hiển thị trong danh sách này."
 
 msgid "公開"
 msgstr "Công khai"
 
+msgid "公開されたリリースはまだありません。"
+msgstr "Chưa có bản phát hành nào được công khai."
+
 msgid "共通知識"
 msgstr "Kiến thức chung"
 
-msgid "内部通信の電報文"
-msgstr "Bản tin giao tiếp nội bộ"
+msgid "内部通信の簡略化"
+msgstr "Rút gọn giao tiếp nội bộ"
 
 msgid "再サインイン"
 msgstr "Đăng nhập lại"
@@ -2414,6 +2444,9 @@ msgstr "Giới hạn token khi đính kèm lại"
 msgid "再添付のファイル数"
 msgstr "Số tệp khi đính kèm lại"
 
+msgid "再生成"
+msgstr "Tạo lại"
+
 msgid "再試行"
 msgstr "Thử lại"
 
@@ -2422,12 +2455,6 @@ msgstr "Tải lại"
 
 msgid "再開する"
 msgstr "Tiếp tục"
-
-msgid "写しています…"
-msgstr "Đang sao chép…"
-
-msgid "写せませんでした: {}"
-msgstr "Không thể sao chép: {}"
 
 msgid "処理中…"
 msgstr "Đang xử lý…"
@@ -2467,6 +2494,9 @@ msgstr "Thời gian phản hồi đầu trung bình {} giây"
 
 msgid "初回応答 平均 {} 秒 · {}"
 msgstr "Thời gian phản hồi đầu trung bình {} giây · {}"
+
+msgid "初期案"
+msgstr "Phương án đầu tiên"
 
 msgid "判断"
 msgstr "Phán đoán"
@@ -2525,12 +2555,6 @@ msgstr "Xóa (sẽ bị gỡ khỏi cài đặt)"
 msgid "前のターンが実行中のため、そのターンに追加されました"
 msgstr "Lượt trước đang chạy nên đã được thêm vào lượt đó"
 
-msgid "前の本文"
-msgstr "Nội dung trước"
-
-msgid "動かすプログラム(サンドボックスの外)"
-msgstr "Chương trình chạy (ngoài sandbox)"
-
 msgid "却下"
 msgstr "Từ chối"
 
@@ -2564,9 +2588,6 @@ msgstr "Không tìm thấy bản gốc"
 msgid "原資料の本文に無い引用が {} 件あります"
 msgstr "Có {} trích dẫn không có trong nội dung tài liệu gốc"
 
-msgid "取ってくるプログラム"
-msgstr "Chương trình lấy về"
-
 msgid "取り消しました"
 msgstr "Đã hủy"
 
@@ -2591,8 +2612,8 @@ msgstr "Hộp thư đến"
 msgid "受信トレイ  {}"
 msgstr "Hộp thư đến  {}"
 
-msgid "右の作業域に出せる画面を持つプラグインが入っていないか、無効です"
-msgstr "Chưa cài plugin có màn hình hiển thị trong khu vực làm việc bên phải, hoặc plugin đang bị tắt"
+msgid "右パネルに表示できるプラグインがインストールされていないか、無効になっています"
+msgstr "Chưa cài plugin nào hiển thị được trong bảng bên phải, hoặc plugin đang bị tắt"
 
 msgid "右パネルの表示切り替え"
 msgstr "Bật/tắt bảng bên phải"
@@ -2639,7 +2660,7 @@ msgstr "Nhập tên và URL cơ sở"
 msgid "名前は英数字、ハイフン、アンダースコアで入力してください"
 msgstr "Tên chỉ được dùng chữ cái, số, dấu gạch ngang và dấu gạch dưới"
 
-msgid "名前を入れてください"
+msgid "名前を入力してください"
 msgstr "Vui lòng nhập tên"
 
 msgid "名前を変更"
@@ -2653,6 +2674,9 @@ msgstr "Dừng vì câu trả lời đã đạt giới hạn đầu ra"
 
 msgid "回答が必要です"
 msgstr "Cần có câu trả lời"
+
+msgid "回答できませんでした: {}"
+msgstr "Không trả lời được: {}"
 
 msgid "回答を送信できません: {}"
 msgstr "Không gửi được câu trả lời: {}"
@@ -2696,6 +2720,9 @@ msgstr "Xem xét thay đổi để tìm vấn đề (cũng có thể viết thê
 msgid "変更を開く"
 msgstr "Mở thay đổi"
 
+msgid "変更前の本文"
+msgstr "Nội dung trước"
+
 msgid "外観"
 msgstr "Giao diện"
 
@@ -2719,9 +2746,6 @@ msgstr "Đã ghi nhận lỗi"
 
 msgid "委任"
 msgstr "Ủy quyền"
-
-msgid "守った"
-msgstr "Đã giữ"
 
 msgid "安い順"
 msgstr "Rẻ nhất trước"
@@ -2749,6 +2773,9 @@ msgstr "Đã thực hiện"
 
 msgid "実行しました"
 msgstr "Đã chạy"
+
+msgid "実行するプログラム(サンドボックス外)"
+msgstr "Chương trình chạy (ngoài sandbox)"
 
 msgid "実行できませんでした: {}"
 msgstr "Không chạy được: {}"
@@ -2882,9 +2909,6 @@ msgstr "Các bước"
 msgid "承認"
 msgstr "Phê duyệt"
 
-msgid "承認か答えを待っています"
-msgstr "Đang chờ phê duyệt hoặc câu trả lời"
-
 msgid "承認が必要です"
 msgstr "Cần phê duyệt"
 
@@ -2902,6 +2926,9 @@ msgstr "Không có mục từ chối nào để phê duyệt"
 
 msgid "承認の審査"
 msgstr "Xét duyệt phê duyệt"
+
+msgid "承認または回答を待っています"
+msgstr "Đang chờ phê duyệt hoặc câu trả lời"
 
 msgid "承認を依頼"
 msgstr "Yêu cầu phê duyệt"
@@ -2924,10 +2951,10 @@ msgstr "Thu gọn"
 msgid "抽出"
 msgstr "Trích xuất"
 
-msgid "抽出しました: 失敗の教訓 {} 件、ルール {} 件、うまくいった手順 {} 件、プロジェクトの概要 {} 件。候補として残し、確かめるまで使われません。"
+msgid "抽出しました: 失敗の教訓 {} 件、ルール {} 件、うまくいった手順 {} 件、プロジェクトの概要 {} 件。候補として保存され、確認するまで使用されません。"
 msgstr "Đã trích xuất: {} bài học từ thất bại, {} quy tắc, {} quy trình đã hiệu quả, {} tóm tắt dự án. Các mục này được giữ làm ứng viên và sẽ không được dùng cho đến khi xác nhận."
 
-msgid "抽出しました。残すものはありませんでした。"
+msgid "抽出しました。保存する項目はありませんでした。"
 msgstr "Đã trích xuất. Không có mục nào cần giữ lại."
 
 msgid "抽出する"
@@ -2947,6 +2974,9 @@ msgstr "Đã từ chối"
 
 msgid "拒否された操作を承認しました"
 msgstr "Đã phê duyệt thao tác bị từ chối"
+
+msgid "指定できる値: {}"
+msgstr "Giá trị có thể chọn: {}"
 
 msgid "探索"
 msgstr "Khám phá"
@@ -2975,9 +3005,6 @@ msgstr "Đích kết nối"
 msgid "接続済み"
 msgstr "Đã kết nối"
 
-msgid "控えを取る…"
-msgstr "Sao lưu…"
-
 msgid "推論"
 msgstr "Suy luận"
 
@@ -2992,9 +3019,6 @@ msgstr "Tóm tắt suy luận"
 
 msgid "推論の要約の詳細度(Responses API の reasoning.summary)。"
 msgstr "Mức chi tiết của tóm tắt suy luận (reasoning.summary của Responses API)."
-
-msgid "提供元: {}"
-msgstr "Nhà cung cấp: {}"
 
 msgid "撤回"
 msgstr "Thu hồi"
@@ -3011,10 +3035,10 @@ msgstr "Xuống dòng"
 msgid "教訓"
 msgstr "Bài học"
 
-msgid "数を入れてください"
+msgid "数値を入力してください"
 msgstr "Vui lòng nhập số"
 
-msgid "整数を入れてください"
+msgid "整数を入力してください"
 msgstr "Vui lòng nhập số nguyên"
 
 msgid "文書の検証"
@@ -3029,12 +3053,6 @@ msgstr "Độ dài ngữ cảnh"
 msgid "料金"
 msgstr "Giá"
 
-msgid "断られたとき: {}"
-msgstr "Khi bị từ chối: {}"
-
-msgid "断られたときの代わり"
-msgstr "Mô hình thay thế khi bị từ chối"
-
 msgid "新しいセッション"
 msgstr "Phiên mới"
 
@@ -3047,6 +3065,12 @@ msgstr "Trò chuyện mới"
 msgid "新しいチャットで始める"
 msgstr "Bắt đầu bằng trò chuyện mới"
 
+msgid "新しいバージョン {} を利用できます。"
+msgstr "Có phiên bản mới {}."
+
+msgid "新しいバージョン {} を利用できます（設定 › このアプリについて）"
+msgstr "Có phiên bản mới {} (Cài đặt › Giới thiệu)"
+
 msgid "新しいブランチを作成して切り替え"
 msgstr "Tạo nhánh mới và chuyển sang"
 
@@ -3055,15 +3079,6 @@ msgstr "Tạo worktree mới"
 
 msgid "新しい値で置き換える"
 msgstr "Thay bằng giá trị mới"
-
-msgid "新しい版"
-msgstr "Phiên bản mới"
-
-msgid "新しい版 {} があります。"
-msgstr "Có phiên bản mới {}."
-
-msgid "新しい版 {} があります（設定 › このアプリについて）"
-msgstr "Có phiên bản mới {} (Cài đặt › Giới thiệu)"
 
 msgid "新規"
 msgstr "Mới"
@@ -3116,17 +3131,14 @@ msgstr "Cập nhật"
 msgid "更新順"
 msgstr "Sắp xếp theo cập nhật"
 
+msgid "書き込み"
+msgstr "Ghi"
+
 msgid "書き込み:"
 msgstr "Ghi:"
 
 msgid "書き込み: {}"
 msgstr "Ghi: {}"
-
-msgid "書く"
-msgstr "Viết"
-
-msgid "最初の案"
-msgstr "Phương án đầu tiên"
 
 msgid "最大化"
 msgstr "Phóng to"
@@ -3146,7 +3158,7 @@ msgstr "Sao chép câu trả lời cuối"
 msgid "最後の探索"
 msgstr "Khám phá gần nhất"
 
-msgid "最新の版です。"
+msgid "最新バージョンです。"
 msgstr "Đây là phiên bản mới nhất."
 
 msgid "最終結果"
@@ -3185,11 +3197,11 @@ msgstr "Thay đổi chưa commit (HEAD)"
 msgid "未ログイン"
 msgstr "Chưa đăng nhập"
 
-msgid "未了の項目 {} 件"
-msgstr "Còn {} mục chưa xong"
-
 msgid "未作成のリンク"
 msgstr "Liên kết chưa tạo"
+
+msgid "未完了の項目 {} 件"
+msgstr "Còn {} mục chưa xong"
 
 msgid "未対応"
 msgstr "Chưa hỗ trợ"
@@ -3217,6 +3229,9 @@ msgstr "Đánh dấu chưa đọc"
 
 msgid "未起動"
 msgstr "Chưa khởi động"
+
+msgid "未達成"
+msgstr "Chưa đáp ứng"
 
 msgid "条件"
 msgstr "Điều kiện"
@@ -3275,20 +3290,17 @@ msgstr "Cấu hình"
 msgid "権限: {}"
 msgstr "Quyền: {}"
 
-msgid "権限:ブラウザーを操り、ページを読む"
+msgid "権限: バックグラウンドプロセスの実行"
+msgstr "Quyền: chạy tiến trình nền"
+
+msgid "権限: ブラウザーの操作とページの読み取り"
 msgstr "Quyền: điều khiển trình duyệt và đọc trang"
 
-msgid "権限:会話の全部と API キーを受け取る"
+msgid "権限: 会話全体と API キーの受け取り"
 msgstr "Quyền: nhận toàn bộ hội thoại và khóa API"
 
-msgid "権限:次の時点で止めたり口を出したりできる"
+msgid "権限: 次のタイミングでの停止と介入"
 msgstr "Quyền: có thể dừng hoặc can thiệp tại các thời điểm sau"
-
-msgid "権限:続けて動く仕事を走らせる"
-msgstr "Quyền: chạy công việc chạy tiếp tục ở chế độ nền"
-
-msgid "横から聞く"
-msgstr "Hỏi bên cạnh"
 
 msgid "機能"
 msgstr "Tính năng"
@@ -3296,23 +3308,14 @@ msgstr "Tính năng"
 msgid "次の作業"
 msgstr "Việc tiếp theo"
 
-msgid "止まりました"
-msgstr "Đã dừng"
-
-msgid "止める"
-msgstr "Dừng"
-
 msgid "残り {}%"
 msgstr "Còn lại {}%"
 
-msgid "残高を読めませんでした"
+msgid "残高を取得できませんでした"
 msgstr "Không đọc được số dư"
 
 msgid "比較: {}"
 msgstr "So sánh: {}"
-
-msgid "消す"
-msgstr "Xóa"
 
 msgid "混在"
 msgstr "Hỗn hợp"
@@ -3325,15 +3328,6 @@ msgstr "Giảm"
 
 msgid "測定"
 msgstr "Đo"
-
-msgid "測定の記録"
-msgstr "Bản ghi đo"
-
-msgid "満たした"
-msgstr "Đã đáp ứng"
-
-msgid "満たしていない"
-msgstr "Chưa đáp ứng"
 
 msgid "無効"
 msgstr "Vô hiệu"
@@ -3401,8 +3395,11 @@ msgstr "Hãy mở màn hình rồi chạy lại"
 msgid "番号を取得しています…"
 msgstr "Đang lấy số…"
 
-msgid "発動の記録"
+msgid "発動履歴"
 msgstr "Bản ghi kích hoạt"
+
+msgid "発言 #{} で終了"
+msgstr "Kết thúc ở phát biểu #{}"
 
 msgid "登録しました"
 msgstr "Đã đăng ký"
@@ -3425,13 +3422,13 @@ msgstr "Đánh giá đạt mục tiêu"
 msgid "目標はありません"
 msgstr "Không có mục tiêu"
 
-msgid "目標を扱えませんでした: {}"
-msgstr "Không xử lý được mục tiêu: {}"
-
-msgid "目標を消しました"
+msgid "目標をクリアしました"
 msgstr "Đã xóa mục tiêu"
 
-msgid "目標を達成したかを確かめます。"
+msgid "目標を操作できませんでした: {}"
+msgstr "Không xử lý được mục tiêu: {}"
+
+msgid "目標を達成したかを確認します。"
 msgstr "Kiểm tra xem mục tiêu đã đạt chưa."
 
 msgid "直近3日"
@@ -3449,29 +3446,26 @@ msgstr "Tìm trong kiến thức"
 msgid "知識を検索しました"
 msgstr "Đã tìm trong kiến thức"
 
-msgid "知識を読みました: {}"
+msgid "知識を読み込みました: {}"
 msgstr "Đã đọc kiến thức: {}"
 
 msgid "知識データベース"
 msgstr "Cơ sở dữ liệu kiến thức"
 
-msgid "確かめています…"
-msgstr "Đang kiểm tra…"
-
-msgid "確かめられませんでした: {}"
-msgstr "Không kiểm tra được: {}"
-
-msgid "確かめる"
-msgstr "Kiểm tra"
-
 msgid "確認"
 msgstr "Xác nhận"
 
 msgid "確認しています…"
-msgstr "Đang xác nhận…"
+msgstr "Đang kiểm tra…"
 
 msgid "確認しました。完了を待っています…"
 msgstr "Đã xác nhận. Đang chờ hoàn tất…"
+
+msgid "確認できませんでした: {}"
+msgstr "Không kiểm tra được: {}"
+
+msgid "確認の質問"
+msgstr "Câu hỏi làm rõ"
 
 msgid "確認日"
 msgstr "Ngày xác nhận"
@@ -3490,9 +3484,6 @@ msgstr "Mở điều cấm"
 
 msgid "種類"
 msgstr "Loại"
-
-msgid "答えられませんでした: {}"
-msgstr "Không trả lời được: {}"
 
 msgid "管理対象"
 msgstr "Đối tượng quản lý"
@@ -3548,9 +3539,6 @@ msgstr "Thời gian hợp nhất (giây)"
 msgid "統計"
 msgstr "Thống kê"
 
-msgid "続けて動く仕事"
-msgstr "Công việc chạy liên tục"
-
 msgid "続ける"
 msgstr "Tiếp tục"
 
@@ -3581,17 +3569,23 @@ msgstr "Đang nới lỏng · {}"
 msgid "署名: {}\n"
 msgstr "Chữ ký: {}\n"
 
+msgid "翻訳された項目はありません。"
+msgstr "Không có nội dung nào được dịch."
+
+msgid "翻訳しています: {} / {} 件"
+msgstr "Đang dịch: {} / {} mục"
+
+msgid "翻訳できませんでした: {}"
+msgstr "Không thể dịch: {}"
+
 msgid "翻訳に使うモデルを選んでください。"
 msgstr "Hãy chọn mô hình dùng để dịch."
 
-msgid "翻訳を作る"
+msgid "翻訳を作成"
 msgstr "Tạo bản dịch"
 
 msgid "考え中…"
 msgstr "Đang suy nghĩ…"
-
-msgid "聞き返し"
-msgstr "Hỏi lại"
 
 msgid "自分"
 msgstr "Bản thân"
@@ -3608,7 +3602,7 @@ msgstr "Chế độ tự động phê duyệt sẽ kiểm tra các lần gọi c
 msgid "自動圧縮"
 msgstr "Tự động nén"
 
-msgid "自動圧縮を止める連続失敗の回数"
+msgid "自動圧縮を停止する連続失敗回数"
 msgstr "Số lần thất bại liên tiếp để dừng tự động nén"
 
 msgid "自動承認レビュー: 拒否されました(/approve で承認)"
@@ -3653,11 +3647,11 @@ msgstr "Ước tính"
 msgid "言語"
 msgstr "Ngôn ngữ"
 
-msgid "言語の名前か言語コード（例: Deutsch、fr、Español）を入れて、翻訳に使うモデルを選びます。できた翻訳は ~/.inocode/locales に保存され、すぐに選べます。"
-msgstr "Nhập tên ngôn ngữ hoặc mã ngôn ngữ (ví dụ: Deutsch, fr, Español) và chọn mô hình dùng để dịch. Bản dịch sau khi tạo sẽ được lưu vào ~/.inocode/locales và có thể chọn ngay."
-
-msgid "言語を入れてください。"
+msgid "言語を入力してください。"
 msgstr "Vui lòng nhập ngôn ngữ."
+
+msgid "言語名または言語コード（例: Deutsch、fr、Español）を入力し、翻訳に使用するモデルを選択します。作成した翻訳は ~/.inocode/locales に保存され、すぐに選択できます。"
+msgstr "Nhập tên ngôn ngữ hoặc mã ngôn ngữ (ví dụ: Deutsch, fr, Español) và chọn mô hình dùng để dịch. Bản dịch sau khi tạo sẽ được lưu vào ~/.inocode/locales và có thể chọn ngay."
 
 msgid "言語（例: Deutsch）"
 msgstr "Ngôn ngữ (ví dụ: Deutsch)"
@@ -3704,12 +3698,6 @@ msgstr "Thiết kế: {}"
 msgid "許可"
 msgstr "Cho phép"
 
-msgid "訳しています: {} / {} 件"
-msgstr "Đang dịch: {} / {} mục"
-
-msgid "訳せませんでした: {}"
-msgstr "Không thể dịch: {}"
-
 msgid "詳細"
 msgstr "Chi tiết"
 
@@ -3740,6 +3728,9 @@ msgstr "Báo nhầm"
 msgid "誤検知として記録"
 msgstr "Ghi nhận là báo nhầm"
 
+msgid "読み取り"
+msgstr "Đọc"
+
 msgid "読み取り:"
 msgstr "Đọc:"
 
@@ -3754,9 +3745,6 @@ msgstr "Đang tải…"
 
 msgid "読み込めませんでした"
 msgstr "Không thể tải"
-
-msgid "読む"
-msgstr "Đọc"
 
 msgid "読めません: {}"
 msgstr "Không đọc được: {}"
@@ -3779,7 +3767,7 @@ msgstr "Thảo luận"
 msgid "議論: {}"
 msgstr "Thảo luận: {}"
 
-msgid "議論に届けられませんでした: {}"
+msgid "議論に送信できませんでした: {}"
 msgstr "Không thể gửi đến cuộc thảo luận: {}"
 
 msgid "費用"
@@ -3796,12 +3784,6 @@ msgstr "Trang tài liệu"
 
 msgid "質問"
 msgstr "Câu hỏi"
-
-msgid "起こさない"
-msgstr "Không đánh thức"
-
-msgid "起こす"
-msgstr "Đánh thức"
 
 msgid "起動するプログラム"
 msgstr "Chương trình khởi chạy"
@@ -3851,7 +3833,7 @@ msgstr "Quyền bổ sung {}"
 msgid "追加の権限を許可しますか？"
 msgstr "Cho phép quyền bổ sung?"
 
-msgid "追記の案"
+msgid "追記案"
 msgstr "Đề xuất nội dung bổ sung"
 
 msgid "退避した出力"
@@ -3941,17 +3923,20 @@ msgstr "Đang thực hiện"
 msgid "過去の Codex の履歴をインポート"
 msgstr "Nhập lịch sử Codex trước đây"
 
+msgid "達成"
+msgstr "Đã đáp ứng"
+
 msgid "遮断"
 msgstr "Chặn"
+
+msgid "遵守"
+msgstr "Đã giữ"
 
 msgid "選び方"
 msgstr "Cách chọn"
 
 msgid "選ぶ"
 msgstr "Chọn"
-
-msgid "選べる値: {}"
-msgstr "Giá trị có thể chọn: {}"
 
 msgid "選択"
 msgstr "Chọn"
@@ -3965,9 +3950,6 @@ msgstr "Phân tích {} mục đã chọn"
 msgid "選択範囲を引用"
 msgstr "Trích dẫn vùng đã chọn"
 
-msgid "配布ページを開く"
-msgstr "Mở trang phân phối"
-
 msgid "閉じる"
 msgstr "Đóng"
 
@@ -3980,7 +3962,7 @@ msgstr "Không thể mở: {}"
 msgid "開始中…"
 msgstr "Đang bắt đầu…"
 
-msgid "隠す"
+msgid "非表示"
 msgstr "Ẩn"
 
 msgid "項目"

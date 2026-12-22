@@ -1,7 +1,9 @@
 import { AboutSlint } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Chip, Field } from "controls.slint";
-import { Group, GroupTitle, Row, Dropdown } from "setting_rows.slint";
+import { Group, GroupTitle, Row } from "setting_rows.slint";
+import { IntelligenceMenu, IntelligenceState } from "pickers.slint";
+import { AppState } from "state.slint";
 
 // Two sections of the settings: the app (version, newer release, license, the database copy,
 // the server's log) and the screen's language (with languages the LLM makes). src/about_page.rs.
@@ -36,13 +38,14 @@ export global AboutState {
     // The system's language is used (no language chosen)
     in property <bool> follow-system;
     in-out property <string> new-language;
-    in property <[string]> models;
-    in property <int> model: -1;
+    // The model picker of the translation
+    in property <IntelligenceState> picker;
     in property <bool> translating;
     in property <string> progress;
     in property <string> pr-note;
     callback choose-language(string);
     callback choose-system();
+    callback picker-opened();
     callback pick-model(int);
     callback make-language();
     callback stop-making();
@@ -58,33 +61,33 @@ export component AboutPage inherits VerticalLayout {
             clickable: false;
         }
         Row {
-            label: @tr("新しい版");
+            label: @tr("アップデート");
             sub: AboutState.update-note;
             clickable: false;
-            if AboutState.update-url != "": Chip { label: @tr("配布ページを開く"); active: true; clicked => { AboutState.open-update(); } }
-            Chip { label: AboutState.checking ? @tr("確かめています…") : @tr("確かめる"); clicked => { AboutState.check-update(); } }
+            if AboutState.update-url != "": Chip { label: @tr("ダウンロードページを開く"); active: true; clicked => { AboutState.open-update(); } }
+            Chip { label: AboutState.checking ? @tr("確認しています…") : @tr("アップデートを確認"); clicked => { AboutState.check-update(); } }
         }
         Row {
             label: @tr("ライセンス");
-            sub: @tr("GNU AGPL-3.0 に Anthropic の除外を足したもの。Anthropic とその関係者は使えません。それ以外の人は Claude を含むどの AI とも一緒に使えます。");
+            sub: @tr("GNU AGPL-3.0 に、Anthropic を除外する条項を追加したライセンスです。Anthropic とその関係者は使用できません。それ以外の人は、Claude を含むどの AI とも組み合わせて使用できます。");
             clickable: false;
             Chip { label: @tr("全文を開く"); clicked => { AboutState.open-license(); } }
         }
         Row {
-            label: @tr("データベースの控え");
-            sub: AboutState.backup-note != "" ? AboutState.backup-note : @tr("会話と記録のデータベースを、選んだファイルに写します。");
+            label: @tr("データベースのバックアップ");
+            sub: AboutState.backup-note != "" ? AboutState.backup-note : @tr("会話や使用履歴のデータベースを、指定したファイルにバックアップします。");
             clickable: false;
-            Chip { label: @tr("控えを取る…"); clicked => { AboutState.backup(); } }
+            Chip { label: @tr("バックアップ…"); clicked => { AboutState.backup(); } }
         }
         Row {
-            label: @tr("サーバーの記録");
+            label: @tr("サーバーのログ");
             sub: AboutState.log-path;
             clickable: false;
             separator: false;
             Chip { label: @tr("フォルダーを開く"); clicked => { AboutState.open-logs(); } }
         }
     }
-    GroupTitle { text: @tr("使っている部品"); }
+    GroupTitle { text: @tr("使用しているライブラリ"); }
     HorizontalLayout {
         alignment: start;
         AboutSlint { }
@@ -107,15 +110,15 @@ export component LanguagePage inherits VerticalLayout {
             value: lang.current && !AboutState.follow-system ? "✓" : "";
             clicked => { AboutState.choose-language(lang.code); }
             if lang.made-here: Chip {
-                label: @tr("プルリクエストで送る");
+                label: @tr("プルリクエストを作成");
                 clicked => { AboutState.send-pull-request(lang.code); }
             }
         }
     }
     if AboutState.pr-note != "": Text { text: AboutState.pr-note; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
-    GroupTitle { text: @tr("ほかの言語を LLM で作る"); }
+    GroupTitle { text: @tr("LLM で他の言語に翻訳"); }
     Text {
-        text: @tr("言語の名前か言語コード（例: Deutsch、fr、Español）を入れて、翻訳に使うモデルを選びます。できた翻訳は ~/.inocode/locales に保存され、すぐに選べます。");
+        text: @tr("言語名または言語コード（例: Deutsch、fr、Español）を入力し、翻訳に使用するモデルを選択します。作成した翻訳は ~/.inocode/locales に保存され、すぐに選択できます。");
         color: Theme.fg-secondary;
         font-size: 12px;
         wrap: word-wrap;
@@ -128,18 +131,31 @@ export component LanguagePage inherits VerticalLayout {
             placeholder: @tr("言語（例: Deutsch）");
             horizontal-stretch: 1;
         }
-        Dropdown {
-            options: AboutState.models;
-            current: AboutState.model >= 0 && AboutState.model < AboutState.models.length ? AboutState.models[AboutState.model] : "";
-            selected(index) => { AboutState.pick-model(index); }
+        Rectangle {
+            width: menu.width + 8px;
+            height: 32px;
+            border-radius: Theme.radius-row;
+            background: Theme.selected;
+            menu := IntelligenceMenu {
+                x: 4px;
+                y: 2px;
+                model-only: true;
+                state: AboutState.picker;
+                opened => { AboutState.picker-opened(); }
+                search(q) => { AppState.search-model(q); }
+                pick-rail(i) => { AppState.pick-rail(i); }
+                pick-sort(i) => { AppState.pick-sort(i); }
+                toggle-favorite(i) => { AppState.toggle-favorite(i); }
+                pick-model(i) => { AboutState.pick-model(i); }
+            }
         }
         if !AboutState.translating: Chip {
-            label: @tr("翻訳を作る");
+            label: @tr("翻訳を作成");
             active: true;
             clicked => { AboutState.make-language(); }
         }
         if AboutState.translating: Chip {
-            label: @tr("止める");
+            label: @tr("停止");
             clicked => { AboutState.stop-making(); }
         }
     }

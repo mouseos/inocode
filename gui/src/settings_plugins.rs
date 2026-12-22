@@ -136,7 +136,7 @@ pub fn rows(v: &Value) -> Vec<SRow> {
                 };
                 out.push(row(&format!("plginst:{idx}"), shown, desc, &label, 2, false));
                 if let Some((_, items)) = asking.as_ref().filter(|(asked, _)| asked == id) {
-                    out.push(row("", &crate::i18n::tr("入れる前に確かめてください"), "", "", 0, false));
+                    out.push(row("", &crate::i18n::tr("インストール前に確認してください"), "", "", 0, false));
                     for (title, detail) in items.iter().map(shown_item) {
                         out.push(row("", &title, &detail, "", 0, false));
                     }
@@ -148,7 +148,7 @@ pub fn rows(v: &Value) -> Vec<SRow> {
                         2,
                         false,
                     ));
-                    out.push(row(&format!("plgno:{idx}"), "", "", &crate::i18n::tr("やめる"), 2, false));
+                    out.push(row(&format!("plgno:{idx}"), "", "", &crate::i18n::tr("キャンセル"), 2, false));
                 }
             }
         }
@@ -227,7 +227,7 @@ fn declared(what: &str, value: &Value) -> String {
             .into_iter()
             .filter(|key| value.get(key).is_some())
             .map(|key| {
-                let label = if key == "read" { crate::i18n::tr("読む") } else { crate::i18n::tr("書く") };
+                let label = if key == "read" { crate::i18n::tr("読み取り") } else { crate::i18n::tr("書き込み") };
                 format!("{label}:{}", names(value, key))
             })
             .collect::<Vec<_>>()
@@ -262,35 +262,35 @@ fn shown_item(item: &Value) -> (String, String) {
         "server" => {
             let mut shown = match (item.get("command"), item.get("host")) {
                 (Some(_), _) => pair(
-                    &crate::i18n::tr("動かすプログラム(サンドボックスの外)"),
+                    &crate::i18n::tr("実行するプログラム(サンドボックス外)"),
                     text("command").to_string(),
                 ),
-                (None, Some(_)) => pair(&crate::i18n::tr("つなぐ先"), text("host").to_string()),
+                (None, Some(_)) => pair(&crate::i18n::tr("接続先"), text("host").to_string()),
                 (None, None) => pair(
                     &crate::i18n::tr("MCP サーバー"),
-                    crate::i18n::trf("{}:命令もつなぐ先も書いていない", &[&text("name")]),
+                    crate::i18n::trf("{}: コマンドも接続先も指定されていません", &[&text("name")]),
                 ),
             };
             if item.get("variables").is_some() {
                 shown.1.push_str(&crate::i18n::trf(
-                    "\n使う環境変数:{}(mcp.json の pluginVariables に書いたときだけ渡す)",
+                    "\n使用する環境変数: {}(mcp.json の pluginVariables に指定した場合のみ渡す)",
                     &[&names(item, "variables")],
                 ));
             }
             shown
         }
-        "unused" => pair(&crate::i18n::tr("ここでは使わない部分"), names(item, "parts")),
+        "unused" => pair(&crate::i18n::tr("InoCode では使用しない項目"), names(item, "parts")),
         "version" => pair(&crate::i18n::tr("バージョン"), text("version").to_string()),
         "permission" => pair(
             &match text("permission") {
-                "browser" => crate::i18n::tr("権限:ブラウザーを操り、ページを読む"),
-                "provider" => crate::i18n::tr("権限:会話の全部と API キーを受け取る"),
-                _ => crate::i18n::tr("権限:続けて動く仕事を走らせる"),
+                "browser" => crate::i18n::tr("権限: ブラウザーの操作とページの読み取り"),
+                "provider" => crate::i18n::tr("権限: 会話全体と API キーの受け取り"),
+                _ => crate::i18n::tr("権限: バックグラウンドプロセスの実行"),
             },
             String::new(),
         ),
         "hooks" => pair(
-            &crate::i18n::tr("権限:次の時点で止めたり口を出したりできる"),
+            &crate::i18n::tr("権限: 次のタイミングでの停止と介入"),
             names(item, "events"),
         ),
         "declares" => pair(
@@ -310,16 +310,16 @@ fn shown_item(item: &Value) -> (String, String) {
                 "views" => crate::i18n::tr("画面"),
                 "commands" => crate::i18n::tr("コマンド"),
                 "keybindings" => crate::i18n::tr("キー割り当て"),
-                _ => crate::i18n::tr("続けて動く仕事"),
+                _ => crate::i18n::tr("バックグラウンドプロセス"),
             },
             names(item, "names"),
         ),
         "programs" => pair(
-            &crate::i18n::tr("取ってくるプログラム"),
+            &crate::i18n::tr("ダウンロードするプログラム"),
             format!("{}\nSHA-256 {}", text("url"), text("sha256")),
         ),
-        "runnable" => pair(&crate::i18n::tr("スキルの中の実行できるファイル"), names(item, "files")),
-        _ => pair(&crate::i18n::tr("入っている版から変わったところ"), names(item, "parts")),
+        "runnable" => pair(&crate::i18n::tr("スキル内の実行可能ファイル"), names(item, "files")),
+        _ => pair(&crate::i18n::tr("インストール済みバージョンからの変更点"), names(item, "parts")),
     }
 }
 
@@ -487,7 +487,7 @@ pub fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>) -> boo
                 }
             });
             match (result, installing) {
-                (Err(e), _) => fail(&crate::i18n::tr("プラグインを取ってこられませんでした"), e),
+                (Err(e), _) => fail(&crate::i18n::tr("プラグインを取得できませんでした"), e),
                 (Ok(_), Some(it)) => op("spage.plg.install", "plugin/install", install_params(&it)),
                 _ => {}
             }

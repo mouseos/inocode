@@ -199,9 +199,8 @@ impl Store {
         .await
     }
 
-    /// The median speed and wait for the first text of `model`'s completed
-    /// requests of the last 30 days, the latest `SPEED_REQUESTS` of them,
-    /// whatever the provider.
+    /// The median speed of `model`'s completed requests of the last 30 days,
+    /// the latest `SPEED_REQUESTS` of them, whatever the provider.
     pub(crate) async fn model_speed(
         &self,
         model: &str,
@@ -239,7 +238,6 @@ impl Store {
         let rows: Vec<&Row> = rows.iter().collect();
         Ok(crate::estimate::Speed {
             tokens_per_second: median_speed(&rows),
-            first_output_ms: median_first_output(&rows),
         })
     }
 }
@@ -313,15 +311,12 @@ pub(crate) fn hour_of(at_ms: i64, offset_minutes: i64) -> u8 {
     (minutes.div_euclid(60).rem_euclid(24)) as u8
 }
 
-/// Output tokens per second of one answer: over the time after its first
-/// text when that is known, else over the whole request.
+/// Output tokens per second of one answer, over the whole request: the
+/// tokens count thinking the provider may not show, so the wait for the first
+/// text is part of the time they took.
 pub(crate) fn speed(row: &Row) -> Option<f64> {
     let output = row.output.filter(|output| *output > 0)? as f64;
-    let generating = match row.first_output_ms {
-        Some(first) if row.duration_ms > first => row.duration_ms - first,
-        _ => row.duration_ms,
-    };
-    (generating > 0).then(|| output / (generating as f64 / 1000.0))
+    (row.duration_ms > 0).then(|| output / (row.duration_ms as f64 / 1000.0))
 }
 
 pub(crate) fn median_speed(rows: &[&Row]) -> Option<f64> {
@@ -408,7 +403,7 @@ mod tests {
         let mut failed = record("m", sent, 0, None, 10);
         failed.outcome = "failed";
         store
-            .log_requests(session, &[failed, record("m", sent + 1, 100, Some(500), 1_500)])
+            .log_requests(session, &[failed, record("m", sent + 1, 100, Some(999), 1_000)])
             .await
             .expect("log");
         pause().await;
@@ -448,11 +443,11 @@ mod tests {
             .log_requests(
                 session,
                 &[
-                    // 100 tokens in 1 s after the first text at 0.5 s.
-                    record("fast", eight, 100, Some(500), 1_500),
-                    record("fast", eight + 1, 300, Some(700), 2_200),
+                    // The wait for the first text counts: 100 tokens in 1 s.
+                    record("fast", eight, 100, Some(500), 1_000),
+                    record("fast", eight + 1, 300, Some(700), 1_500),
                     record("fast", nine, 100, None, 4_000),
-                    record("slow", nine, 50, Some(2_000), 7_000),
+                    record("slow", nine, 50, Some(2_000), 5_000),
                     failed,
                 ],
             )

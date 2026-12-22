@@ -1121,7 +1121,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                         let message = v
                             .pointer("/error/message")
                             .and_then(Value::as_str)
-                            .unwrap_or(&crate::i18n::tr("止まりました"))
+                            .unwrap_or(&crate::i18n::tr("停止しました"))
                             .to_string();
                         self.response(kind, Err(message))?;
                     }
@@ -1700,6 +1700,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     total: input + output,
                     last_total: n("/input") + n("/output"),
                     last_output: n("/output"),
+                    last_ms: n("/duration_ms"),
                 });
                 if t.get("purpose").and_then(Value::as_str) == Some("turn") {
                     self.pending_answer = t
@@ -1800,7 +1801,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     .unwrap_or_default();
                 self.emit(Event::Note {
                     id: format!("delegated-{thread}-{to}"),
-                    text: crate::i18n::trf("{} に任せました（スレッド {}）", &[&member, &to]),
+                    text: crate::i18n::trf("{} に委任しました（スレッド {}）", &[&member, &to]),
                     detail: String::new(),
                 });
                 self.emit(Event::Threads(Vec::new()));
@@ -2267,9 +2268,9 @@ fn refused_note(refused: &Value) -> Option<(String, String)> {
     let answered_by = refused.get("answered_by").and_then(Value::as_str)?;
     let stays = refused.get("stays").and_then(Value::as_bool) == Some(true);
     Some((
-        crate::i18n::trf("{} が断ったため、{} が答えました", &[&by, &answered_by]),
+        crate::i18n::trf("{} が拒否したため、{} が回答しました", &[&by, &answered_by]),
         match stays {
-            true => crate::i18n::trf("この会話は今後 {} が答えます", &[&answered_by]),
+            true => crate::i18n::trf("この会話は今後 {} が回答します", &[&answered_by]),
             false => crate::i18n::tr("この会話のモデルは変わりません"),
         },
     ))
@@ -2284,11 +2285,11 @@ mod tests {
         let note = |refused: Value| refused_note(&refused);
         assert_eq!(
             note(json!({"by": "a", "answered_by": "b", "stays": false})),
-            Some(("a が断ったため、b が答えました".into(), "この会話のモデルは変わりません".into()))
+            Some(("a が拒否したため、b が回答しました".into(), "この会話のモデルは変わりません".into()))
         );
         assert_eq!(
             note(json!({"by": "a", "answered_by": "b", "stays": true})).map(|(_, detail)| detail),
-            Some("この会話は今後 b が答えます".into())
+            Some("この会話は今後 b が回答します".into())
         );
         assert_eq!(note(json!({"by": "a", "answered_by": null, "stays": false})), None);
     }

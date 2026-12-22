@@ -6,7 +6,7 @@
     - `purpose`（`turn`・`explore`・`colleague` など、要求の記録と同じ）、`provider`、`model`。
     - `input`・`output`・`cached`：その要求のトークン。プロバイダーが知らせなかったときは `null`。`input` は `cached` を含む。
     - `first_output_ms`：送ってから最初の文字までのミリ秒。文字の無い答え（道具の呼び出しだけ）では `null`。`duration_ms`：要求の全体のミリ秒。
-    - `output_per_second`：出力トークン ÷ 最初の文字から終わりまでの秒。文字が無ければ要求の全体の秒で割る。時間が 0 か出力が不明なら `null`。
+    - `output_per_second`：出力トークン ÷ 要求の全体の秒（理由は answer-speed.md）。時間が 0 か出力が不明なら `null`。
     - `outcome`：`completed`・`failed`・`stopped`。
     - `total`：`{requests, input, output, cached}`。このターンでこの要求までに使った合計。
     - `context_used`：ターン自身のモデル（`purpose` が `turn`）の最新の要求の `input`。会話が文脈をどれだけ使っているかの値として使う。まだ無ければ `null`。

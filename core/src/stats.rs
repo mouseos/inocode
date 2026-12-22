@@ -742,7 +742,7 @@ impl crate::Core {
         let seconds = measured
             .tokens_per_second
             .filter(|speed| *speed > 0.0)
-            .map(|speed| tokens.output / speed + speed_first(measured.first_output_ms));
+            .map(|speed| tokens.output / speed);
         Ok(json!({
             "model": model,
             "days": days,
@@ -820,10 +820,6 @@ async fn seed(
     let added = requests.len();
     store.replace_seed(requests, snapshots).await?;
     Ok(json!({ "files": files, "samplesAdded": added }))
-}
-
-fn speed_first(first_output_ms: Option<u64>) -> f64 {
-    first_output_ms.map_or(0.0, |ms| ms as f64 / 1000.0)
 }
 
 /// The turns of a thread from where the person's messages begin them

@@ -66,7 +66,7 @@ pub(crate) fn login_short(e: &str) -> String {
         };
     }
     if l.contains("state did not match") {
-        return crate::i18n::tr("ログインできませんでした: ログインの確認が一致しませんでした。もう一度試してください");
+        return crate::i18n::tr("ログインできませんでした: ログインの検証に失敗しました。もう一度お試しください");
     }
     crate::i18n::trf("ログインできませんでした: {}", &[&short(e)])
 }

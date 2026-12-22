@@ -25,7 +25,7 @@ export struct GrantRow {
 // A line of the reset-credit history.
 export struct HistRow {
     when: string,
-    // "付与された", "使った(このアプリから)", ...
+    // "付与された", "使用(このアプリ)", ...
     kind: string,
     title: string,
     detail: string,
@@ -354,7 +354,7 @@ component AddDialog inherits Rectangle {
                             text <=> AccountsState.code-value;
                             accepted(t) => { AccountsState.submit-code(); }
                         }
-                        Chip { label: AccountsState.show-key ? @tr("隠す") : @tr("表示"); clicked => { AccountsState.show-key = !AccountsState.show-key; } }
+                        Chip { label: AccountsState.show-key ? @tr("非表示") : @tr("表示"); clicked => { AccountsState.show-key = !AccountsState.show-key; } }
                         Chip { label: @tr("送信"); active: true; clicked => { AccountsState.submit-code(); } }
                     }
                 }
@@ -388,7 +388,7 @@ component AddDialog inherits Rectangle {
                         text <=> AccountsState.np-key;
                         accepted(t) => { AccountsState.add-compatible(); }
                     }
-                    Chip { label: AccountsState.show-key ? @tr("隠す") : @tr("表示"); clicked => { AccountsState.show-key = !AccountsState.show-key; } }
+                    Chip { label: AccountsState.show-key ? @tr("非表示") : @tr("表示"); clicked => { AccountsState.show-key = !AccountsState.show-key; } }
                     Chip { label: AccountsState.edit-id != "" ? @tr("保存") : @tr("追加"); active: true; clicked => { AccountsState.add-compatible(); } }
                 }
                 if AccountsState.login-note != "": Text { text: AccountsState.login-note; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
@@ -405,7 +405,7 @@ component AddDialog inherits Rectangle {
                         text <=> AccountsState.add-key;
                         accepted(t) => { AccountsState.add-key-now(); }
                     }
-                    Chip { label: AccountsState.show-key ? @tr("隠す") : @tr("表示"); clicked => { AccountsState.show-key = !AccountsState.show-key; } }
+                    Chip { label: AccountsState.show-key ? @tr("非表示") : @tr("表示"); clicked => { AccountsState.show-key = !AccountsState.show-key; } }
                     Chip { label: @tr("追加"); active: true; clicked => { AccountsState.add-key-now(); } }
                 }
                 if AccountsState.login-note != "": Text { text: AccountsState.login-note; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }

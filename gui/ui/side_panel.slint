@@ -17,7 +17,7 @@ export global SidePanelState {
     in-out property <int> tab: 0;
     // Tab 6 is named after the plugin's view once it is found (src/tabs/plugin_view.rs).
     in property <string> view-title: @tr("ブラウザー");
-    out property <[string]> titles: [@tr("概要"), @tr("ターミナル"), @tr("ファイル"), @tr("変更"), @tr("チェックリスト"), @tr("横から聞く"), root.view-title];
+    out property <[string]> titles: [@tr("概要"), @tr("ターミナル"), @tr("ファイル"), @tr("変更"), @tr("チェックリスト"), @tr("サイド質問"), root.view-title];
     // The width the person dragged the area to; 0 until they do.
     in-out property <length> width: 0px;
     callback selected(int);

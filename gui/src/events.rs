@@ -237,7 +237,8 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             total,
             last_total,
             last_output,
-        } => crate::metrics::totals(app, total, last_total, last_output),
+            last_ms,
+        } => crate::metrics::totals(app, total, last_total, last_output, last_ms),
         Event::TokenSplit {
             input,
             cached,

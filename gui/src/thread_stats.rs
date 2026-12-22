@@ -3,7 +3,7 @@
 //!
 //! The speed and the time to the first answer are of the model that is selected now: a thread
 //! that changed the model counts the model's own turns, never a mix. Nothing that is not known is
-//! written. The generating seconds and output tokens are the ones metrics.rs counts for the
+//! written. The seconds of the model calls and the output tokens are the ones metrics.rs counts for the
 //! answer's own line; this file adds them up per turn.
 
 use crate::state::STATE;
@@ -191,7 +191,7 @@ pub(crate) fn usage(app: &AppWindow, input: i64, cached: i64, output: i64, total
     refresh(app);
 }
 
-/// A turn ended: its generating seconds and output tokens (as metrics.rs has them) and its first
+/// A turn ended: the seconds of its model calls and its output tokens (as metrics.rs has them) and its first
 /// answer time go to the model that was selected.
 pub(crate) fn turn_finished(app: &AppWindow, gen_secs: f64, out_tokens: i64) {
     let model = current_model();

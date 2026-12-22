@@ -1,10 +1,10 @@
 //! Tokens and speed of the turn on the chat screen ("1,234 トークン · 45 tok/s").
 //!
 //! Tokens come from `thread/tokenUsage/updated` (cumulative totals; the turn's share is the
-//! difference to the totals at turn start). Speed counts only the time the model was producing
-//! text: a pause longer than `GAP` (a tool running, waiting) does not count. While no usage
-//! notification has arrived the output is estimated from the text that streamed in, and the
-//! numbers carry a "~". After the turn the speed is output tokens / generating seconds.
+//! difference to the totals at turn start). While the turn runs, the speed is that of the text
+//! streaming in, estimated from the text, and carries a "~": a pause longer than `GAP` (a tool
+//! running, waiting) does not count. After the turn the speed is output tokens / the seconds the
+//! model calls took: the tokens count thinking that never streams in, so its time counts too.
 
 use crate::*;
 use std::collections::VecDeque;
@@ -26,6 +26,8 @@ struct M {
     exact: bool,
     running: bool,
     gen_secs: f64,
+    /// Seconds this turn's reported model calls took.
+    call_secs: f64,
     last_chunk: Option<Instant>,
     est_tokens: f64,
     /// (generating seconds, output tokens) samples for the moving average.
@@ -69,6 +71,15 @@ fn fmt_int(n: i64) -> String {
     }
 }
 
+/// The seconds the turn's output took: the model calls', else the streaming time.
+fn output_secs(m: &M) -> f64 {
+    if m.exact && m.call_secs > 0.0 {
+        m.call_secs
+    } else {
+        m.gen_secs
+    }
+}
+
 fn paint(app: &AppWindow, m: &M, final_: bool) {
     let (out, total, approx) = if m.exact {
         (m.turn_out as f64, m.turn_tokens as f64, false)
@@ -80,8 +91,9 @@ fn paint(app: &AppWindow, m: &M, final_: bool) {
         return;
     }
     let rate = if final_ {
-        if m.gen_secs > 0.2 {
-            out / m.gen_secs
+        let secs = output_secs(m);
+        if secs > 0.2 {
+            out / secs
         } else {
             0.0
         }
@@ -95,6 +107,7 @@ fn paint(app: &AppWindow, m: &M, final_: bool) {
     let mark = if approx { "~" } else { "" };
     let mut text = crate::i18n::trf("{}{} トークン", &[&mark, &fmt_int(total.round() as i64)]);
     if rate > 0.0 {
+        let mark = if approx || !final_ { "~" } else { "" };
         text.push_str(&format!(" · {mark}{} tok/s", rate.round() as i64));
     }
     app.global::<MetricsState>().set_text(text.into());
@@ -108,6 +121,7 @@ pub(crate) fn turn_started(app: &AppWindow) {
         m.exact = false;
         m.running = true;
         m.gen_secs = 0.0;
+        m.call_secs = 0.0;
         m.last_chunk = None;
         m.est_tokens = 0.0;
         m.samples.clear();
@@ -134,11 +148,7 @@ pub(crate) fn chunk(app: &AppWindow, text: &str) {
         }
         m.last_chunk = Some(now);
         m.est_tokens += estimate(text);
-        let out = if m.exact {
-            m.turn_out as f64
-        } else {
-            m.est_tokens
-        };
+        let out = m.est_tokens;
         let g = m.gen_secs;
         m.samples.push_back((g, out));
         while m.samples.len() > 2 && g - m.samples[1].0 >= WINDOW {
@@ -156,8 +166,14 @@ pub(crate) fn chunk(app: &AppWindow, text: &str) {
 }
 
 /// `thread/tokenUsage/updated`: `total` is the thread's cumulative total, `last_*` is what the
-/// latest model call used.
-pub(crate) fn totals(app: &AppWindow, total: i64, last_total: i64, last_output: i64) {
+/// latest model call used and how long it took.
+pub(crate) fn totals(
+    app: &AppWindow,
+    total: i64,
+    last_total: i64,
+    last_output: i64,
+    last_ms: i64,
+) {
     M.with(|m| {
         let mut m = m.borrow_mut();
         let changed = total != m.last_total;
@@ -165,6 +181,7 @@ pub(crate) fn totals(app: &AppWindow, total: i64, last_total: i64, last_output: 
         if m.running && changed {
             m.turn_tokens += last_total;
             m.turn_out += last_output;
+            m.call_secs += last_ms as f64 / 1000.0;
             m.exact = true;
             paint(app, &m, false);
         }
@@ -185,7 +202,7 @@ pub(crate) fn turn_done(app: &AppWindow) {
         } else {
             m.est_tokens.round() as i64
         };
-        crate::thread_stats::turn_finished(app, m.gen_secs, out);
+        crate::thread_stats::turn_finished(app, output_secs(&m), out);
     });
 }
 

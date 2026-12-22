@@ -453,7 +453,8 @@ pub(crate) fn install(app: &AppWindow) {
         extra.push(t);
     }
     // INOCODE_GUI_OPEN opens a screen of the settings first: settings:<section> | provider:<id> |
-    // account:<provider>:<account id> | history:<provider>:<account id> | add
+    // account:<provider>:<account id> | history:<provider>:<account id> | add |
+    // settings:19:picker (the language section with its model picker open)
     if let Ok(what) = std::env::var("INOCODE_GUI_OPEN")
         .map(|w| {
             if matches!(w.as_str(), "picker" | "sort" | "refused" | "compare" | "project") {
@@ -505,6 +506,9 @@ pub(crate) fn install(app: &AppWindow) {
                     ["history", p, a] => {
                         crate::accounts_page::show_at(&app, p, a);
                         crate::accounts_page::open_history_modal(&app, a);
+                    }
+                    ["settings", _, "picker"] => {
+                        app.global::<PickerDemo>().set_translate_open(true)
                     }
                     ["add"] => app.global::<AccountsState>().invoke_begin("".into()),
                     _ => {}

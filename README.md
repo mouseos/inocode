@@ -228,7 +228,7 @@ Claude でサインインしていれば claude.ai のコネクタ、ChatGPT で
 {"roles": {"refused": {"models": [{"provider": "deepseek", "model": "deepseek-v4-pro"}]}}}
 ```
 
-- GUI では、設定の「役割ごとのモデル」で既定を、モデルの一覧の下の「断られたとき」でチャットごとに選べる。コマンドでは `/roles refused 〈モデル〉` が既定、`/refused 〈モデル〉`・`/refused none`・`/refused default` がその会話だけ。
+- GUI では、設定の「役割ごとのモデル」で既定を、モデルピッカーの下の「フォールバック」でチャットごとに選べる。コマンドでは `/roles refused 〈モデル〉` が既定、`/refused 〈モデル〉`・`/refused none`・`/refused default` がその会話だけ。
 - 代わりのモデルには、このターンより前の履歴を、最近の 10 回の答えより古い道具の出力を伏せて渡す（圧縮済みなら要約と最近の部分）。このターンの中はそのまま。
 - 次のターンは元のモデルに戻る。断ったモデルには、断られたターン（発言、代わりのモデルの答え、道具の呼び出しと出力）を以後送らず、「別のモデルが扱った」という覚え書きと、編集の道具が変えたファイルの名前に置き換える。画面と保存には残り、ほかのモデルには全部送る。
 - 置き換えたあとも元のモデルがまた断ると、そのスレッドは答えたモデルに切り替わる。`stay_after` に数を書くと、代わりに、断られたターンがその回数続いたときに切り替わる。
@@ -299,7 +299,7 @@ Claude でサインインしていれば claude.ai のコネクタ、ChatGPT で
 
 ### 画面の言語
 
-GUI の画面は、日本語・英語・簡体字中国語・繁体字中国語・韓国語・ベトナム語・タイ語・インドネシア語で出せる（設定 › 言語、既定はシステムの言語）。ほかの言語は、同じ画面で言語の名前を入れ、自分のモデルを選んで訳を作れる（`~/.inocode/locales/<code>.po`）。作った訳は「プルリクエストで送る」で、このリポジトリへ提案できる（GitHub CLI `gh` にログインしていること）。CUI では:
+GUI の画面は、日本語・英語・簡体字中国語・繁体字中国語・韓国語・ベトナム語・タイ語・インドネシア語で出せる（設定 › 言語、既定はシステムの言語）。ほかの言語は、同じ画面で言語の名前を入れ、自分のモデルを選んで訳を作れる（`~/.inocode/locales/<code>.po`）。作った訳は「プルリクエストを作成」で、このリポジトリへ提案できる（GitHub CLI `gh` にログインしていること）。CUI では:
 
 ```bash
 cargo run --release -p inocode-server -- locale Deutsch gui/locales/template.pot de.po --model claude-oauth/claude-haiku-5-5
@@ -308,16 +308,16 @@ cargo run --release -p inocode-server -- locale-pr de.po
 
 設計と根拠：[docs/evidence/gui-languages.md](docs/evidence/gui-languages.md)。
 
-### 版、控え、記録
+### バージョン、バックアップ、ログ
 
 ```bash
-cargo run --release -p inocode-server -- version              # この版と、GitHub に新しい版があるか
-cargo run --release -p inocode-server -- backup copy.db       # スレッドのデータベースを写す
+cargo run --release -p inocode-server -- version              # 現在のバージョンと、GitHub にアップデートがあるか
+cargo run --release -p inocode-server -- backup copy.db       # スレッドのデータベースをバックアップする
 ```
 
-- データベースを新しい形へ移す前に、同じフォルダーへ `inocode.db.v<版>.backup` として写す。
+- データベースを新しい形式へ移行する前に、同じフォルダーへ `inocode.db.v<バージョン>.backup` としてバックアップする。
 - GUI が起動したサーバーの出力は `~/.inocode/logs/server.log` に残る（5 MB を超えると `server.log.1` へ移す）。
-- GUI は起動時に新しい版を確かめ、あればステータスの行で知らせる（設定 › このアプリについて）。自分で入れ替えはしない。
+- GUI は起動時にアップデートを確認し、あればステータス行に表示する（設定 › このアプリについて）。自動では更新しない。
 - 根拠：[docs/evidence/release-readiness.md](docs/evidence/release-readiness.md)。
 
 ### Windows のインストーラー

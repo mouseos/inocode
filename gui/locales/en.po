@@ -17,7 +17,7 @@ msgstr "\n…(continued)"
 msgid "\nコンテキスト: {}"
 msgstr "\nContext: {}"
 
-msgid "\n使う環境変数:{}(mcp.json の pluginVariables に書いたときだけ渡す)"
+msgid "\n使用する環境変数: {}(mcp.json の pluginVariables に指定した場合のみ渡す)"
 msgstr "\nEnvironment variables used: {} (passed only when listed in pluginVariables in mcp.json)"
 
 msgid "\n（長いため省略）"
@@ -103,6 +103,9 @@ msgstr "Per 1M tokens: insufficient data"
 
 msgid "10位以内"
 msgstr "Top 10"
+
+msgid "2 人とも続けて「これ以上議論しても合意できない」と判断しました。メイン担当が 2 人の設計から選ぶか、あなたに確認します。"
+msgstr "Both of them said in turn, \"Further discussion will not lead to agreement.\" The main agent will choose between the two designs, or ask you."
 
 msgid "20位以内"
 msgstr "Top 20"
@@ -248,7 +251,7 @@ msgstr "Enter to send, Shift+Enter for new line"
 msgid "Enterprise ポリシーで管理されています"
 msgstr "Managed by Enterprise policy"
 
-msgid "GNU AGPL-3.0 に Anthropic の除外を足したもの。Anthropic とその関係者は使えません。それ以外の人は Claude を含むどの AI とも一緒に使えます。"
+msgid "GNU AGPL-3.0 に、Anthropic を除外する条項を追加したライセンスです。Anthropic とその関係者は使用できません。それ以外の人は、Claude を含むどの AI とも組み合わせて使用できます。"
 msgstr "GNU AGPL-3.0 with an added exclusion for Anthropic. Anthropic and its affiliates may not use it. Anyone else may use it together with any AI, including Claude."
 
 msgid "Git リポジトリではありません: {}"
@@ -262,6 +265,9 @@ msgstr "INOCODE_SERVER file not found: {}"
 
 msgid "InoCode Desktop は動的ツール「{}」を実行できません(失敗として返しました)"
 msgstr "InoCode Desktop can't run dynamic tool \"{}\" (returned as a failure)"
+
+msgid "InoCode では使用しない項目"
+msgstr "Not used by InoCode"
 
 msgid "InoCode のメモリをすべて削除"
 msgstr "Delete all InoCode memory"
@@ -277,6 +283,9 @@ msgstr "How to approve InoCode actions"
 
 msgid "Issue はありません"
 msgstr "No issues"
+
+msgid "LLM で他の言語に翻訳"
+msgstr "Translate into another language with an LLM"
 
 msgid "MCP サーバー"
 msgstr "MCP servers"
@@ -347,8 +356,8 @@ msgstr "app-server exited"
 msgid "config.toml で定義された権限を使用します"
 msgstr "Use permissions defined in config.toml"
 
-msgid "explore の調べものに答えます。"
-msgstr "Answers research questions for explore."
+msgid "explore の調査を担当します。"
+msgstr "Does the research for explore."
 
 msgid "fork_turns の既定"
 msgstr "fork_turns default"
@@ -410,13 +419,13 @@ msgstr "{} / {} tokens (total {})"
 msgid "{} / {} ファイル · {} 件"
 msgstr "{} / {} files · {} items"
 
-msgid "{} / {} 件を訳して {} に保存しました。上の一覧から選べます。"
+msgid "{} / {} 件を翻訳し、{} に保存しました。上の一覧から選択できます。"
 msgstr "Translated {} / {} items and saved to {}. You can pick them from the list above."
 
-msgid "{} / {} 件を訳済み"
+msgid "{} / {} 件を翻訳済み"
 msgstr "{} / {} items translated"
 
-msgid "{} / {} 件を訳済み（LLM で作成）"
+msgid "{} / {} 件を翻訳済み（LLM で作成）"
 msgstr "{} / {} items translated (created with LLM)"
 
 msgid "{} / {} 件接続"
@@ -464,7 +473,7 @@ msgstr "{} is waiting for input"
 msgid "{} が完了しました"
 msgstr "{} completed"
 
-msgid "{} が断ったため、{} が答えました"
+msgid "{} が拒否したため、{} が回答しました"
 msgstr "{} declined, so {} answered"
 
 msgid "{} が見つかりません。INOCODE_BIN を指定してください"
@@ -485,29 +494,29 @@ msgstr "Extracting with {}… Splitting the conversation into {} parts and readi
 msgid "{} には数値を入力してください"
 msgstr "Please enter a number for {}"
 
-msgid "{} に任せました（スレッド {}）"
-msgstr "Delegated to {} (thread {})"
+msgid "{} にバックアップしました。"
+msgstr "Backed up to {}."
 
 msgid "{} に保存しました"
 msgstr "Saved to {}"
 
-msgid "{} に写しました。"
-msgstr "Copied to {}."
+msgid "{} に委任しました（スレッド {}）"
+msgstr "Delegated to {} (thread {})"
 
-msgid "{} のアカウント {} のサインインが切れました。サインインし直すまで使えません。"
+msgid "{} のアカウント {} のサインインの有効期限が切れました。再サインインするまで使用できません。"
 msgstr "The {} account {} is signed out. It cannot be used until you sign in again."
 
 msgid "{} のツール「{}」を実行しますか？"
 msgstr "Run {}'s tool \"{}\"?"
+
+msgid "{} のツールが変更されました（{}）。承認するまで使用しません。"
+msgstr "{}'s tools changed ({}). They won't be used until you approve."
 
 msgid "{} の最後の設計"
 msgstr "Last design of {}"
 
 msgid "{} の認証に失敗しました{}"
 msgstr "Failed to authenticate {}{}"
-
-msgid "{} の道具が変わりました（{}）。承認するまで使いません。"
-msgstr "{}'s tools changed ({}). They won't be used until you approve."
 
 msgid "{} を許可しますか"
 msgstr "Allow {}?"
@@ -572,9 +581,6 @@ msgstr "{} h {} min"
 msgid "{} 時間前に開始"
 msgstr "Started {} hours ago"
 
-msgid "{} 番で終了"
-msgstr "Ended at {}"
-
 msgid "{} 番目"
 msgstr "No. {}"
 
@@ -593,11 +599,11 @@ msgstr "{}/{} tasks"
 msgid "{}: {} 件"
 msgstr "{}: {} items"
 
+msgid "{}: コマンドも接続先も指定されていません"
+msgstr "{}: neither a command nor a host is specified"
+
 msgid "{}: ツール {} 件 {}"
 msgstr "{}: {} tools, {}"
-
-msgid "{}:命令もつなぐ先も書いていない"
-msgstr "{}: no instruction or connection target written"
 
 msgid "{}{} トークン"
 msgstr "{}{} tokens"
@@ -734,19 +740,13 @@ msgstr "responded"
 msgid "が起動"
 msgstr "started"
 
-msgid "ここから分ける"
-msgstr "Split from here"
-
 msgid "ここから分岐"
 msgstr "Branch from here"
-
-msgid "ここでは使わない部分"
-msgstr "Parts not used here"
 
 msgid "ここで新しいスレッドを開始"
 msgstr "Start new thread here"
 
-msgid "ここに書いた文は、次の発言の前に議論へ入り、2 人とも指示として読みます。"
+msgid "ここに入力した内容は次の発言の前に議論へ追加され、2 人とも指示として扱います。"
 msgstr "Anything written here enters the discussion before the next message, and both participants read it as instructions."
 
 msgid "ここまで巻き戻す"
@@ -773,7 +773,7 @@ msgstr "This computer"
 msgid "このコンピューター上の任意の場所にあるファイルを読み取り、作成、変更、アップロード、削除する"
 msgstr "Read, create, modify, upload, and delete files anywhere on this computer"
 
-msgid "このサーバーにはまだない機能です（{}）"
+msgid "このサーバーがまだ対応していない機能です（{}）"
 msgstr "This feature is not yet available on this server ({})"
 
 msgid "このスレッドのターンごとの速度(tok/s)"
@@ -814,9 +814,6 @@ msgstr "Branch this session"
 
 msgid "このセッションを圧縮"
 msgstr "Compact this session"
-
-msgid "このチャットで断られたターンに答えるモデル"
-msgstr "Model that answers refused turns in this chat"
 
 msgid "このファイルを元に戻す"
 msgstr "Undo changes to this file"
@@ -860,7 +857,7 @@ msgstr "This reset has already been used"
 msgid "この会話のモデルは変わりません"
 msgstr "The model for this conversation will not change"
 
-msgid "この会話は今後 {} が答えます"
+msgid "この会話は今後 {} が回答します"
 msgstr "{} will answer this conversation from now on"
 
 msgid "この依頼の間"
@@ -869,7 +866,7 @@ msgstr "During this request"
 msgid "この期間の記録がありません"
 msgstr "No records for this period"
 
-msgid "この条件の行為だけ許す"
+msgid "この条件の操作のみ許可"
 msgstr "Allow only this action under this condition"
 
 msgid "この発言の番号を取得できません"
@@ -938,12 +935,6 @@ msgstr "Other"
 msgid "たった今開始"
 msgstr "Started just now"
 
-msgid "つなぎ直す"
-msgstr "Reconnect"
-
-msgid "つなぐ先"
-msgstr "Connect to"
-
 msgid "できませんでした: {}"
 msgstr "Failed: {}"
 
@@ -956,20 +947,11 @@ msgstr "Yes"
 msgid "ほかの issue 待ち"
 msgstr "Waiting on other issues"
 
-msgid "ほかの言語を LLM で作る"
-msgstr "Build other languages with an LLM"
-
-msgid "まだ公開された版はありません。"
-msgstr "No published version yet."
-
 msgid "もう一度試す"
 msgstr "Try again"
 
 msgid "もっと見る"
 msgstr "Show more"
-
-msgid "やめる"
-msgstr "Cancel"
 
 msgid "やり取り"
 msgstr "Conversation"
@@ -1006,6 +988,12 @@ msgstr "Please log in from the Account screen"
 
 msgid "アクション"
 msgstr "Actions"
+
+msgid "アップデート"
+msgstr "Updates"
+
+msgid "アップデートを確認"
+msgstr "Check for updates"
 
 msgid "アドバイザー"
 msgstr "Advisor"
@@ -1057,6 +1045,12 @@ msgstr "No plugins available to install"
 
 msgid "インストール中"
 msgstr "Installing"
+
+msgid "インストール前に確認してください"
+msgstr "Please check before installing"
+
+msgid "インストール済みバージョンからの変更点"
+msgstr "Changes from the installed version"
 
 msgid "インターネットとコンピューター上のすべてのファイルに無制限でアクセスします"
 msgstr "Unrestricted access to the internet and all files on this computer"
@@ -1115,7 +1109,7 @@ msgstr "Error: {}\n"
 msgid "エラー: {}\n「{}」は InoCode で動作が確認されていません（必要な公式バージョン {}）。"
 msgstr "Error: {}\n\"{}\" has not been verified to work with InoCode (required official version {})."
 
-msgid "エラーで止まりました"
+msgid "エラーで停止しました"
 msgstr "Stopped due to an error"
 
 msgid "エージェント"
@@ -1178,6 +1172,9 @@ msgstr "Keyboard shortcuts"
 msgid "キー割り当て"
 msgstr "Key bindings"
 
+msgid "クリア"
+msgstr "Clear"
+
 msgid "クリップボードに画像がありません"
 msgstr "No image on the clipboard"
 
@@ -1229,7 +1226,7 @@ msgstr "Running commands, installing software, changing system settings"
 msgid "コマンドの実行を許可しますか？"
 msgstr "Allow command execution?"
 
-msgid "コマンドをサンドボックスの中で実行する"
+msgid "コマンドをサンドボックス内で実行する"
 msgstr "Run commands in a sandbox"
 
 msgid "コマンドパレット"
@@ -1273,6 +1270,9 @@ msgstr "Paste code to sign in"
 
 msgid "サイドバーの表示切り替え"
 msgstr "Toggle sidebar"
+
+msgid "サイド質問"
+msgstr "Side question"
 
 msgid "サイバー検証"
 msgstr "Cyber verification"
@@ -1346,11 +1346,11 @@ msgstr "Server connection lost"
 msgid "サーバーに接続できません"
 msgstr "Cannot connect to the server"
 
+msgid "サーバーのログ"
+msgstr "Server log"
+
 msgid "サーバーの出力を読み取れません"
 msgstr "Cannot read server output"
-
-msgid "サーバーの記録"
-msgstr "Server log"
 
 msgid "サーバーの認証に失敗しました: {}"
 msgstr "Server authentication failed: {}"
@@ -1379,7 +1379,7 @@ msgstr "Skip"
 msgid "スキル"
 msgstr "Skills"
 
-msgid "スキルの中の実行できるファイル"
+msgid "スキル内の実行可能ファイル"
 msgstr "Executable files in the skill"
 
 msgid "ステージ"
@@ -1472,6 +1472,18 @@ msgstr "Terminal command"
 msgid "ターンが終わりました（未読）"
 msgstr "Turn finished (unread)"
 
+msgid "ターンを開始"
+msgstr "Starts a turn"
+
+msgid "ターンを開始しない"
+msgstr "Does not start a turn"
+
+msgid "ダウンロードするプログラム"
+msgstr "Programs it downloads"
+
+msgid "ダウンロードページを開く"
+msgstr "Open download page"
+
 msgid "ダーク"
 msgstr "Dark"
 
@@ -1508,7 +1520,7 @@ msgstr "Theme"
 msgid "デバイスコードでログイン"
 msgstr "Log in with device code"
 
-msgid "データベースの控え"
+msgid "データベースのバックアップ"
 msgstr "Database backup"
 
 msgid "データ不足"
@@ -1529,6 +1541,15 @@ msgstr "Network: Allowed"
 msgid "バイナリファイルです"
 msgstr "This is a binary file"
 
+msgid "バックアップ…"
+msgstr "Back up…"
+
+msgid "バックアップしています…"
+msgstr "Backing up…"
+
+msgid "バックアップできませんでした: {}"
+msgstr "Could not back up: {}"
+
 msgid "バックグラウンドのターミナルをすべて停止"
 msgstr "Stop all background terminals"
 
@@ -1538,11 +1559,11 @@ msgstr "Background tasks"
 msgid "バックグラウンドタスクの通知"
 msgstr "Background task notifications"
 
+msgid "バックグラウンドプロセス"
+msgstr "Background processes"
+
 msgid "バージョン"
 msgstr "Version"
-
-msgid "バージョン {}"
-msgstr "Version {}"
 
 msgid "バージョン情報"
 msgstr "About"
@@ -1597,6 +1618,12 @@ msgstr "Open folder"
 
 msgid "フォローアップの動作"
 msgstr "Follow-up behavior"
+
+msgid "フォールバック: {}"
+msgstr "Fallback: {}"
+
+msgid "フォールバックモデル"
+msgstr "Fallback model"
 
 msgid "フック"
 msgstr "Hooks"
@@ -1673,7 +1700,7 @@ msgstr "Pushed: {}"
 msgid "プラグイン"
 msgstr "Plugins"
 
-msgid "プラグインのバッファの形が読めません"
+msgid "プラグインのバッファの形式を読み取れません"
 msgstr "Cannot read the plugin buffer format"
 
 msgid "プラグインの共有メモリ {} を読めません"
@@ -1694,7 +1721,7 @@ msgstr "Could not uninstall the plugin"
 msgid "プラグインをインストールできませんでした"
 msgstr "Could not install the plugin"
 
-msgid "プラグインを取ってこられませんでした"
+msgid "プラグインを取得できませんでした"
 msgstr "Could not fetch the plugin"
 
 msgid "プラグインを更新できませんでした"
@@ -1712,16 +1739,16 @@ msgstr "Plan mode: On"
 msgid "プランモードの切り替え(続けて指示も書ける)"
 msgstr "Toggle plan mode (you can still write follow-up instructions)"
 
-msgid "プルリクエストで送る"
-msgstr "Send as pull request"
+msgid "プルリクエストを作成"
+msgstr "Create pull request"
 
-msgid "プルリクエストを作っています…"
+msgid "プルリクエストを作成しています…"
 msgstr "Creating pull request…"
 
-msgid "プルリクエストを作りました: {}"
+msgid "プルリクエストを作成しました: {}"
 msgstr "Pull request created: {}"
 
-msgid "プルリクエストを作れませんでした: {}"
+msgid "プルリクエストを作成できませんでした: {}"
 msgstr "Could not create pull request: {}"
 
 msgid "プロジェクトが見つかりません"
@@ -1741,6 +1768,9 @@ msgstr "Provider"
 
 msgid "プロバイダー"
 msgstr "Provider"
+
+msgid "プロバイダー: {}"
+msgstr "Provider: {}"
 
 msgid "プロバイダーにログインすると、そのモデルから選べます。"
 msgstr "Log in to a provider to choose from its models."
@@ -1823,6 +1853,9 @@ msgstr "Copy message"
 msgid "メディア"
 msgstr "Media"
 
+msgid "メトリクスの記録"
+msgstr "Record metrics"
+
 msgid "メモ"
 msgstr "Notes"
 
@@ -1856,14 +1889,14 @@ msgstr "Model: "
 msgid "モデル: {}"
 msgstr "Model: {}"
 
-msgid "モデルが安全の判定で断ったターンに答えます。チャットごとにも選べます。"
+msgid "モデルが安全上の理由で回答を拒否したときに、代わりに回答します。チャットごとにも選択できます。"
 msgstr "Answers a turn the model refused on safety grounds. Can also be chosen per chat."
+
+msgid "モデルが拒否したときに代わりに回答するモデル（このチャット）"
+msgstr "Model that answers when this chat's model refuses"
 
 msgid "モデルが見つかりません"
 msgstr "Model not found"
-
-msgid "モデルの一覧をまだ読めていません"
-msgstr "Model list not yet loaded"
 
 msgid "モデルの一覧を読み込めていません"
 msgstr "Could not load the model list"
@@ -1912,6 +1945,9 @@ msgstr "Open model menu"
 
 msgid "モデル一覧の取得がタイムアウトしました"
 msgstr "Fetching the model list timed out"
+
+msgid "モデル一覧はまだ読み込まれていません"
+msgstr "Model list not yet loaded"
 
 msgid "モデル別"
 msgstr "By model"
@@ -1979,7 +2015,7 @@ msgstr "Login failed: port {} is in use. Paste the code to log in"
 msgid "ログインできませんでした: ポートが使われています。コードを貼り付けてログインしてください"
 msgstr "Login failed: port is in use. Paste the code to log in"
 
-msgid "ログインできませんでした: ログインの確認が一致しませんでした。もう一度試してください"
+msgid "ログインできませんでした: ログインの検証に失敗しました。もう一度お試しください"
 msgstr "Login failed: the login check did not match. Please try again"
 
 msgid "ログインに失敗しました: {}"
@@ -2036,7 +2072,7 @@ msgstr "General"
 msgid "一覧にないプロバイダーを追加"
 msgstr "Add a provider not in the list"
 
-msgid "一部を満たした"
+msgid "一部達成"
 msgstr "Partly met"
 
 msgid "上から順に使います。"
@@ -2093,9 +2129,6 @@ msgstr "Facts"
 msgid "事実を記録しました"
 msgstr "Fact recorded"
 
-msgid "二人とも続けて「これ以上話しても合意しない」と言いました。メイン担当が二人の設計から選ぶか、あなたに聞きます。"
-msgstr "Both of them said in turn, \"Further discussion will not lead to agreement.\" The main agent will choose between the two designs, or ask you."
-
 msgid "今すぐ使う"
 msgstr "Use now"
 
@@ -2105,7 +2138,7 @@ msgstr "Apply now"
 msgid "今すぐ探索"
 msgstr "Explore now"
 
-msgid "今すぐ送る"
+msgid "今すぐ送信"
 msgstr "Send now"
 
 msgid "今のモデル: {}"
@@ -2129,14 +2162,14 @@ msgstr "Approve instead"
 msgid "以降 {} 行を省略"
 msgstr "{} more lines omitted"
 
-msgid "会話と記録のデータベースを、選んだファイルに写します。"
-msgstr "Copy the conversation and record database to the selected file."
-
 msgid "会話のモデルと同じ"
 msgstr "Same as conversation model"
 
 msgid "会話の圧縮"
 msgstr "Compact conversation"
+
+msgid "会話や使用履歴のデータベースを、指定したファイルにバックアップします。"
+msgstr "Backs up the database of conversations and usage history to a file you choose."
 
 msgid "会話を Markdown ファイルにエクスポート"
 msgstr "Export conversation to Markdown file"
@@ -2144,11 +2177,11 @@ msgstr "Export conversation to Markdown file"
 msgid "会話をエクスポート"
 msgstr "Export conversation"
 
+msgid "会話を中断せずに質問できます。ここでのやり取りは会話に追加されません。"
+msgstr "You can ask without stopping the conversation. The Q&A here will not be added to the conversation."
+
 msgid "会話を圧縮するときの要約を書きます。"
 msgstr "Write the summary used when compacting the conversation."
-
-msgid "会話を止めずに聞けます。ここでの問答は会話に入りません。"
-msgstr "You can ask without stopping the conversation. The Q&A here will not be added to the conversation."
 
 msgid "会話を要約しています…"
 msgstr "Summarizing conversation…"
@@ -2156,7 +2189,7 @@ msgstr "Summarizing conversation…"
 msgid "会話を要約しました"
 msgstr "Conversation summarized"
 
-msgid "会話を開いてから聞いてください。横の質問は、開いている会話の内容をもとに答えます。"
+msgid "会話を開いてから質問してください。サイド質問には、開いている会話の内容をもとに回答します。"
 msgstr "Open a conversation before asking. Side questions are answered based on the content of the open conversation."
 
 msgid "会話を開くと、そのプロジェクトの AGENTS.md を編集できます"
@@ -2164,12 +2197,6 @@ msgstr "Open a conversation to edit AGENTS.md for that project"
 
 msgid "低"
 msgstr "Low"
-
-msgid "何も訳されませんでした。"
-msgstr "Nothing was translated."
-
-msgid "作り直す"
-msgstr "Recreate"
 
 msgid "作成"
 msgstr "Create"
@@ -2180,7 +2207,7 @@ msgstr "Creation order"
 msgid "作業"
 msgstr "Work"
 
-msgid "作業が止まって見えるときに助言します。"
+msgid "作業が停滞しているときに助言します。"
 msgstr "Gives advice when work appears to be stalled."
 
 msgid "作業しています…"
@@ -2216,23 +2243,11 @@ msgstr "Working"
 msgid "使い方: /speed fast または /speed standard"
 msgstr "Usage: /speed fast or /speed standard"
 
-msgid "使えませんでした"
-msgstr "Could not be used"
-
-msgid "使った(このアプリから)"
-msgstr "Used (from this app)"
-
 msgid "使っているページ"
 msgstr "Pages in use"
 
-msgid "使っている部品"
-msgstr "Components in use"
-
 msgid "使わない"
 msgstr "None"
-
-msgid "使われた(ほかで)"
-msgstr "Used (elsewhere)"
 
 msgid "使用 {} / {} トークン"
 msgstr "Used {} / {} tokens"
@@ -2240,8 +2255,20 @@ msgstr "Used {} / {} tokens"
 msgid "使用 {} トークン"
 msgstr "Used {} tokens"
 
+msgid "使用(このアプリ)"
+msgstr "Used (from this app)"
+
+msgid "使用(その他)"
+msgstr "Used (elsewhere)"
+
+msgid "使用しているライブラリ"
+msgstr "Libraries in use"
+
 msgid "使用できます"
 msgstr "Available"
+
+msgid "使用できませんでした"
+msgstr "Could not be used"
 
 msgid "使用中"
 msgstr "In use"
@@ -2297,8 +2324,14 @@ msgstr "Trust"
 msgid "修正案"
 msgstr "Suggested fix"
 
-msgid "値を入れて Enter"
+msgid "値を入力して Enter"
 msgstr "Enter a value and press Enter"
+
+msgid "停止"
+msgstr "Stop"
+
+msgid "停止しました"
+msgstr "Stopped"
 
 msgid "停止中"
 msgstr "Stopped"
@@ -2339,12 +2372,6 @@ msgstr "Direct messages between siblings"
 msgid "先頭から"
 msgstr "From the beginning"
 
-msgid "入っている版から変わったところ"
-msgstr "Changes from the included version"
-
-msgid "入れる前に確かめてください"
-msgstr "Please check before installing"
-
 msgid "入力"
 msgstr "Input"
 
@@ -2375,17 +2402,20 @@ msgstr "Exit full screen"
 msgid "全般"
 msgstr "General"
 
-msgid "公式のページを開きます。追加したものはこの一覧に出ます。"
+msgid "公式ページを開きます。追加したものはこの一覧に表示されます。"
 msgstr "Opens the official page. Anything you add appears in this list."
 
 msgid "公開"
 msgstr "Publish"
 
+msgid "公開されたリリースはまだありません。"
+msgstr "No published version yet."
+
 msgid "共通知識"
 msgstr "Shared knowledge"
 
-msgid "内部通信の電報文"
-msgstr "Internal communication telegrams"
+msgid "内部通信の簡略化"
+msgstr "Terse internal messages"
 
 msgid "再サインイン"
 msgstr "Sign in again"
@@ -2414,6 +2444,9 @@ msgstr "Re-attach token limit"
 msgid "再添付のファイル数"
 msgstr "Re-attach file count"
 
+msgid "再生成"
+msgstr "Regenerate"
+
 msgid "再試行"
 msgstr "Retry"
 
@@ -2422,12 +2455,6 @@ msgstr "Reload"
 
 msgid "再開する"
 msgstr "Resume"
-
-msgid "写しています…"
-msgstr "Copying…"
-
-msgid "写せませんでした: {}"
-msgstr "Could not copy: {}"
 
 msgid "処理中…"
 msgstr "Processing…"
@@ -2467,6 +2494,9 @@ msgstr "Avg. first response {} s"
 
 msgid "初回応答 平均 {} 秒 · {}"
 msgstr "Avg. first response {} s · {}"
+
+msgid "初期案"
+msgstr "First draft"
 
 msgid "判断"
 msgstr "Decision"
@@ -2525,12 +2555,6 @@ msgstr "Delete (removes it from settings)"
 msgid "前のターンが実行中のため、そのターンに追加されました"
 msgstr "Added to the current turn because the previous turn is still running"
 
-msgid "前の本文"
-msgstr "Previous text"
-
-msgid "動かすプログラム(サンドボックスの外)"
-msgstr "Programs to run (outside the sandbox)"
-
 msgid "却下"
 msgstr "Reject"
 
@@ -2564,9 +2588,6 @@ msgstr "Source text not found"
 msgid "原資料の本文に無い引用が {} 件あります"
 msgstr "{} quotes are not in the source text"
 
-msgid "取ってくるプログラム"
-msgstr "Fetch program"
-
 msgid "取り消しました"
 msgstr "Undone"
 
@@ -2591,8 +2612,8 @@ msgstr "Inbox"
 msgid "受信トレイ  {}"
 msgstr "Inbox  {}"
 
-msgid "右の作業域に出せる画面を持つプラグインが入っていないか、無効です"
-msgstr "No plugin with a screen for the right work area is installed, or it is disabled"
+msgid "右パネルに表示できるプラグインがインストールされていないか、無効になっています"
+msgstr "No plugin that can be shown in the right panel is installed, or it is disabled"
 
 msgid "右パネルの表示切り替え"
 msgstr "Toggle right panel"
@@ -2639,7 +2660,7 @@ msgstr "Enter a name and a base URL"
 msgid "名前は英数字、ハイフン、アンダースコアで入力してください"
 msgstr "Name must use only letters, numbers, hyphens, and underscores"
 
-msgid "名前を入れてください"
+msgid "名前を入力してください"
 msgstr "Please enter a name"
 
 msgid "名前を変更"
@@ -2653,6 +2674,9 @@ msgstr "Stopped because the response reached the output limit"
 
 msgid "回答が必要です"
 msgstr "An answer is required"
+
+msgid "回答できませんでした: {}"
+msgstr "Couldn't answer: {}"
 
 msgid "回答を送信できません: {}"
 msgstr "Could not send answer: {}"
@@ -2696,6 +2720,9 @@ msgstr "Review changes to find problems (you can also add instructions)"
 msgid "変更を開く"
 msgstr "Open changes"
 
+msgid "変更前の本文"
+msgstr "Previous text"
+
 msgid "外観"
 msgstr "Appearance"
 
@@ -2719,9 +2746,6 @@ msgstr "Failure recorded"
 
 msgid "委任"
 msgstr "Delegation"
-
-msgid "守った"
-msgstr "Kept"
 
 msgid "安い順"
 msgstr "Cheapest first"
@@ -2749,6 +2773,9 @@ msgstr "What was done"
 
 msgid "実行しました"
 msgstr "Executed"
+
+msgid "実行するプログラム(サンドボックス外)"
+msgstr "Programs to run (outside the sandbox)"
 
 msgid "実行できませんでした: {}"
 msgstr "Could not run: {}"
@@ -2882,9 +2909,6 @@ msgstr "Steps"
 msgid "承認"
 msgstr "Approval"
 
-msgid "承認か答えを待っています"
-msgstr "Waiting for approval or an answer"
-
 msgid "承認が必要です"
 msgstr "Approval required"
 
@@ -2902,6 +2926,9 @@ msgstr "No rejections can be approved"
 
 msgid "承認の審査"
 msgstr "Approval review"
+
+msgid "承認または回答を待っています"
+msgstr "Waiting for approval or an answer"
 
 msgid "承認を依頼"
 msgstr "Request approval"
@@ -2924,10 +2951,10 @@ msgstr "Collapse"
 msgid "抽出"
 msgstr "Extract"
 
-msgid "抽出しました: 失敗の教訓 {} 件、ルール {} 件、うまくいった手順 {} 件、プロジェクトの概要 {} 件。候補として残し、確かめるまで使われません。"
+msgid "抽出しました: 失敗の教訓 {} 件、ルール {} 件、うまくいった手順 {} 件、プロジェクトの概要 {} 件。候補として保存され、確認するまで使用されません。"
 msgstr "Extracted: {} lessons learned, {} rules, {} successful procedures, {} project summaries. Kept as candidates; they won't be used until verified."
 
-msgid "抽出しました。残すものはありませんでした。"
+msgid "抽出しました。保存する項目はありませんでした。"
 msgstr "Extraction complete. Nothing worth keeping was found."
 
 msgid "抽出する"
@@ -2947,6 +2974,9 @@ msgstr "Denied"
 
 msgid "拒否された操作を承認しました"
 msgstr "Approved the denied action"
+
+msgid "指定できる値: {}"
+msgstr "Selectable values: {}"
 
 msgid "探索"
 msgstr "Explore"
@@ -2975,9 +3005,6 @@ msgstr "Destination"
 msgid "接続済み"
 msgstr "Connected"
 
-msgid "控えを取る…"
-msgstr "Taking notes…"
-
 msgid "推論"
 msgstr "Reasoning"
 
@@ -2992,9 +3019,6 @@ msgstr "Reasoning summary"
 
 msgid "推論の要約の詳細度(Responses API の reasoning.summary)。"
 msgstr "Level of detail for reasoning summaries (Responses API reasoning.summary)."
-
-msgid "提供元: {}"
-msgstr "Provider: {}"
 
 msgid "撤回"
 msgstr "Undo"
@@ -3011,10 +3035,10 @@ msgstr "Line break"
 msgid "教訓"
 msgstr "Lesson"
 
-msgid "数を入れてください"
+msgid "数値を入力してください"
 msgstr "Please enter a number"
 
-msgid "整数を入れてください"
+msgid "整数を入力してください"
 msgstr "Please enter an integer"
 
 msgid "文書の検証"
@@ -3029,12 +3053,6 @@ msgstr "Context length"
 msgid "料金"
 msgstr "Pricing"
 
-msgid "断られたとき: {}"
-msgstr "If refused: {}"
-
-msgid "断られたときの代わり"
-msgstr "Stand-in for refused turns"
-
 msgid "新しいセッション"
 msgstr "New session"
 
@@ -3047,6 +3065,12 @@ msgstr "New chat"
 msgid "新しいチャットで始める"
 msgstr "Start with a new chat"
 
+msgid "新しいバージョン {} を利用できます。"
+msgstr "New version {} is available."
+
+msgid "新しいバージョン {} を利用できます（設定 › このアプリについて）"
+msgstr "New version {} is available (Settings › About)"
+
 msgid "新しいブランチを作成して切り替え"
 msgstr "Create and switch to a new branch"
 
@@ -3055,15 +3079,6 @@ msgstr "Create new worktree"
 
 msgid "新しい値で置き換える"
 msgstr "Replace with new value"
-
-msgid "新しい版"
-msgstr "New version"
-
-msgid "新しい版 {} があります。"
-msgstr "New version {} is available."
-
-msgid "新しい版 {} があります（設定 › このアプリについて）"
-msgstr "New version {} is available (Settings › About)"
 
 msgid "新規"
 msgstr "New"
@@ -3116,17 +3131,14 @@ msgstr "Update"
 msgid "更新順"
 msgstr "Sort by update"
 
+msgid "書き込み"
+msgstr "Write"
+
 msgid "書き込み:"
 msgstr "Write:"
 
 msgid "書き込み: {}"
 msgstr "Write: {}"
-
-msgid "書く"
-msgstr "Write"
-
-msgid "最初の案"
-msgstr "First draft"
 
 msgid "最大化"
 msgstr "Maximize"
@@ -3146,7 +3158,7 @@ msgstr "Copy last reply"
 msgid "最後の探索"
 msgstr "Last exploration"
 
-msgid "最新の版です。"
+msgid "最新バージョンです。"
 msgstr "You're on the latest version."
 
 msgid "最終結果"
@@ -3185,11 +3197,11 @@ msgstr "Uncommitted changes (HEAD)"
 msgid "未ログイン"
 msgstr "Not logged in"
 
-msgid "未了の項目 {} 件"
-msgstr "{} open items"
-
 msgid "未作成のリンク"
 msgstr "Unlinked"
+
+msgid "未完了の項目 {} 件"
+msgstr "{} open items"
 
 msgid "未対応"
 msgstr "Not supported"
@@ -3217,6 +3229,9 @@ msgstr "Mark as unread"
 
 msgid "未起動"
 msgstr "Not running"
+
+msgid "未達成"
+msgstr "Not met"
 
 msgid "条件"
 msgstr "Conditions"
@@ -3275,20 +3290,17 @@ msgstr "Structure"
 msgid "権限: {}"
 msgstr "Permission: {}"
 
-msgid "権限:ブラウザーを操り、ページを読む"
+msgid "権限: バックグラウンドプロセスの実行"
+msgstr "Permission: run background processes"
+
+msgid "権限: ブラウザーの操作とページの読み取り"
 msgstr "Permission: operate the browser and read pages"
 
-msgid "権限:会話の全部と API キーを受け取る"
+msgid "権限: 会話全体と API キーの受け取り"
 msgstr "Permission: receive the full conversation and API keys"
 
-msgid "権限:次の時点で止めたり口を出したりできる"
+msgid "権限: 次のタイミングでの停止と介入"
 msgstr "Permission: can pause or step in at set points"
-
-msgid "権限:続けて動く仕事を走らせる"
-msgstr "Permission: run ongoing tasks"
-
-msgid "横から聞く"
-msgstr "Ask on the side"
 
 msgid "機能"
 msgstr "Features"
@@ -3296,23 +3308,14 @@ msgstr "Features"
 msgid "次の作業"
 msgstr "Next task"
 
-msgid "止まりました"
-msgstr "Stopped"
-
-msgid "止める"
-msgstr "Stop"
-
 msgid "残り {}%"
 msgstr "{}% left"
 
-msgid "残高を読めませんでした"
+msgid "残高を取得できませんでした"
 msgstr "Couldn't read the balance"
 
 msgid "比較: {}"
 msgstr "Compare: {}"
-
-msgid "消す"
-msgstr "Delete"
 
 msgid "混在"
 msgstr "Mixed"
@@ -3325,15 +3328,6 @@ msgstr "Reduce"
 
 msgid "測定"
 msgstr "Measure"
-
-msgid "測定の記録"
-msgstr "Measurement log"
-
-msgid "満たした"
-msgstr "Met"
-
-msgid "満たしていない"
-msgstr "Not met"
 
 msgid "無効"
 msgstr "Disabled"
@@ -3401,8 +3395,11 @@ msgstr "Open the screen first, then run it"
 msgid "番号を取得しています…"
 msgstr "Getting number…"
 
-msgid "発動の記録"
+msgid "発動履歴"
 msgstr "Activation log"
+
+msgid "発言 #{} で終了"
+msgstr "Ended at message #{}"
 
 msgid "登録しました"
 msgstr "Registered"
@@ -3425,13 +3422,13 @@ msgstr "Goal achievement check"
 msgid "目標はありません"
 msgstr "No goals"
 
-msgid "目標を扱えませんでした: {}"
+msgid "目標をクリアしました"
+msgstr "Goal cleared"
+
+msgid "目標を操作できませんでした: {}"
 msgstr "Couldn't handle the goal: {}"
 
-msgid "目標を消しました"
-msgstr "Goal deleted"
-
-msgid "目標を達成したかを確かめます。"
+msgid "目標を達成したかを確認します。"
 msgstr "We'll check whether the goal was achieved."
 
 msgid "直近3日"
@@ -3449,29 +3446,26 @@ msgstr "Search knowledge"
 msgid "知識を検索しました"
 msgstr "Knowledge searched"
 
-msgid "知識を読みました: {}"
+msgid "知識を読み込みました: {}"
 msgstr "Read knowledge: {}"
 
 msgid "知識データベース"
 msgstr "Knowledge database"
 
-msgid "確かめています…"
-msgstr "Checking…"
-
-msgid "確かめられませんでした: {}"
-msgstr "Couldn't verify: {}"
-
-msgid "確かめる"
-msgstr "Verify"
-
 msgid "確認"
 msgstr "Confirm"
 
 msgid "確認しています…"
-msgstr "Confirming…"
+msgstr "Checking…"
 
 msgid "確認しました。完了を待っています…"
 msgstr "Confirmed. Waiting for completion…"
+
+msgid "確認できませんでした: {}"
+msgstr "Couldn't verify: {}"
+
+msgid "確認の質問"
+msgstr "Clarifying questions"
 
 msgid "確認日"
 msgstr "Confirmed on"
@@ -3490,9 +3484,6 @@ msgstr "Open prohibitions"
 
 msgid "種類"
 msgstr "Type"
-
-msgid "答えられませんでした: {}"
-msgstr "Couldn't answer: {}"
 
 msgid "管理対象"
 msgstr "Managed"
@@ -3548,9 +3539,6 @@ msgstr "Merge time (sec)"
 msgid "統計"
 msgstr "Statistics"
 
-msgid "続けて動く仕事"
-msgstr "Ongoing tasks"
-
 msgid "続ける"
 msgstr "Continue"
 
@@ -3581,17 +3569,23 @@ msgstr "Mitigating · {}"
 msgid "署名: {}\n"
 msgstr "Signature: {}\n"
 
+msgid "翻訳された項目はありません。"
+msgstr "Nothing was translated."
+
+msgid "翻訳しています: {} / {} 件"
+msgstr "Translating: {} / {} items"
+
+msgid "翻訳できませんでした: {}"
+msgstr "Could not translate: {}"
+
 msgid "翻訳に使うモデルを選んでください。"
 msgstr "Choose the model to use for translation."
 
-msgid "翻訳を作る"
+msgid "翻訳を作成"
 msgstr "Create translation"
 
 msgid "考え中…"
 msgstr "Thinking…"
-
-msgid "聞き返し"
-msgstr "Clarifying questions"
 
 msgid "自分"
 msgstr "Self"
@@ -3608,7 +3602,7 @@ msgstr "In auto-approval mode, tool calls are reviewed."
 msgid "自動圧縮"
 msgstr "Auto-compaction"
 
-msgid "自動圧縮を止める連続失敗の回数"
+msgid "自動圧縮を停止する連続失敗回数"
 msgstr "Consecutive failures before auto-compaction stops"
 
 msgid "自動承認レビュー: 拒否されました(/approve で承認)"
@@ -3653,11 +3647,11 @@ msgstr "Estimate"
 msgid "言語"
 msgstr "Language"
 
-msgid "言語の名前か言語コード（例: Deutsch、fr、Español）を入れて、翻訳に使うモデルを選びます。できた翻訳は ~/.inocode/locales に保存され、すぐに選べます。"
-msgstr "Enter a language name or language code (e.g. Deutsch, fr, Español) and choose the model used for translation. The finished translation is saved to ~/.inocode/locales and can be selected right away."
-
-msgid "言語を入れてください。"
+msgid "言語を入力してください。"
 msgstr "Please enter a language."
+
+msgid "言語名または言語コード（例: Deutsch、fr、Español）を入力し、翻訳に使用するモデルを選択します。作成した翻訳は ~/.inocode/locales に保存され、すぐに選択できます。"
+msgstr "Enter a language name or language code (e.g. Deutsch, fr, Español) and choose the model used for translation. The finished translation is saved to ~/.inocode/locales and can be selected right away."
 
 msgid "言語（例: Deutsch）"
 msgstr "Language (e.g. Deutsch)"
@@ -3704,12 +3698,6 @@ msgstr "Design: {}"
 msgid "許可"
 msgstr "Allow"
 
-msgid "訳しています: {} / {} 件"
-msgstr "Translating: {} / {} items"
-
-msgid "訳せませんでした: {}"
-msgstr "Could not translate: {}"
-
 msgid "詳細"
 msgstr "Details"
 
@@ -3740,6 +3728,9 @@ msgstr "False positive"
 msgid "誤検知として記録"
 msgstr "Record as false positive"
 
+msgid "読み取り"
+msgstr "Read"
+
 msgid "読み取り:"
 msgstr "Read:"
 
@@ -3754,9 +3745,6 @@ msgstr "Loading…"
 
 msgid "読み込めませんでした"
 msgstr "Could not load"
-
-msgid "読む"
-msgstr "Read"
 
 msgid "読めません: {}"
 msgstr "Cannot read: {}"
@@ -3779,7 +3767,7 @@ msgstr "Discussion"
 msgid "議論: {}"
 msgstr "Discussion: {}"
 
-msgid "議論に届けられませんでした: {}"
+msgid "議論に送信できませんでした: {}"
 msgstr "Could not deliver to discussion: {}"
 
 msgid "費用"
@@ -3796,12 +3784,6 @@ msgstr "Documentation"
 
 msgid "質問"
 msgstr "Question"
-
-msgid "起こさない"
-msgstr "Don't wake"
-
-msgid "起こす"
-msgstr "Wake"
 
 msgid "起動するプログラム"
 msgstr "Program to launch"
@@ -3851,7 +3833,7 @@ msgstr "Additional permission {}"
 msgid "追加の権限を許可しますか？"
 msgstr "Allow additional permission?"
 
-msgid "追記の案"
+msgid "追記案"
 msgstr "Suggested addition"
 
 msgid "退避した出力"
@@ -3941,8 +3923,14 @@ msgstr "In progress"
 msgid "過去の Codex の履歴をインポート"
 msgstr "Import past Codex history"
 
+msgid "達成"
+msgstr "Met"
+
 msgid "遮断"
 msgstr "Block"
+
+msgid "遵守"
+msgstr "Kept"
 
 msgid "選び方"
 msgstr "How to choose"
@@ -3950,11 +3938,8 @@ msgstr "How to choose"
 msgid "選ぶ"
 msgstr "Choose"
 
-msgid "選べる値: {}"
-msgstr "Selectable values: {}"
-
 msgid "選択"
-msgstr "Selection"
+msgstr "Select"
 
 msgid "選択した {} 件をインポート"
 msgstr "Import selected {} items"
@@ -3964,9 +3949,6 @@ msgstr "Analyze selected {} items"
 
 msgid "選択範囲を引用"
 msgstr "Quote selection"
-
-msgid "配布ページを開く"
-msgstr "Open download page"
 
 msgid "閉じる"
 msgstr "Close"
@@ -3980,7 +3962,7 @@ msgstr "Cannot open: {}"
 msgid "開始中…"
 msgstr "Starting…"
 
-msgid "隠す"
+msgid "非表示"
 msgstr "Hide"
 
 msgid "項目"

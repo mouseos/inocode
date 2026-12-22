@@ -232,7 +232,7 @@ fn op_label(op: &str) -> String {
         "update" => crate::i18n::tr("更新"),
         "add" => crate::i18n::tr("追加"),
         "done" => crate::i18n::tr("済"),
-        "propose" | "append" => crate::i18n::tr("追記の案"),
+        "propose" | "append" => crate::i18n::tr("追記案"),
         _ => String::new(),
     }
 }
@@ -477,7 +477,7 @@ fn show(app: &AppWindow, id: &str) {
 pub(crate) fn show_refused(app: &AppWindow, id: &str, refused: &str, answered: &str) {
     let card = Card {
         icon: "\u{e000}",
-        title: crate::i18n::trf("{} が断ったため、{} が答えました", &[&refused, &answered]),
+        title: crate::i18n::trf("{} が拒否したため、{} が回答しました", &[&refused, &answered]),
         status: crate::i18n::tr("この会話のモデルは変わりません"),
         ..Default::default()
     };

@@ -174,7 +174,7 @@ fn missing(what: &str) -> Translation {
 }
 
 pub(super) fn not_here(method: &str) -> Translation {
-    Translation::Local(Err(crate::i18n::trf("このサーバーにはまだない機能です（{}）", &[&method])))
+    Translation::Local(Err(crate::i18n::trf("このサーバーがまだ対応していない機能です（{}）", &[&method])))
 }
 
 /// `{provider, account}` of the account `params.id` names.

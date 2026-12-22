@@ -16,13 +16,13 @@
 
 ## LLM で訳す
 
-- 設定の「言語 › LLM で新しい言語を作る」に言語の名前か符号を入れ、訳に使うモデル（利用者がつないだモデルの一覧から選ぶ）を選ぶ。GUI は文言を 120 件ずつ `locale/translate {language, texts, model}` で送る。サーバーはそのモデルに JSON の形（`{translations: [string]}`）で答えさせ、数が合わなければ誤りにし、`{}`・`{0}`・`{name}` の並びが元と違う訳は空にする（その文言は日本語のまま出る）。進み具合を出し、止められる。終わると `~/.inocode/locales/<code>.po` に保存し、一覧に出る。
+- 設定の「言語 › LLM で新しい言語を作る」に言語の名前か符号を入れ、翻訳に使用するモデルを、チャットと同じモデルピッカー（検索・プロバイダー・並べ替え・お気に入り。思考量とフォールバックは出さない）で選ぶ。GUI は文言を 120 件ずつ `locale/translate {language, texts, model}` で送る。サーバーはそのモデルに JSON の形（`{translations: [string]}`）で答えさせ、数が合わなければ誤りにし、`{}`・`{0}`・`{name}` の並びが元と違う訳は空にする（その文言は日本語のまま出る）。進み具合を出し、止められる。終わると `~/.inocode/locales/<code>.po` に保存し、一覧に出る。
 - CUI：`inocode-server locale <言語> <template.po> <code>.po [--model <provider/model>]`。
 - 指示文（`core/src/ui_locale.rs` の `INSTRUCTIONS`）の言い回しはこのプロジェクトの判断で、効果は測っていない。
 
 ## プルリクエストで送る
 
-- LLM で作った言語の「プルリクエストで送る」、または CUI `inocode-server locale-pr <code>.po`。利用者の GitHub CLI（`gh`、ログイン済み）で、`mouseos/inocode` を利用者のアカウントにフォークし、新しいブランチに `gui/locales/<code>.po` を置き、プルリクエストを作って URL を出す。`gh` が無い、ログインしていない、などのときは誤りを出す。
+- LLM で作った言語の「プルリクエストを作成」、または CUI `inocode-server locale-pr <code>.po`。利用者の GitHub CLI（`gh`、ログイン済み）で、`mouseos/inocode` を利用者のアカウントにフォークし、新しいブランチに `gui/locales/<code>.po` を置き、プルリクエストを作って URL を出す。`gh` が無い、ログインしていない、などのときは誤りを出す。
 
 ## 同梱の訳
 

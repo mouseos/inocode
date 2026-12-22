@@ -129,7 +129,7 @@ pub(crate) fn run(app: &AppWindow, h: &client::Handle, cmd: &str, arg: &str) -> 
                     app,
                     "slash:reasoning",
                     &crate::i18n::trf("今の思考量: {}", &[&now]),
-                    &crate::i18n::trf("選べる値: {}", &[&efforts.join(" / ")]),
+                    &crate::i18n::trf("指定できる値: {}", &[&efforts.join(" / ")]),
                 );
             }
             true
@@ -302,11 +302,11 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 None => say(app, "slash:goal", &crate::i18n::tr("目標はありません"), ""),
             }
         }
-        ("slash.goal.clear", Ok(_)) => say(app, "slash:goal", &crate::i18n::tr("目標を消しました"), ""),
+        ("slash.goal.clear", Ok(_)) => say(app, "slash:goal", &crate::i18n::tr("目標をクリアしました"), ""),
         ("slash.goal" | "slash.goal.set" | "slash.goal.clear", Err(e)) => say(
             app,
             "slash:goal",
-            &crate::i18n::trf("目標を扱えませんでした: {}", &[&e]),
+            &crate::i18n::trf("目標を操作できませんでした: {}", &[&e]),
             "",
         ),
         ("slash.approve", Ok(_)) => {
