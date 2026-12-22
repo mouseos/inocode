@@ -23,4 +23,5 @@
 - `server/tests/settings_tcp.rs` の `an_endpoint_on_this_machine_works_without_a_key_until_one_is_stored`：`/providers add` で足し、キー無しで一覧とターンが通り、`Authorization` を送らない。キーを保存すると送る。`a_thread_keeps_the_default_it_started_with`：外の接続先はキーが無いと選べない。
 - `gui/src/accounts_page.rs` の `endpoint_tests`：id の付け方、URL とキーの確かめ方。
 - 本物の `inocode-server` と、このコンピューターで動く opencodex で確かめた（2026-12-22）：GUI のフォームからキー無しで登録し、107 モデルが一覧に出て、チャットで選べた。CUI の `/providers add`・`remove` も通った。
-- 未検証：opencodex や外部のサービスのモデルに実際に送るターン（利用枠や料金がかかるため。模擬サーバーでだけ確認）、GUI の画面での編集・削除、本物の API キーの保存。
+- 同じ日に、ユーザーの許可を得て opencodex へ実際のターンを送った。`anthropic/claude-haiku-5-5` と `gpt-6-luna` のどちらも opencodex に届いたが、opencodex 側のサインイン切れで HTTP 401（`Not logged in to anthropic`、`Codex main account needs sign-in`）になり、その理由が inocode に出た。
+- 未検証：実際のモデルの答えが返るターン（模擬サーバーでだけ確認）、GUI の画面での編集・削除、本物の API キーの保存。
