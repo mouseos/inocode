@@ -280,16 +280,14 @@ pub(crate) fn fill_inbox(app: &AppWindow, threads: &[crate::client::ThreadInfo])
 const TAG_MEMBER: &str = "member.add";
 const TAG_MEMBERS: &str = "member.list";
 
-/// The models the server listed, as (provider, model id, name), for a new member.
-fn member_models() -> Vec<(String, String, String)> {
-    crate::state::STATE.with(|s| {
-        s.borrow()
-            .models
-            .iter()
-            .filter(|m| !m.hidden)
-            .map(|m| (m.provider.clone(), m.id.clone(), m.name.clone()))
-            .collect()
-    })
+/// The provider and id of the model chosen for the new member.
+pub(crate) fn chosen() -> Option<(String, String)> {
+    MEMBER_MODEL.with(|m| m.borrow().clone())
+}
+
+pub(crate) fn choose(app: &AppWindow, model: crate::model_field::Chosen) {
+    MEMBER_MODEL.with(|m| *m.borrow_mut() = Some((model.provider, model.id)));
+    app.global::<MockData>().set_add_model(model.name.into());
 }
 
 /// Sets the side chat's last answer, the one still being written.
@@ -476,27 +474,23 @@ pub(crate) fn install(app: &AppWindow) {
     let weak = app.as_weak();
     d.on_add_member(move || {
         let Some(app) = weak.upgrade() else { return };
-        let models = member_models();
         let d = app.global::<MockData>();
-        d.set_member_models(model(
-            models
-                .iter()
-                .map(|(p, m, name)| format!("{name}（{p} / {m}）").into())
-                .collect(),
-        ));
+        if !d.get_adding() {
+            MEMBER_MODEL.with(|m| *m.borrow_mut() = None);
+            d.set_add_model("".into());
+        }
         d.set_add_error("".into());
         d.set_adding(true);
     });
     let weak = app.as_weak();
-    d.on_add_member_confirm(move |name, pick, role| {
+    d.on_add_member_confirm(move |name, role| {
         let Some(app) = weak.upgrade() else { return };
         let d = app.global::<MockData>();
         let name = name.trim().to_string();
-        let chosen = usize::try_from(pick).ok().and_then(|i| member_models().into_iter().nth(i));
-        match (name.is_empty(), chosen) {
+        match (name.is_empty(), chosen()) {
             (true, _) => d.set_add_error(crate::i18n::tr("名前を入力してください").into()),
             (_, None) => d.set_add_error(crate::i18n::tr("モデルを選んでください").into()),
-            (false, Some((provider, model, _))) => {
+            (false, Some((provider, model))) => {
                 d.set_add_error("".into());
                 crate::settings_page::rpc(
                     TAG_MEMBER,
@@ -584,5 +578,7 @@ thread_local! {
     static INBOX: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
     /// The delegations of the open thread, from its last `team/status`.
     static AGENTS: std::cell::RefCell<Vec<serde_json::Value>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// The provider and id of the model chosen for the new member.
+    static MEMBER_MODEL: std::cell::RefCell<Option<(String, String)>> = const { std::cell::RefCell::new(None) };
     static DEMO: std::cell::RefCell<Option<slint::Timer>> = const { std::cell::RefCell::new(None) };
 }

@@ -1946,9 +1946,6 @@ msgstr ""
 msgid "モデル一覧の取得がタイムアウトしました"
 msgstr ""
 
-msgid "モデル一覧はまだ読み込まれていません"
-msgstr ""
-
 msgid "モデル別"
 msgstr ""
 

@@ -1946,9 +1946,6 @@ msgstr "Mở menu mô hình"
 msgid "モデル一覧の取得がタイムアウトしました"
 msgstr "Lấy danh sách mô hình đã hết thời gian chờ"
 
-msgid "モデル一覧はまだ読み込まれていません"
-msgstr "Chưa đọc được danh sách mô hình"
-
 msgid "モデル別"
 msgstr "Theo mô hình"
 

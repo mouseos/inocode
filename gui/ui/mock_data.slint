@@ -45,10 +45,11 @@ export global MockData {
     in-out property <bool> inbox-open;
     callback side-send(string);
     callback inbox-pick(int);
-    // Opens the form to add a member: the models it offers are those the server listed.
+    // Opens the form to add a member.
     callback add-member;
-    callback add-member-confirm(string, int, string);
-    in property <[string]> member-models;
+    callback add-member-confirm(string, string);
+    // The new member's model; "" when none is chosen
+    in property <string> add-model;
     in-out property <bool> adding;
     in-out property <string> add-error;
 }

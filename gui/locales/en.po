@@ -1946,9 +1946,6 @@ msgstr "Open model menu"
 msgid "モデル一覧の取得がタイムアウトしました"
 msgstr "Fetching the model list timed out"
 
-msgid "モデル一覧はまだ読み込まれていません"
-msgstr "Model list not yet loaded"
-
 msgid "モデル別"
 msgstr "By model"
 

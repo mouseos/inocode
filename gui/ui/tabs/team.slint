@@ -1,7 +1,7 @@
 import { Theme } from "../theme.slint";
 import { MockData, MockMember } from "../mock_data.slint";
 import { Tag, Button, LineEdit } from "g_widgets.slint";
-import { SelectChip } from "../widgets.slint";
+import { ModelField } from "../model_field.slint";
 import { Icon } from "../icons.slint";
 import { LogRow, LogList } from "log_rows.slint";
 
@@ -475,7 +475,6 @@ export component TeamTab inherits Rectangle {
             if MockData.adding: addform := Rectangle {
                 property <string> name;
                 property <string> role;
-                property <int> pick: -1;
                 border-radius: Theme.radius-row;
                 border-width: 1px;
                 border-color: Theme.border;
@@ -491,12 +490,7 @@ export component TeamTab inherits Rectangle {
                     HorizontalLayout {
                         spacing: 8px;
                         Text { text: @tr("モデル"); color: Theme.fg-secondary; font-size: 12px; width: 48px; vertical-alignment: center; }
-                        SelectChip {
-                            options: MockData.member-models;
-                            current: addform.pick;
-                            picked(i) => { addform.pick = i; }
-                        }
-                        if MockData.member-models.length == 0: Text { text: @tr("モデル一覧はまだ読み込まれていません"); color: Theme.fg-tertiary; font-size: 12px; vertical-alignment: center; }
+                        ModelField { field: "member"; label: MockData.add-model; }
                         Rectangle { horizontal-stretch: 1; }
                     }
                     HorizontalLayout {
@@ -512,7 +506,7 @@ export component TeamTab inherits Rectangle {
                         Button {
                             label: @tr("追加");
                             primary: true;
-                            clicked => { MockData.add-member-confirm(addform.name, addform.pick, addform.role); }
+                            clicked => { MockData.add-member-confirm(addform.name, addform.role); }
                         }
                     }
                 }
