@@ -10,9 +10,7 @@ use serde_json::{json, Value};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
 use crate::i18n::{self, tr, trf};
-use crate::state::{
-    current_rail, selected_model, shown_models, visible_models, Item, State, FAVORITES, STATE,
-};
+use crate::state::{selected_model, visible_models, STATE};
 use crate::{AboutState, AppState, AppWindow, LangRow};
 
 const LICENSE_URL: &str = "https://github.com/mouseos/inocode/blob/HEAD/LICENSE";
@@ -30,10 +28,8 @@ struct Making {
 
 #[derive(Default)]
 struct Data {
-    /// The model that translates (provider, id), once the language section was opened.
+    /// The model that translates (provider, id): the chat's until another is chosen.
     model: Option<(String, String)>,
-    /// The language section was opened: its picker follows the models.
-    opened: bool,
     making: Option<Making>,
     told_update: bool,
 }
@@ -119,44 +115,6 @@ pub(crate) fn install(app: &AppWindow) {
             reopen(&app);
         }
     });
-    st.on_pick_model({
-        let weak = app.as_weak();
-        move |index| {
-            let Some(app) = weak.upgrade() else { return };
-            STATE.with(|s| {
-                let mut st = s.borrow_mut();
-                let picked = match shown_models(&st).get(index as usize) {
-                    Some(Item::Model(m)) => Some((m.provider.clone(), m.id.clone())),
-                    Some(Item::More(_)) => None,
-                    None => return,
-                };
-                match picked {
-                    Some(model) => D.with(|d| d.borrow_mut().model = Some(model)),
-                    None => st.show_more = !st.show_more,
-                }
-                refresh_picker(&app, &st);
-            });
-        }
-    });
-    st.on_picker_opened({
-        let weak = app.as_weak();
-        move || {
-            let Some(app) = weak.upgrade() else { return };
-            STATE.with(|s| {
-                let mut st = s.borrow_mut();
-                st.show_more = false;
-                st.model_filter.clear();
-                st.rail.clear();
-                // Without starred models the list starts on the chosen model's provider.
-                if current_rail(&st) != FAVORITES {
-                    if let Some((provider, _)) = D.with(|d| d.borrow().model.clone()) {
-                        st.rail = provider;
-                    }
-                }
-                crate::view::refresh_pickers(&app, &st);
-            });
-        }
-    });
     st.on_make_language({
         let weak = app.as_weak();
         move || {
@@ -200,42 +158,29 @@ pub(crate) fn open_about(_app: &AppWindow) {
 /// Fills the "言語" section when it is opened.
 pub(crate) fn open_languages(app: &AppWindow) {
     show_languages(app);
-    STATE.with(|s| {
-        let st = s.borrow();
-        D.with(|d| {
-            let mut d = d.borrow_mut();
-            d.opened = true;
-            if d.model.is_none() {
-                d.model = selected_model(&st, &visible_models(&st))
-                    .map(|m| (m.provider.clone(), m.id.clone()));
-            }
+    if chosen().is_none() {
+        let model = STATE.with(|s| {
+            let st = s.borrow();
+            selected_model(&st, &visible_models(&st)).map(|m| crate::model_field::Chosen {
+                provider: m.provider.clone(),
+                id: m.id.clone(),
+                name: m.name.clone(),
+            })
         });
-        refresh_picker(app, &st);
-    });
+        if let Some(model) = model {
+            choose(app, model);
+        }
+    }
 }
 
-/// Rebuilds the translation's model picker from the same list as the chat's.
-pub(crate) fn refresh_picker(app: &AppWindow, st: &State) {
-    let Some(model) = D.with(|d| {
-        let d = d.borrow();
-        d.opened.then(|| d.model.clone())
-    }) else {
-        return;
-    };
-    let visible = visible_models(st);
-    let chosen = model.and_then(|(provider, id)| {
-        visible
-            .iter()
-            .copied()
-            .find(|m| m.provider == provider && m.id == id)
-    });
-    let mut picker = crate::view::picker_state(st, chosen);
-    // Only the model is chosen here: the button shows its name alone.
-    if let Some(m) = chosen {
-        picker.trigger = m.name.clone().into();
-    }
-    picker.badge = "".into();
-    app.global::<AboutState>().set_picker(picker);
+/// The provider and id of the model that translates.
+pub(crate) fn chosen() -> Option<(String, String)> {
+    D.with(|d| d.borrow().model.clone())
+}
+
+pub(crate) fn choose(app: &AppWindow, model: crate::model_field::Chosen) {
+    D.with(|d| d.borrow_mut().model = Some((model.provider, model.id)));
+    app.global::<AboutState>().set_model(model.name.into());
 }
 
 /// Once the server answers: tells about a newer release on the status line, once.

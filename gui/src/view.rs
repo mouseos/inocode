@@ -177,7 +177,7 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
 
     app.global::<AppState>()
         .set_intelligence(picker_state(st, sel));
-    crate::about_page::refresh_picker(app, st);
+    crate::model_field::refresh(app, st);
 
     // Permissions
     let cur = current_perm(st);

@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { SelectChip } from "widgets.slint";
+import { ModelField } from "model_field.slint";
 
 // 履歴の取り込み(設定ページの 1 項目)と、取り込んだセッションを初めて開いたときの問い合わせ。
 // このファイルと src/import_page.rs。
@@ -35,8 +35,7 @@ export global ImportState {
     in property <bool> ask;
     in property <string> ask-text;
     // The models to draw with, and the one chosen (-1: none yet; it must be chosen).
-    in property <[string]> ask-models;
-    in property <int> ask-model: -1;
+    in property <string> ask-model;
     // Drawing: ask-text tells how far it is.
     in property <bool> ask-busy;
     // Drawn or failed: ask-text tells what came of it.
@@ -52,7 +51,6 @@ export global ImportState {
     callback extract();
     callback later();
     callback quiet();
-    callback pick-model(int);
     callback dismiss();
 }
 
@@ -207,20 +205,16 @@ export component ImportBar inherits Rectangle {
         padding-right: 14px;
         spacing: 8px;
         Text { text: ImportState.ask-text; color: Theme.fg; font-size: 12px; wrap: word-wrap; }
+        if !ImportState.ask-busy && !ImportState.ask-done: HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Text { text: @tr("モデル: "); color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
+            ModelField { field: "import"; label: ImportState.ask-model; }
+        }
         HorizontalLayout {
             spacing: 8px;
             alignment: end;
-            if !ImportState.ask-busy && !ImportState.ask-done: VerticalLayout {
-                alignment: center;
-                SelectChip {
-                    prefix: @tr("モデル: ");
-                    options: ImportState.ask-models;
-                    current: ImportState.ask-model;
-                    tint: ImportState.ask-model < 0 ? Theme.accent : Theme.fg-secondary;
-                    picked(i) => { ImportState.pick-model(i); }
-                }
-            }
-            if !ImportState.ask-busy && !ImportState.ask-done: SmallButton { label: @tr("抽出する"); primary: true; enabled: ImportState.ask-model >= 0; clicked => { ImportState.extract(); } }
+            if !ImportState.ask-busy && !ImportState.ask-done: SmallButton { label: @tr("抽出する"); primary: true; enabled: ImportState.ask-model != ""; clicked => { ImportState.extract(); } }
             if !ImportState.ask-busy && !ImportState.ask-done: SmallButton { label: @tr("あとで"); clicked => { ImportState.later(); } }
             if !ImportState.ask-busy && !ImportState.ask-done: SmallButton { label: @tr("このプロジェクトでは今後表示しない"); clicked => { ImportState.quiet(); } }
             if ImportState.ask-done: SmallButton { label: @tr("閉じる"); clicked => { ImportState.dismiss(); } }

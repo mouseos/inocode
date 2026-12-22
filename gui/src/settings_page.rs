@@ -749,9 +749,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         if crate::settings_mcp::choose(&app, id.as_str(), index) {
             return;
         }
-        if crate::settings_roles::choose(id.as_str(), index)
-            || crate::settings_plugin_options::choose(id.as_str(), index)
-        {
+        if crate::settings_plugin_options::choose(id.as_str(), index) {
             return;
         }
         if id == "scheme" {

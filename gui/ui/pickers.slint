@@ -1,4 +1,4 @@
-import { Theme } from "theme.slint";
+import { Theme, PopupLimit } from "theme.slint";
 import { Icon, Glyph } from "icons.slint";
 import { IconButton, Switch } from "widgets.slint";
 import { CompareState } from "compare.slint";
@@ -195,9 +195,10 @@ export component TriggerChip inherits Rectangle {
     in property <string> badge;
     in property <color> tint: Theme.fg;
     in property <string> glyph;
+    in property <length> widest: 100000px;
     callback clicked;
     height: 28px;
-    width: row.preferred-width + 8px;
+    width: min(row.preferred-width + 8px, root.widest);
     border-radius: Theme.radius-row;
     background: ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
     row := HorizontalLayout {
@@ -206,7 +207,7 @@ export component TriggerChip inherits Rectangle {
         spacing: 3px;
         alignment: center;
         if root.glyph != "": Icon { width: 16px; text: root.glyph; font-size: 14px; color: root.tint; }
-        Text { text: root.label; color: root.tint; font-size: 12px; vertical-alignment: center; }
+        Text { text: root.label; color: root.tint; font-size: 12px; vertical-alignment: center; overflow: elide; }
         if root.badge != "": VerticalLayout { alignment: center; BadgePill { text: root.badge; } }
         Icon { width: 14px; text: Glyph.expand-more; font-size: 14px; color: Theme.fg-tertiary; }
     }
@@ -233,8 +234,6 @@ export global PickerDemo {
     in-out property <bool> sort-open: false;
     // INOCODE_GUI_OPEN=refused: the list of the models for refused turns open too
     in-out property <bool> refused-open: false;
-    // Opens the picker of the translation model instead
-    in-out property <bool> translate-open: false;
     // INOCODE_GUI_OPEN=project: the folder (project) popup under a new chat's composer
     in-out property <bool> project-open: false;
 }
@@ -367,6 +366,13 @@ export component IntelligenceMenu inherits Rectangle {
     in property <IntelligenceState> state;
     // Only a model is chosen: no reasoning levels, comparison or refused-turn model, and choosing closes it
     in property <bool> model-only: false;
+    // With model-only: the chosen model's name, and whether one is still to be chosen
+    in property <string> model-label;
+    in property <bool> model-missing;
+    // With model-only: a choice above the list that names no model (pick-model(-1)); "" for none
+    in property <string> none-label;
+    in property <bool> none-chosen;
+    property <bool> none-shown: root.none-label != "" && !root.state.searching;
     callback opened;
     callback search(string);
     callback pick-effort(int);
@@ -380,19 +386,19 @@ export component IntelligenceMenu inherits Rectangle {
 
     public function open() {
         root.opened();
-        root.hi = max(0, root.state.selected-row);
+        root.hi = root.none-chosen ? -1 : max(0, root.state.selected-row);
         root.sort-open = false;
         root.refused-open = false;
         pop.show();
     }
     function choose(i: int) {
         // The 「もっと見る」 row chooses nothing
-        if (root.model-only && !root.state.models[i].more) {
+        if (root.model-only && (i < 0 || !root.state.models[i].more)) {
             pop.close();
         }
         root.pick-model(i);
     }
-    property <bool> demo: root.model-only ? PickerDemo.translate-open : PickerDemo.open;
+    property <bool> demo: !root.model-only && PickerDemo.open;
     changed demo => {
         if (self.demo) {
             root.open();
@@ -413,27 +419,35 @@ export component IntelligenceMenu inherits Rectangle {
     height: 28px;
     width: chip.width;
     chip := TriggerChip {
-        label: root.state.loading ? @tr("モデルを読み込み中…") : root.state.trigger;
-        badge: root.state.loading ? "" : root.state.badge;
-        tint: root.state.missing ? Theme.warning : Theme.fg;
+        label: root.model-only ? root.model-label : root.state.loading ? @tr("モデルを読み込み中…") : root.state.trigger;
+        badge: root.model-only || root.state.loading ? "" : root.state.badge;
+        tint: (root.model-only ? root.model-missing : root.state.missing) ? Theme.warning : Theme.fg;
+        widest: root.model-only ? 260px : 100000px;
         clicked => { root.open(); }
     }
     pop := PopupWindow {
         close-policy: PopupClosePolicy.close-on-click-outside;
-        x: root.width - self.width;
-        y: -(self.height + 12px);
+        property <length> above: root.absolute-position.y - 16px;
+        property <length> below: PopupLimit.window-height - root.absolute-position.y - root.height - 16px;
+        property <length> wanted: root.body-height + root.footer-height;
+        // Under the button only where it has more room than over it
+        property <bool> under: self.above < self.wanted && self.below > self.above;
+        x: max(root.width - self.width, 8px - root.absolute-position.x);
+        y: self.under ? root.height + 6px : -(self.height + 12px);
         width: root.model-only ? 528px : 720px;
-        height: min(root.body-height + root.footer-height, max(160px, root.absolute-position.y - 16px));
+        height: min(self.wanted, max(160px, self.under ? self.below : self.above));
 
         function bring-into-view() {
-            if (root.hi * root.pitch < -list.content-y) {
+            if (root.hi < 0) {
+                list.content-y = 0px;
+            } else if (root.hi * root.pitch < -list.content-y) {
                 list.content-y = -root.hi * root.pitch;
             } else if ((root.hi + 1) * root.pitch + 8px > -list.content-y + list.height) {
                 list.content-y = -((root.hi + 1) * root.pitch + 8px - list.height);
             }
         }
         function move(step: int) {
-            root.hi = max(0, min(root.state.models.length - 1, root.hi + step));
+            root.hi = max(root.none-shown ? -1 : 0, min(root.state.models.length - 1, root.hi + step));
             self.bring-into-view();
         }
 
@@ -548,7 +562,7 @@ export component IntelligenceMenu inherits Rectangle {
                                             list.content-y = 0;
                                         }
                                         accepted => {
-                                            if (root.hi >= 0 && root.hi < root.state.models.length) {
+                                            if ((root.hi >= 0 || root.none-shown) && root.hi < root.state.models.length) {
                                                 root.choose(root.hi);
                                             }
                                         }
@@ -613,6 +627,26 @@ export component IntelligenceMenu inherits Rectangle {
                                     }
                                 }
                                 Rectangle { x: 12px; y: 42px; width: parent.width - 12px; height: 1px; background: Theme.border; }
+                            }
+                            if root.none-shown: Rectangle {
+                                height: 36px;
+                                Rectangle {
+                                    x: 8px;
+                                    y: 4px;
+                                    width: parent.width - 14px;
+                                    height: 28px;
+                                    border-radius: 6px;
+                                    background: root.hi == -1 || nta.has-hover ? Theme.hover : transparent;
+                                    HorizontalLayout {
+                                        padding-left: 8px;
+                                        padding-right: 8px;
+                                        spacing: 6px;
+                                        Text { text: root.none-label; color: Theme.fg; font-size: 13px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                                        if root.none-chosen: Icon { width: 14px; text: "\u{e5ca}"; font-size: 14px; color: Theme.fg; }
+                                    }
+                                    nta := TouchArea { mouse-cursor: pointer; clicked => { root.choose(-1); } }
+                                }
+                                Rectangle { x: 12px; y: 35px; width: parent.width - 12px; height: 1px; background: Theme.border; }
                             }
                             if root.state.loading: Text {
                                 height: 36px;

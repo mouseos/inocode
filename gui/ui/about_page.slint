@@ -2,8 +2,7 @@ import { AboutSlint } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Chip, Field } from "controls.slint";
 import { Group, GroupTitle, Row } from "setting_rows.slint";
-import { IntelligenceMenu, IntelligenceState } from "pickers.slint";
-import { AppState } from "state.slint";
+import { ModelField } from "model_field.slint";
 
 // Two sections of the settings: the app (version, newer release, license, the database copy,
 // the server's log) and the screen's language (with languages the LLM makes). src/about_page.rs.
@@ -38,15 +37,13 @@ export global AboutState {
     // The system's language is used (no language chosen)
     in property <bool> follow-system;
     in-out property <string> new-language;
-    // The model picker of the translation
-    in property <IntelligenceState> picker;
+    // The model that translates; "" until one is chosen
+    in property <string> model;
     in property <bool> translating;
     in property <string> progress;
     in property <string> pr-note;
     callback choose-language(string);
     callback choose-system();
-    callback picker-opened();
-    callback pick-model(int);
     callback make-language();
     callback stop-making();
     callback send-pull-request(string);
@@ -131,24 +128,7 @@ export component LanguagePage inherits VerticalLayout {
             placeholder: @tr("言語（例: Deutsch）");
             horizontal-stretch: 1;
         }
-        Rectangle {
-            width: menu.width + 8px;
-            height: 32px;
-            border-radius: Theme.radius-row;
-            background: Theme.selected;
-            menu := IntelligenceMenu {
-                x: 4px;
-                y: 2px;
-                model-only: true;
-                state: AboutState.picker;
-                opened => { AboutState.picker-opened(); }
-                search(q) => { AppState.search-model(q); }
-                pick-rail(i) => { AppState.pick-rail(i); }
-                pick-sort(i) => { AppState.pick-sort(i); }
-                toggle-favorite(i) => { AppState.toggle-favorite(i); }
-                pick-model(i) => { AboutState.pick-model(i); }
-            }
-        }
+        ModelField { y: 1px; field: "translate"; label: AboutState.model; }
         if !AboutState.translating: Chip {
             label: @tr("翻訳を作成");
             active: true;

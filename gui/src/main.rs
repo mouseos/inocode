@@ -26,6 +26,7 @@ mod import_page;
 mod markdown;
 mod metrics;
 mod mock_data;
+mod model_field;
 mod model_init;
 mod models_enrich;
 mod nav;
@@ -132,6 +133,7 @@ fn main() {
     import_page::install(&app);
     refused_model::install(&app);
     about_page::install(&app);
+    model_field::install(&app);
     app.run().unwrap();
     // Closing the window: stop the client so the app-server child it started exits too.
     handle.shutdown();

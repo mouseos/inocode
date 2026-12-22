@@ -41,14 +41,10 @@ pub(crate) const NOBODY: &str = crate::i18n::mark("使わない");
 
 /// (server provider, model); the provider is empty for the conversation's own.
 pub(crate) type Pair = (String, String);
-/// A role and its choices, `None` for the default.
-type RoleChoices = (String, Vec<Option<Vec<Pair>>>);
 
 thread_local! {
     /// The `roles` object the server gave last.
     static ROLES_NOW: RefCell<Value> = const { RefCell::new(Value::Null) };
-    /// The choices shown per role.
-    static CHOICES: RefCell<Vec<RoleChoices>> = const { RefCell::new(Vec::new()) };
 }
 
 pub(crate) fn open() {
@@ -150,27 +146,40 @@ fn rows() -> Vec<SRow> {
             false,
         ));
     }
-    let mut shown_choices = Vec::new();
     for (key, label, desc) in ROLES {
-        let (now, default) = match (key, roles.get(key)) {
-            (REFUSED, v) => (v.and_then(|v| v.get("models")), NOBODY),
-            (_, v) => (v, DEFAULT),
-        };
-        let (values, mut labels, place) = choices(&models, &pairs(now.unwrap_or(&Value::Null)));
-        labels.insert(0, crate::i18n::tr(default));
-        let values: Vec<_> = std::iter::once(None).chain(values.into_iter().map(Some)).collect();
-        let cur = place.map_or(0, |i| i + 1);
-        let shown = labels.get(cur).cloned().unwrap_or_default();
-        let mut r = row(&format!("role:{key}"), &crate::i18n::tr(label), &crate::i18n::tr(desc), &shown, 3, false);
-        r.cur = cur as i32;
-        r.opts = ModelRc::from(Rc::new(VecModel::from(
-            labels.into_iter().map(SharedString::from).collect::<Vec<_>>(),
-        )));
+        let default = crate::i18n::tr(if key == REFUSED { NOBODY } else { DEFAULT });
+        let (_, labels, place) = choices(&models, &models_of(&roles, key));
+        let shown = place.map_or(&default, |i| &labels[i]);
+        let mut r = row(
+            &format!("role:{key}"),
+            &crate::i18n::tr(label),
+            &crate::i18n::tr(desc),
+            shown,
+            10,
+            place.is_none(),
+        );
+        r.opts = ModelRc::from(Rc::new(VecModel::from(vec![SharedString::from(default)])));
         rows.push(r);
-        shown_choices.push((key.to_string(), values));
     }
-    CHOICES.with(|c| *c.borrow_mut() = shown_choices);
     rows
+}
+
+/// The models `roles` gives the role `key`; none for its default.
+fn models_of(roles: &Value, key: &str) -> Vec<Pair> {
+    let now = match key {
+        REFUSED => roles.pointer("/refused/models"),
+        _ => roles.get(key),
+    };
+    pairs(now.unwrap_or(&Value::Null))
+}
+
+/// The one listed model the role of the row `id` has now.
+pub(crate) fn chosen(st: &State, id: &str) -> Option<(String, String)> {
+    let key = id.strip_prefix("role:")?;
+    let now = ROLES_NOW.with(|r| models_of(&r.borrow(), key));
+    let (_, _, place) = choices(&listed(st), &now);
+    let model = *visible_models(st).get(place?)?;
+    Some((model.provider.clone(), model.id.clone()))
 }
 
 /// `pairs` as the server takes them.
@@ -184,19 +193,13 @@ pub(crate) fn models_value(pairs: &[Pair]) -> Value {
         .collect()
 }
 
-/// A role's model was chosen. False when the row is not one of this section's.
-pub(crate) fn choose(id: &str, index: usize) -> bool {
+/// The model of the role of the row `id` was chosen; `None` is its default.
+pub(crate) fn choose(id: &str, model: Option<crate::model_field::Chosen>) {
     let Some(key) = id.strip_prefix("role:") else {
-        return false;
+        return;
     };
-    let picked = CHOICES.with(|c| {
-        c.borrow()
-            .iter()
-            .find(|(k, _)| k == key)
-            .and_then(|(_, v)| v.get(index).cloned())
-    });
-    let Some(picked) = picked else { return true };
-    let models = models_value(picked.as_deref().unwrap_or(&[]));
+    let picked = model.map(|m| (crate::client::server_provider(&m.provider), m.id));
+    let models = models_value(picked.as_slice());
     let value = if key == REFUSED {
         // The number of refused turns after which a thread stays is kept.
         let stay_after = ROLES_NOW.with(|r| r.borrow().pointer("/refused/stay_after").cloned());
@@ -212,7 +215,6 @@ pub(crate) fn choose(id: &str, index: usize) -> bool {
         "inocode/settings/set",
         json!({ "roles": { key: value } }),
     );
-    true
 }
 
 #[cfg(test)]
