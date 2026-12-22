@@ -135,7 +135,7 @@ cargo run --release -p inocode-server -- run --json --mode full "…"       # �
 | `providers/remove` | `{id}` | `{removed: id}`。`default` か役が選んでいれば `provider_in_use`（どこで選んでいるかを書く） |
 | `models/list` | `{provider}` | `{models: [...]}`（`models` と同じ形）。`models` を書いたプロバイダーはその一覧 |
 | `models` | `{thread_id?}` | 会話（なければ `default`）のプロバイダーのモデル |
-| `thread/settings` | `{thread_id, provider?, model?, effort?, summary?, mode?}`。変える項目が無ければ読むだけ。`null` で `default` に戻す | `{thread_id, provider, model, effort, summary, mode}` |
+| `thread/settings` | `{thread_id, provider?, model?, effort?, summary?, mode?, refused?}`。変える項目が無ければ読むだけ。`null` で `default` に戻す。`refused` は断られたターンに答えるモデルの一覧 `[{provider, model, effort}]`（空なら使わない、`null` なら `roles.refused` に従う） | `{thread_id, provider, model, effort, summary, mode, refused, refused_default}` |
 | `settings/get` | なし | `{default, roles, server}` |
 | `settings/set` | `{default?, roles?, server?}`。各項目を 1 段だけ上書き、`null` で消す | `{default, roles, server}`。`providers` は `providers/*` で変える |
 
@@ -227,6 +227,7 @@ Claude でサインインしていれば claude.ai のコネクタ、ChatGPT で
 {"roles": {"refused": {"models": [{"provider": "deepseek", "model": "deepseek-v4-pro"}]}}}
 ```
 
+- GUI では、設定の「役割ごとのモデル」で既定を、モデルの一覧の下の「断られたとき」でチャットごとに選べる。コマンドでは `/roles refused 〈モデル〉` が既定、`/refused 〈モデル〉`・`/refused none`・`/refused default` がその会話だけ。
 - 代わりのモデルには、このターンより前の履歴を、最近の 10 回の答えより古い道具の出力を伏せて渡す（圧縮済みなら要約と最近の部分）。このターンの中はそのまま。
 - 次のターンは元のモデルに戻る。断ったモデルには、断られたターン（発言、代わりのモデルの答え、道具の呼び出しと出力）を以後送らず、「別のモデルが扱った」という覚え書きと、編集の道具が変えたファイルの名前に置き換える。画面と保存には残り、ほかのモデルには全部送る。
 - 置き換えたあとも元のモデルがまた断ると、そのスレッドは答えたモデルに切り替わる。`stay_after` に数を書くと、代わりに、断られたターンがその回数続いたときに切り替わる。

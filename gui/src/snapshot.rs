@@ -73,6 +73,11 @@ fn run_step(app: &AppWindow, step: String) {
         if let Some(i) = index {
             app.global::<AppState>().invoke_pick_model(i as i32);
         }
+    } else if let Some(i) = step.strip_prefix("@refused:") {
+        // "@refused:<row>": that row of the models for refused turns, as a click on it (the list is
+        // read when the picker opens: INOCODE_GUI_OPEN=refused).
+        app.global::<RefusedState>()
+            .invoke_pick(i.trim().parse().unwrap_or(0));
     } else if let Some(spec) = step.strip_prefix("@act:") {
         // "@act:<kind>:<row>": a hover action under a message (regenerate, rewind, edit, fork, copy),
         // as a click on its button.
@@ -409,10 +414,11 @@ pub(crate) fn install(app: &AppWindow) {
         );
         extra.push(t);
     }
-    // INOCODE_GUI_OPEN=picker opens the model popup (=sort: with its 「並び」 menu open);
+    // INOCODE_GUI_OPEN=picker opens the model popup (=sort: with its 「並び」 menu open; =refused:
+    // with the list of the models for refused turns open);
     // =compare opens the table of the models from the popup's link; =project opens the folder popup.
     let open_what = std::env::var("INOCODE_GUI_OPEN").unwrap_or_default();
-    if matches!(open_what.as_str(), "picker" | "sort" | "compare" | "project") {
+    if matches!(open_what.as_str(), "picker" | "sort" | "refused" | "compare" | "project") {
         let weak = app.as_weak();
         let t = slint::Timer::default();
         t.start(
@@ -428,6 +434,8 @@ pub(crate) fn install(app: &AppWindow) {
                 } else {
                     app.global::<PickerDemo>()
                         .set_sort_open(open_what == "sort");
+                    app.global::<PickerDemo>()
+                        .set_refused_open(open_what == "refused");
                     app.global::<PickerDemo>().set_open(true);
                 }
             },
@@ -438,7 +446,7 @@ pub(crate) fn install(app: &AppWindow) {
     // account:<provider>:<account id> | history:<provider>:<account id> | add
     if let Ok(what) = std::env::var("INOCODE_GUI_OPEN")
         .map(|w| {
-            if matches!(w.as_str(), "picker" | "sort" | "compare" | "project") {
+            if matches!(w.as_str(), "picker" | "sort" | "refused" | "compare" | "project") {
                 String::new()
             } else {
                 w

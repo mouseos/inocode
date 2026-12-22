@@ -586,6 +586,13 @@ pub struct Refused {
 }
 
 impl Roles {
+    /// The models of [`Roles::refused`], in order.
+    pub fn refused_models(&self) -> &[Role] {
+        self.refused
+            .as_ref()
+            .map_or(&[], |refused| refused.models.as_slice())
+    }
+
     /// Every role that is set, by its name in the settings.
     fn each(&self) -> Vec<(String, &Role)> {
         let mut each: Vec<(String, &Role)> = [

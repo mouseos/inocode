@@ -653,7 +653,7 @@ struct Refusal {
     before: Option<Vec<Message>>,
     from: usize,
     /// The models that refused it.
-    by: Vec<String>,
+    by: Vec<std::sync::Arc<Llm>>,
     /// The thread stays on the model that answers.
     stays: bool,
     /// The models whose provider blocked the account for the turn.
@@ -662,7 +662,8 @@ struct Refusal {
 
 impl Refusal {
     /// Moves the turn to the next model after `llm` refused it, or ends it
-    /// when none is left. `first` is the id of the turn's first message.
+    /// when none is left; a model that refused the turn is not asked again.
+    /// `first` is the id of the turn's first message.
     /// `blocked` tells a block that counts against the account: no other
     /// model of that account is asked, and the thread leaves a main model
     /// blocked so.
@@ -676,7 +677,7 @@ impl Refusal {
         llm: &std::sync::Arc<Llm>,
         blocked: bool,
     ) -> Result<(), Ending> {
-        self.by.push(llm.model().to_string());
+        self.by.push(llm.clone());
         if blocked {
             self.blocked.push(llm.clone());
         }
@@ -699,7 +700,13 @@ impl Refusal {
             .iter()
             .enumerate()
             .skip(next)
-            .find(|(_, (_, model))| !self.blocked.iter().any(|by| by.same_account(model)))
+            .find(|(_, (_, model))| {
+                !self.blocked.iter().any(|by| by.same_account(model))
+                    && !self
+                        .by
+                        .iter()
+                        .any(|by| by.same_account(model) && by.model() == model.model())
+            })
             .map(|(index, (role, model))| (index, role.clone(), model.clone()));
         let Some((next, role, model)) = candidate else {
             // Nobody answered, so the thread keeps its model, unless its
@@ -715,11 +722,12 @@ impl Refusal {
                     "stays": thread.stay_on.is_some(),
                 })))
                 .await;
+            let by: Vec<&str> = self.by.iter().map(|by| by.model()).collect();
             return Err(Ending::Failed(ErrorInfo::new(
                 crate::llm::REFUSED,
                 format!(
                     "the safety checks of {} refused this turn",
-                    self.by.join(", then ")
+                    by.join(", then ")
                 ),
             )));
         };

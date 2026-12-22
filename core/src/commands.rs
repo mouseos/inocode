@@ -169,7 +169,14 @@ const MODES: &[&str] = &["ask", "on-request", "auto", "full"];
 const EFFORTS: &[&str] = &[
     "none", "minimal", "low", "medium", "high", "xhigh", "max", "default",
 ];
-const ROLES: &[&str] = &["review", "compact", "explore", "check", "colleague"];
+const ROLES: &[&str] = &[
+    "review",
+    "compact",
+    "explore",
+    "check",
+    "colleague",
+    "refused",
+];
 const ON_OFF: &[&str] = &["on", "off"];
 const STRATEGIES: &[&str] = &["quota", "round-robin", "fill-first", "reset-first"];
 const SERVICES: &[&str] = &["google", "edge", "firefox", "chromium"];
@@ -702,6 +709,16 @@ pub const BUILTINS: &[Builtin] = &[
         &[form(
             "The roles, or a role and its provider/model, model, or default.",
             &[optional("role", Of(ROLES)), optional("model", Text)],
+            Now,
+        )],
+        None,
+    ),
+    builtin(
+        "refused",
+        "Show or change the model that answers a turn this thread's model refused.",
+        &[form(
+            "The models, or provider/model, model, none, or default for that of the settings.",
+            &[optional("model", Text)],
             Now,
         )],
         None,
@@ -2947,12 +2964,47 @@ impl Core {
                             patch => json!({ "model": patch["model"] }),
                         },
                     };
+                    let chosen = match (role, chosen) {
+                        ("refused", chosen) if !chosen.is_null() => {
+                            let now = self.settings().await?.roles.refused.unwrap_or_default();
+                            json!({ "models": [chosen], "stay_after": now.stay_after })
+                        }
+                        (_, chosen) => chosen,
+                    };
                     let settings = self
                         .set_settings(&json!({ "roles": { role: chosen } }))
                         .await?;
                     json!({ "roles": settings["roles"], "applies": "next_turn" })
                 }
             },
+            ("refused", _) => {
+                let mut settings = self.thread_settings(thread).await?;
+                if let Some(model) = value(0) {
+                    let models = match model {
+                        "default" => Value::Null,
+                        "none" => json!([]),
+                        model => {
+                            let mut role = model_patch(&self.settings().await?, model);
+                            // The thread may move to another provider later.
+                            if role.get("provider").is_none() {
+                                role["provider"] = settings["provider"].clone();
+                            }
+                            json!([role])
+                        }
+                    };
+                    settings = self
+                        .set_thread_settings(thread, &json!({ "refused": models }))
+                        .await?;
+                }
+                let mut shown = json!({
+                    "refused": settings["refused"],
+                    "refused_default": settings["refused_default"],
+                });
+                if value(0).is_some() {
+                    shown["applies"] = json!("next_turn");
+                }
+                shown
+            }
             ("flags", _) => match (value(0), value(1)) {
                 (None, _) => self.flags_read().await?,
                 (Some(_), None) => return Err(invalid("give on or off").into()),

@@ -86,7 +86,8 @@
 |---|---|
 | `/model [プロバイダ/モデル]` | この会話のモデルを見る・変える。モデルの設定（思考の深さの既定、送る文の翻訳、モデルの言語）もここから |
 | `/effort [深さ]` | 思考の深さを変える |
-| `/roles` | 補助役（レビュー・圧縮・探索・ゴール判定・同僚）のモデルを見る・変える |
+| `/roles` | 補助役（レビュー・圧縮・探索・ゴール判定・同僚・断られたターン）のモデルを見る・変える |
+| `/refused [モデル・none・default]` | この会話で断られたターンに答えるモデルを見る・変える（`refusal-fallback.md`） |
 | `/flags [キー on・off]` | 設定画面の実験フラグ（同僚、ルールの判定、教訓と知識のメモ、根拠のメモ、チーム画面の記録）を見る・入り切りする（`flags/*`、`settings-screen.md`） |
 | `/params [キー 値・default]` | 設定画面の調整値（同僚のモデルと検出の回数、自動圧縮を止める連続失敗の回数）を見る・変える・既定に戻す（`params/*`、`settings-screen.md`） |
 | `/providers` | プロバイダの一覧・追加・変更・削除 |
@@ -209,6 +210,7 @@
 | `/sandbox` | 有効か、会話のモード、閉じ込めるか、書ける場所 |
 | `/model [プロバイダ/モデル・モデル・default]`・`/effort [深さ・default]` | 会話の設定 |
 | `/roles [役 モデル・default]` | `settings/set` の `roles` |
+| `/refused [プロバイダ/モデル・モデル・none・default]` | 会話の設定の `refused`。`none` は使わない、`default` は設定の `roles.refused` に従う。次のターンから効く |
 | `/providers`・`add 〈id〉 〈種類〉`・`set 〈id〉 〈欄〉 〈値〉`・`remove 〈id〉` | `providers/*` |
 | `/models [プロバイダ]` | `models/catalog` |
 | `/login [プロバイダ] [callback・code・device]`・`code 〈番号〉 〈コード〉`・`status 〈番号〉`・`cancel 〈番号〉` | `accounts/login/*`。プロバイダを書かなければこの会話のプロバイダ。結果の `url`（と Muse の `user_code`）を人が開く。`code` は Claude でブラウザがこの機械に戻れないとき。〈番号〉は結果の `login_id` |

@@ -37,6 +37,7 @@ mod connector_icons;
 mod panel_data;
 mod projects;
 mod prompts;
+mod refused_model;
 mod reply;
 mod settings_mcp;
 mod settings_page;
@@ -129,6 +130,7 @@ fn main() {
     snapshot::install(&app);
     settings_page::init(&app);
     import_page::install(&app);
+    refused_model::install(&app);
     about_page::install(&app);
     app.run().unwrap();
     // Closing the window: stop the client so the app-server child it started exits too.

@@ -485,6 +485,9 @@ msgstr "Saved to {}"
 msgid "{} に写しました。"
 msgstr "Copied to {}."
 
+msgid "{} のアカウント {} のサインインが切れました。サインインし直すまで使えません。"
+msgstr "The {} account {} is signed out. It cannot be used until you sign in again."
+
 msgid "{} のツール「{}」を実行しますか？"
 msgstr "Run {}'s tool \"{}\"?"
 
@@ -802,6 +805,9 @@ msgstr "Branch this session"
 
 msgid "このセッションを圧縮"
 msgstr "Compact this session"
+
+msgid "このチャットで断られたターンに答えるモデル"
+msgstr "Model that answers refused turns in this chat"
 
 msgid "このファイルを元に戻す"
 msgstr "Undo changes to this file"
@@ -1838,6 +1844,9 @@ msgstr "Model: "
 msgid "モデル: {}"
 msgstr "Model: {}"
 
+msgid "モデルが安全の判定で断ったターンに答えます。チャットごとにも選べます。"
+msgstr "Answers a turn the model refused on safety grounds. Can also be chosen per chat."
+
 msgid "モデルが見つかりません"
 msgstr "Model not found"
 
@@ -2207,6 +2216,9 @@ msgstr "Pages in use"
 msgid "使っている部品"
 msgstr "Components in use"
 
+msgid "使わない"
+msgstr "None"
+
 msgid "使われた(ほかで)"
 msgstr "Used (elsewhere)"
 
@@ -2359,6 +2371,9 @@ msgstr "Shared knowledge"
 
 msgid "内部通信の電報文"
 msgstr "Internal communication telegrams"
+
+msgid "再サインイン"
+msgstr "Sign in again"
 
 msgid "再ログイン"
 msgstr "Sign in again"
@@ -2992,6 +3007,12 @@ msgstr "Context length"
 
 msgid "料金"
 msgstr "Pricing"
+
+msgid "断られたとき: {}"
+msgstr "If refused: {}"
+
+msgid "断られたときの代わり"
+msgstr "Stand-in for refused turns"
 
 msgid "新しいセッション"
 msgstr "New session"
@@ -3641,6 +3662,9 @@ msgstr "Settings"
 msgid "設定の保存に失敗しました"
 msgstr "Failed to save settings"
 
+msgid "設定の既定（{}）"
+msgstr "Settings default ({})"
+
 msgid "設定を保存できませんでした: {}"
 msgstr "Could not save settings: {}"
 
@@ -3949,9 +3973,3 @@ msgstr "High"
 
 msgid "（名前のない会話）"
 msgstr "(unnamed conversation)"
-
-msgid "再サインイン"
-msgstr "Sign in again"
-
-msgid "{} のアカウント {} のサインインが切れました。サインインし直すまで使えません。"
-msgstr "The {} account {} is signed out. It cannot be used until you sign in again."

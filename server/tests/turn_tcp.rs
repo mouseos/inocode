@@ -6839,6 +6839,82 @@ async fn a_refused_turn_is_answered_by_the_model_for_refusals_and_the_thread_goe
     .await;
 }
 
+#[tokio::test]
+async fn a_thread_chooses_its_own_model_for_refused_turns() {
+    with_timeout(async {
+        let mock = scripted(vec![
+            refusal(),
+            text_turn("by the thread's"),
+            refusal(),
+            refusal(),
+            text_turn("by the settings'"),
+        ])
+        .await;
+        let refused = json!({"models": [{"model": "fallback-model"}]});
+        let (addr, _stop, _handle) =
+            start_server(core_refusing(&mock, refused.clone(), None).await).await;
+        let mut client = connect(addr).await;
+        let thread = thread(&mut client).await;
+
+        // The model that refused is not asked again, though it is listed.
+        let own = json!([{"model": "test-model"}, {"model": "own-model"}]);
+        let set = json!({"thread_id": thread, "refused": own});
+        let set = call(
+            &mut client,
+            10,
+            json!({"id": 10, "method": "thread/settings", "params": set}),
+        )
+        .await;
+        assert_eq!(set["result"]["refused"], own, "{set}");
+        assert_eq!(set["result"]["refused_default"], refused["models"], "{set}");
+        let events = turn(&mut client, 11, thread, "one").await;
+        assert_eq!(events.last().unwrap()["event"], "completed", "{events:?}");
+
+        let nobody = json!({"thread_id": thread, "text": "/refused none"});
+        let nobody = call(
+            &mut client,
+            12,
+            json!({"id": 12, "method": "command/run", "params": nobody}),
+        )
+        .await;
+        assert_eq!(nobody["result"]["refused"], json!([]), "{nobody}");
+        let events = turn(&mut client, 13, thread, "two").await;
+        assert_eq!(events.last().unwrap()["event"], "failed", "{events:?}");
+
+        let wrong = json!({"thread_id": thread, "refused": [{"provider": "nowhere"}]});
+        let wrong = call(
+            &mut client,
+            14,
+            json!({"id": 14, "method": "thread/settings", "params": wrong}),
+        )
+        .await;
+        assert!(wrong.get("error").is_some(), "{wrong}");
+
+        let default = json!({"thread_id": thread, "text": "/refused default"});
+        let default = call(
+            &mut client,
+            15,
+            json!({"id": 15, "method": "command/run", "params": default}),
+        )
+        .await;
+        assert_eq!(default["result"]["refused"], Value::Null, "{default}");
+        let events = turn(&mut client, 16, thread, "three").await;
+        assert_eq!(events.last().unwrap()["event"], "completed", "{events:?}");
+
+        assert_eq!(
+            asked_models(&chats(&mock)),
+            [
+                "test-model",
+                "own-model",
+                "test-model",
+                "test-model",
+                "fallback-model",
+            ]
+        );
+    })
+    .await;
+}
+
 fn refusal() -> Vec<Vec<u8>> {
     vec![
         sse_delta("I can't help with that."),

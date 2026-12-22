@@ -331,7 +331,8 @@ async fn a_thread_runs_on_its_choice_and_a_change_applies_from_the_next_request(
             shown["result"],
             json!({"thread_id": thread, "provider": "mock", "model": "model-a",
                    "effort": null, "summary": null, "mode": "on-request", "plan": false,
-                   "fast": false, "daybreak": false}),
+                   "fast": false, "daybreak": false, "refused": null,
+                   "refused_default": []}),
             "{shown}"
         );
 

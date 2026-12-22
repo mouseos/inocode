@@ -195,6 +195,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     let weak = app.as_weak();
     app.global::<AppState>().on_picker_opened(move || {
         let Some(app) = weak.upgrade() else { return };
+        crate::refused_model::read(&app);
         // Each opening starts on the rail's own choice, with an empty search box.
         STATE.with(|s| {
             let mut st = s.borrow_mut();

@@ -3,7 +3,7 @@
 //! come, no model can be chosen.
 
 use crate::settings_page::{row, rpc, set_rows};
-use crate::state::{visible_models, STATE};
+use crate::state::{visible_models, State, STATE};
 use crate::{AppWindow, SRow};
 use serde_json::{json, Value};
 use slint::{ModelRc, SharedString, VecModel};
@@ -11,7 +11,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 /// The server's roles: (key, label, what it does).
-const ROLES: [(&str, &str, &str); 5] = [
+const ROLES: [(&str, &str, &str); 6] = [
     (
         "review",
         crate::i18n::mark("承認の審査"),
@@ -29,16 +29,25 @@ const ROLES: [(&str, &str, &str); 5] = [
         crate::i18n::mark("アドバイザー"),
         crate::i18n::mark("作業が止まって見えるときに助言します。"),
     ),
+    (
+        REFUSED,
+        crate::i18n::mark("断られたときの代わり"),
+        crate::i18n::mark("モデルが安全の判定で断ったターンに答えます。チャットごとにも選べます。"),
+    ),
 ];
+const REFUSED: &str = "refused";
 const DEFAULT: &str = crate::i18n::mark("会話のモデルと同じ");
+pub(crate) const NOBODY: &str = crate::i18n::mark("使わない");
 
-/// A role and its choices: (server provider, model), `None` for the default.
-type RoleChoices = (String, Vec<Option<(String, String)>>);
+/// (server provider, model); the provider is empty for the conversation's own.
+pub(crate) type Pair = (String, String);
+/// A role and its choices, `None` for the default.
+type RoleChoices = (String, Vec<Option<Vec<Pair>>>);
 
 thread_local! {
     /// The `roles` object the server gave last.
     static ROLES_NOW: RefCell<Value> = const { RefCell::new(Value::Null) };
-    /// The choices shown per role: (server provider, model), `None` for the default.
+    /// The choices shown per role.
     static CHOICES: RefCell<Vec<RoleChoices>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -71,24 +80,64 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
     true
 }
 
-fn rows() -> Vec<SRow> {
-    let models: Vec<(String, String, String)> = STATE.with(|s| {
-        let st = s.borrow();
-        visible_models(&st)
-            .into_iter()
-            .map(|m| {
-                (
-                    crate::client::server_provider(&m.provider),
-                    m.id.clone(),
-                    if m.name.is_empty() {
-                        m.id.clone()
-                    } else {
-                        m.name.clone()
-                    },
-                )
+/// The models of the providers' lists: the pair of each and its name.
+pub(crate) fn listed(st: &State) -> Vec<(Pair, String)> {
+    visible_models(st)
+        .into_iter()
+        .map(|m| {
+            let name = if m.name.is_empty() { &m.id } else { &m.name };
+            let provider = crate::client::server_provider(&m.provider);
+            (
+                (provider.clone(), m.id.clone()),
+                format!("{name}（{}）", crate::client::gui_provider(&provider)),
+            )
+        })
+        .collect()
+}
+
+/// The `{provider, model}` objects of `value` (one, or a list of them).
+pub(crate) fn pairs(value: &Value) -> Vec<Pair> {
+    let text = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+    let one = |v: &Value| (text(v, "provider"), text(v, "model"));
+    match value {
+        Value::Array(list) => list.iter().map(one).collect(),
+        Value::Null => Vec::new(),
+        v => vec![one(v)],
+    }
+}
+
+/// The choices of a list to pick a model from, with their labels, and the place of `now` in it.
+/// What was set earlier and is no single listed model is shown as it is, at the end.
+pub(crate) fn choices(
+    models: &[(Pair, String)],
+    now: &[Pair],
+) -> (Vec<Vec<Pair>>, Vec<String>, Option<usize>) {
+    let is = |(p, m): &Pair, (provider, id): &Pair| {
+        m == id && (provider.is_empty() || p.is_empty() || p == provider)
+    };
+    let mut values: Vec<Vec<Pair>> = models.iter().map(|(pair, _)| vec![pair.clone()]).collect();
+    let mut labels: Vec<String> = models.iter().map(|(_, label)| label.clone()).collect();
+    let mut place = match now {
+        [one] => models.iter().position(|(pair, _)| is(pair, one)),
+        _ => None,
+    };
+    if place.is_none() && !now.is_empty() {
+        let names: Vec<String> = now
+            .iter()
+            .map(|one| match models.iter().find(|(pair, _)| is(pair, one)) {
+                Some((_, label)) => label.clone(),
+                None => crate::i18n::trf("{}（一覧にありません）", &[&one.1]),
             })
-            .collect()
-    });
+            .collect();
+        place = Some(values.len());
+        values.push(now.to_vec());
+        labels.push(names.join(" → "));
+    }
+    (values, labels, place)
+}
+
+fn rows() -> Vec<SRow> {
+    let models = STATE.with(|s| listed(&s.borrow()));
     let roles = ROLES_NOW.with(|r| r.borrow().clone());
     let mut rows = vec![row("", &crate::i18n::tr("役割ごとのモデル"), "", "", 6, false)];
     if models.is_empty() {
@@ -101,57 +150,38 @@ fn rows() -> Vec<SRow> {
             false,
         ));
     }
-    let mut choices = Vec::new();
+    let mut shown_choices = Vec::new();
     for (key, label, desc) in ROLES {
-        let now = roles.get(key).filter(|v| !v.is_null());
-        let now_pair = now.map(|v| {
-            (
-                v.get("provider")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_string(),
-                v.get("model")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_string(),
-            )
-        });
-        let mut values: Vec<Option<(String, String)>> = vec![None];
-        let mut labels: Vec<SharedString> = vec![crate::i18n::tr(DEFAULT).into()];
-        for (provider, id, name) in &models {
-            values.push(Some((provider.clone(), id.clone())));
-            labels.push(format!("{name}（{}）", crate::client::gui_provider(provider)).into());
-        }
-        // A model set earlier that no list has now is shown as it is, and cannot be chosen again.
-        if let Some((provider, id)) = &now_pair {
-            if !values
-                .iter()
-                .flatten()
-                .any(|(p, m)| (p.is_empty() || p == provider) && m == id)
-            {
-                values.push(Some((provider.clone(), id.clone())));
-                labels.push(crate::i18n::trf("{}（一覧にありません）", &[id]).into());
-            }
-        }
-        let cur = match &now_pair {
-            None => 0,
-            Some((provider, id)) => values
-                .iter()
-                .position(|v| {
-                    v.as_ref()
-                        .is_some_and(|(p, m)| m == id && (provider.is_empty() || p == provider))
-                })
-                .unwrap_or(0),
+        let (now, default) = match (key, roles.get(key)) {
+            (REFUSED, v) => (v.and_then(|v| v.get("models")), NOBODY),
+            (_, v) => (v, DEFAULT),
         };
-        let shown = labels.get(cur).map(|l| l.to_string()).unwrap_or_default();
+        let (values, mut labels, place) = choices(&models, &pairs(now.unwrap_or(&Value::Null)));
+        labels.insert(0, crate::i18n::tr(default));
+        let values: Vec<_> = std::iter::once(None).chain(values.into_iter().map(Some)).collect();
+        let cur = place.map_or(0, |i| i + 1);
+        let shown = labels.get(cur).cloned().unwrap_or_default();
         let mut r = row(&format!("role:{key}"), &crate::i18n::tr(label), &crate::i18n::tr(desc), &shown, 3, false);
         r.cur = cur as i32;
-        r.opts = ModelRc::from(Rc::new(VecModel::from(labels)));
+        r.opts = ModelRc::from(Rc::new(VecModel::from(
+            labels.into_iter().map(SharedString::from).collect::<Vec<_>>(),
+        )));
         rows.push(r);
-        choices.push((key.to_string(), values));
+        shown_choices.push((key.to_string(), values));
     }
-    CHOICES.with(|c| *c.borrow_mut() = choices);
+    CHOICES.with(|c| *c.borrow_mut() = shown_choices);
     rows
+}
+
+/// `pairs` as the server takes them.
+pub(crate) fn models_value(pairs: &[Pair]) -> Value {
+    pairs
+        .iter()
+        .map(|(provider, model)| match provider.as_str() {
+            "" => json!({ "model": model }),
+            _ => json!({ "provider": provider, "model": model }),
+        })
+        .collect()
 }
 
 /// A role's model was chosen. False when the row is not one of this section's.
@@ -166,9 +196,16 @@ pub(crate) fn choose(id: &str, index: usize) -> bool {
             .and_then(|(_, v)| v.get(index).cloned())
     });
     let Some(picked) = picked else { return true };
-    let value = match picked {
-        None => Value::Null,
-        Some((provider, model)) => json!({ "provider": provider, "model": model }),
+    let models = models_value(picked.as_deref().unwrap_or(&[]));
+    let value = if key == REFUSED {
+        // The number of refused turns after which a thread stays is kept.
+        let stay_after = ROLES_NOW.with(|r| r.borrow().pointer("/refused/stay_after").cloned());
+        match (&picked, &stay_after) {
+            (None, None) => Value::Null,
+            _ => json!({ "models": models, "stay_after": stay_after }),
+        }
+    } else {
+        models.get(0).cloned().unwrap_or(Value::Null)
     };
     rpc(
         "spage.roles.write",
@@ -176,4 +213,46 @@ pub(crate) fn choose(id: &str, index: usize) -> bool {
         json!({ "roles": { key: value } }),
     );
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pair(provider: &str, model: &str) -> Pair {
+        (provider.into(), model.into())
+    }
+
+    #[test]
+    fn the_model_set_now_is_found_in_the_list_or_shown_as_it_is() {
+        let models = vec![
+            (pair("a", "m"), "M（a）".to_string()),
+            (pair("b", "m"), "M（b）".to_string()),
+        ];
+        let place = |now: &[Pair]| {
+            let (values, labels, place) = choices(&models, now);
+            assert_eq!(values.len(), labels.len());
+            place.map(|i| labels[i].clone())
+        };
+        assert_eq!(place(&[]), None);
+        assert_eq!(place(&[pair("b", "m")]), Some("M（b）".into()));
+        assert_eq!(place(&[pair("", "m")]), Some("M（a）".into()));
+        assert_eq!(
+            place(&[pair("a", "gone")]),
+            Some("gone（一覧にありません）".into())
+        );
+        assert_eq!(
+            place(&[pair("a", "m"), pair("b", "m")]),
+            Some("M（a） → M（b）".into())
+        );
+    }
+
+    #[test]
+    fn models_are_read_and_written_as_the_server_has_them() {
+        let list = json!([{ "provider": "a", "model": "m" }, { "model": "n" }]);
+        assert_eq!(pairs(&list), [pair("a", "m"), pair("", "n")]);
+        assert_eq!(models_value(&pairs(&list)), list);
+        assert_eq!(pairs(&list[0]), [pair("a", "m")]);
+        assert!(pairs(&Value::Null).is_empty());
+    }
 }

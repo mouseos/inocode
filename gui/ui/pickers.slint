@@ -217,10 +217,22 @@ export component TriggerChip inherits Rectangle {
 }
 
 // Lets a test entry (INOCODE_GUI_OPEN=picker) open the model popup without the keyboard.
+// The model that answers a turn this chat's model refused: the choices of the picker's footer.
+export global RefusedState {
+    // What the chat chose has been read
+    in property <bool> ready: false;
+    in property <string> label;
+    in property <[string]> options;
+    in property <int> index: 0;
+    callback pick(int);
+}
+
 export global PickerDemo {
     in-out property <bool> open: false;
     // INOCODE_GUI_OPEN=sort: the 「並び」 menu open too
     in-out property <bool> sort-open: false;
+    // INOCODE_GUI_OPEN=refused: the list of the models for refused turns open too
+    in-out property <bool> refused-open: false;
     // INOCODE_GUI_OPEN=project: the folder (project) popup under a new chat's composer
     in-out property <bool> project-open: false;
 }
@@ -366,6 +378,7 @@ export component IntelligenceMenu inherits Rectangle {
         root.opened();
         root.hi = max(0, root.state.selected-row);
         root.sort-open = false;
+        root.refused-open = false;
         pop.show();
     }
     property <bool> demo: PickerDemo.open;
@@ -373,12 +386,15 @@ export component IntelligenceMenu inherits Rectangle {
         if (self.demo) {
             root.open();
             root.sort-open = PickerDemo.sort-open;
+            root.refused-open = PickerDemo.refused-open;
         }
     }
 
     // The row the keys move over, and whether the 「並び」 menu is open
     property <int> hi: 0;
     property <bool> sort-open: false;
+    // Whether the list of the models for refused turns is open
+    property <bool> refused-open: false;
     property <length> pitch: 30px;
     property <length> body-height: 346px;
     property <length> footer-height: 37px;
@@ -535,7 +551,9 @@ export component IntelligenceMenu inherits Rectangle {
                                                 return accept;
                                             }
                                             if (e.text == Key.Escape) {
-                                                if (root.sort-open) {
+                                                if (root.refused-open) {
+                                                    root.refused-open = false;
+                                                } else if (root.sort-open) {
                                                     root.sort-open = false;
                                                 } else {
                                                     pop.close();
@@ -770,7 +788,7 @@ export component IntelligenceMenu inherits Rectangle {
                         padding-left: 8px;
                         padding-right: 12px;
                         spacing: 10px;
-                        Rectangle {
+                        cmpbtn := Rectangle {
                             width: cl.preferred-width;
                             border-radius: 6px;
                             background: cta.has-hover ? Theme.hover : transparent;
@@ -790,6 +808,26 @@ export component IntelligenceMenu inherits Rectangle {
                                 }
                             }
                         }
+                        if RefusedState.ready: refusedbtn := Rectangle {
+                            width: min(rl.preferred-width, 330px);
+                            border-radius: 6px;
+                            background: rfta.has-hover || root.refused-open ? Theme.hover : transparent;
+                            rl := HorizontalLayout {
+                                width: parent.width;
+                                padding-left: 8px;
+                                padding-right: 4px;
+                                spacing: 2px;
+                                Text {
+                                    text: @tr("断られたとき: {}", RefusedState.label);
+                                    color: rfta.has-hover ? Theme.fg : Theme.fg-secondary;
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                Icon { width: 14px; text: Glyph.expand-more; font-size: 14px; color: Theme.fg-tertiary; }
+                            }
+                            rfta := TouchArea { mouse-cursor: pointer; clicked => { root.refused-open = !root.refused-open; } }
+                        }
                         Text {
                             text: root.state.credit;
                             color: Theme.fg-tertiary;
@@ -798,6 +836,70 @@ export component IntelligenceMenu inherits Rectangle {
                             horizontal-alignment: right;
                             overflow: elide;
                             horizontal-stretch: 1;
+                        }
+                    }
+                }
+            }
+            // The models for refused turns, over the list above their button
+            if root.refused-open && RefusedState.ready: TouchArea {
+                clicked => { root.refused-open = false; }
+            }
+            if root.refused-open && RefusedState.ready: Rectangle {
+                x: cmpbtn.x + cmpbtn.width + 10px;
+                y: parent.height - root.footer-height - self.height + 2px;
+                width: 330px;
+                height: min(min(parent.height - root.footer-height - 8px, 290px), 32px + rfrows.preferred-height);
+                border-radius: 8px;
+                background: Theme.composer;
+                border-width: 1px;
+                border-color: Theme.border;
+                drop-shadow-blur: 12px;
+                drop-shadow-color: #00000040;
+                clip: true;
+                // Nothing under the list is clicked through it
+                TouchArea { }
+                Text {
+                    x: 12px;
+                    y: 4px;
+                    width: parent.width - 24px;
+                    height: 24px;
+                    text: @tr("このチャットで断られたターンに答えるモデル");
+                    color: Theme.fg-tertiary;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                rflist := Flickable {
+                    y: 28px;
+                    height: parent.height - 32px;
+                    content-height: rfrows.preferred-height;
+                    init => {
+                        // The chosen one is in sight
+                        self.content-y = -max(0px, min(rfrows.preferred-height - self.height, RefusedState.index * 27px - self.height / 2));
+                    }
+                    rfrows := VerticalLayout {
+                        width: parent.width;
+                        padding-left: 4px;
+                        padding-right: 4px;
+                        spacing: 1px;
+                        alignment: start;
+                        for o[i] in RefusedState.options: Rectangle {
+                            height: 26px;
+                            border-radius: 6px;
+                            background: rota.has-hover ? Theme.hover : transparent;
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 6px;
+                                Text { text: o; color: Theme.fg; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                                if i == RefusedState.index: Icon { width: 14px; text: "\u{e5ca}"; font-size: 14px; color: Theme.fg; }
+                            }
+                            rota := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    RefusedState.pick(i);
+                                    root.refused-open = false;
+                                }
+                            }
                         }
                     }
                 }

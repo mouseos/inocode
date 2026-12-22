@@ -918,6 +918,11 @@ struct ThreadChoice {
     /// offer one (docs/evidence/model-switches.md).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     daybreak: bool,
+    /// The models that answer a turn this thread's model refused, in order;
+    /// `roles.refused` of the settings when absent, no model when empty
+    /// (docs/evidence/refusal-fallback.md).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    refused: Option<Vec<settings::Role>>,
 }
 
 /// A provider, model and reasoning to make a client for.
@@ -1309,10 +1314,12 @@ impl Core {
     }
 
     /// The helper models of a turn of the conversation that chose
-    /// `conversation`, around its model `main`.
+    /// `conversation`, around its model `main`. `refused` are the models
+    /// the thread chose for its refused turns, when it chose.
     async fn helpers(
         &self,
         conversation: &Choice,
+        refused: Option<&[settings::Role]>,
         project: Option<&str>,
         main: watch::Receiver<Arc<Llm>>,
         chosen_mode: watch::Receiver<Option<turn::Mode>>,
@@ -1332,8 +1339,9 @@ impl Core {
             Some(role) => Some(self.client(&settings, &conversation.role(role))?),
             None => None,
         };
+        let fallbacks = refused.unwrap_or_else(|| roles.refused_models());
         let mut refused = Vec::new();
-        for role in roles.refused.iter().flat_map(|refused| &refused.models) {
+        for role in fallbacks {
             refused.push((
                 role.clone(),
                 self.client(&settings, &conversation.role(role))?,
@@ -1960,13 +1968,18 @@ impl Core {
             "plan": chosen.plan,
             "fast": chosen.fast,
             "daybreak": chosen.daybreak,
+            "refused": chosen.refused,
+            "refused_default": settings.roles.refused_models(),
         }))
     }
 
     /// Changes what `thread` runs on: the fields of `patch` among
     /// `provider`, `model`, `effort`, `summary` and `mode`, `null` returning
     /// a field to `default`, and `plan`, `fast` and `daybreak` (`true`,
-    /// `false` or `null` for off). A new provider without a model gets the
+    /// `false` or `null` for off). `refused` is the list of the models that
+    /// answer a turn the thread's model refused, each `{provider, model,
+    /// effort}`: empty for none, `null` for those of the settings, and used
+    /// from the next turn on. A new provider without a model gets the
     /// provider's default model. A running turn uses the new model from its
     /// next request on.
     pub async fn set_thread_settings(
@@ -1995,6 +2008,11 @@ impl Core {
                     Value::Null => false,
                     _ => return Err(invalid(format!("\"{name}\" must be true, false or null"))),
                 };
+                continue;
+            }
+            if name == "refused" {
+                chosen.refused = serde_json::from_value(value.clone())
+                    .map_err(|error| invalid(format!("\"refused\": {error}")))?;
                 continue;
             }
             let text = match value {
@@ -2051,6 +2069,12 @@ impl Core {
             }
             _ => None,
         };
+        if patch.contains_key("refused") {
+            let conversation = Choice::of(&chosen, &settings.default);
+            for role in chosen.refused.iter().flatten() {
+                self.client(&settings, &conversation.role(role))?;
+            }
+        }
         let text = serde_json::to_string(&chosen)
             .map_err(|error| ErrorInfo::new("internal", error.to_string()))?;
         self.store()?.set_thread_settings(thread, text).await?;
@@ -3346,16 +3370,25 @@ impl Core {
             Ok(store) => store,
             Err(error) => return failed(error),
         };
-        let conversation = match (self.settings().await, self.thread_choice(thread).await) {
-            (Ok(settings), Ok(chosen)) => Choice::of(&chosen, &settings.default),
-            (Err(error), _) | (_, Err(error)) => return failed(error),
-        };
+        let (conversation, refused) =
+            match (self.settings().await, self.thread_choice(thread).await) {
+                (Ok(settings), Ok(chosen)) => {
+                    (Choice::of(&chosen, &settings.default), chosen.refused)
+                }
+                (Err(error), _) | (_, Err(error)) => return failed(error),
+            };
         let project = match store.session_project(thread).await {
             Ok(project) => project.map(|(_, key)| key),
             Err(error) => return failed(error),
         };
         let mut models = match self
-            .helpers(&conversation, project.as_deref(), claim.model, claim.mode)
+            .helpers(
+                &conversation,
+                refused.as_deref(),
+                project.as_deref(),
+                claim.model,
+                claim.mode,
+            )
             .await
         {
             Ok(models) => models,

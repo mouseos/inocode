@@ -570,14 +570,18 @@ impl Store {
         .await
     }
 
-    /// The threads whose chosen provider is `provider`.
+    /// The threads that chose `provider`, for themselves or for the turns
+    /// their model refuses.
     pub(crate) async fn threads_choosing(&self, provider: &str) -> Result<Vec<i64>, ErrorInfo> {
         let provider = provider.to_string();
         self.read(Duration::from_secs(30), move |db| {
             let mut statement = db
                 .prepare_cached(
                     "SELECT session_id FROM thread_settings
-                     WHERE json_extract(settings, '$.provider') = ?1 ORDER BY session_id",
+                     WHERE json_extract(settings, '$.provider') = ?1
+                        OR EXISTS (SELECT 1 FROM json_each(settings, '$.refused')
+                                   WHERE json_extract(value, '$.provider') = ?1)
+                     ORDER BY session_id",
                 )
                 .map_err(store_error)?;
             let rows = statement

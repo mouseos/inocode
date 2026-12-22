@@ -485,6 +485,9 @@ msgstr "Disimpan ke {}"
 msgid "{} に写しました。"
 msgstr "Disalin ke {}."
 
+msgid "{} のアカウント {} のサインインが切れました。サインインし直すまで使えません。"
+msgstr "Sesi masuk akun {} {} telah berakhir. Akun ini tidak dapat digunakan sampai Anda masuk lagi."
+
 msgid "{} のツール「{}」を実行しますか？"
 msgstr "Jalankan alat \"{}\" milik {}?"
 
@@ -802,6 +805,9 @@ msgstr "Cabangkan sesi ini"
 
 msgid "このセッションを圧縮"
 msgstr "Ringkas sesi ini"
+
+msgid "このチャットで断られたターンに答えるモデル"
+msgstr "Model yang menjawab giliran yang ditolak di obrolan ini"
 
 msgid "このファイルを元に戻す"
 msgstr "Batalkan perubahan file ini"
@@ -1838,6 +1844,9 @@ msgstr "Model: "
 msgid "モデル: {}"
 msgstr "Model: {}"
 
+msgid "モデルが安全の判定で断ったターンに答えます。チャットごとにも選べます。"
+msgstr "Menjawab giliran yang ditolak model karena alasan keamanan. Bisa juga dipilih per obrolan."
+
 msgid "モデルが見つかりません"
 msgstr "Model tidak ditemukan"
 
@@ -2207,6 +2216,9 @@ msgstr "Halaman yang digunakan"
 msgid "使っている部品"
 msgstr "Komponen yang digunakan"
 
+msgid "使わない"
+msgstr "Tidak ada"
+
 msgid "使われた(ほかで)"
 msgstr "Digunakan (di tempat lain)"
 
@@ -2359,6 +2371,9 @@ msgstr "Pengetahuan bersama"
 
 msgid "内部通信の電報文"
 msgstr "Telegram komunikasi internal"
+
+msgid "再サインイン"
+msgstr "Masuk lagi"
 
 msgid "再ログイン"
 msgstr "Masuk ulang"
@@ -2992,6 +3007,12 @@ msgstr "Panjang konteks"
 
 msgid "料金"
 msgstr "Harga"
+
+msgid "断られたとき: {}"
+msgstr "Jika ditolak: {}"
+
+msgid "断られたときの代わり"
+msgstr "Pengganti untuk giliran yang ditolak"
 
 msgid "新しいセッション"
 msgstr "Sesi baru"
@@ -3641,6 +3662,9 @@ msgstr "Pengaturan"
 msgid "設定の保存に失敗しました"
 msgstr "Gagal menyimpan pengaturan"
 
+msgid "設定の既定（{}）"
+msgstr "Bawaan pengaturan ({})"
+
 msgid "設定を保存できませんでした: {}"
 msgstr "Pengaturan tidak dapat disimpan: {}"
 
@@ -3949,9 +3973,3 @@ msgstr "Tinggi"
 
 msgid "（名前のない会話）"
 msgstr "(Percakapan tanpa nama)"
-
-msgid "再サインイン"
-msgstr "Masuk lagi"
-
-msgid "{} のアカウント {} のサインインが切れました。サインインし直すまで使えません。"
-msgstr "Sesi masuk akun {} {} telah berakhir. Akun ini tidak dapat digunakan sampai Anda masuk lagi."

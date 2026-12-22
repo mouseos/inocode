@@ -683,6 +683,7 @@ pub(super) const SAME_SHAPE: &[&str] = &[
     "process/resizePty",
     "process/kill",
     "thread/readState/update",
+    "thread/settings",
     "threadSection/list",
     "threadSection/create",
     "thread/section/move",

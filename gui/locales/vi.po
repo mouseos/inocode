@@ -485,6 +485,9 @@ msgstr "Đã lưu vào {}"
 msgid "{} に写しました。"
 msgstr "Đã sao chép vào {}."
 
+msgid "{} のアカウント {} のサインインが切れました。サインインし直すまで使えません。"
+msgstr "Phiên đăng nhập của tài khoản {} {} đã hết hạn. Không thể dùng cho đến khi đăng nhập lại."
+
 msgid "{} のツール「{}」を実行しますか？"
 msgstr "Bạn có muốn chạy công cụ \"{}\" của {} không?"
 
@@ -802,6 +805,9 @@ msgstr "Rẽ nhánh phiên này"
 
 msgid "このセッションを圧縮"
 msgstr "Nén phiên này"
+
+msgid "このチャットで断られたターンに答えるモデル"
+msgstr "Mô hình trả lời các lượt bị từ chối trong cuộc trò chuyện này"
 
 msgid "このファイルを元に戻す"
 msgstr "Hoàn tác tệp này"
@@ -1838,6 +1844,9 @@ msgstr "Mô hình: "
 msgid "モデル: {}"
 msgstr "Mô hình: {}"
 
+msgid "モデルが安全の判定で断ったターンに答えます。チャットごとにも選べます。"
+msgstr "Trả lời lượt mà mô hình từ chối vì lý do an toàn. Cũng có thể chọn riêng cho từng cuộc trò chuyện."
+
 msgid "モデルが見つかりません"
 msgstr "Không tìm thấy mô hình"
 
@@ -2207,6 +2216,9 @@ msgstr "Trang đang dùng"
 msgid "使っている部品"
 msgstr "Thành phần đang dùng"
 
+msgid "使わない"
+msgstr "Không dùng"
+
 msgid "使われた(ほかで)"
 msgstr "Đã dùng (ở nơi khác)"
 
@@ -2359,6 +2371,9 @@ msgstr "Kiến thức chung"
 
 msgid "内部通信の電報文"
 msgstr "Bản tin giao tiếp nội bộ"
+
+msgid "再サインイン"
+msgstr "Đăng nhập lại"
 
 msgid "再ログイン"
 msgstr "Đăng nhập lại"
@@ -2992,6 +3007,12 @@ msgstr "Độ dài ngữ cảnh"
 
 msgid "料金"
 msgstr "Giá"
+
+msgid "断られたとき: {}"
+msgstr "Khi bị từ chối: {}"
+
+msgid "断られたときの代わり"
+msgstr "Mô hình thay thế khi bị từ chối"
 
 msgid "新しいセッション"
 msgstr "Phiên mới"
@@ -3641,6 +3662,9 @@ msgstr "Cài đặt"
 msgid "設定の保存に失敗しました"
 msgstr "Lưu cài đặt thất bại"
 
+msgid "設定の既定（{}）"
+msgstr "Mặc định trong cài đặt ({})"
+
 msgid "設定を保存できませんでした: {}"
 msgstr "Không thể lưu cài đặt: {}"
 
@@ -3949,9 +3973,3 @@ msgstr "Cao"
 
 msgid "（名前のない会話）"
 msgstr "(Cuộc trò chuyện không có tên)"
-
-msgid "再サインイン"
-msgstr "Đăng nhập lại"
-
-msgid "{} のアカウント {} のサインインが切れました。サインインし直すまで使えません。"
-msgstr "Phiên đăng nhập của tài khoản {} {} đã hết hạn. Không thể dùng cho đến khi đăng nhập lại."
