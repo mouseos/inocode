@@ -36,6 +36,8 @@ struct Data {
     policy_provider: String,
     /// The account being signed in again (re-login), when the dialog is for that.
     reauth_id: Option<String>,
+    /// The key typed for the OpenAI-compatible provider being saved, until it is stored.
+    endpoint_key: String,
 }
 
 thread_local! {
@@ -215,6 +217,7 @@ pub(crate) fn begin(app: &AppWindow, kind: &str) {
         d.login_id = None;
         d.auth_url.clear();
     });
+    endpoint_form(app, "", "", "");
     // A sign-in entry of a known provider opens that provider's screen.
     let known = match kind {
         "chatgpt" => Some("openai"),
@@ -244,6 +247,12 @@ pub(crate) fn begin(app: &AppWindow, kind: &str) {
             st.set_add_title(crate::i18n::tr("DeepAI でログイン").into());
             st.set_add_step(2);
         }
+        // inocode-server has no OpenAI API of its own: it is one more OpenAI-compatible endpoint.
+        "key:openai" if !client::legacy() => {
+            endpoint_form(app, "", "OpenAI", "https://api.openai.com/v1");
+            st.set_add_title(crate::i18n::tr("OpenAI 互換のプロバイダーを追加").into());
+            st.set_add_step(3);
+        }
         k if k.starts_with("key:") => {
             st.set_add_kind(k.into());
             st.set_add_title(
@@ -264,6 +273,104 @@ pub(crate) fn begin(app: &AppWindow, kind: &str) {
 }
 
 /// Open the reset-credit history of an account and ask for it.
+/// Fills the form of an OpenAI-compatible provider: a new one, or `editing`.
+fn endpoint_form(app: &AppWindow, editing: &str, name: &str, url: &str) {
+    let st = app.global::<AccountsState>();
+    st.set_edit_id(editing.into());
+    st.set_np_name(name.into());
+    st.set_np_url(url.into());
+    st.set_np_env("".into());
+    st.set_np_key("".into());
+}
+
+/// The id a provider named `name` gets on the server. The screens' names of the sign-in providers
+/// stay theirs.
+fn endpoint_id(name: &str) -> String {
+    let id = crate::settings_page::slug(name);
+    match id.as_str() {
+        "openai" | "chatgpt" | "claude" | "anthropic" | "muse" | "deepai" | "gpt-oauth"
+        | "claude-oauth" | "muse-code" => format!("{id}-api"),
+        _ => id,
+    }
+}
+
+/// Whether `url` is of a server on this computer, which may ask for no key.
+fn on_this_computer(url: &str) -> bool {
+    let Some((_, rest)) = url.split_once("://") else {
+        return false;
+    };
+    let host = rest.split('/').next().unwrap_or("");
+    host.starts_with("[::1]") || matches!(host.split(':').next(), Some("localhost" | "127.0.0.1"))
+}
+
+/// Why a provider cannot be saved so, or `None`. `taken` are the ids there are.
+fn endpoint_problem(
+    editing: &str,
+    name: &str,
+    url: &str,
+    key: &str,
+    taken: &[String],
+) -> Option<String> {
+    let local = on_this_computer(url);
+    if (editing.is_empty() && name.is_empty()) || url.is_empty() {
+        return Some(crate::i18n::tr("名前とベース URL を入力してください"));
+    }
+    if !(url.starts_with("https://") || (local && url.starts_with("http://"))) {
+        return Some(crate::i18n::tr(
+            "ベース URL は https:// で始めてください(http:// はこのコンピューターだけ)",
+        ));
+    }
+    if editing.is_empty() && taken.contains(&endpoint_id(name)) {
+        return Some(crate::i18n::tr("同じ名前のプロバイダーがあります"));
+    }
+    if editing.is_empty() && key.is_empty() && !local {
+        return Some(crate::i18n::tr("API キーを入力してください"));
+    }
+    None
+}
+
+/// Saves the form on inocode-server: the provider, then its key, then its models are listed.
+fn save_endpoint(app: &AppWindow) {
+    let st = app.global::<AccountsState>();
+    let editing = st.get_edit_id().to_string();
+    let name = st.get_np_name().trim().to_string();
+    let url = st.get_np_url().trim().to_string();
+    let key = st.get_np_key().trim().to_string();
+    let taken: Vec<String> =
+        DATA.with(|d| d.borrow().endpoints.iter().map(|e| e.0.clone()).collect());
+    if let Some(problem) = endpoint_problem(&editing, &name, &url, &key, &taken) {
+        login_note(app, &problem);
+        return;
+    }
+    DATA.with(|d| d.borrow_mut().endpoint_key = key);
+    if editing.is_empty() {
+        rpc(
+            "acct.endpoint",
+            "inocode/providers/add",
+            json!({ "id": endpoint_id(&name), "kind": "openai", "base_url": url }),
+        );
+    } else {
+        rpc(
+            "acct.endpoint",
+            "inocode/providers/update",
+            json!({ "id": editing, "base_url": url }),
+        );
+    }
+}
+
+/// The provider `id` and its key are stored: its screen opens and its models are read, which also
+/// tells whether the endpoint answers.
+fn endpoint_saved(app: &AppWindow, id: &str) {
+    endpoint_form(app, "", "", "");
+    app.global::<AccountsState>().set_add_step(0);
+    refresh(false);
+    rpc("acct.providers", "inocode/providers/list", json!({}));
+    reload_endpoints();
+    crate::model_init::refresh_providers();
+    enter_provider(app, id, true);
+    app.global::<AccountsState>().invoke_reload_models();
+}
+
 pub(crate) fn open_history_modal(app: &AppWindow, id: &str) {
     let st = app.global::<AccountsState>();
     st.set_history(ModelRc::default());
@@ -566,6 +673,17 @@ fn mean_bars(accounts: &[Value], provider: &str) -> Vec<RowBar> {
     bars
 }
 
+/// Whether the provider `id` is an endpoint with a static key that a person set up.
+fn is_custom(id: &str) -> bool {
+    !matches!(id, "openai" | "claude")
+        && DATA.with(|d| {
+            d.borrow()
+                .providers
+                .iter()
+                .any(|p| p.0 == id && p.2.iter().any(|k| k == "apiKey"))
+        })
+}
+
 /// The rows of the top level: the providers of the server plus any provider an account names.
 fn render_providers(app: &AppWindow, all: &[Value]) {
     let mut list: Vec<(String, String)> = DATA.with(|d| {
@@ -587,6 +705,11 @@ fn render_providers(app: &AppWindow, all: &[Value]) {
             list.push((id.to_string(), crate::settings_page::provider_name(id)));
         }
     }
+    let custom: Vec<String> = list
+        .iter()
+        .map(|p| p.0.clone())
+        .filter(|id| is_custom(id))
+        .collect();
     let rows: Vec<ProvRow> = list
         .iter()
         .map(|(id, name)| {
@@ -602,13 +725,20 @@ fn render_providers(app: &AppWindow, all: &[Value]) {
             } else {
                 "warn"
             };
+            // An endpoint is told by where it is; without a key it has no account.
+            let url = DATA.with(|d| {
+                let d = d.borrow();
+                let of = d.endpoints.iter().find(|e| e.0 == *id);
+                of.filter(|_| custom.contains(id)).map(|e| e.2.clone())
+            });
+            let keyless = mine.is_empty() && url.as_deref().is_some_and(on_this_computer);
             ProvRow {
                 id: id.as_str().into(),
                 name: name.as_str().into(),
-                count: mine.len() as i32,
+                count: if keyless { -1 } else { mine.len() as i32 },
                 bars: ModelRc::from(Rc::new(VecModel::from(mean_bars(&mine, id.as_str())))),
-                summary: "".into(),
-                tone: tone.into(),
+                summary: url.unwrap_or_default().into(),
+                tone: if keyless { "ok" } else { tone }.into(),
             }
         })
         .collect();
@@ -986,6 +1116,7 @@ fn render(app: &AppWindow) {
         st.set_endpoint_url(url.into());
         st.set_has_endpoint(found);
         st.set_is_default(def);
+        st.set_custom(is_custom(&pid));
         st.set_pooled(
             pid.is_empty()
                 || matches!(pid.as_str(), "openai" | "claude")
@@ -1042,6 +1173,7 @@ fn write_policy(change: impl FnOnce(&mut Value)) {
 }
 
 pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
+    app.global::<AccountsState>().set_legacy(client::legacy());
     HANDLE.with(|c| *c.borrow_mut() = Some(handle.clone()));
     let st = app.global::<AccountsState>();
     let weak = app.as_weak();
@@ -1431,11 +1563,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
                 .map(|e| (e.1.clone(), e.2.clone()))
                 .unwrap_or_default()
         });
-        st.set_edit_id(pid.into());
-        st.set_np_name(name.into());
-        st.set_np_url(url.into());
-        st.set_np_env("".into());
-        st.set_np_key("".into());
+        endpoint_form(&app, &pid, &name, &url);
         st.set_login_note("".into());
         st.set_add_title(crate::i18n::tr("プロバイダーを編集").into());
         st.set_add_step(3);
@@ -1445,6 +1573,10 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         let Some(app) = weak.upgrade() else { return };
         let st = app.global::<AccountsState>();
         st.set_confirm_id("".into());
+        if !client::legacy() {
+            rpc("acct.endpoint.remove", "inocode/providers/remove", json!({ "id": id.to_string() }));
+            return;
+        }
         // null removes the key from config.toml
         crate::settings_page::write_config(&format!("model_providers.{id}"), Value::Null);
         st.set_provider_id("".into());
@@ -1456,6 +1588,10 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     let weak = app.as_weak();
     st.on_add_compatible(move || {
         let Some(app) = weak.upgrade() else { return };
+        if !client::legacy() {
+            save_endpoint(&app);
+            return;
+        }
         let st = app.global::<AccountsState>();
         let (name, url) = (st.get_np_name().trim().to_string(), st.get_np_url().trim().to_string());
         let (env, key) = (st.get_np_env().trim().to_string(), st.get_np_key().trim().to_string());
@@ -1572,6 +1708,18 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                             &[&crate::errmsg::short(e)],
                         )
                         .into(),
+                    );
+                }
+                "acct.endpoint" => login_note(
+                    app,
+                    &crate::i18n::trf("保存できませんでした: {}", &[&crate::errmsg::short(e)]),
+                ),
+                t if t.starts_with("acct.endpoint.key:") => {
+                    // The provider is there without its key: saving again only changes it.
+                    st.set_edit_id(t["acct.endpoint.key:".len()..].into());
+                    login_note(
+                        app,
+                        &crate::i18n::trf("API キーを保存できませんでした: {}", &[&crate::errmsg::short(e)]),
                     );
                 }
                 "acct.providers" | "acct.policy" => {}
@@ -1817,6 +1965,35 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
             refresh(false);
             crate::model_init::refresh_providers();
         }
+        "acct.endpoint" => {
+            let id = v
+                .pointer("/provider/id")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            let key = DATA.with(|d| std::mem::take(&mut d.borrow_mut().endpoint_key));
+            if key.is_empty() {
+                endpoint_saved(app, &id);
+            } else {
+                rpc(
+                    &format!("acct.endpoint.key:{id}"),
+                    "inocode/accounts/addApiKey",
+                    json!({ "provider": id, "apiKey": key }),
+                );
+            }
+        }
+        t if t.starts_with("acct.endpoint.key:") => {
+            endpoint_saved(app, &t["acct.endpoint.key:".len()..]);
+        }
+        "acct.endpoint.remove" => {
+            st.set_provider_id("".into());
+            st.set_account_id("".into());
+            note(app, &crate::i18n::tr("プロバイダーを削除しました"));
+            refresh(false);
+            rpc("acct.providers", "inocode/providers/list", json!({}));
+            reload_endpoints();
+            crate::model_init::refresh_providers();
+        }
         "acct.mrefresh" => {
             let n = v
                 .get("models")
@@ -1887,5 +2064,34 @@ pub(crate) fn on_notify(app: &AppWindow, method: &str, params: &Value) {
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod endpoint_tests {
+    use super::*;
+
+    #[test]
+    fn an_endpoint_keeps_clear_of_the_sign_in_providers_names() {
+        assert_eq!(endpoint_id("OpenAI"), "openai-api");
+        assert_eq!(endpoint_id("Open Code X"), "open-code-x");
+    }
+
+    #[test]
+    fn only_a_server_on_this_computer_goes_without_tls_and_key() {
+        let taken = vec!["mine".to_string()];
+        let ok = |name: &str, url: &str, key: &str| {
+            endpoint_problem("", name, url, key, &taken).is_none()
+        };
+        assert!(ok("x", "http://localhost:10100/v1", ""));
+        assert!(ok("x", "http://127.0.0.1:10100/v1", ""));
+        assert!(ok("x", "http://[::1]:10100/v1", ""));
+        assert!(ok("x", "https://api.example.com/v1", "k"));
+        assert!(!ok("x", "https://api.example.com/v1", ""));
+        assert!(!ok("x", "http://api.example.com/v1", "k"));
+        assert!(!ok("x", "http://localhost.example.com/v1", "k"));
+        assert!(!ok("Mine", "http://localhost:1/v1", ""));
+        assert!(!ok("", "http://localhost:1/v1", ""));
+        assert!(endpoint_problem("mine", "", "https://a.example/v1", "", &taken).is_none());
     }
 }

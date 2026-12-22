@@ -211,7 +211,7 @@
 | `/model [プロバイダ/モデル・モデル・default]`・`/effort [深さ・default]` | 会話の設定 |
 | `/roles [役 モデル・default]` | `settings/set` の `roles` |
 | `/refused [プロバイダ/モデル・モデル・none・default]` | 会話の設定の `refused`。`none` は使わない、`default` は設定の `roles.refused` に従う。次のターンから効く |
-| `/providers`・`add 〈id〉 〈種類〉`・`set 〈id〉 〈欄〉 〈値〉`・`remove 〈id〉` | `providers/*` |
+| `/providers`・`add 〈id〉 〈種類〉 [ベース URL]`・`set 〈id〉 〈欄〉 〈値〉`・`remove 〈id〉` | `providers/*` |
 | `/models [プロバイダ]` | `models/catalog` |
 | `/login [プロバイダ] [callback・code・device]`・`code 〈番号〉 〈コード〉`・`status 〈番号〉`・`cancel 〈番号〉` | `accounts/login/*`。プロバイダを書かなければこの会話のプロバイダ。結果の `url`（と Muse の `user_code`）を人が開く。`code` は Claude でブラウザがこの機械に戻れないとき。〈番号〉は結果の `login_id` |
 | `/logout [アカウント]` | この会話のプロバイダのアカウントを `accounts/remove` で消す（秘密も消える）。書かなければ、いまそのプロバイダが使っているアカウント |

@@ -158,8 +158,14 @@ msgstr "Tạo AGENTS.md"
 msgid "API キー"
 msgstr "Khóa API"
 
+msgid "API キー(このコンピューターのサーバーで不要なら空)"
+msgstr "Khóa API (để trống nếu máy chủ trên máy tính này không cần)"
+
 msgid "API キー(保存後は表示しません)"
 msgstr "Khóa API (sẽ không hiển thị sau khi lưu)"
+
+msgid "API キー(変えないなら空)"
+msgstr "Khóa API (để trống nếu không đổi)"
 
 msgid "API キーの値(環境変数名か、どちらか一方を入力)"
 msgstr "Giá trị khóa API (nhập tên biến môi trường hoặc một trong hai)"
@@ -169,6 +175,9 @@ msgstr "Tên biến môi trường khóa API"
 
 msgid "API キーを使う順序"
 msgstr "Thứ tự sử dụng khóa API"
+
+msgid "API キーを保存できませんでした: {}"
+msgstr "Không thể lưu khóa API: {}"
 
 msgid "API キーを入力"
 msgstr "Nhập khóa API"
@@ -1757,6 +1766,9 @@ msgstr "Đã thêm nhà cung cấp"
 msgid "ヘルプ"
 msgstr "Trợ giúp"
 
+msgid "ベース URL は https:// で始めてください(http:// はこのコンピューターだけ)"
+msgstr "URL cơ sở phải bắt đầu bằng https:// (http:// chỉ dùng cho máy tính này)"
+
 msgid "ベース URL(OpenAI 互換のエンドポイント)"
 msgstr "Base URL (endpoint tương thích OpenAI)"
 
@@ -2261,6 +2273,9 @@ msgstr "Không thể đặt lại mức sử dụng: {}"
 msgid "使用量を更新"
 msgstr "Cập nhật mức sử dụng"
 
+msgid "例: https://api.openai.com/v1、http://localhost:10100/v1"
+msgstr "Ví dụ: https://api.openai.com/v1, http://localhost:10100/v1"
+
 msgid "依頼: {}"
 msgstr "Yêu cầu: {}"
 
@@ -2597,6 +2612,9 @@ msgstr "Kết thúc mà không đồng ý"
 msgid "合意せず終了: {}"
 msgstr "Kết thúc mà không đồng ý: {}"
 
+msgid "同じ名前のプロバイダーがあります"
+msgstr "Đã có nhà cung cấp trùng tên"
+
 msgid "同じ失敗"
 msgstr "Cùng một lỗi"
 
@@ -2614,6 +2632,9 @@ msgstr "Tên"
 
 msgid "名前、ベース URL、API キー(環境変数名か値)を入力してください"
 msgstr "Nhập tên, base URL và API key (tên biến môi trường hoặc giá trị)"
+
+msgid "名前とベース URL を入力してください"
+msgstr "Nhập tên và URL cơ sở"
 
 msgid "名前は英数字、ハイフン、アンダースコアで入力してください"
 msgstr "Tên chỉ được dùng chữ cái, số, dấu gạch ngang và dấu gạch dưới"

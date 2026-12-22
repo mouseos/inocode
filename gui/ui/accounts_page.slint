@@ -101,6 +101,10 @@ export global AccountsState {
     in property <[ProvSetting]> settings;
     // The open provider: does it sign in through the account pool, and its connection (config)
     in property <bool> pooled: true;
+    // An OpenAI-compatible endpoint a person set up: it can be edited and removed
+    in property <bool> custom: false;
+    // The other server's protocol: a key may be named by an environment variable
+    in property <bool> legacy: false;
     in property <string> endpoint-url;
     in property <bool> has-endpoint: false;
     in property <bool> is-default: false;
@@ -370,14 +374,16 @@ component AddDialog inherits Rectangle {
             }
             if AccountsState.add-step == 3: VerticalLayout {
                 spacing: 8px;
-                Field { placeholder: @tr("名前"); text <=> AccountsState.np-name; }
+                if AccountsState.legacy || AccountsState.edit-id == "": Field { placeholder: @tr("名前"); text <=> AccountsState.np-name; }
                 Field { placeholder: @tr("ベース URL(OpenAI 互換のエンドポイント)"); text <=> AccountsState.np-url; }
-                Field { placeholder: @tr("API キーの環境変数名"); text <=> AccountsState.np-env; }
+                if !AccountsState.legacy: Text { text: @tr("例: https://api.openai.com/v1、http://localhost:10100/v1"); color: Theme.fg-tertiary; font-size: 12px; wrap: word-wrap; }
+                if AccountsState.legacy: Field { placeholder: @tr("API キーの環境変数名"); text <=> AccountsState.np-env; }
                 HorizontalLayout {
                     spacing: 8px;
                     Field {
                         horizontal-stretch: 1;
-                        placeholder: @tr("API キーの値(環境変数名か、どちらか一方を入力)");
+                        placeholder: AccountsState.legacy ? @tr("API キーの値(環境変数名か、どちらか一方を入力)")
+                            : AccountsState.edit-id != "" ? @tr("API キー(変えないなら空)") : @tr("API キー(このコンピューターのサーバーで不要なら空)");
                         secret: !AccountsState.show-key;
                         text <=> AccountsState.np-key;
                         accepted(t) => { AccountsState.add-compatible(); }
@@ -470,8 +476,8 @@ export component AccountsView inherits Rectangle {
                     GroupTitle { text: @tr("接続先"); }
                     Group {
                         if AccountsState.endpoint-url != "": Row { label: "base URL"; value: AccountsState.endpoint-url; clickable: false; }
-                        if !AccountsState.pooled: Row { label: @tr("編集"); chevron: true; clicked => { AccountsState.edit-provider(); } }
-                        if !AccountsState.pooled: Row {
+                        if !AccountsState.pooled || AccountsState.custom: Row { label: @tr("編集"); chevron: true; clicked => { AccountsState.edit-provider(); } }
+                        if !AccountsState.pooled || AccountsState.custom: Row {
                             label: AccountsState.confirm-id == "prov:" + AccountsState.provider-id ? @tr("削除する(設定から消えます)") : @tr("このプロバイダーを削除");
                             danger: true;
                             clicked => {

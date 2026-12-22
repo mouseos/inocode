@@ -702,6 +702,9 @@ pub(super) const SAME_SHAPE: &[&str] = &[
     "params/write",
     "settings/get",
     "settings/set",
+    "providers/add",
+    "providers/update",
+    "providers/remove",
     "app/update",
     "store/backup",
     "locale/translate",
@@ -825,21 +828,6 @@ fn config_write(params: &Value) -> Translation {
                 Conv::Done,
             );
         }
-    }
-    if let Some(id) = key.strip_prefix("model_providers.") {
-        let id = unquote(id);
-        if value.is_null() {
-            return Send("providers/remove", json!({ "id": id }), Conv::Done);
-        }
-        let kind = match value.get("wire_api").and_then(Value::as_str) {
-            Some("responses") => "responses",
-            _ => "openai",
-        };
-        let mut p = json!({ "id": id, "kind": kind });
-        if let Some(u) = value.get("base_url") {
-            p["base_url"] = u.clone();
-        }
-        return Send("providers/add", p, Conv::Done);
     }
     match SETTING_KEYS
         .iter()

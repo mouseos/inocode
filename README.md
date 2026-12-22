@@ -90,7 +90,7 @@ TCP 上で動く JSON / 生バイナリ混在のフレームプロトコルラ�
 
 | `kind` | API 形式と既定エンドポイント | 既定モデル | 認証 |
 | --- | --- | --- | --- |
-| `openai` / `anthropic` / `responses` | 各形式、`https://logfare.ai/v1` | `logfare/auto` | `inocode-server key set <id>` で保存した API キー |
+| `openai` / `anthropic` / `responses` | 各形式、`https://logfare.ai/v1` | `logfare/auto` | `inocode-server key set <id>` で保存した API キー（このコンピューターの接続先は無くてもよい） |
 | `claude-oauth` | Anthropic Messages、`https://api.anthropic.com/v1/messages` | `claude-sonnet-5` | OAuth Bearer（失効前に自動更新） |
 | `gpt-oauth` | OpenAI Responses、`https://chatgpt.com/backend-api/codex/responses` | `gpt-5.2-codex` | OAuth Bearer ＋ `chatgpt-account-id` |
 | `muse-code` | OpenAI Responses、`https://api.meta.ai/v1/responses` | `muse-spark-1.3` | 保存済みサブスクリプションキー（`LLM|`） |
@@ -109,6 +109,7 @@ cargo run --release -p inocode-server -- login deepai
 ```
 
 - キーは認証情報の保管場所に `api-key/<プロバイダーの id>` という名前で保存する。
+- OpenAI 互換の接続先は自分で足せる。GUI では設定の「プロバイダー」→「プロバイダーを追加」→「一覧にないプロバイダーを追加」。コマンドでは `/providers add 〈id〉 openai 〈ベース URL〉` のあと `inocode-server key set 〈id〉`。このコンピューターの接続先（例：opencodex の `http://localhost:10100/v1`）はキー無しで使える（`docs/evidence/custom-endpoint.md`）。
 - ログインすると、その種類のプロバイダーが `providers` に無ければ足す（`default` が空ならそれにする）。
 - 認証情報の値は Debug 出力・ログに出ない。トークンは要求時に失効を確認し、期限切れなら更新トークンで自動更新する。
 

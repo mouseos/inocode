@@ -158,8 +158,14 @@ msgstr "创建 AGENTS.md"
 msgid "API キー"
 msgstr "API 密钥"
 
+msgid "API キー(このコンピューターのサーバーで不要なら空)"
+msgstr "API 密钥（本机服务器不需要时可留空）"
+
 msgid "API キー(保存後は表示しません)"
 msgstr "API 密钥（保存后不再显示）"
+
+msgid "API キー(変えないなら空)"
+msgstr "API 密钥（不更改则留空）"
 
 msgid "API キーの値(環境変数名か、どちらか一方を入力)"
 msgstr "API 密钥的值（输入环境变量名或二者之一）"
@@ -169,6 +175,9 @@ msgstr "API 密钥的环境变量名"
 
 msgid "API キーを使う順序"
 msgstr "API 密钥使用顺序"
+
+msgid "API キーを保存できませんでした: {}"
+msgstr "无法保存 API 密钥：{}"
 
 msgid "API キーを入力"
 msgstr "输入 API 密钥"
@@ -1757,6 +1766,9 @@ msgstr "已添加服务商"
 msgid "ヘルプ"
 msgstr "帮助"
 
+msgid "ベース URL は https:// で始めてください(http:// はこのコンピューターだけ)"
+msgstr "基础 URL 必须以 https:// 开头（http:// 仅限本机）"
+
 msgid "ベース URL(OpenAI 互換のエンドポイント)"
 msgstr "基础 URL（OpenAI 兼容的端点）"
 
@@ -2261,6 +2273,9 @@ msgstr "无法重置用量: {}"
 msgid "使用量を更新"
 msgstr "刷新用量"
 
+msgid "例: https://api.openai.com/v1、http://localhost:10100/v1"
+msgstr "例如：https://api.openai.com/v1、http://localhost:10100/v1"
+
 msgid "依頼: {}"
 msgstr "请求: {}"
 
@@ -2597,6 +2612,9 @@ msgstr "未达成一致即结束"
 msgid "合意せず終了: {}"
 msgstr "未达成一致即结束: {}"
 
+msgid "同じ名前のプロバイダーがあります"
+msgstr "已有同名的服务商"
+
 msgid "同じ失敗"
 msgstr "相同的失败"
 
@@ -2614,6 +2632,9 @@ msgstr "名称"
 
 msgid "名前、ベース URL、API キー(環境変数名か値)を入力してください"
 msgstr "请输入名称、基础 URL 和 API 密钥（环境变量名或值）"
+
+msgid "名前とベース URL を入力してください"
+msgstr "请输入名称和基础 URL"
 
 msgid "名前は英数字、ハイフン、アンダースコアで入力してください"
 msgstr "名称只能包含字母、数字、连字符和下划线"

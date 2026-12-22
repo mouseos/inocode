@@ -73,6 +73,16 @@ fn run_step(app: &AppWindow, step: String) {
         if let Some(i) = index {
             app.global::<AppState>().invoke_pick_model(i as i32);
         }
+    } else if let Some(spec) = step.strip_prefix("@endpoint:") {
+        // "@endpoint:<name>=<base URL>": the form of an OpenAI-compatible provider, filled and sent
+        // as by hand (without a key).
+        let (name, url) = spec.split_once('=').unwrap_or((spec, ""));
+        crate::accounts_page::begin(app, "");
+        let st = app.global::<AccountsState>();
+        st.set_add_step(3);
+        st.set_np_name(name.into());
+        st.set_np_url(url.into());
+        st.invoke_add_compatible();
     } else if let Some(i) = step.strip_prefix("@refused:") {
         // "@refused:<row>": that row of the models for refused turns, as a click on it (the list is
         // read when the picker opens: INOCODE_GUI_OPEN=refused).

@@ -755,8 +755,13 @@ pub const BUILTINS: &[Builtin] = &[
             sub("list", "The providers.", &[], Now),
             sub(
                 "add",
-                "Add a provider of a kind.",
-                &[arg("id", Text), arg("kind", Text)],
+                "Add a provider of a kind; openai with a base URL is any OpenAI-compatible \
+                 endpoint. Its key is stored with `inocode-server key set`.",
+                &[
+                    arg("id", Text),
+                    arg("kind", Text),
+                    optional("base_url", Text),
+                ],
                 Now,
             ),
             sub(
@@ -3036,8 +3041,10 @@ impl Core {
             },
             ("providers", Some("list")) => self.providers().await?,
             ("providers", Some("add")) => {
-                self.add_provider(&json!({ "id": value(0), "kind": value(1) }))
-                    .await?
+                self.add_provider(
+                    &json!({ "id": value(0), "kind": value(1), "base_url": value(2) }),
+                )
+                .await?
             }
             ("providers", Some("set")) => {
                 let field = value(1).unwrap_or_default();

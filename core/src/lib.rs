@@ -1164,10 +1164,16 @@ impl Core {
         // Read for every client asked for, so a key changed with `key set`
         // is used from the next request on; the cache keeps it by a digest.
         let api_key = if provider.kind.uses_api_key() {
-            self.api_key(id)?
+            match self.api_key(id) {
+                Err(error) if error.code == "provider_unconfigured" && provider.key_optional() => {
+                    String::new()
+                }
+                key => key?,
+            }
         } else {
             String::new()
         };
+        let keyless = provider.kind.uses_api_key() && api_key.is_empty();
         let key_digest = {
             use sha2::Digest;
             let digest = sha2::Sha256::digest(api_key.as_bytes());
@@ -1214,7 +1220,8 @@ impl Core {
             reasoning,
             self.credentials.clone(),
         );
-        let route = Some(self.route(id, &provider));
+        // Without a key there is no account for the pool to choose.
+        let route = (!keyless).then(|| self.route(id, &provider));
         let client = Arc::new(
             Llm::new(config)?
                 .with_codex_client_version(provider.client_version.clone())

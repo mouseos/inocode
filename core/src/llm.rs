@@ -1192,9 +1192,7 @@ impl Llm {
     }
 
     fn openai_request(&self, key: &str, body: &Value) -> reqwest::RequestBuilder {
-        self.client
-            .post(self.url("chat/completions"))
-            .bearer_auth(key)
+        with_bearer(self.client.post(self.url("chat/completions")), key)
             .header("accept", "text/event-stream")
             .json(body)
     }
@@ -1441,7 +1439,7 @@ impl Llm {
             .header("accept", "text/event-stream");
         let mut signed_in = None;
         let request = match self.config.auth {
-            AuthKind::ApiKey => request.bearer_auth(key),
+            AuthKind::ApiKey => with_bearer(request, key),
             // The Muse account token must never be sent to the model API
             // (measured 401); its minted key is the bearer.
             AuthKind::MuseSubscription => {
@@ -1550,7 +1548,7 @@ impl Llm {
                     .bearer_auth(&credential.access)
                     .header("chatgpt-account-id", chatgpt_account_id(&credential)?)
             }
-            _ => request.bearer_auth(&self.config.api_key),
+            _ => with_bearer(request, &self.config.api_key),
         };
         // Every Anthropic request carries the version header, including OAuth
         // (the API rejects discovery without it).
@@ -1994,6 +1992,16 @@ fn destination(format: ProviderKind, config: &LlmConfig) -> crate::reasoning::De
         auth: config.auth,
         model: &config.model,
         first_party_anthropic: config.base_url.contains("://api.anthropic.com"),
+    }
+}
+
+/// `request` with the key as its bearer; without the header when the
+/// provider is used without a key.
+fn with_bearer(request: reqwest::RequestBuilder, key: &str) -> reqwest::RequestBuilder {
+    if key.is_empty() {
+        request
+    } else {
+        request.bearer_auth(key)
     }
 }
 

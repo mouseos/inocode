@@ -158,8 +158,14 @@ msgstr "AGENTS.md 만들기"
 msgid "API キー"
 msgstr "API 키"
 
+msgid "API キー(このコンピューターのサーバーで不要なら空)"
+msgstr "API 키(이 컴퓨터의 서버에 필요 없으면 비워 두기)"
+
 msgid "API キー(保存後は表示しません)"
 msgstr "API 키(저장 후에는 표시되지 않음)"
+
+msgid "API キー(変えないなら空)"
+msgstr "API 키(바꾸지 않으려면 비워 두기)"
 
 msgid "API キーの値(環境変数名か、どちらか一方を入力)"
 msgstr "API 키 값(환경 변수 이름 또는 둘 중 하나를 입력)"
@@ -169,6 +175,9 @@ msgstr "API 키 환경 변수 이름"
 
 msgid "API キーを使う順序"
 msgstr "API 키 사용 순서"
+
+msgid "API キーを保存できませんでした: {}"
+msgstr "API 키를 저장하지 못했습니다: {}"
 
 msgid "API キーを入力"
 msgstr "API 키 입력"
@@ -1757,6 +1766,9 @@ msgstr "프로바이더를 추가했습니다"
 msgid "ヘルプ"
 msgstr "도움말"
 
+msgid "ベース URL は https:// で始めてください(http:// はこのコンピューターだけ)"
+msgstr "기본 URL은 https://로 시작해야 합니다(http://는 이 컴퓨터만 가능)"
+
 msgid "ベース URL(OpenAI 互換のエンドポイント)"
 msgstr "기본 URL (OpenAI 호환 엔드포인트)"
 
@@ -2261,6 +2273,9 @@ msgstr "사용량을 초기화할 수 없었습니다: {}"
 msgid "使用量を更新"
 msgstr "사용량 새로 고침"
 
+msgid "例: https://api.openai.com/v1、http://localhost:10100/v1"
+msgstr "예: https://api.openai.com/v1, http://localhost:10100/v1"
+
 msgid "依頼: {}"
 msgstr "요청: {}"
 
@@ -2597,6 +2612,9 @@ msgstr "합의하지 않고 종료"
 msgid "合意せず終了: {}"
 msgstr "합의하지 않고 종료: {}"
 
+msgid "同じ名前のプロバイダーがあります"
+msgstr "같은 이름의 프로바이더가 이미 있습니다"
+
 msgid "同じ失敗"
 msgstr "같은 실패"
 
@@ -2614,6 +2632,9 @@ msgstr "이름"
 
 msgid "名前、ベース URL、API キー(環境変数名か値)を入力してください"
 msgstr "이름, 기본 URL, API 키(환경 변수 이름 또는 값)를 입력하세요"
+
+msgid "名前とベース URL を入力してください"
+msgstr "이름과 기본 URL을 입력하세요"
 
 msgid "名前は英数字、ハイフン、アンダースコアで入力してください"
 msgstr "이름은 영문, 숫자, 하이픈(-), 밑줄(_)만 사용하여 입력하세요"

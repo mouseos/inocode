@@ -458,6 +458,13 @@ impl Provider {
             .unwrap_or_else(|| self.kind.default_base_url())
     }
 
+    /// Whether its requests may go without a key: a server on this machine
+    /// often asks for none (docs/evidence/custom-endpoint.md).
+    pub fn key_optional(&self) -> bool {
+        self.kind.uses_api_key()
+            && reqwest::Url::parse(self.base_url()).is_ok_and(|url| is_this_machine(&url))
+    }
+
     /// The model the settings name for this provider. No model is built in:
     /// one comes from the provider's own model list.
     pub fn default_model(&self) -> Option<&str> {
@@ -852,14 +859,17 @@ fn check_id(id: &str) -> Result<(), String> {
     }
 }
 
+fn is_this_machine(url: &reqwest::Url) -> bool {
+    matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))
+}
+
 /// Keys and conversations go only over TLS, or to this machine.
 fn check_url(url: &str) -> Result<(), String> {
     let parsed =
         reqwest::Url::parse(url).map_err(|error| format!("\"base_url\" {url:?}: {error}"))?;
-    let local = matches!(parsed.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
     match parsed.scheme() {
         "https" => Ok(()),
-        "http" if local => Ok(()),
+        "http" if is_this_machine(&parsed) => Ok(()),
         _ => Err(format!(
             "\"base_url\" {url:?} must be https, or http to localhost"
         )),

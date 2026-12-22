@@ -158,8 +158,14 @@ msgstr "Create AGENTS.md"
 msgid "API キー"
 msgstr "API key"
 
+msgid "API キー(このコンピューターのサーバーで不要なら空)"
+msgstr "API key (leave empty if a server on this computer needs none)"
+
 msgid "API キー(保存後は表示しません)"
 msgstr "API key (not shown after saving)"
+
+msgid "API キー(変えないなら空)"
+msgstr "API key (leave empty to keep it)"
 
 msgid "API キーの値(環境変数名か、どちらか一方を入力)"
 msgstr "API key value (or environment variable name; enter one of them)"
@@ -169,6 +175,9 @@ msgstr "API key environment variable name"
 
 msgid "API キーを使う順序"
 msgstr "API key priority order"
+
+msgid "API キーを保存できませんでした: {}"
+msgstr "Could not save the API key: {}"
 
 msgid "API キーを入力"
 msgstr "Enter API key"
@@ -1757,6 +1766,9 @@ msgstr "Provider added"
 msgid "ヘルプ"
 msgstr "Help"
 
+msgid "ベース URL は https:// で始めてください(http:// はこのコンピューターだけ)"
+msgstr "The base URL must start with https:// (http:// only for this computer)"
+
 msgid "ベース URL(OpenAI 互換のエンドポイント)"
 msgstr "Base URL (OpenAI-compatible endpoint)"
 
@@ -2261,6 +2273,9 @@ msgstr "Could not reset usage: {}"
 msgid "使用量を更新"
 msgstr "Refresh usage"
 
+msgid "例: https://api.openai.com/v1、http://localhost:10100/v1"
+msgstr "Examples: https://api.openai.com/v1, http://localhost:10100/v1"
+
 msgid "依頼: {}"
 msgstr "Request: {}"
 
@@ -2597,6 +2612,9 @@ msgstr "Ended without agreement"
 msgid "合意せず終了: {}"
 msgstr "Ended without agreement: {}"
 
+msgid "同じ名前のプロバイダーがあります"
+msgstr "A provider with this name already exists"
+
 msgid "同じ失敗"
 msgstr "Same failure"
 
@@ -2614,6 +2632,9 @@ msgstr "Name"
 
 msgid "名前、ベース URL、API キー(環境変数名か値)を入力してください"
 msgstr "Enter a name, base URL, and API key (environment variable name or value)"
+
+msgid "名前とベース URL を入力してください"
+msgstr "Enter a name and a base URL"
 
 msgid "名前は英数字、ハイフン、アンダースコアで入力してください"
 msgstr "Name must use only letters, numbers, hyphens, and underscores"

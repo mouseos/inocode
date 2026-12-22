@@ -158,8 +158,14 @@ msgstr "Buat AGENTS.md"
 msgid "API キー"
 msgstr "Kunci API"
 
+msgid "API キー(このコンピューターのサーバーで不要なら空)"
+msgstr "Kunci API (kosongkan jika server di komputer ini tidak memerlukannya)"
+
 msgid "API キー(保存後は表示しません)"
 msgstr "Kunci API (tidak ditampilkan lagi setelah disimpan)"
+
+msgid "API キー(変えないなら空)"
+msgstr "Kunci API (kosongkan jika tidak diubah)"
 
 msgid "API キーの値(環境変数名か、どちらか一方を入力)"
 msgstr "Nilai kunci API (masukkan nama variabel lingkungan atau salah satunya)"
@@ -169,6 +175,9 @@ msgstr "Nama variabel lingkungan kunci API"
 
 msgid "API キーを使う順序"
 msgstr "Urutan penggunaan kunci API"
+
+msgid "API キーを保存できませんでした: {}"
+msgstr "Tidak dapat menyimpan kunci API: {}"
 
 msgid "API キーを入力"
 msgstr "Masukkan kunci API"
@@ -1757,6 +1766,9 @@ msgstr "Penyedia ditambahkan"
 msgid "ヘルプ"
 msgstr "Bantuan"
 
+msgid "ベース URL は https:// で始めてください(http:// はこのコンピューターだけ)"
+msgstr "URL dasar harus diawali https:// (http:// hanya untuk komputer ini)"
+
 msgid "ベース URL(OpenAI 互換のエンドポイント)"
 msgstr "Base URL (endpoint kompatibel OpenAI)"
 
@@ -2261,6 +2273,9 @@ msgstr "Gagal mereset penggunaan: {}"
 msgid "使用量を更新"
 msgstr "Perbarui penggunaan"
 
+msgid "例: https://api.openai.com/v1、http://localhost:10100/v1"
+msgstr "Contoh: https://api.openai.com/v1, http://localhost:10100/v1"
+
 msgid "依頼: {}"
 msgstr "Permintaan: {}"
 
@@ -2597,6 +2612,9 @@ msgstr "Akhiri tanpa kesepakatan"
 msgid "合意せず終了: {}"
 msgstr "Akhiri tanpa kesepakatan: {}"
 
+msgid "同じ名前のプロバイダーがあります"
+msgstr "Penyedia dengan nama ini sudah ada"
+
 msgid "同じ失敗"
 msgstr "Kegagalan yang sama"
 
@@ -2614,6 +2632,9 @@ msgstr "Nama"
 
 msgid "名前、ベース URL、API キー(環境変数名か値)を入力してください"
 msgstr "Masukkan nama, URL dasar, dan kunci API (nama atau nilai variabel lingkungan)"
+
+msgid "名前とベース URL を入力してください"
+msgstr "Masukkan nama dan URL dasar"
 
 msgid "名前は英数字、ハイフン、アンダースコアで入力してください"
 msgstr "Nama hanya boleh berisi huruf, angka, tanda hubung, dan garis bawah"
