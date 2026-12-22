@@ -24,4 +24,5 @@
 - `gui/src/accounts_page.rs` の `endpoint_tests`：id の付け方、URL とキーの確かめ方。
 - 本物の `inocode-server` と、このコンピューターで動く opencodex で確かめた（2026-12-22）：GUI のフォームからキー無しで登録し、107 モデルが一覧に出て、チャットで選べた。CUI の `/providers add`・`remove` も通った。
 - 同じ日に、ユーザーの許可を得て opencodex へ実際のターンを送った。`anthropic/claude-haiku-5-5` と `gpt-6-luna` のどちらも opencodex に届いたが、opencodex 側のサインイン切れで HTTP 401（`Not logged in to anthropic`、`Codex main account needs sign-in`）になり、その理由が inocode に出た。
+- 同じ日に、許可を得て `logfare/logfare/shut-down`（opencodex の一覧にある唯一の Logfare のモデル）へも 1 回送った。HTTP 405（`The provider rejected the request.`）で断られ、答えは返らなかった。名前からサービスの終了が疑われるが、確かめていない。
 - 未検証：実際のモデルの答えが返るターン（模擬サーバーでだけ確認）、GUI の画面での編集・削除、本物の API キーの保存。
