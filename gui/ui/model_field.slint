@@ -20,6 +20,7 @@ export component ModelField inherits Rectangle {
     // A choice above the models that names none of them ("" when a model must be chosen)
     in property <string> none-label;
     in property <bool> none-chosen;
+    in property <bool> from-left <=> menu.from-left;
     width: menu.width + 8px;
     height: 32px;
     border-radius: Theme.radius-row;

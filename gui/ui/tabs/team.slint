@@ -475,6 +475,7 @@ export component TeamTab inherits Rectangle {
             if MockData.adding: addform := Rectangle {
                 property <string> name;
                 property <string> role;
+                changed name => { MockData.add-error = ""; }
                 border-radius: Theme.radius-row;
                 border-width: 1px;
                 border-color: Theme.border;
@@ -490,7 +491,7 @@ export component TeamTab inherits Rectangle {
                     HorizontalLayout {
                         spacing: 8px;
                         Text { text: @tr("モデル"); color: Theme.fg-secondary; font-size: 12px; width: 48px; vertical-alignment: center; }
-                        ModelField { field: "member"; label: MockData.add-model; }
+                        ModelField { field: "member"; from-left: true; label: MockData.add-model; }
                         Rectangle { horizontal-stretch: 1; }
                     }
                     HorizontalLayout {

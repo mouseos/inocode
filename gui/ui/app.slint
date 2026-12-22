@@ -62,8 +62,9 @@ export component AppWindow inherits Window {
     min-width: 560px;
     min-height: 360px;
     background: Theme.surface;
-    init => { PopupLimit.window-height = self.height; }
+    init => { PopupLimit.window-height = self.height; PopupLimit.window-width = self.width; }
     changed height => { PopupLimit.window-height = self.height; }
+    changed width => { PopupLimit.window-width = self.width; }
     default-font-size: 14px;
     default-font-family: Theme.font-sans;
 

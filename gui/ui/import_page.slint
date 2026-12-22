@@ -209,7 +209,7 @@ export component ImportBar inherits Rectangle {
             spacing: 8px;
             alignment: start;
             Text { text: @tr("モデル: "); color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
-            ModelField { field: "import"; label: ImportState.ask-model; }
+            ModelField { field: "import"; from-left: true; label: ImportState.ask-model; }
         }
         HorizontalLayout {
             spacing: 8px;

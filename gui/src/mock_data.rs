@@ -287,7 +287,9 @@ pub(crate) fn chosen() -> Option<(String, String)> {
 
 pub(crate) fn choose(app: &AppWindow, model: crate::model_field::Chosen) {
     MEMBER_MODEL.with(|m| *m.borrow_mut() = Some((model.provider, model.id)));
-    app.global::<MockData>().set_add_model(model.name.into());
+    let d = app.global::<MockData>();
+    d.set_add_model(model.name.into());
+    d.set_add_error("".into());
 }
 
 /// Sets the side chat's last answer, the one still being written.

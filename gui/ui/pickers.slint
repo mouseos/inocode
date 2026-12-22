@@ -372,6 +372,9 @@ export component IntelligenceMenu inherits Rectangle {
     // With model-only: a choice above the list that names no model (pick-model(-1)); "" for none
     in property <string> none-label;
     in property <bool> none-chosen;
+    // The list starts at the button's left edge and moves left only as far as the window needs
+    // (else it ends at the button's right edge)
+    in property <bool> from-left: false;
     property <bool> none-shown: root.none-label != "" && !root.state.searching;
     callback opened;
     callback search(string);
@@ -432,7 +435,9 @@ export component IntelligenceMenu inherits Rectangle {
         property <length> wanted: root.body-height + root.footer-height;
         // Under the button only where it has more room than over it
         property <bool> under: self.above < self.wanted && self.below > self.above;
-        x: max(root.width - self.width, 8px - root.absolute-position.x);
+        x: max(8px - root.absolute-position.x, root.from-left
+            ? min(0px, PopupLimit.window-width - 8px - self.width - root.absolute-position.x)
+            : root.width - self.width);
         y: self.under ? root.height + 6px : -(self.height + 12px);
         width: root.model-only ? 528px : 720px;
         height: min(self.wanted, max(160px, self.under ? self.below : self.above));
