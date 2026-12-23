@@ -2420,6 +2420,9 @@ msgstr "Rút gọn giao tiếp nội bộ"
 msgid "再サインイン"
 msgstr "Đăng nhập lại"
 
+msgid "再サインインが必要です"
+msgstr "Cần đăng nhập lại"
+
 msgid "再ログイン"
 msgstr "Đăng nhập lại"
 

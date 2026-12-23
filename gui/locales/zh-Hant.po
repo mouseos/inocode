@@ -2420,6 +2420,9 @@ msgstr "精簡內部通訊"
 msgid "再サインイン"
 msgstr "重新登入"
 
+msgid "再サインインが必要です"
+msgstr "需要重新登入"
+
 msgid "再ログイン"
 msgstr "重新登入"
 

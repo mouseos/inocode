@@ -111,7 +111,11 @@ fn account_row(a: &Value, now: i64) -> AccountRow {
         weekly_pct,
         weekly_label: weekly_label.into(),
         state: state.into(),
-        state_label: state_label(state).into(),
+        state_label: if state != "disabled" && a["needsReauth"] == true {
+            crate::i18n::tr("再サインインが必要です").into()
+        } else {
+            state_label(state).into()
+        },
         cooldown_label: cooldown_label(a.get("cooldownUntil").and_then(Value::as_i64), now).into(),
         priority: a.get("priority").and_then(Value::as_i64).unwrap_or(0) as i32,
         in_use: a.get("inUse").and_then(Value::as_bool).unwrap_or(false),

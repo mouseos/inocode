@@ -2420,6 +2420,9 @@ msgstr "Pesan internal ringkas"
 msgid "再サインイン"
 msgstr "Masuk lagi"
 
+msgid "再サインインが必要です"
+msgstr "Perlu masuk lagi"
+
 msgid "再ログイン"
 msgstr "Masuk ulang"
 

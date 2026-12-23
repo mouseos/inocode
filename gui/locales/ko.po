@@ -2420,6 +2420,9 @@ msgstr "내부 통신 간소화"
 msgid "再サインイン"
 msgstr "다시 로그인"
 
+msgid "再サインインが必要です"
+msgstr "다시 로그인해야 합니다"
+
 msgid "再ログイン"
 msgstr "다시 로그인"
 

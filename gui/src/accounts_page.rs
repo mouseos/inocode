@@ -727,7 +727,7 @@ fn render_providers(app: &AppWindow, all: &[Value]) {
                 .collect();
             let tone = if mine.is_empty() {
                 "off"
-            } else if mine.iter().any(|a| s(a, "state") == "active") {
+            } else if mine.iter().any(|a| s(a, "state") == "active" && a["needsReauth"] != true) {
                 "ok"
             } else {
                 "warn"
@@ -1058,6 +1058,9 @@ fn card(a: &Value, now: i64, cyber: &str) -> AcctCard {
         .unwrap_or(balance_error);
     let in_use = a.get("inUse").and_then(Value::as_bool).unwrap_or(false);
     let (badge, tone) = match s(a, "state") {
+        state if state != "disabled" && a["needsReauth"] == true => {
+            (crate::i18n::tr("再サインインが必要です"), "warn")
+        }
         "cooldown" if full => (crate::i18n::tr("上限に達しています"), "warn"),
         "cooldown" => (crate::i18n::tr("今は使えません"), "warn"),
         "disabled" => (crate::i18n::tr("停止中"), "off"),
@@ -2104,5 +2107,26 @@ mod endpoint_tests {
         assert!(!ok("Mine", "http://localhost:1/v1", ""));
         assert!(!ok("", "http://localhost:1/v1", ""));
         assert!(endpoint_problem("mine", "", "https://a.example/v1", "", &taken).is_none());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_account_whose_sign_in_ran_out_is_not_shown_as_usable() {
+        let shown = |state: &str, needs: bool| {
+            let a = json!({"id": "deepai/default", "provider": "deepai", "kind": "deepai",
+                           "state": state, "inUse": true, "needsReauth": needs});
+            let card = card(&a, 0, "");
+            (card.badge.to_string(), card.tone.to_string())
+        };
+        assert_eq!(
+            shown("active", true),
+            ("再サインインが必要です".into(), "warn".into())
+        );
+        assert_eq!(shown("active", false), ("使用中".into(), "ok".into()));
+        assert_eq!(shown("disabled", true), ("停止中".into(), "off".into()));
     }
 }

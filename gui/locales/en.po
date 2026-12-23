@@ -2420,6 +2420,9 @@ msgstr "Terse internal messages"
 msgid "再サインイン"
 msgstr "Sign in again"
 
+msgid "再サインインが必要です"
+msgstr "Sign-in required"
+
 msgid "再ログイン"
 msgstr "Sign in again"
 

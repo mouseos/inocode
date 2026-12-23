@@ -2420,6 +2420,9 @@ msgstr ""
 msgid "再サインイン"
 msgstr ""
 
+msgid "再サインインが必要です"
+msgstr ""
+
 msgid "再ログイン"
 msgstr ""
 
