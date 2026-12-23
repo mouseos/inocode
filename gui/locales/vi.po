@@ -305,6 +305,9 @@ msgstr "Sao chép dạng Markdown"
 msgid "Markdown としてコピー"
 msgstr "Sao chép dưới dạng Markdown"
 
+msgid "Muse でログイン"
+msgstr "Đăng nhập bằng Muse"
+
 msgid "OpenAI 互換のプロバイダーを追加"
 msgstr "Thêm nhà cung cấp tương thích OpenAI"
 

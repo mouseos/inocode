@@ -100,6 +100,7 @@ fn account_row(a: &Value, now: i64) -> AccountRow {
             ("claude", "apiKey") => crate::i18n::tr("Claude · API キー"),
             ("claude", _) => crate::i18n::tr("Claude · サブスクリプション"),
             (_, "apiKey") => crate::i18n::tr("API キー"),
+            (provider, "deepai" | "muse-code") => crate::settings_page::provider_name(provider),
             _ => "ChatGPT".to_string(),
         }
         .into(),
@@ -498,6 +499,7 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
                 });
                 render(app);
             }
+            "inocode/accounts/loginCompleted" if params["cancelled"] == true => {}
             "inocode/accounts/loginCompleted" => {
                 A.with(|a| a.borrow_mut().login_id = None);
                 st.set_login_pending(false);

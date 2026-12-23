@@ -305,6 +305,9 @@ msgstr "以 Markdown 複製"
 msgid "Markdown としてコピー"
 msgstr "以 Markdown 格式複製"
 
+msgid "Muse でログイン"
+msgstr "使用 Muse 登入"
+
 msgid "OpenAI 互換のプロバイダーを追加"
 msgstr "新增 OpenAI 相容的供應商"
 

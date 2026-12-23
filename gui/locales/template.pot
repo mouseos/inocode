@@ -305,6 +305,9 @@ msgstr ""
 msgid "Markdown としてコピー"
 msgstr ""
 
+msgid "Muse でログイン"
+msgstr ""
+
 msgid "OpenAI 互換のプロバイダーを追加"
 msgstr ""
 

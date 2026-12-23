@@ -53,6 +53,7 @@ mod stream;
 mod tabs;
 mod thread_stats;
 mod view;
+mod window_fit;
 
 use client::{Command, Config, Decision, Event, Level, ModelInfo, Msg, Perm, Settings, ThreadInfo};
 use discovery::{Outcome, Prefs};
@@ -134,6 +135,7 @@ fn main() {
     refused_model::install(&app);
     about_page::install(&app);
     model_field::install(&app);
+    window_fit::install(&app);
     app.run().unwrap();
     // Closing the window: stop the client so the app-server child it started exits too.
     handle.shutdown();

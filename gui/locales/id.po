@@ -305,6 +305,9 @@ msgstr "Salin sebagai Markdown"
 msgid "Markdown としてコピー"
 msgstr "Salin sebagai Markdown"
 
+msgid "Muse でログイン"
+msgstr "Masuk dengan Muse"
+
 msgid "OpenAI 互換のプロバイダーを追加"
 msgstr "Tambah penyedia kompatibel OpenAI"
 

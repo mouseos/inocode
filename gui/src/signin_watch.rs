@@ -46,7 +46,7 @@ fn text(v: &Value, key: &str) -> String {
 
 /// The notice for `account` of inocode/accounts/list.
 pub(crate) fn notice(account: &Value) -> String {
-    let name = [text(account, "alias"), text(account, "email"), text(account, "id")]
+    let name = [text(account, "alias"), text(account, "email"), text(account, "account")]
         .into_iter()
         .find(|n| !n.is_empty())
         .unwrap_or_default();
@@ -124,7 +124,7 @@ fn sign_in(app: &AppWindow, account: &Value, resend: bool) {
     W.with(|w| w.borrow_mut().resend = resend);
     let kind = text(account, "kind");
     match kind.as_str() {
-        "claudeOauth" | "chatgpt" | "deepai" => {
+        "claudeOauth" | "chatgpt" | "deepai" | "muse-code" => {
             crate::accounts_page::reauth(app, &text(account, "id"), &kind)
         }
         _ => {

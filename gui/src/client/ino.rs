@@ -1232,7 +1232,9 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 match watched {
                     Watched::Account => self.emit(Event::Notify {
                         method: "inocode/accounts/loginCompleted".into(),
-                        params: json!({ "success": success, "error": error }),
+                        params: json!({
+                            "success": success, "error": error, "cancelled": status == "cancelled",
+                        }),
                     }),
                     Watched::Mcp(name) => self.emit(Event::Notify {
                         method: "mcpServer/oauthLogin/completed".into(),

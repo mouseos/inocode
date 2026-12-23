@@ -9,9 +9,9 @@ use std::collections::HashMap;
 pub(super) struct Ctx {
     pub titles: HashMap<i64, String>,
     pub projects: HashMap<i64, String>,
-    /// The provider of each account of the last account list (the server names an account by
-    /// both).
-    pub accounts: HashMap<String, String>,
+    /// The provider and the account's name there, by the id the screens use. The server's names
+    /// repeat between providers: the first account of each is `default`.
+    pub accounts: HashMap<String, (String, String)>,
     pub default_model: Option<(String, String)>,
 }
 
@@ -180,8 +180,8 @@ pub(super) fn not_here(method: &str) -> Translation {
 /// `{provider, account}` of the account `params.id` names.
 fn account(params: &Value, ctx: &Ctx) -> Option<Value> {
     let id = text(params, "id")?;
-    let provider = ctx.accounts.get(&id)?;
-    Some(json!({ "provider": provider, "account": id }))
+    let (provider, name) = ctx.accounts.get(&id)?;
+    Some(json!({ "provider": provider, "account": name }))
 }
 
 pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation {
@@ -461,7 +461,7 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
             let provider = match (text(params, "provider"), text(params, "id")) {
                 (Some(p), _) => server_provider(&p),
                 (None, Some(id)) => match ctx.accounts.get(&id) {
-                    Some(p) => p.clone(),
+                    Some((p, _)) => p.clone(),
                     None => return missing(&crate::i18n::tr("アカウント")),
                 },
                 (None, None) => "gpt-oauth".into(),
@@ -548,6 +548,17 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
             Some(a) => Send("accounts/remove", a, Conv::Done),
             None => missing(&crate::i18n::tr("アカウント")),
         },
+        "inocode/accounts/resetCredit/consume" | "inocode/accounts/resetCredit/history" => {
+            match account(params, ctx) {
+                Some(a) => {
+                    let mut p = params.clone();
+                    p["id"] = a["account"].clone();
+                    let name = method.strip_prefix("inocode/").unwrap_or(method);
+                    Send(static_name(name), p, Conv::Raw)
+                }
+                None => missing(&crate::i18n::tr("アカウント")),
+            }
+        }
         "inocode/accounts/policy/read" => {
             let provider = text(params, "provider")
                 .map(|p| server_provider(&p))
@@ -1266,15 +1277,17 @@ fn accounts(list: &Value, pool: &Value, ctx: &mut Ctx) -> Value {
         .into_iter()
         .flatten()
         .map(|a| {
-            let id = s(a, "id").to_string();
+            let name = s(a, "id").to_string();
             let kind = s(a, "kind");
             let server = a
                 .get("provider")
                 .and_then(Value::as_str)
                 .unwrap_or(kind)
                 .to_string();
-            ctx.accounts.insert(id.clone(), server.clone());
-            let pooled = usage.get(&(server.clone(), id.clone()));
+            let id = format!("{server}/{name}");
+            ctx.accounts
+                .insert(id.clone(), (server.clone(), name.clone()));
+            let pooled = usage.get(&(server.clone(), name.clone()));
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_millis() as i64)
@@ -1314,6 +1327,7 @@ fn accounts(list: &Value, pool: &Value, ctx: &mut Ctx) -> Value {
             };
             let mut view = json!({
                 "id": id,
+                "account": name,
                 "alias": a.get("alias").cloned().unwrap_or(Value::Null),
                 "email": a.get("email").cloned().unwrap_or(Value::Null),
                 "provider": gui_provider(&server),
@@ -1550,7 +1564,7 @@ mod tests {
         assert_eq!(shaped["accounts"][1]["state"], "disabled");
         let (name, p, _) = sent(translate(
             "inocode/accounts/rename",
-            &json!({"id": "a1", "alias": "家"}),
+            &json!({"id": "claude-oauth/a1", "alias": "家"}),
             &ctx,
         ));
         assert_eq!(name, "accounts/rename");
@@ -1560,10 +1574,42 @@ mod tests {
         );
         let (_, p, _) = sent(translate(
             "inocode/accounts/setEnabled",
-            &json!({"id": "d1", "enabled": true}),
+            &json!({"id": "deepai/d1", "enabled": true}),
             &ctx,
         ));
         assert_eq!(p["paused"], false);
+    }
+
+    #[test]
+    fn accounts_of_the_same_name_keep_their_own_provider() {
+        let kinds = ["claude-oauth", "deepai", "gpt-oauth", "muse-code"];
+        let list: Vec<Value> = kinds
+            .iter()
+            .map(|kind| json!({"id": "default", "provider": null, "kind": kind}))
+            .collect();
+        let mut ctx = Ctx::default();
+        let shaped = convert(
+            Conv::Accounts,
+            vec![json!({ "accounts": list }), json!({})],
+            &mut ctx,
+        )
+        .unwrap();
+        for (kind, shown) in kinds.iter().zip(shaped["accounts"].as_array().unwrap()) {
+            let id = json!({ "id": shown["id"] });
+            let (name, p, _) = sent(translate("inocode/accounts/reauth", &id, &ctx));
+            assert_eq!(name, "accounts/login/start");
+            assert_eq!(p["provider"], *kind);
+            let (name, p, _) = sent(translate("inocode/accounts/remove", &id, &ctx));
+            assert_eq!(name, "accounts/remove");
+            assert_eq!(p, json!({"provider": kind, "account": "default"}));
+        }
+        let (name, p, _) = sent(translate(
+            "inocode/accounts/resetCredit/history",
+            &json!({"id": "gpt-oauth/default", "limit": 5}),
+            &ctx,
+        ));
+        assert_eq!(name, "accounts/resetCredit/history");
+        assert_eq!(p, json!({"id": "default", "limit": 5}));
     }
 
     #[test]

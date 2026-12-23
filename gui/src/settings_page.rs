@@ -422,6 +422,7 @@ pub(crate) fn provider_name(id: &str) -> String {
     .unwrap_or_else(|| match id {
         "claude" => "Claude".to_string(),
         "deepai" => "DeepAI".to_string(),
+        "muse" => "Muse".to_string(),
         "openai" | "" => "OpenAI".to_string(),
         other => other.to_string(),
     })

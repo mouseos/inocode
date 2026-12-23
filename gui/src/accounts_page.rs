@@ -172,6 +172,7 @@ pub(crate) fn reauth(app: &AppWindow, id: &str, kind: &str) {
     let entry = match kind {
         "claudeOauth" => "claude",
         "deepai" => "deepai",
+        "muse-code" => "muse",
         _ => "chatgpt",
     };
     begin(app, entry);
@@ -223,6 +224,7 @@ pub(crate) fn begin(app: &AppWindow, kind: &str) {
         "chatgpt" => Some("openai"),
         "claude" => Some("claude"),
         "deepai" => Some("deepai"),
+        "muse" => Some("muse"),
         k if k.starts_with("key:") => Some(&k[4..]),
         _ => None,
     };
@@ -245,6 +247,11 @@ pub(crate) fn begin(app: &AppWindow, kind: &str) {
         "deepai" => {
             st.set_add_kind("deepai".into());
             st.set_add_title(crate::i18n::tr("DeepAI でログイン").into());
+            st.set_add_step(2);
+        }
+        "muse" => {
+            st.set_add_kind("muse".into());
+            st.set_add_title(crate::i18n::tr("Muse でログイン").into());
             st.set_add_step(2);
         }
         // inocode-server has no OpenAI API of its own: it is one more OpenAI-compatible endpoint.
@@ -1068,6 +1075,7 @@ fn card(a: &Value, now: i64, cyber: &str) -> AcctCard {
         kind_label: match kind {
             "apiKey" => crate::i18n::tr("API キー"),
             "claudeOauth" => crate::i18n::tr("サブスクリプション"),
+            "deepai" | "muse-code" => crate::settings_page::provider_name(provider),
             _ => "ChatGPT".to_string(),
         }
         .into(),
@@ -1216,6 +1224,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         let provider = match kind.as_str() {
             "claude" => "claude",
             "deepai" => "deepai",
+            "muse" => "muse",
             _ => "openai",
         };
         let alias = st.get_add_alias().trim().to_string();
@@ -2039,6 +2048,8 @@ pub(crate) fn on_notify(app: &AppWindow, method: &str, params: &Value) {
                 render(app);
             }
         }
+        // The person cancelled it: the form is already back, or shows the next sign-in.
+        "inocode/accounts/loginCompleted" if params["cancelled"] == true => {}
         "inocode/accounts/loginCompleted" => {
             let st = app.global::<AccountsState>();
             DATA.with(|d| d.borrow_mut().login_id = None);

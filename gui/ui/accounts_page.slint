@@ -312,14 +312,14 @@ component AddDialog inherits Rectangle {
                     fa := TouchArea { mouse-cursor: pointer; clicked => { AccountsState.add-step = 3; AccountsState.add-title = @tr("OpenAI 互換のプロバイダーを追加"); AccountsState.login-note = ""; } }
                 }
             }
-            if AccountsState.add-step == 2 && (AccountsState.add-kind == "chatgpt" || AccountsState.add-kind == "claude" || AccountsState.add-kind == "deepai"): VerticalLayout {
+            if AccountsState.add-step == 2 && (AccountsState.add-kind == "chatgpt" || AccountsState.add-kind == "claude" || AccountsState.add-kind == "deepai" || AccountsState.add-kind == "muse"): VerticalLayout {
                 spacing: 8px;
                 Field { placeholder: @tr("別名(任意)"); text <=> AccountsState.add-alias; }
                 if !AccountsState.waiting: HorizontalLayout {
                     spacing: 8px;
                     alignment: start;
                     Chip {
-                        label: AccountsState.add-kind == "chatgpt" ? @tr("ChatGPT でログイン") : AccountsState.add-kind == "deepai" ? @tr("DeepAI でログイン") : @tr("Claude でログイン");
+                        label: AccountsState.add-kind == "chatgpt" ? @tr("ChatGPT でログイン") : AccountsState.add-kind == "deepai" ? @tr("DeepAI でログイン") : AccountsState.add-kind == "muse" ? @tr("Muse でログイン") : @tr("Claude でログイン");
                         active: true;
                         clicked => { AccountsState.start-login("browser"); }
                     }
