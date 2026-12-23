@@ -912,6 +912,7 @@ async fn dispatch(
         | "import/plugins/list"
         | "import/plugins"
         | "thread/plan"
+        | "thread/context"
         | "thread/promises"
         | "stats/summary"
         | "stats/hourly"
@@ -2250,6 +2251,7 @@ async fn screen_request(method: &str, params: &Value, core: &Core) -> Result<Val
         "import/plugins/list" => core.import_plugins_list().await,
         "import/plugins" => core.import_plugins(params).await,
         "thread/plan" => core.thread_plan(thread()?).await,
+        "thread/context" => core.thread_context(thread()?).await,
         // The screens of stats and the team (docs/evidence/stats.md).
         "stats/summary" => core.stats_summary(params).await,
         "stats/hourly" => core.stats_hourly(params).await,

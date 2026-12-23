@@ -3231,6 +3231,23 @@ impl Core {
         turn::aside(&llm, store, thread, question, deltas, cancel).await
     }
 
+    /// `thread/context {thread_id}`: what the thread's next request would
+    /// hold, by kind (docs/evidence/context-breakdown.md).
+    pub async fn thread_context(&self, thread: SessionId) -> Result<Value, ErrorInfo> {
+        let store = self.store()?;
+        if !store.session_exists(thread).await? {
+            return Err(unknown_thread());
+        }
+        let settings = self.settings().await?;
+        let choice = Choice::of(&self.thread_choice(thread).await?, &settings.default);
+        let llm = self.client(&settings, &choice)?;
+        let project = store.session_project(thread).await?.map(|(_, key)| key);
+        let company = self
+            .company(&settings, project.as_deref(), &choice, llm.model())
+            .await?;
+        turn::context(&llm, store, thread, company, self.tuning().await?).await
+    }
+
     /// The job log folder, once `thread` is known to exist and to have job
     /// `id` when one is named (docs/evidence/background-jobs.md).
     async fn job_place(

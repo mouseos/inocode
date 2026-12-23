@@ -635,6 +635,25 @@ pub(crate) async fn specs(
         .collect()
 }
 
+/// The tools [`specs`] offers, and those it leaves to the search.
+pub(crate) async fn offered_and_deferred(
+    store: &Store,
+    project: Option<&Path>,
+    messages: &[crate::conversation::Message],
+) -> (Vec<ToolSpec>, Vec<ToolSpec>) {
+    let offered = specs(store, project, messages).await;
+    let trusted = folder_trusted(store, project);
+    let tools = loaded_in(store, project).await;
+    let deferred = tools
+        .specs
+        .iter()
+        .filter(|spec| !tools.withheld(&spec.name, trusted))
+        .filter(|spec| !offered.iter().any(|offered| offered.name == spec.name))
+        .cloned()
+        .collect();
+    (offered, deferred)
+}
+
 /// Whether the person trusts the thread's folder `project`.
 fn folder_trusted(store: &Store, project: Option<&Path>) -> bool {
     let file = store

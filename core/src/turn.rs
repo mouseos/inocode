@@ -1385,12 +1385,7 @@ impl Thread<'_> {
         if !due {
             return Ok(Some(state));
         }
-        let settings = crate::settings::read(&self.thinking_translation.settings).await;
-        let auto = settings
-            .ok()
-            .and_then(|settings| crate::settings::Settings::from_value(&settings).ok())
-            .is_none_or(|settings| settings.compaction.auto != Some(false));
-        if !auto || self.compaction_breaker_tripped().await {
+        if !self.compacts_itself().await {
             return Ok(Some(state));
         }
         self.hook(
@@ -1419,6 +1414,17 @@ impl Thread<'_> {
         )
         .await;
         compacted.map(|_| None)
+    }
+
+    /// Whether a turn of the thread compacts by itself: the settings leave
+    /// it on, and it has not failed too often in a row.
+    async fn compacts_itself(&self) -> bool {
+        let settings = crate::settings::read(&self.thinking_translation.settings).await;
+        let auto = settings
+            .ok()
+            .and_then(|settings| crate::settings::Settings::from_value(&settings).ok())
+            .is_none_or(|settings| settings.compaction.auto != Some(false));
+        auto && !self.compaction_breaker_tripped().await
     }
 
     /// The compaction [`Self::compact_if_due`] found due: the stored
@@ -1502,18 +1508,7 @@ impl Thread<'_> {
         let promises = crate::promise::render(self.store, self.session, latest).await?;
         let jobs = shell::render_jobs(&self.store.files_folder().join("logs"), self.session);
         let language = self.language.as_deref().map(crate::language::instruction);
-        let data = crate::plugins::data_folder(self.store);
-        let own = crate::plugins::own_skills(&crate::plugins::Folders::of(
-            "skills",
-            &data,
-            crate::plugins::home().as_deref(),
-            self.folder.as_deref(),
-        ));
-        let skills = crate::plugins::render_skills(
-            &crate::plugins::folder(self.store),
-            &own,
-            &crate::plugins::skills_off(&data),
-        );
+        let skills = self.skills();
         let mcp = crate::mcp::render_problems(self.store, self.folder.as_deref()).await;
         let goal = self
             .goal
@@ -1545,6 +1540,22 @@ impl Thread<'_> {
             "<{STATE_TAG}>\n{}\n</{STATE_TAG}>",
             parts.join("\n")
         )))
+    }
+
+    /// The skills on offer, as the state lists them.
+    fn skills(&self) -> Option<String> {
+        let data = crate::plugins::data_folder(self.store);
+        let own = crate::plugins::own_skills(&crate::plugins::Folders::of(
+            "skills",
+            &data,
+            crate::plugins::home().as_deref(),
+            self.folder.as_deref(),
+        ));
+        crate::plugins::render_skills(
+            &crate::plugins::folder(self.store),
+            &own,
+            &crate::plugins::skills_off(&data),
+        )
     }
 
     /// Whether this turn's commands run confined.
@@ -3669,6 +3680,96 @@ pub(crate) async fn compact_now(
         )
     });
     Ok((thread.seqs.last().copied(), warning))
+}
+
+/// What the thread's next request would hold, by kind, in tokens estimated
+/// from its bytes at the rate the model measured on the thread
+/// (docs/evidence/context-breakdown.md).
+pub(crate) async fn context(
+    llm: &Llm,
+    store: &Store,
+    session: SessionId,
+    company: Option<std::sync::Arc<crate::company::Company>>,
+    tuning: crate::flags::Tuning,
+) -> Result<serde_json::Value, ErrorInfo> {
+    let (events, _) = mpsc::channel(1);
+    let (_keep, cancel) = watch::channel(false);
+    let mut thread = open(store, session, "", Approvals::default(), cancel, events).await?;
+    thread.company = company.filter(|company| !company.members.is_empty());
+    thread.tuning = tuning;
+    if !tuning.knowledge {
+        thread.lessons = None;
+    }
+    thread.plan = crate::plan_mode::on(store, session).await?;
+    let window = llm.context_window().await;
+    if let Some(window) = window {
+        thread.shorten_people(window);
+    }
+    let folder = thread.folder.as_deref();
+    let history = &thread.conversation.messages;
+    let mut tools = turn_tools(&thread);
+    if thread.plan {
+        tools.push(crate::plan_mode::spec());
+    }
+    let (mcp, deferred) = crate::mcp::offered_and_deferred(store, folder, history).await;
+
+    let sent = |end: usize| compaction::request_bytes(None, &thread.sent_to(llm, 0..end), &[]);
+    let state = thread.state().await?.map_or(0, |state| state.len()) as u64;
+    let system = thread.conversation.system.as_ref().map_or(0, String::len) as u64;
+    let of_tools = |tools: &[ToolSpec]| compaction::request_bytes(None, &[], tools);
+    let measured = match (llm.bytes_per_token(session.0), history.split_last()) {
+        (Some(rate), _) => Some(rate),
+        // Not measured since the server started: the last answer's request
+        // is made again from what came before it.
+        (None, Some((last, before))) if matches!(last.body, Body::Assistant { .. }) => store
+            .last_turn_input(session, llm.model())
+            .await?
+            .filter(|&input| input > 0)
+            .map(|input| {
+                let bytes = system + state + of_tools(&tools) + of_tools(&mcp) + sent(before.len());
+                bytes as f64 / input as f64
+            }),
+        _ => None,
+    };
+    let rate = measured.unwrap_or(compaction::FALLBACK_BYTES_PER_TOKEN);
+    let tokens = |bytes: u64| compaction::tokens(bytes, rate);
+    let rules = thread.rules.as_ref().map_or(0, String::len) as u64;
+    let skills = thread.skills().map_or(0, |skills| skills.len()) as u64;
+    let sizes = [
+        ("system_prompt", system.saturating_sub(rules)),
+        ("tools", of_tools(&tools)),
+        ("mcp_tools", of_tools(&mcp)),
+        ("memory", rules),
+        ("skills", skills),
+        ("messages", sent(history.len())),
+        ("state", state.saturating_sub(skills)),
+    ]
+    .map(|(kind, bytes)| (kind, tokens(bytes)));
+    let used: u64 = sizes.iter().map(|(_, tokens)| tokens).sum();
+    let percent = |tokens: u64| window.map(|window| tokens as f64 * 100.0 / window.max(1) as f64);
+    let free = window.map(|window| window.saturating_sub(used));
+    let compact_at = match window {
+        Some(window) if thread.compacts_itself().await => Some(compaction::threshold(window)),
+        _ => None,
+    };
+    let parts: Vec<serde_json::Value> = sizes
+        .iter()
+        .map(|&(kind, tokens)| {
+            serde_json::json!({"kind": kind, "tokens": tokens, "percent": percent(tokens)})
+        })
+        .collect();
+    Ok(serde_json::json!({
+        "model": llm.model(),
+        "window": window,
+        "used": used,
+        "percent": percent(used),
+        "free": free,
+        "compact_at": compact_at,
+        "parts": parts,
+        "deferred": {"count": deferred.len(), "tokens": tokens(of_tools(&deferred))},
+        "estimated": true,
+        "rate": if measured.is_some() { "measured" } else { "assumed" },
+    }))
 }
 
 async fn open<'a>(

@@ -157,7 +157,12 @@ pub(crate) fn shorten_people(
 
 /// Whether a request that used `input` tokens calls for compaction.
 pub(crate) fn due(input: u64, window: u64) -> bool {
-    input as f64 >= COMPACT_AT * window as f64
+    input >= threshold(window)
+}
+
+/// The input tokens from which a request in `window` calls for compaction.
+pub(crate) fn threshold(window: u64) -> u64 {
+    (COMPACT_AT * window as f64).ceil() as u64
 }
 
 /// Where the kept tail starts: the earliest message such that the messages

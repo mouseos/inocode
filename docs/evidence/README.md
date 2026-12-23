@@ -98,6 +98,7 @@
 | [thread-rewind.md](thread-rewind.md) | 巻き戻し：人のメッセージから後ろを消し、その文を返す（`thread/rewind`） | UNSUPPORTED_APPROVED | `core/src/lib.rs`（`rewind_thread`）、`core/src/store_threads.rs`（`rewind_session`） |
 | [file-snapshots.md](file-snapshots.md) | ターンの前にプロジェクトのフォルダの写しをとり、巻き戻しでファイルも戻す（`thread/rewind` の `restore`） | UNSUPPORTED_APPROVED | `core/src/snapshot.rs`、`core/src/lib.rs`（`take_snapshot`・`restore_files`）、`core/src/store.rs`（`snapshots`） |
 | [turn-diff.md](turn-diff.md) | ターンの前の写しと今のファイルの差分を、作業中に送り直し（`diff` イベント）、後から聞ける（`thread/diff`） | UNSUPPORTED_APPROVED | `core/src/snapshot.rs`（`diff`・`diff_trees`）、`core/src/lib.rs`（`send_diffs`・`thread_diff`） |
+| [context-breakdown.md](context-breakdown.md) | 次に送る要求が使うコンテキストの、種類ごとの内訳（`thread/context`） | UNSUPPORTED_APPROVED | `core/src/turn.rs`（`context`）、`core/src/mcp/mod.rs`（`offered_and_deferred`） |
 | [usage-events.md](usage-events.md) | モデルを呼ぶたびに、その要求の使用量・速さ・ターンの合計・文脈の使用量を送る（`usage` イベント） | UNSUPPORTED_APPROVED | `core/src/turn.rs`（`UsageReport`・`report_usage`） |
 | [background-jobs.md](background-jobs.md) | スレッドのコマンド（裏で動くシェル）を、画面から一覧し、出力を見続け、文字とキーを送り、止める（`thread/jobs/*`、`jobs` イベント） | UNSUPPORTED_APPROVED | `core/src/shell.rs`（`list`・`watch_job`・`stop_job`）、`server/src/lib.rs`（`job_request`・`relay_job`） |
 | [person-shell.md](person-shell.md) | 人のコマンドを走らせ、その出力を人のメッセージにしてモデルが返事する（`turn/start` の `shell`、`shell_started` イベント） | UNSUPPORTED_APPROVED | `core/src/shell.rs`（`PersonJob`）、`core/src/turn.rs`（`run_for_person`） |

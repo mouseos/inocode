@@ -443,3 +443,107 @@ async fn with_automatic_compaction_off_a_turn_does_not_compact() {
     })
     .await;
 }
+
+#[tokio::test]
+async fn the_context_is_told_by_kind_and_follows_the_measured_input() {
+    with_timeout(async {
+        for auto in [true, false] {
+            let mock = start_mock(|request: &MockRequest| {
+                if request.method == "GET" {
+                    return models();
+                }
+                MockReply::stream(vec![
+                    sse_delta("done"),
+                    finish("stop"),
+                    usage_chunk(5_000),
+                    sse_done(),
+                ])
+            })
+            .await;
+            let database = database();
+            std::fs::write(
+                database.with_file_name("settings.json"),
+                json!({"compaction": {"auto": auto}}).to_string(),
+            )
+            .expect("settings");
+            let project = database.with_file_name("project");
+            std::fs::create_dir_all(&project).expect("project");
+            std::fs::write(project.join("AGENTS.md"), "Keep it simple. ".repeat(100))
+                .expect("rules");
+            let (addr, _stop, _handle) = start_server(core_at(&mock, database.clone()).await).await;
+            let mut client = connect(addr).await;
+            let response = call(
+                &mut client,
+                1,
+                json!({"id": 1, "method": "thread/start", "params": {"project": project}}),
+            )
+            .await;
+            let thread = response["result"]["thread_id"].as_i64().expect("thread");
+            name_thread(&mut client, thread).await;
+            let ask = json!({"id": 2, "method": "thread/context", "params": {"thread_id": thread}});
+            let before = call(&mut client, 2, ask.clone()).await["result"].clone();
+            assert_eq!(before["rate"], "assumed", "{before}");
+
+            client
+                .1
+                .write_json(
+                    3,
+                    &json!({"id": 3, "method": "turn/start",
+                            "params": {"thread_id": thread, "prompt": "do the work"}}),
+                )
+                .await
+                .expect("send");
+            while next_message(&mut client, 3).await["event"] != "completed" {}
+
+            let context = call(&mut client, 4, {
+                let mut ask = ask;
+                ask["id"] = json!(4);
+                ask
+            })
+            .await["result"]
+                .clone();
+            assert_eq!(context["rate"], "measured", "{context}");
+            assert_eq!(context["estimated"], true);
+            assert_eq!(context["window"], 10_000);
+            assert_eq!(
+                context["compact_at"],
+                if auto { json!(8_000) } else { Value::Null }
+            );
+            let parts = context["parts"].as_array().expect("parts");
+            let tokens = |kind: &str| {
+                parts
+                    .iter()
+                    .find(|part| part["kind"] == kind)
+                    .and_then(|part| part["tokens"].as_u64())
+                    .unwrap_or_else(|| panic!("{kind}: {context}"))
+            };
+            let used = context["used"].as_u64().expect("used");
+            assert!(used.abs_diff(5_000) < 250, "{context}");
+            assert_eq!(
+                parts
+                    .iter()
+                    .map(|part| part["tokens"].as_u64().unwrap())
+                    .sum::<u64>(),
+                used
+            );
+            assert_eq!(context["free"], 10_000 - used);
+            for kind in ["system_prompt", "tools", "memory", "messages", "state"] {
+                assert!(tokens(kind) > 0, "{kind}: {context}");
+            }
+            assert_eq!(tokens("mcp_tools"), 0);
+            assert_eq!(context["deferred"]["count"], 0);
+
+            // A server started later has measured nothing itself.
+            let (addr, _stop, _handle) = start_server(core_at(&mock, database).await).await;
+            let mut client = connect(addr).await;
+            let ask = json!({"id": 1, "method": "thread/context", "params": {"thread_id": thread}});
+            let later = call(&mut client, 1, ask).await["result"].clone();
+            assert_eq!(later["rate"], "measured", "{later}");
+            assert!(
+                later["used"].as_u64().expect("used").abs_diff(used) < 50,
+                "{later}"
+            );
+        }
+    })
+    .await;
+}

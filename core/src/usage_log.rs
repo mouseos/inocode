@@ -63,6 +63,32 @@ impl Store {
         self.insert_requests(Some(session), records).await
     }
 
+    /// The input the latest logged turn request of `session` measured, when
+    /// `model` answered it.
+    pub(crate) async fn last_turn_input(
+        &self,
+        session: SessionId,
+        model: &str,
+    ) -> Result<Option<u64>, ErrorInfo> {
+        let model = model.to_string();
+        self.read(Duration::from_secs(5), move |db| {
+            let latest: Option<(String, Option<i64>)> = db
+                .query_row(
+                    "SELECT model, input FROM requests
+                         WHERE session_id = ?1 AND purpose = 'turn' ORDER BY id DESC LIMIT 1",
+                    [session.0],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .optional()
+                .map_err(store_error)?;
+            Ok(latest
+                .filter(|(answered, _)| *answered == model)
+                .and_then(|(_, input)| input)
+                .and_then(|input| u64::try_from(input).ok()))
+        })
+        .await
+    }
+
     /// Logs requests made outside a thread, such as `chat`.
     pub(crate) async fn log_unthreaded(&self, records: &[RequestRecord]) -> Result<(), ErrorInfo> {
         self.insert_requests(None, records).await

@@ -1300,6 +1300,84 @@ async fn core_with_mcp(mock: &MockApi) -> Option<Arc<Core>> {
     Some(Arc::new(Core::with_llm(llm).with_store(store)))
 }
 
+/// An MCP server with 120 tools, more than are given to the model up front.
+const MANY_TOOLS_SERVER: &str = r#"
+import json, sys
+for line in sys.stdin:
+    message = json.loads(line)
+    if "id" not in message:
+        continue
+    if message["method"] == "initialize":
+        result = {"protocolVersion": message["params"]["protocolVersion"],
+                  "capabilities": {"tools": {}},
+                  "serverInfo": {"name": "many", "version": "1"}}
+    elif message["method"] == "tools/list":
+        result = {"tools": [{"name": "tool_%d" % n, "description": "Does thing %d" % n,
+                             "inputSchema": {"type": "object", "properties": {}}}
+                            for n in range(120)]}
+    else:
+        result = {}
+    print(json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": result}), flush=True)
+"#;
+
+#[tokio::test]
+async fn the_context_tells_the_mcp_tools_sent_from_those_left_to_the_search() {
+    with_timeout(async {
+        let mock = scripted(Vec::new()).await;
+        let Some(python) = python() else {
+            eprintln!("skipped: no Python to run the MCP server");
+            return;
+        };
+        let folder = database().with_extension("many");
+        std::fs::create_dir_all(&folder).expect("folder");
+        let script = folder.join("many.py");
+        std::fs::write(&script, MANY_TOOLS_SERVER).expect("script");
+        let config = json!({"mcpServers": {"many": {"command": python, "args": [script]}}});
+        std::fs::write(folder.join("mcp.json"), config.to_string()).expect("config");
+        let llm = Llm::new(LlmConfig {
+            provider: ProviderKind::OpenAi,
+            auth: inocode_core::oauth::AuthKind::ApiKey,
+            base_url: mock.base_url.clone(),
+            model: "test-model".to_string(),
+            api_key: "test-key".to_string(),
+            auth_store_path: None,
+            reasoning: Default::default(),
+        })
+        .expect("client");
+        let store = Store::open(folder.join("inocode.db")).await.expect("store");
+        let core = Arc::new(Core::with_llm(llm).with_store(store));
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let thread = thread(&mut client).await;
+        let answer = call(
+            &mut client,
+            2,
+            json!({"id": 2, "method": "thread/context", "params": {"thread_id": thread}}),
+        )
+        .await;
+        let context = &answer["result"];
+        assert_eq!(context["deferred"]["count"], 120, "{answer}");
+        assert!(context["deferred"]["tokens"].as_u64() > Some(0));
+        let mcp = context["parts"]
+            .as_array()
+            .expect("parts")
+            .iter()
+            .find(|part| part["kind"] == "mcp_tools")
+            .expect("mcp_tools");
+        assert!(mcp["tokens"].as_u64() > Some(0), "{answer}");
+        assert!(mcp["tokens"].as_u64() < context["deferred"]["tokens"].as_u64());
+
+        let unknown = call(
+            &mut client,
+            3,
+            json!({"id": 3, "method": "thread/context", "params": {"thread_id": 9999}}),
+        )
+        .await;
+        assert!(unknown["error"]["code"].is_string(), "{unknown}");
+    })
+    .await;
+}
+
 #[tokio::test]
 async fn a_question_of_an_mcp_server_waits_for_the_persons_answer() {
     with_timeout(async {
