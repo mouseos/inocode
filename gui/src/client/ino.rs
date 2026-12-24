@@ -535,7 +535,8 @@ enum Pending {
     StopJobs(String, i64),
     /// thread/start; the prompt waiting for it, if any.
     ThreadStart(Option<(String, Vec<Value>)>),
-    ThreadRead(i64),
+    /// thread/read of the opened thread; true when it is an empty one opened as a new chat.
+    ThreadRead(i64, bool),
     /// thread/list to find an empty thread of the project to open instead of starting one.
     FindEmpty(String),
     /// thread/settings of the opened thread; true when it has no messages yet, so the model chosen
@@ -745,7 +746,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
         self.request(
             "thread/read",
             json!({ "thread_id": thread }),
-            Pending::ThreadRead(thread),
+            Pending::ThreadRead(thread, empty),
         )?;
         self.request(
             "thread/settings",
@@ -1332,15 +1333,20 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     }
                 }
             }
-            Pending::ThreadRead(thread) => match result {
+            Pending::ThreadRead(thread, empty) => match result {
                 Ok(r) => {
-                    let title = self
-                        .ctx
-                        .titles
-                        .get(&thread)
-                        .cloned()
-                        .filter(|t| !t.is_empty())
-                        .unwrap_or_else(|| crate::i18n::tr("(無題)"));
+                    // The screens take a thread without a title for a new one, which gets the
+                    // model chosen last.
+                    let title = if empty {
+                        String::new()
+                    } else {
+                        self.ctx
+                            .titles
+                            .get(&thread)
+                            .cloned()
+                            .filter(|t| !t.is_empty())
+                            .unwrap_or_else(|| crate::i18n::tr("(無題)"))
+                    };
                     self.emit(Event::ThreadActive {
                         id: thread.to_string(),
                         title,
@@ -1853,7 +1859,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 self.request(
                     "thread/read",
                     json!({ "thread_id": thread }),
-                    Pending::ThreadRead(thread),
+                    Pending::ThreadRead(thread, false),
                 )?;
             }
             "thread_renamed" => {
@@ -2323,6 +2329,7 @@ fn refused_note(refused: &Value) -> Option<(String, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::RefCell;
 
     #[test]
     fn a_refused_turn_tells_who_answered_and_whether_the_thread_moved() {
@@ -2432,6 +2439,61 @@ mod tests {
         assert_eq!(parsed[0].id, "glm");
         assert_eq!(parsed[0].efforts, ["low", "high"]);
         assert!(parsed[0].is_default);
+    }
+
+    #[test]
+    fn a_reused_empty_thread_is_told_as_new_and_an_opened_one_is_not() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let titles = RefCell::new(Vec::new());
+        let on_event = |e: Event| {
+            if let Event::ThreadActive { title, .. } = e {
+                titles.borrow_mut().push(title);
+            }
+        };
+        let (mut active, mut cwd, mut settings) = (None, None, Settings::default());
+        let mut session = Session {
+            frames: Frames::connect(listener.local_addr().unwrap().port()).unwrap(),
+            on_event: &on_event,
+            next_id: 0,
+            pending: HashMap::new(),
+            active: &mut active,
+            cwd: &mut cwd,
+            settings: &mut settings,
+            ctx: Ctx::default(),
+            told: None,
+            moved: None,
+            sub: None,
+            status_sub: None,
+            live: false,
+            own: None,
+            assistant_open: false,
+            pending_answer: None,
+            thinking: None,
+            think_count: 0,
+            calls: HashMap::new(),
+            gathers: HashMap::new(),
+            forms: HashMap::new(),
+            asked: HashMap::new(),
+            logins: Vec::new(),
+        };
+        let answer_read = |session: &mut Session<_>| {
+            let read = session
+                .pending
+                .iter()
+                .find(|(_, p)| matches!(p, Pending::ThreadRead(..)))
+                .map(|(id, _)| *id)
+                .unwrap();
+            let kind = session.pending.remove(&read).unwrap();
+            session.response(kind, Ok(json!({"messages": []}))).unwrap();
+        };
+        let list = json!({"threads": [{"thread_id": 3, "project": "D:\\w", "messages": 0}]});
+        session
+            .response(Pending::FindEmpty("D:\\w".into()), Ok(list))
+            .unwrap();
+        answer_read(&mut session);
+        session.open(3).unwrap();
+        answer_read(&mut session);
+        assert_eq!(*titles.borrow(), ["", "(無題)"]);
     }
 
     #[test]
