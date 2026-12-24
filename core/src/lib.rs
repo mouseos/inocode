@@ -16,6 +16,7 @@ mod camera_mode;
 pub mod catalog;
 pub mod claude_cli;
 mod colleague;
+pub mod combo;
 pub mod commands;
 mod compaction;
 pub mod company;
@@ -309,6 +310,11 @@ pub enum ResponseBody {
 pub struct ErrorInfo {
     pub code: &'static str,
     pub message: String,
+    /// Set when the failure is the provider's own, so that another one may
+    /// answer the same request: how long this one is passed over
+    /// (docs/evidence/model-combos.md).
+    #[serde(skip)]
+    pub(crate) elsewhere_ms: Option<u64>,
 }
 
 impl ErrorInfo {
@@ -316,6 +322,14 @@ impl ErrorInfo {
         Self {
             code,
             message: message.into(),
+            elsewhere_ms: None,
+        }
+    }
+
+    pub(crate) fn elsewhere(self, rest_ms: Option<u64>) -> Self {
+        Self {
+            elsewhere_ms: rest_ms,
+            ..self
         }
     }
 }
@@ -923,6 +937,9 @@ struct ThreadChoice {
     /// (docs/evidence/refusal-fallback.md).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     refused: Option<Vec<settings::Role>>,
+    /// The target the thread is on when its model is a combo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    combo_target: Option<combo::Placed>,
 }
 
 /// A provider, model and reasoning to make a client for.
@@ -934,6 +951,7 @@ struct Choice {
     summary: Option<String>,
     fast: bool,
     daybreak: bool,
+    combo_target: Option<combo::Placed>,
 }
 
 impl Choice {
@@ -952,6 +970,7 @@ impl Choice {
             summary: thread.summary.clone().or_else(|| default.summary.clone()),
             fast: thread.fast,
             daybreak: thread.daybreak,
+            combo_target: thread.combo_target.clone(),
         }
     }
 
@@ -1000,6 +1019,8 @@ pub struct Core {
     logins: accounts::Logins,
     /// Which account of a sign-in provider each request uses.
     pool: Arc<pool::Pool>,
+    /// The providers' models passed over by the combos for now.
+    rests: Arc<combo::Rests>,
     /// What happens in every thread, for the subscriptions.
     activity: tokio::sync::broadcast::Sender<(SessionId, Activity)>,
     /// Held while a queue changes or its first message is sent, so no
@@ -1044,6 +1065,7 @@ impl Core {
             started: Started::default(),
             logins: accounts::Logins::new(accounts::LoginEndpoints::default()),
             pool: Arc::new(pool::Pool::new(None)),
+            rests: Arc::default(),
             activity: tokio::sync::broadcast::channel(ACTIVITY_KEPT).0,
             queue_lock: tokio::sync::Mutex::new(()),
             debates: Arc::default(),
@@ -1116,6 +1138,9 @@ impl Core {
         settings: &settings::Settings,
         choice: &Choice,
     ) -> Result<Arc<Llm>, ErrorInfo> {
+        if choice.provider.as_deref() == Some(combo::PROVIDER) {
+            return self.client(settings, &self.placed(settings, choice)?);
+        }
         let id = match (&self.provider, &choice.provider) {
             (_, Some(id)) => id,
             (Provider::Fixed(llm), None) => {
@@ -1153,6 +1178,12 @@ impl Core {
                     ),
                 )
             })?;
+        if settings.model_disabled(id, &model) {
+            return Err(ErrorInfo::new(
+                "model_disabled",
+                format!("the model {model} of the provider {id} is turned off; choose another"),
+            ));
+        }
         let effort = choice
             .effort
             .clone()
@@ -1227,6 +1258,7 @@ impl Core {
                 .with_codex_client_version(provider.client_version.clone())
                 .with_stream_idle(idle)?
                 .with_route(route)
+                .with_rests(Arc::clone(&self.rests), id)
                 .with_token_url(self.logins.token_url(provider.kind))
                 .with_modes(llm::Modes {
                     fast: choice.fast,
@@ -1306,7 +1338,7 @@ impl Core {
 
     /// The client of a helper role; `None` where the conversation's own
     /// model `main` does the work.
-    fn role_client(
+    async fn role_client(
         &self,
         settings: &settings::Settings,
         conversation: &Choice,
@@ -1316,8 +1348,24 @@ impl Core {
         let Some(role) = role else {
             return Ok(None);
         };
-        let client = self.client(settings, &conversation.role(role))?;
+        let Some(client) = self.helper_client(settings, conversation, role).await? else {
+            return Ok(None);
+        };
         Ok((!Arc::ptr_eq(&client, main)).then_some(client))
+    }
+
+    /// The client of `role`; `None` when its model is turned off.
+    async fn helper_client(
+        &self,
+        settings: &settings::Settings,
+        conversation: &Choice,
+        role: &settings::Role,
+    ) -> Result<Option<Arc<Llm>>, ErrorInfo> {
+        let choice = self.settled(settings, &conversation.role(role)).await?;
+        match self.client(settings, &choice) {
+            Err(error) if error.code == "model_disabled" => Ok(None),
+            client => client.map(Some),
+        }
     }
 
     /// The helper models of a turn of the conversation that chose
@@ -1340,35 +1388,31 @@ impl Core {
         // Made whatever the mode, since the person may switch to `auto`
         // while the turn runs.
         let reviewer =
-            self.role_client(&settings, conversation, roles.review.as_ref(), &current)?;
+            self.role_client(&settings, conversation, roles.review.as_ref(), &current)
+                .await?;
         let tuning = self.tuning().await?;
         let colleague = match roles.colleague.as_ref().filter(|_| tuning.advisor) {
-            Some(role) => Some(self.client(&settings, &conversation.role(role))?),
+            Some(role) => self.helper_client(&settings, conversation, role).await?,
             None => None,
         };
         let fallbacks = refused.unwrap_or_else(|| roles.refused_models());
         let mut refused = Vec::new();
         for role in fallbacks {
-            refused.push((
-                role.clone(),
-                self.client(&settings, &conversation.role(role))?,
-            ));
+            if let Some(client) = self.helper_client(&settings, conversation, role).await? {
+                refused.push((role.clone(), client));
+            }
         }
         Ok(turn::Models {
             reviewer,
-            compactor: self.role_client(
-                &settings,
-                conversation,
-                roles.compact.as_ref(),
-                &current,
-            )?,
-            explorer: self.role_client(
-                &settings,
-                conversation,
-                roles.explore.as_ref(),
-                &current,
-            )?,
-            checker: self.role_client(&settings, conversation, roles.check.as_ref(), &current)?,
+            compactor: self
+                .role_client(&settings, conversation, roles.compact.as_ref(), &current)
+                .await?,
+            explorer: self
+                .role_client(&settings, conversation, roles.explore.as_ref(), &current)
+                .await?,
+            checker: self
+                .role_client(&settings, conversation, roles.check.as_ref(), &current)
+                .await?,
             colleague,
             main,
             mode: chosen_mode,
@@ -1376,6 +1420,7 @@ impl Core {
             budget: None,
             tools: None,
             title: None,
+            combo: None,
             refused,
             stay_after: roles
                 .refused
@@ -1592,6 +1637,7 @@ impl Core {
         if self.store()?.is_archived(thread).await? {
             return Err(archived_thread());
         }
+        self.place_thread(thread).await?;
         let model = self.thread_client(thread).await?;
         let waiting = self
             .waiting(thread)
@@ -1961,7 +2007,9 @@ impl Core {
         let settings = self.settings().await?;
         let chosen = self.thread_choice(thread).await?;
         let choice = Choice::of(&chosen, &settings.default);
+        let combo = choice.provider.as_deref() == Some(combo::PROVIDER);
         let model = match self.client(&settings, &choice) {
+            _ if combo => choice.model.clone(),
             Ok(client) => Some(client.model().to_string()),
             Err(_) => choice.model.clone(),
         };
@@ -1977,6 +2025,7 @@ impl Core {
             "daybreak": chosen.daybreak,
             "refused": chosen.refused,
             "refused_default": settings.roles.refused_models(),
+            "combo_target": choice.combo_target.filter(|_| combo),
         }))
     }
 
@@ -2030,16 +2079,20 @@ impl Core {
             match name.as_str() {
                 "provider" => {
                     if let Some(id) = &text {
-                        if settings.provider(id).is_none() {
+                        if id != combo::PROVIDER && settings.provider(id).is_none() {
                             return Err(invalid(format!("unknown provider {id}")));
                         }
                     }
+                    chosen.combo_target = None;
                     if !patch.contains_key("model") {
                         chosen.model = None;
                     }
                     chosen.provider = text;
                 }
-                "model" => chosen.model = text,
+                "model" => {
+                    chosen.combo_target = None;
+                    chosen.model = text;
+                }
                 "effort" => {
                     if let Some(effort) = &text {
                         reasoning::Effort::parse(effort)
@@ -2363,11 +2416,13 @@ impl Core {
                         .iter()
                         .filter_map(|model| {
                             let hidden = entry.hidden_models.contains(&model.id);
-                            if hidden && !include_hidden {
+                            let disabled = entry.disabled_models.contains(&model.id);
+                            if (hidden || disabled) && !include_hidden {
                                 return None;
                             }
                             let mut value = serde_json::to_value(model).ok()?;
                             value["hidden"] = Value::Bool(hidden);
+                            value["disabled"] = Value::Bool(disabled);
                             Some(value)
                         })
                         .collect();
@@ -2398,8 +2453,9 @@ impl Core {
         let hidden = params["hidden"]
             .as_bool()
             .ok_or_else(|| ErrorInfo::new("invalid_params", "\"hidden\" must be true or false"))?;
-        let provider = settings::set_model_hidden(
+        let provider = settings::set_model_listed(
             &self.writable_settings().await?,
+            settings::HIDDEN_MODELS,
             text("provider")?,
             text("model")?,
             hidden,
@@ -3394,13 +3450,21 @@ impl Core {
             Ok(store) => store,
             Err(error) => return failed(error),
         };
-        let (conversation, refused) =
-            match (self.settings().await, self.thread_choice(thread).await) {
-                (Ok(settings), Ok(chosen)) => {
-                    (Choice::of(&chosen, &settings.default), chosen.refused)
-                }
-                (Err(error), _) | (_, Err(error)) => return failed(error),
-            };
+        let (settings, chosen) = match (self.settings().await, self.thread_choice(thread).await) {
+            (Ok(settings), Ok(chosen)) => (settings, chosen),
+            (Err(error), _) | (_, Err(error)) => return failed(error),
+        };
+        let choice = Choice::of(&chosen, &settings.default);
+        let refused = chosen.refused;
+        let main = claim.model.borrow().clone();
+        let combo = match self.combo_run(&settings, &choice, &main).await {
+            Ok(combo) => combo,
+            Err(error) => return failed(error),
+        };
+        let conversation = match self.placed(&settings, &choice) {
+            Ok(conversation) => conversation,
+            Err(error) => return failed(error),
+        };
         let project = match store.session_project(thread).await {
             Ok(project) => project.map(|(_, key)| key),
             Err(error) => return failed(error),
@@ -3418,6 +3482,7 @@ impl Core {
             Ok(models) => models,
             Err(error) => return failed(error),
         };
+        models.combo = combo;
         models.title = match self.settings().await {
             Ok(settings) => Some(title::Titling {
                 listed: conversation
@@ -3612,8 +3677,8 @@ impl Core {
 
     /// Lists the models of the provider `provider`, or of the provider of
     /// `thread`, or of the default one: the settings' list when it has one,
-    /// else what the provider advertises. The models the settings hide are
-    /// left out unless `include_hidden`.
+    /// else what the provider advertises. The models the settings hide or
+    /// turn off are left out unless `include_hidden`.
     pub async fn models(
         &self,
         provider: Option<&str>,
@@ -3631,7 +3696,10 @@ impl Core {
                 (None, None) => settings.default.provider.clone(),
             };
             if let Some(entry) = id.as_deref().and_then(|id| settings.provider(id)) {
-                models.retain(|model| !entry.hidden_models.contains(&model.id));
+                models.retain(|model| {
+                    !entry.hidden_models.contains(&model.id)
+                        && !entry.disabled_models.contains(&model.id)
+                });
             }
         }
         Ok(models)
@@ -3645,7 +3713,7 @@ impl Core {
         let settings = self.settings().await?;
         let choice = match (provider, thread) {
             (Some(id), _) => {
-                if settings.provider(id).is_none() {
+                if id != combo::PROVIDER && settings.provider(id).is_none() {
                     return Err(ErrorInfo::new(
                         "invalid_params",
                         format!("unknown provider {id}"),
@@ -3661,6 +3729,9 @@ impl Core {
             }
             (None, None) => Choice::of(&ThreadChoice::default(), &settings.default),
         };
+        if choice.provider.as_deref() == Some(combo::PROVIDER) {
+            return self.combo_models(&settings).await;
+        }
         let listed = choice
             .provider
             .as_deref()

@@ -434,6 +434,9 @@ msgstr "{} / {} item sudah diterjemahkan (dibuat dengan LLM)"
 msgid "{} / {} 件接続"
 msgstr "{} / {} terhubung"
 
+msgid "{} / {} 有効"
+msgstr "{} / {} aktif"
+
 msgid "{} API キー"
 msgstr "Kunci API {}"
 
@@ -476,6 +479,9 @@ msgstr "{} meminta input"
 msgid "{} が完了しました"
 msgstr "{} selesai"
 
+msgid "{} が応答できないため、{} に切り替えました"
+msgstr "{} tidak dapat menjawab, jadi beralih ke {}"
+
 msgid "{} が拒否したため、{} が回答しました"
 msgstr "{} menolak, jadi {} yang menjawab"
 
@@ -515,6 +521,9 @@ msgstr "Jalankan alat \"{}\" milik {}?"
 msgid "{} のツールが変更されました（{}）。承認するまで使用しません。"
 msgstr "Alat {} berubah ({}). Tidak akan digunakan sampai disetujui."
 
+msgid "{} のモデル"
+msgstr "Model {}"
+
 msgid "{} の最後の設計"
 msgstr "Desain terakhir {}"
 
@@ -550,6 +559,9 @@ msgstr "{} token"
 
 msgid "{} ファイル  +{} −{}"
 msgstr "{} file  +{} −{}"
+
+msgid "{} モデル"
+msgstr "{} model"
 
 msgid "{} 件"
 msgstr "{} item"
@@ -776,6 +788,18 @@ msgstr "Komputer ini"
 msgid "このコンピューター上の任意の場所にあるファイルを読み取り、作成、変更、アップロード、削除する"
 msgstr "Membaca, membuat, mengubah, mengunggah, dan menghapus file di mana pun di komputer ini"
 
+msgid "このコンボには使用できるモデルがありません: {}"
+msgstr "Kombo ini tidak punya model yang bisa dipakai: {}"
+
+msgid "このコンボは存在しません。別のモデルを選択してください"
+msgstr "Kombo ini tidak ada. Pilih model lain"
+
+msgid "このコンボを使用中のチャットは、現在のモデルで続きます。"
+msgstr "Chat yang memakai kombo ini berlanjut dengan modelnya saat ini."
+
+msgid "このコンボを削除"
+msgstr "Hapus kombo ini"
+
 msgid "このサーバーがまだ対応していない機能です（{}）"
 msgstr "Fitur ini belum tersedia di server ini ({})"
 
@@ -850,6 +874,12 @@ msgstr "Pesan ini tidak dapat dibuka"
 
 msgid "このモデルに fast はありません"
 msgstr "Model ini tidak mendukung fast"
+
+msgid "このモデルは無効になっています。別のモデルを選択してください"
+msgstr "Model ini dinonaktifkan. Pilih model lain"
+
+msgid "このモデルは追加済みです"
+msgstr "Model ini sudah ditambahkan"
 
 msgid "このモデルを使う"
 msgstr "Gunakan model ini"
@@ -949,6 +979,9 @@ msgstr "Ya"
 
 msgid "ほかの issue 待ち"
 msgstr "Menunggu issue lain"
+
+msgid "まとめる"
+msgstr "Gabungkan"
 
 msgid "もう一度試す"
 msgstr "Coba lagi"
@@ -1127,6 +1160,9 @@ msgstr "Yang dimatikan"
 msgid "オフにしたコネクターは inocode だけで使いません。公式アプリとアカウントの設定は変わりません。"
 msgstr "Konektor yang dimatikan tidak digunakan oleh inocode saja. Pengaturan aplikasi resmi dan akun Anda tidak berubah."
 
+msgid "オフにしたモデルは、モデルの一覧に表示されず、役割やコンボでも使われません。"
+msgstr "Model yang dinonaktifkan tidak tampil di daftar model dan tidak dipakai oleh peran maupun kombo."
+
 msgid "オン"
 msgstr "Nyala"
 
@@ -1255,6 +1291,15 @@ msgstr "Konteks"
 
 msgid "コンテキストを圧縮しました"
 msgstr "Konteks dipadatkan"
+
+msgid "コンボ"
+msgstr "Kombo"
+
+msgid "コンボの中に別のコンボは追加できません"
+msgstr "Kombo tidak dapat berisi kombo lain"
+
+msgid "コンボを追加"
+msgstr "Tambah kombo"
 
 msgid "コーディング"
 msgstr "Coding"
@@ -1498,6 +1543,12 @@ msgstr "Item daftar periksa"
 
 msgid "チャット"
 msgstr "Obrolan"
+
+msgid "チャットごとに、重みに応じた割合で順番に使います。"
+msgstr "Setiap chat memakai model secara bergiliran sesuai bobotnya."
+
+msgid "チャットごとに、重みに応じた確率で選びます。"
+msgstr "Setiap chat memilih model secara acak dengan peluang sesuai bobotnya."
 
 msgid "チーム"
 msgstr "Tim"
@@ -1901,6 +1952,9 @@ msgstr "Model yang menjawab saat model obrolan ini menolak"
 msgid "モデルが見つかりません"
 msgstr "Model tidak ditemukan"
 
+msgid "モデルの一覧を取得できないため確認できませんでした: {}"
+msgstr "Tidak diperiksa karena daftar model tidak dapat diambil: {}"
+
 msgid "モデルの一覧を読み込めていません"
 msgstr "Daftar model gagal dimuat"
 
@@ -1912,6 +1966,9 @@ msgstr "Eksplorasi model"
 
 msgid "モデルの設定を変更できません: {}"
 msgstr "Tidak dapat mengubah pengaturan model: {}"
+
+msgid "モデルの選び方"
+msgstr "Cara memilih model"
 
 msgid "モデルを再読み込み"
 msgstr "Muat ulang model"
@@ -1933,6 +1990,12 @@ msgstr "Bandingkan model"
 
 msgid "モデルを読み込み中…"
 msgstr "Memuat model…"
+
+msgid "モデルを追加"
+msgstr "Tambah model"
+
+msgid "モデルを追加してください"
+msgstr "Tambahkan model"
 
 msgid "モデルを選ぶ"
 msgstr "Pilih model"
@@ -1960,6 +2023,12 @@ msgstr "Terang"
 
 msgid "ライト、ダーク、またはシステムの設定に合わせます。"
 msgstr "Mengikuti pengaturan terang, gelap, atau sistem."
+
+msgid "ランダム"
+msgstr "Acak"
+
+msgid "リセットが近い順"
+msgstr "Reset terdekat"
 
 msgid "リダイレクトの URL またはコードを貼り付けてください。"
 msgstr "Tempel URL pengalihan atau kode."
@@ -2063,6 +2132,9 @@ msgstr "Jeda"
 msgid "一時停止中"
 msgstr "Dijeda"
 
+msgid "一番上のモデルを使い、応答できないときは次のモデルに切り替えます。"
+msgstr "Memakai model teratas dan beralih ke model berikutnya jika tidak dapat menjawab."
+
 msgid "一致するセッションはありません"
 msgstr "Tidak ada sesi yang cocok"
 
@@ -2074,6 +2146,9 @@ msgstr "Tambah penyedia yang tidak ada dalam daftar"
 
 msgid "一部達成"
 msgstr "Sebagian terpenuhi"
+
+msgid "上から順に"
+msgstr "Berurutan dari atas"
 
 msgid "上から順に使います。"
 msgstr "Digunakan berurutan dari atas."
@@ -2273,6 +2348,9 @@ msgstr "Tidak dapat digunakan"
 msgid "使用中"
 msgstr "Sedang digunakan"
 
+msgid "使用回数が少ない順"
+msgstr "Paling jarang dipakai"
+
 msgid "使用率"
 msgstr "Tingkat penggunaan"
 
@@ -2284,6 +2362,9 @@ msgstr "Karena penggunaan mendekati ambang batas"
 
 msgid "使用量が超える前に次のアカウントへ"
 msgstr "Beralih ke akun berikutnya sebelum penggunaan melampaui batas"
+
+msgid "使用量のリセットが最も近いプロバイダーのモデルを使います。"
+msgstr "Memakai model dari penyedia yang kuotanya direset paling cepat."
 
 msgid "使用量の上限"
 msgstr "Batas penggunaan"
@@ -2302,6 +2383,9 @@ msgstr "Perbarui penggunaan"
 
 msgid "例: https://api.openai.com/v1、http://localhost:10100/v1"
 msgstr "Contoh: https://api.openai.com/v1, http://localhost:10100/v1"
+
+msgid "例: luna-main"
+msgstr "Contoh: luna-main"
 
 msgid "依頼: {}"
 msgstr "Permintaan: {}"
@@ -2549,6 +2633,9 @@ msgstr "Informasi reset penggunaan belum dapat diambil"
 msgid "削除"
 msgstr "Hapus"
 
+msgid "削除する"
+msgstr "Hapus"
+
 msgid "削除する(ログイン情報も消えます)"
 msgstr "Hapus (informasi masuk juga akan dihapus)"
 
@@ -2636,8 +2723,17 @@ msgstr "Akhiri tanpa kesepakatan"
 msgid "合意せず終了: {}"
 msgstr "Akhiri tanpa kesepakatan: {}"
 
+msgid "同じ名前でも、プロバイダーによって性能や動作が異なる場合があります。"
+msgstr "Meski namanya sama, kinerja atau perilaku model bisa berbeda tergantung penyedia."
+
+msgid "同じ名前のコンボがあります"
+msgstr "Sudah ada kombo dengan nama ini"
+
 msgid "同じ名前のプロバイダーがあります"
 msgstr "Penyedia dengan nama ini sudah ada"
+
+msgid "同じ名前のモデル"
+msgstr "Model dengan nama sama"
 
 msgid "同じ失敗"
 msgstr "Kegagalan yang sama"
@@ -2873,6 +2969,9 @@ msgstr "Menunggu"
 msgid "待機中 ({} 件実行中)"
 msgstr "Menunggu ({} sedang berjalan)"
 
+msgid "応答できなかったため休止中"
+msgstr "Dijeda karena tidak dapat menjawab"
+
 msgid "応答の長さの目安(Responses API の text.verbosity)。"
 msgstr "Perkiraan panjang respons (text.verbosity pada Responses API)."
 
@@ -3067,6 +3166,9 @@ msgstr "Obrolan baru"
 
 msgid "新しいチャットで始める"
 msgstr "Mulai dengan obrolan baru"
+
+msgid "新しいチャットのモデルを決める方法です。始めたチャットは、そのモデルが応答できなくなるまで同じモデルを使います。"
+msgstr "Menentukan model untuk chat baru. Chat yang sudah dimulai tetap memakai model yang sama sampai model itu tidak dapat menjawab."
 
 msgid "新しいバージョン {} を利用できます。"
 msgstr "Versi baru {} tersedia."
@@ -3437,6 +3539,9 @@ msgstr "Memeriksa apakah sasaran tercapai."
 msgid "直近3日"
 msgstr "3 hari terakhir"
 
+msgid "直近7日間のリクエスト数が最も少ないモデルを使います。"
+msgstr "Memakai model dengan permintaan paling sedikit dalam 7 hari terakhir."
+
 msgid "直近の圧縮"
 msgstr "Pemadatan terakhir"
 
@@ -3637,6 +3742,9 @@ msgstr "Banyak"
 
 msgid "複数にする速度向上の閾値"
 msgstr "Ambang peningkatan kecepatan untuk beralih ke banyak"
+
+msgid "複数のプロバイダーのモデルを、1つのモデルとして選択できます。"
+msgstr "Model dari beberapa penyedia dapat dipilih sebagai satu model."
 
 msgid "要約"
 msgstr "Ringkasan"
@@ -3953,6 +4061,12 @@ msgstr "Analisis {} item yang dipilih"
 msgid "選択範囲を引用"
 msgstr "Kutip pilihan"
 
+msgid "重み"
+msgstr "Bobot"
+
+msgid "重みは1から100までの数字で入力してください"
+msgstr "Masukkan bobot dari 1 sampai 100"
+
 msgid "閉じる"
 msgstr "Tutup"
 
@@ -3973,6 +4087,9 @@ msgstr "Item"
 
 msgid "順序"
 msgstr "Urutan"
+
+msgid "順番に"
+msgstr "Bergiliran"
 
 msgid "高"
 msgstr "Tinggi"

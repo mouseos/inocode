@@ -14,6 +14,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
+use crate::combo::Combo;
 use crate::oauth::AuthKind;
 use crate::reasoning::{Effort, Summary};
 use crate::ProviderKind;
@@ -311,6 +312,10 @@ pub struct Provider {
     /// Models of this provider left out of those lists; still usable.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hidden_models: Vec<String>,
+    /// Models of this provider that are turned off: not listed, and not used
+    /// by a thread, a role or a combo (docs/evidence/model-combos.md).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub disabled_models: Vec<String>,
     /// The `client_version` the ChatGPT models endpoint is asked as.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client_version: Option<String>,
@@ -338,6 +343,7 @@ impl Provider {
             disabled: false,
             hidden: false,
             hidden_models: Vec::new(),
+            disabled_models: Vec::new(),
             client_version: None,
             active_account: None,
             pool: None,
@@ -446,6 +452,7 @@ impl Provider {
             disabled: false,
             hidden: false,
             hidden_models: Vec::new(),
+            disabled_models: Vec::new(),
             client_version: None,
             active_account: None,
             pool: None,
@@ -710,6 +717,8 @@ pub struct Settings {
     pub roles: Roles,
     pub server: Server,
     pub compaction: Compaction,
+    /// Several providers' models chosen as one, by name.
+    pub combos: BTreeMap<String, Combo>,
 }
 
 fn section<T: for<'de> Deserialize<'de> + Default>(
@@ -752,6 +761,7 @@ impl Settings {
             roles: section(file, "roles")?,
             server: section(file, "server")?,
             compaction: section(file, "compaction")?,
+            combos: section(file, "combos")?,
         };
         settings.check()?;
         Ok(settings)
@@ -780,15 +790,34 @@ impl Settings {
             Some(_) => Ok(()),
             None => Err(format!("{place} names the unknown provider {id}")),
         };
+        for (name, combo) in &self.combos {
+            check_name(name, "combo name")?;
+            combo
+                .check()
+                .map_err(|error| format!("combo {name}: {error}"))?;
+            for target in &combo.targets {
+                known(&target.provider, &format!("combo {name}"))?;
+            }
+        }
+        let known = |id: &str, model: Option<&str>, place: &str| {
+            if id != crate::combo::PROVIDER {
+                return known(id, place);
+            }
+            match model {
+                Some(name) if self.combos.contains_key(name) => Ok(()),
+                Some(name) => Err(format!("{place} names the unknown combo {name}")),
+                None => Err(format!("{place} names no combo")),
+            }
+        };
         if let Some(id) = &self.default.provider {
-            known(id, "\"default\"")?;
+            known(id, self.default.model.as_deref(), "\"default\"")?;
         }
         check_effort(self.default.effort.as_deref())
             .and_then(|()| check_summary(self.default.summary.as_deref()))
             .map_err(|error| format!("\"default\": {error}"))?;
         for (name, role) in self.roles.each() {
             if let Some(id) = &role.provider {
-                known(id, &format!("\"roles.{name}\""))?;
+                known(id, role.model.as_deref(), &format!("\"roles.{name}\""))?;
             }
             check_effort(role.effort.as_deref())
                 .map_err(|error| format!("\"roles.{name}\": {error}"))?;
@@ -828,23 +857,53 @@ impl Settings {
         Ok(())
     }
 
-    /// Where the provider `id` is chosen: `default` and the roles.
+    /// Where the provider `id` is chosen: `default`, the roles and the
+    /// combos.
     pub fn uses_of(&self, id: &str) -> Vec<String> {
+        let mut uses = self.choosing(|provider, _| provider == Some(id));
+        uses.extend(
+            self.combos
+                .iter()
+                .filter(|(_, combo)| combo.targets.iter().any(|target| target.provider == id))
+                .map(|(name, _)| format!("combos.{name}")),
+        );
+        uses
+    }
+
+    /// The places of `default` and the roles whose provider and model `is`
+    /// accepts.
+    fn choosing(&self, is: impl Fn(Option<&str>, Option<&str>) -> bool) -> Vec<String> {
         let mut uses = Vec::new();
-        if self.default.provider.as_deref() == Some(id) {
+        if is(
+            self.default.provider.as_deref(),
+            self.default.model.as_deref(),
+        ) {
             uses.push("default".to_string());
         }
         for (name, role) in self.roles.each() {
-            if role.provider.as_deref() == Some(id) {
+            if is(role.provider.as_deref(), role.model.as_deref()) {
                 uses.push(format!("roles.{name}"));
             }
         }
         uses
     }
+
+    /// Whether the model `model` of the provider `id` is turned off.
+    pub(crate) fn model_disabled(&self, id: &str, model: &str) -> bool {
+        self.provider(id)
+            .is_some_and(|provider| provider.disabled_models.iter().any(|off| off == model))
+    }
 }
 
 /// Provider ids are short names that are safe in a credential entry name.
 fn check_id(id: &str) -> Result<(), String> {
+    if id == crate::combo::PROVIDER {
+        return Err(format!("the provider id {id:?} is kept for combos"));
+    }
+    check_name(id, "provider id")
+}
+
+fn check_name(id: &str, what: &str) -> Result<(), String> {
     let usable = !id.is_empty()
         && id.len() <= 64
         && id
@@ -854,7 +913,7 @@ fn check_id(id: &str) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!(
-            "the provider id {id:?} must be 1 to 64 letters, digits, '-', '_' or '.'"
+            "the {what} {id:?} must be 1 to 64 letters, digits, '-', '_' or '.'"
         ))
     }
 }
@@ -970,13 +1029,18 @@ pub async fn update_provider(path: &Path, id: &str, patch: &Value) -> Result<Pro
     .await
 }
 
-/// Hides or shows the model `model` of the provider `id` in the lists
-/// shown for choosing.
-pub async fn set_model_hidden(
+/// The fields of a provider that list models.
+pub(crate) const HIDDEN_MODELS: &str = "hidden_models";
+pub(crate) const DISABLED_MODELS: &str = "disabled_models";
+
+/// Puts the model `model` of the provider `id` on the provider's list
+/// `field`, or takes it off.
+pub(crate) async fn set_model_listed(
     path: &Path,
+    field: &str,
     id: &str,
     model: &str,
-    hidden: bool,
+    listed: bool,
 ) -> Result<Provider, String> {
     edit_settings(path, |file| {
         let entry = providers_of(file)?
@@ -985,7 +1049,7 @@ pub async fn set_model_hidden(
             .as_object_mut()
             .ok_or_else(|| format!("provider {id} is not an object"))?;
         let mut models: Vec<String> = entry
-            .get("hidden_models")
+            .get(field)
             .and_then(Value::as_array)
             .map(|models| {
                 models
@@ -995,13 +1059,13 @@ pub async fn set_model_hidden(
             })
             .unwrap_or_default();
         models.retain(|kept| kept != model);
-        if hidden {
+        if listed {
             models.push(model.to_string());
         }
         if models.is_empty() {
-            entry.remove("hidden_models");
+            entry.remove(field);
         } else {
-            entry.insert("hidden_models".into(), Value::from(models));
+            entry.insert(field.into(), Value::from(models));
         }
         serde_json::from_value(Value::Object(entry.clone()))
             .map_err(|error| format!("provider {id}: {error}"))
@@ -1009,7 +1073,68 @@ pub async fn set_model_hidden(
     .await
 }
 
-/// Removes the provider `id`, unless `default` or a role chooses it.
+/// Makes the combo `name`, or changes the fields given.
+pub(crate) async fn set_combo(
+    path: &Path,
+    name: &str,
+    strategy: Option<&Value>,
+    targets: Option<&Value>,
+) -> Result<(), String> {
+    edit_settings(path, |file| {
+        let combos = file.entry("combos").or_insert_with(|| json!({}));
+        if combos.is_null() {
+            *combos = json!({});
+        }
+        let combo = combos
+            .as_object_mut()
+            .ok_or("\"combos\" is not an object")?
+            .entry(name)
+            .or_insert_with(|| json!({ "targets": [] }))
+            .as_object_mut()
+            .ok_or_else(|| format!("combo {name} is not an object"))?;
+        for (field, value) in [("strategy", strategy), ("targets", targets)] {
+            if let Some(value) = value {
+                combo.insert(field.into(), value.clone());
+            }
+        }
+        Ok(())
+    })
+    .await
+}
+
+/// Removes the combo `name`, unless `default` or a role chooses it; gives
+/// back what it was.
+pub(crate) async fn remove_combo(path: &Path, name: &str) -> Result<Combo, RemoveError> {
+    let mut used = Vec::new();
+    edit_settings(path, |file| {
+        let mut settings = Settings::from_value(&Value::Object(file.clone()))?;
+        let combo = settings
+            .combos
+            .remove(name)
+            .ok_or_else(|| format!("there is no combo named {name}"))?;
+        used = settings.choosing(|provider, model| {
+            provider == Some(crate::combo::PROVIDER) && model == Some(name)
+        });
+        if !used.is_empty() {
+            return Err(String::new());
+        }
+        if let Some(combos) = file.get_mut("combos").and_then(Value::as_object_mut) {
+            combos.remove(name);
+        }
+        Ok(combo)
+    })
+    .await
+    .map_err(|error| {
+        if used.is_empty() {
+            RemoveError::Invalid(error)
+        } else {
+            RemoveError::InUse(used)
+        }
+    })
+}
+
+/// Removes the provider `id`, unless `default`, a role or a combo chooses
+/// it.
 pub async fn remove_provider(path: &Path, id: &str) -> Result<(), RemoveError> {
     let mut used = Vec::new();
     edit_settings(path, |file| {

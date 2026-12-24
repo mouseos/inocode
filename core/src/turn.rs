@@ -103,6 +103,10 @@ pub enum TurnEvent {
     /// The model refused the turn: who refused, who answers it and whether
     /// the thread stays on that model (docs/evidence/refusal-fallback.md).
     Refused(serde_json::Value),
+    /// A combo's model could not answer and the turn goes on with its next
+    /// one: `{combo, from, to, error}`, each model as `{provider, model}`
+    /// (docs/evidence/model-combos.md).
+    Moved(serde_json::Value),
     /// The reviewer refused a call: `{threadId, reviewId, review: {status,
     /// rationale}, action: {tool, arguments}}`; the person may allow it
     /// after all by its `reviewId` (docs/evidence/gui-thread-features.md).
@@ -437,6 +441,9 @@ pub struct Models {
     /// How the thread is named from the person's first message; `None`
     /// for a run that does not name its thread.
     pub title: Option<crate::title::Titling>,
+    /// The combo the main model is a target of
+    /// (docs/evidence/model-combos.md).
+    pub combo: Option<crate::combo::Run>,
     /// The models that answer a turn the main model refused, in order,
     /// each with the role that chose it (docs/evidence/refusal-fallback.md).
     pub refused: Vec<(crate::settings::Role, std::sync::Arc<Llm>)>,
@@ -995,6 +1002,8 @@ struct Thread<'a> {
     left_out: Vec<crate::refused::RefusedTurn>,
     /// [`Outcome::stay_on`].
     stay_on: Option<crate::settings::Role>,
+    /// [`Models::combo`].
+    combo: Option<crate::combo::Run>,
     /// The project's `.inocode/mcp.json` as last put to the person in this
     /// turn, so a question nobody could answer is not put again.
     project_mcp_asked: Option<String>,
@@ -1342,6 +1351,34 @@ impl Thread<'_> {
             let _ = self.events.send(TurnEvent::Message { seq, message }).await;
         }
         Ok(())
+    }
+
+    /// Moves the turn to the combo's next model after `asked` failed with
+    /// `error`, and keeps the thread there; `false` when it cannot move.
+    async fn next_in_combo(
+        &mut self,
+        asked: &std::sync::Arc<Llm>,
+        error: &ErrorInfo,
+    ) -> bool {
+        let Some(combo) = &mut self.combo else {
+            return false;
+        };
+        let Some(moved) = combo.next(asked, error) else {
+            return false;
+        };
+        let name = combo.name().to_string();
+        if let Err(error) = self
+            .store
+            .place_on_combo(self.session, &name, &moved.to)
+            .await
+        {
+            self.warnings.push(format!(
+                "the thread's place on the combo was not kept: {}",
+                error.message
+            ));
+        }
+        let _ = self.events.send(TurnEvent::Moved(moved.event)).await;
+        true
     }
 
     /// Compacts what is about to be sent when it would fill most of the
@@ -3268,6 +3305,7 @@ pub async fn run(
             thread.colleague = models.colleague;
             thread.refused = models.refused;
             thread.stay_after = models.stay_after;
+            thread.combo = models.combo;
             thread.tuning = models.tuning;
             thread.file_history = models.file_history;
             if !models.tuning.knowledge {
@@ -3840,6 +3878,7 @@ async fn open<'a>(
         colleague: None,
         refused: Vec::new(),
         stay_after: None,
+        combo: None,
         left_out,
         stay_on: None,
         project_mcp_asked: None,
@@ -4079,7 +4118,13 @@ async fn steps(
         }
         let llm = match refusal.answering {
             Some(index) => thread.refused[index].1.clone(),
-            None => main.borrow().clone(),
+            None => {
+                let main = main.borrow().clone();
+                match &thread.combo {
+                    Some(combo) => combo.model(&main),
+                    None => main,
+                }
+            }
         };
         let asked = &llm;
         let llm = llm.as_ref();
@@ -4116,7 +4161,12 @@ async fn steps(
         };
         let measured = match compacted {
             Some(Ok(measured)) => measured,
-            Some(Err(error)) => return Ending::Failed(error),
+            Some(Err(error)) => {
+                if thread.compactor.is_none() && thread.next_in_combo(asked, &error).await {
+                    continue;
+                }
+                return Ending::Failed(error);
+            }
             None => return Ending::Interrupted,
         };
         thread.report_usage(llm, usage).await;
@@ -4178,7 +4228,12 @@ async fn steps(
                     Err(ending) => return ending,
                 }
             }
-            Some(Err(error)) => return Ending::Failed(error),
+            Some(Err(error)) => {
+                if refusal.answering.is_none() && thread.next_in_combo(asked, &error).await {
+                    continue;
+                }
+                return Ending::Failed(error);
+            }
             None => return Ending::Interrupted,
         };
         let failure = stream_answer(thread, &mut stream, cancel).await;
@@ -4191,6 +4246,20 @@ async fn steps(
         let mut body = stream.assistant();
         drop_cut_calls(&mut body);
         mend_calls(&mut body, &thread.conversation);
+        // Nothing of the answer came, so nothing is lost by asking the
+        // combo's next model.
+        if let (Some(error), Body::Assistant { parts, .. }) = (&failure, &body) {
+            if parts.is_empty() && error.code != crate::llm::REFUSED && refusal.answering.is_none()
+            {
+                let error = error.clone().elsewhere(Some(crate::combo::REST_MS));
+                llm.failed(&error);
+                if thread.next_in_combo(asked, &error).await {
+                    continue;
+                }
+            }
+        } else if let Some(combo) = &mut thread.combo {
+            combo.answered();
+        }
         let Body::Assistant { stop, .. } = &mut body else {
             unreachable!("a stream assembles an assistant turn");
         };

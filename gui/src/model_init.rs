@@ -106,6 +106,8 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 .provider_models
                 .retain(|k, _| providers.contains(k) || custom.contains(k))
         });
+        // The combos are listed as the models of one more provider.
+        providers.push(crate::combos_page::PROVIDER.to_string());
         if let Some(h) = HANDLE.with(|c| c.borrow().clone()) {
             h.send(Command::Rpc {
                 tag: "model.mp".into(),

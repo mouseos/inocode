@@ -45,6 +45,7 @@ mod settings_page;
 mod settings_plugin_options;
 mod settings_plugins;
 mod settings_roles;
+mod combos_page;
 mod side_panel;
 mod sidebar;
 mod snapshot;
@@ -135,6 +136,7 @@ fn main() {
     refused_model::install(&app);
     about_page::install(&app);
     model_field::install(&app);
+    combos_page::install(&app);
     window_fit::install(&app);
     app.run().unwrap();
     // Closing the window: stop the client so the app-server child it started exits too.

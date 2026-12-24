@@ -515,6 +515,11 @@ async fn turn(connection: &mut Connection, thread: i64, request: &Request) -> io
                     eprintln!("{line}");
                 }
             }
+            "moved" => {
+                if let Some(line) = moved_line(&event["result"]) {
+                    eprintln!("{line}");
+                }
+            }
             "completed" => {
                 if !request.json {
                     writeln!(stdout, "{last_answer}")?;
@@ -560,6 +565,25 @@ fn refused_line(refused: &Value) -> Option<String> {
         false => "この会話のモデルは変わりません".to_string(),
     };
     Some(format!("{by} が拒否したため、{answered_by} が回答します（{after}）"))
+}
+
+/// The line for a combo's model that could not answer and the one that goes
+/// on, as the GUI writes it.
+fn moved_line(moved: &Value) -> Option<String> {
+    let target = |side: &str| {
+        Some(format!(
+            "{}/{}",
+            moved[side]["provider"].as_str()?,
+            moved[side]["model"].as_str()?
+        ))
+    };
+    Some(format!(
+        "コンボ「{}」: {} が応答できないため、{} に切り替えました（{}）",
+        moved["combo"].as_str()?,
+        target("from")?,
+        target("to")?,
+        moved["error"].as_str()?,
+    ))
 }
 
 /// The line for one answer, as the GUI writes it under the answer: its output tokens and, when

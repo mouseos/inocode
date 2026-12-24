@@ -56,6 +56,7 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
         }
         Event::Applied {
             model,
+            provider,
             effort,
             approval,
             sandbox,
@@ -72,7 +73,10 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
                 st.sync_model = false;
                 let found = visible_models(&st)
                     .iter()
-                    .find(|m| m.id == st.applied_model)
+                    .find(|m| {
+                        m.id == st.applied_model
+                            && (provider.is_empty() || m.provider == provider)
+                    })
                     .map(|m| (m.id.clone(), m.provider.clone()));
                 st.thread_provider = found.as_ref().map(|f| f.1.clone());
                 match found {

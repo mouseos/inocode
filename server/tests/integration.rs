@@ -6,6 +6,7 @@ mod support;
 mod accounts_tcp;
 mod anthropic_tcp;
 mod chat_tcp;
+mod combos_tcp;
 mod commands_tcp;
 mod compaction_tcp;
 mod company_tcp;

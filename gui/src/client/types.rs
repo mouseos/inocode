@@ -311,6 +311,8 @@ pub enum Event {
     /// What the server reports for the thread that was just started or resumed.
     Applied {
         model: String,
+        /// The provider the thread records; "" when the server names none.
+        provider: String,
         effort: String,
         approval: String,
         sandbox: String,

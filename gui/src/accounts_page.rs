@@ -32,6 +32,8 @@ struct Data {
     /// modelProvider/list: (id, name, base URL) and the default provider's id.
     endpoints: Vec<(String, String, String)>,
     default_provider: String,
+    /// Every model of the open provider and whether it is on.
+    models: Vec<(String, bool)>,
     /// The provider whose policy (switching threshold) is loaded: each provider has its own.
     policy_provider: String,
     /// The account being signed in again (re-login), when the dialog is for that.
@@ -418,6 +420,9 @@ fn enter_provider(app: &AppWindow, id: &str, record: bool) {
     st.set_confirm_id("".into());
     st.set_reorder(false);
     st.set_threshold("".into());
+    st.set_models_open(false);
+    st.set_model_search("".into());
+    load_models(app, id);
     DATA.with(|d| {
         let mut d = d.borrow_mut();
         d.policy_provider = id.to_string();
@@ -441,8 +446,80 @@ fn enter_provider(app: &AppWindow, id: &str, record: bool) {
     }
 }
 
+/// Reads the models of the provider `id`, those turned off too.
+fn load_models(app: &AppWindow, id: &str) {
+    DATA.with(|d| d.borrow_mut().models.clear());
+    show_models(app);
+    if client::legacy() {
+        return;
+    }
+    rpc(
+        &format!("acct.models:{id}"),
+        "inocode/models/list",
+        json!({ "provider": client::server_provider(id), "include_hidden": true }),
+    );
+}
+
+/// The switches of the models whose name has the search text in it, and how many are on.
+fn show_models(app: &AppWindow) {
+    let st = app.global::<AccountsState>();
+    let search = st.get_model_search().trim().to_lowercase();
+    DATA.with(|d| {
+        let models = &d.borrow().models;
+        let on = models.iter().filter(|m| m.1).count();
+        st.set_models_count(
+            match models.len() {
+                0 => String::new(),
+                all => crate::i18n::trf("{} / {} 有効", &[&on, &all]),
+            }
+            .into(),
+        );
+        st.set_models(ModelRc::from(Rc::new(VecModel::from(
+            models
+                .iter()
+                .filter(|m| m.0.to_lowercase().contains(&search))
+                .map(|m| ModelSwitch {
+                    id: m.0.as_str().into(),
+                    on: m.1,
+                })
+                .collect::<Vec<_>>(),
+        ))));
+    });
+}
+
+/// The models as `models/list` gives them, on unless they are among the ones turned off.
+fn models_of(answer: &Value) -> Vec<(String, bool)> {
+    let off: Vec<&str> = answer["disabled_models"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let mut models: Vec<(String, bool)> = answer["models"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|m| m["id"].as_str())
+        .map(|id| (id.to_string(), !off.contains(&id)))
+        .collect();
+    // One that is off and no longer listed can still be turned on.
+    for id in off {
+        if models.iter().all(|m| m.0 != id) {
+            models.push((id.to_string(), false));
+        }
+    }
+    models
+}
+
+/// The history stepped to the models of `provider`.
+pub(crate) fn show_models_at(app: &AppWindow, provider: &str) {
+    show_at(app, provider, "");
+    app.global::<AccountsState>().set_models_open(true);
+}
+
 fn enter_account(app: &AppWindow, id: &str, record: bool) {
     let st = app.global::<AccountsState>();
+    st.set_models_open(false);
     st.set_account_id(id.into());
     st.set_confirm_id("".into());
     render(app);
@@ -1471,6 +1548,42 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         }
     });
     let weak = app.as_weak();
+    st.on_open_models(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let st = app.global::<AccountsState>();
+        st.set_models_open(true);
+        crate::nav::dialog_visit(
+            &app,
+            crate::nav::Entry::Models(st.get_provider_id().to_string()),
+        );
+    });
+    let weak = app.as_weak();
+    st.on_search_models(move || {
+        if let Some(app) = weak.upgrade() {
+            show_models(&app);
+        }
+    });
+    let weak = app.as_weak();
+    st.on_switch_model(move |id, on| {
+        let Some(app) = weak.upgrade() else { return };
+        let provider = app.global::<AccountsState>().get_provider_id().to_string();
+        DATA.with(|d| {
+            for m in &mut d.borrow_mut().models {
+                if m.0 == id.as_str() {
+                    m.1 = on;
+                }
+            }
+        });
+        show_models(&app);
+        rpc(
+            &format!("acct.modelon:{provider}"),
+            "inocode/models/enabled",
+            json!({
+                "provider": client::server_provider(&provider), "model": id.as_str(), "enabled": on,
+            }),
+        );
+    });
+    let weak = app.as_weak();
     st.on_back(move || {
         let Some(app) = weak.upgrade() else { return };
         cancel_login_now(&app);
@@ -1653,6 +1766,29 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         return;
     }
     let st = app.global::<AccountsState>();
+    if let Some(provider) = tag.strip_prefix("acct.models:") {
+        // The list may come after another provider was opened.
+        if st.get_provider_id().as_str() == provider {
+            if let Ok(v) = result {
+                DATA.with(|d| d.borrow_mut().models = models_of(v));
+                show_models(app);
+            }
+        }
+        return;
+    }
+    if let Some(provider) = tag.strip_prefix("acct.modelon:") {
+        if let Err(e) = result {
+            note(
+                app,
+                &crate::i18n::trf("変更できませんでした: {}", &[&crate::errmsg::short(e)]),
+            );
+            if st.get_provider_id().as_str() == provider {
+                load_models(app, provider);
+            }
+        }
+        crate::model_init::refresh_providers();
+        return;
+    }
     let v = match result {
         Ok(v) => v,
         Err(e) => {
@@ -2013,6 +2149,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 .map(Vec::len)
                 .unwrap_or(0);
             note(app, &crate::i18n::trf("モデルを再読み込みしました({} 件)", &[&n]));
+            load_models(app, &st.get_provider_id());
             crate::model_init::refresh_providers();
         }
         "acct.login.key" | "acct.addkey" => {

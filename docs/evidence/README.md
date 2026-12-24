@@ -119,6 +119,7 @@
 | [kb-screens.md](kb-screens.md) | 画面の知識ベース（概要・ページ・タグ・索引・チェックリスト・禁止事項とその緩和、`kb/*`、購読の `kb_changed`、`/kb`）。失敗の記録・候補・禁止事項は既存の教訓・候補・ルール | UNSUPPORTED_APPROVED | `core/src/kb.rs`、`core/src/rules.rs`（`check_in`）、`server/src/lib.rs` |
 | [file-mentions.md](file-mentions.md) | @ で指したファイルの中身を渡す（大きいものは頭だけ、`turn/start` の `mentions`）と、補完のためのパスの検索（`files/search`） | UNSUPPORTED_APPROVED | `core/src/attach.rs`、`core/src/find.rs`（`fuzzy_paths`）、`core/src/lib.rs`（`search_files`） |
 | [settings-screen.md](settings-screen.md) | 設定画面とアカウント画面の要求：`mcp.json` のサーバーの追加・削除・入り切り（`config/value/write`）、スキルの入り切り（`skills/config/write`）、既定のプロバイダーのログアウト（`account/logout`）、ChatGPT のリセット券（`accounts/resetCredit/*`）、今ある動作だけの実験フラグと調整値（`flags/*`・`params/*`） | UNSUPPORTED_APPROVED | `core/src/gui_requests.rs`、`core/src/reset_credit.rs`、`core/src/mcp/mod.rs`、`core/src/plugins.rs`、`core/src/flags.rs`、`core/src/commands.rs` |
+| [model-combos.md](model-combos.md) | モデルごとの有効・無効、複数のプロバイダーのモデルを 1 つとして選ぶコンボ（5 つの選び方、応答できないときの切り替え）、同じ名前のモデルをまとめる提案 | UNSUPPORTED_APPROVED | `core/src/combo.rs`、`core/src/settings.rs`、`gui/src/combos_page.rs` |
 
 ## 状態の判定
 

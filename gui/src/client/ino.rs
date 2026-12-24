@@ -1119,10 +1119,9 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     "failed" | "cancelled" => {
                         let kind = self.pending.remove(&id).unwrap_or(Pending::Ignore);
                         let message = v
-                            .pointer("/error/message")
-                            .and_then(Value::as_str)
-                            .unwrap_or(&crate::i18n::tr("停止しました"))
-                            .to_string();
+                            .get("error")
+                            .and_then(error_text)
+                            .unwrap_or_else(|| crate::i18n::tr("停止しました"));
                         self.response(kind, Err(message))?;
                     }
                     _ => {}
@@ -1134,11 +1133,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             return Ok(());
         };
         let result = match v.get("error") {
-            Some(e) => Err(e
-                .get("message")
-                .and_then(Value::as_str)
-                .unwrap_or(&crate::i18n::tr("エラー"))
-                .to_string()),
+            Some(e) => Err(error_text(e).unwrap_or_else(|| crate::i18n::tr("エラー"))),
             None => Ok(v.get_mut("result").map(Value::take).unwrap_or(Value::Null)),
         };
         self.response(kind, result)
@@ -1388,6 +1383,10 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     };
                     self.emit(Event::Applied {
                         model: text("model"),
+                        provider: match text("provider").as_str() {
+                            "" => String::new(),
+                            provider => gui_provider(provider),
+                        },
                         effort: text("effort"),
                         approval: approval.into(),
                         sandbox: sandbox.into(),
@@ -1785,6 +1784,15 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     });
                 }
             }
+            "moved" => {
+                if let Some((text, detail)) = moved_note(v.get("result").unwrap_or(&Value::Null)) {
+                    self.emit(Event::Note {
+                        id: format!("moved-{thread}-{}", self.next_id),
+                        text,
+                        detail,
+                    });
+                }
+            }
             "helper" => {
                 // A debate's speeches, as the engine runs them; other helpers show in their tool row.
                 let r = v.get("result").unwrap_or(&Value::Null);
@@ -1877,10 +1885,9 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 match reason {
                     "failed" => {
                         let message = v
-                            .pointer("/error/message")
-                            .and_then(Value::as_str)
-                            .unwrap_or(&crate::i18n::tr("失敗しました"))
-                            .to_string();
+                            .get("error")
+                            .and_then(error_text)
+                            .unwrap_or_else(|| crate::i18n::tr("失敗しました"));
                         self.emit(Event::Error(message));
                     }
                     "length" => self.emit(Event::Error(
@@ -2263,6 +2270,41 @@ pub(super) fn supervise(commands: Receiver<Command>, on_event: impl Fn(Event)) {
     }
 }
 
+/// What an error of the server says, in the screen's language when the person has to choose
+/// another model.
+fn error_text(error: &Value) -> Option<String> {
+    let message = error.get("message").and_then(Value::as_str)?;
+    Some(match error.get("code").and_then(Value::as_str) {
+        Some("model_disabled") => {
+            crate::i18n::tr("このモデルは無効になっています。別のモデルを選択してください")
+        }
+        Some("combo_unknown") => {
+            crate::i18n::tr("このコンボは存在しません。別のモデルを選択してください")
+        }
+        Some("combo_unavailable") => crate::i18n::trf(
+            "このコンボには使用できるモデルがありません: {}",
+            &[&message],
+        ),
+        _ => message.to_string(),
+    })
+}
+
+/// The note for a combo whose model could not answer: which one goes on, and why.
+fn moved_note(moved: &Value) -> Option<(String, String)> {
+    let target = |side: &str| {
+        let provider = gui_provider(moved[side]["provider"].as_str()?);
+        let name = crate::settings_page::provider_name(&provider);
+        Some(format!("{name} / {}", moved[side]["model"].as_str()?))
+    };
+    Some((
+        crate::i18n::trf(
+            "{} が応答できないため、{} に切り替えました",
+            &[&target("from")?, &target("to")?],
+        ),
+        moved["error"].as_str().unwrap_or("").to_string(),
+    ))
+}
+
 /// The row of a turn the model refused and another answers, and whether the thread keeps its
 /// model. None when no model is left: the turn fails, and its error says so.
 fn refused_note(refused: &Value) -> Option<(String, String)> {
@@ -2294,6 +2336,22 @@ mod tests {
             Some("この会話は今後 b が回答します".into())
         );
         assert_eq!(note(json!({"by": "a", "answered_by": null, "stays": false})), None);
+    }
+
+    #[test]
+    fn a_moved_turn_names_both_models_with_their_providers() {
+        assert_eq!(
+            moved_note(&json!({
+                "combo": "c", "error": "HTTP 503",
+                "from": {"provider": "gpt-oauth", "model": "m"},
+                "to": {"provider": "deepai", "model": "m"},
+            })),
+            Some((
+                "OpenAI / m が応答できないため、DeepAI / m に切り替えました".into(),
+                "HTTP 503".into()
+            ))
+        );
+        assert_eq!(moved_note(&json!({"combo": "c"})), None);
     }
 
     #[test]

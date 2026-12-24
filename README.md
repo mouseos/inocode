@@ -135,6 +135,11 @@ cargo run --release -p inocode-server -- run --json --mode full "…"       # �
 | `providers/update` | `{id, …変える項目}`。`null` で既定に戻す | `{provider}` |
 | `providers/remove` | `{id}` | `{removed: id}`。`default` か役が選んでいれば `provider_in_use`（どこで選んでいるかを書く） |
 | `models/list` | `{provider}` | `{models: [...]}`（`models` と同じ形）。`models` を書いたプロバイダーはその一覧 |
+| `models/enabled` | `{provider, model, enabled}`。`false` のモデルは一覧に出ず、会話・役・コンボのどこからも使えない（`model_disabled`） | `{disabled_models}` |
+| `combos/list` | なし | `{combos: [{name, strategy, targets: [{provider, model, weight, error, rests_until_ms}]}]}` |
+| `combos/set` | `{name, strategy?, targets?}`。同じ名前があれば、書いた項目だけ変える | `{combos}` |
+| `combos/remove` | `{name}`。このコンボの会話は、今のモデルに移る。`default` か役が選んでいれば `combo_in_use` | `{combos}` |
+| `combos/suggest` | なし | `{suggestions: [{name, targets}]}`。複数のプロバイダーにある同じ名前のモデル。`combos/set` にそのまま渡せる |
 | `models` | `{thread_id?}` | 会話（なければ `default`）のプロバイダーのモデル |
 | `thread/settings` | `{thread_id, provider?, model?, effort?, summary?, mode?, refused?}`。変える項目が無ければ読むだけ。`null` で `default` に戻す。`refused` は断られたターンに答えるモデルの一覧 `[{provider, model, effort}]`（空なら使わない、`null` なら `roles.refused` に従う） | `{thread_id, provider, model, effort, summary, mode, refused, refused_default}` |
 | `settings/get` | なし | `{default, roles, server}` |
@@ -235,6 +240,22 @@ Claude でサインインしていれば claude.ai のコネクタ、ChatGPT で
 - `cyber_policy` などアカウントに数えられる止め方では、同じサインインのほかのモデルには聞かず、スレッドは 1 回で答えたモデルに切り替わる。
 - 同じ提供元の判定を言い換えなどですり抜けることはしない。
 - 設計と根拠：[docs/evidence/refusal-fallback.md](docs/evidence/refusal-fallback.md)。
+
+### コンボ（複数のプロバイダーのモデルを 1 つとして選ぶ）
+
+`combos` に書いたモデルの組は、プロバイダー `combo` のモデルとして選べる:
+
+```json
+{"combos": {"luna-main": {"strategy": "failover", "targets": [
+  {"provider": "gpt-oauth", "model": "gpt-6-luna"},
+  {"provider": "deepai", "model": "gpt-6-luna"}
+]}}}
+```
+
+- `strategy` は、新しい会話のモデルの決め方。`failover`（上から順に）、`round-robin`（`weight` の割合で順番に）、`random`（`weight` の確率で）、`least-used`（直近 7 日の要求が少ない順）、`reset-window`（使用量のリセットが近い順）。
+- 会話は最初のターンで決まったモデルを使い続ける。上限・認証・接続・サーバーの失敗で、まだ何も出力していなければ、次のモデルが続きを答え（`moved` の出来事）、会話はそこに留まる。安全の判定で断られたときと、要求そのものの誤りでは切り替えない。
+- GUI では、設定の「コンボ」。モデルごとの有効・無効は「プロバイダー」の「モデル」。コマンドでは `/combos`、`/model combo/〈名前〉`、`/models disable 〈プロバイダー〉 〈モデル〉`。
+- 設計と根拠：[docs/evidence/model-combos.md](docs/evidence/model-combos.md)。
 
 ### 画像とカメラ
 

@@ -179,6 +179,13 @@ const ROLES: &[&str] = &[
 ];
 const ON_OFF: &[&str] = &["on", "off"];
 const STRATEGIES: &[&str] = &["quota", "round-robin", "fill-first", "reset-first"];
+const COMBO_STRATEGIES: &[&str] = &[
+    "failover",
+    "round-robin",
+    "random",
+    "least-used",
+    "reset-window",
+];
 const SERVICES: &[&str] = &["google", "edge", "firefox", "chromium"];
 const SPEECH: &[&str] = &["claude", "chatgpt", "google"];
 const BUCKETS: &[&str] = &["hour", "day"];
@@ -777,12 +784,61 @@ pub const BUILTINS: &[Builtin] = &[
     builtin(
         "models",
         "The models with prices, scores and measured speed.",
-        &[form(
-            "Every provider's models, or one provider's.",
-            &[optional("provider", Text)],
-            Now,
-        )],
+        &[
+            form(
+                "Every provider's models, or one provider's.",
+                &[optional("provider", Text)],
+                Now,
+            ),
+            sub(
+                "disable",
+                "Turn a model off: it is not listed and no thread, role or combo uses it.",
+                &[arg("provider", Text), arg("model", Text)],
+                Now,
+            ),
+            sub(
+                "enable",
+                "Turn a model on again.",
+                &[arg("provider", Text), arg("model", Text)],
+                Now,
+            ),
+        ],
         None,
+    ),
+    builtin(
+        "combos",
+        "Several providers' models used as one: /model combo/<name>.",
+        &[
+            sub("list", "The combos, their models and which of them rest.", &[], Now),
+            sub(
+                "set",
+                "Make a combo, or replace its models: provider/model separated by commas, each \
+                 with =weight when it should be used more often.",
+                &[arg("name", Text), arg("models", Text)],
+                Now,
+            ),
+            sub(
+                "strategy",
+                "How a new thread is placed on a combo's models.",
+                &[arg("name", Text), arg("strategy", Of(COMBO_STRATEGIES))],
+                Now,
+            ),
+            sub("remove", "Remove a combo.", &[arg("name", Text)], Now),
+            sub(
+                "suggest",
+                "The models several providers offer under the same name. The same name does not \
+                 mean the same model.",
+                &[],
+                Now,
+            ),
+            sub(
+                "merge",
+                "Make the suggested combo of a model.",
+                &[arg("model", Text)],
+                Now,
+            ),
+        ],
+        Some("list"),
     ),
     builtin(
         "login",
@@ -2273,7 +2329,9 @@ fn model_patch(settings: &crate::settings::Settings, text: &str) -> Value {
         return json!({"provider": null, "model": null});
     }
     match text.split_once('/') {
-        Some((provider, model)) if settings.provider(provider).is_some() => {
+        Some((provider, model))
+            if provider == crate::combo::PROVIDER || settings.provider(provider).is_some() =>
+        {
             json!({"provider": provider, "model": model})
         }
         _ => json!({"model": text}),
@@ -3128,7 +3186,29 @@ impl Core {
                 self.remove_account(&json!({ "provider": value(0), "account": value(1) }))
                     .await?
             }
-            ("models", _) => self.model_catalog(value(0), false).await?,
+            ("models", Some(sub)) => {
+                self.set_model_enabled(&json!({
+                    "provider": value(0), "model": value(1), "enabled": sub == "enable",
+                }))
+                .await?
+            }
+            ("models", None) => self.model_catalog(value(0), false).await?,
+            ("combos", Some("set")) => {
+                let targets = crate::combo::parse_targets(value(1).unwrap_or_default())
+                    .map_err(invalid)?;
+                self.set_combo(&json!({ "name": value(0), "targets": targets }))
+                    .await?
+            }
+            ("combos", Some("strategy")) => {
+                self.set_combo(&json!({ "name": value(0), "strategy": value(1) }))
+                    .await?
+            }
+            ("combos", Some("remove")) => self.remove_combo(&json!({ "name": value(0) })).await?,
+            ("combos", Some("suggest")) => self.suggest_combos().await?,
+            ("combos", Some("merge")) => {
+                self.merge_same_model(value(0).unwrap_or_default()).await?
+            }
+            ("combos", _) => self.combos().await?,
             ("usage", _) => serde_json::to_value(self.usage().await?)
                 .map_err(|error| ErrorInfo::new("internal", error.to_string()))?,
             ("stats", Some(sub)) => self.stats_command(thread, sub, values).await?,
@@ -3398,7 +3478,8 @@ impl Core {
         ));
         let compacted = async {
             let compactor =
-                self.role_client(&settings, &choice, settings.roles.compact.as_ref(), &main)?;
+                self.role_client(&settings, &choice, settings.roles.compact.as_ref(), &main)
+                    .await?;
             turn::compact_now(&main, compactor.as_deref(), self.store()?, thread, focus).await
         }
         .await;

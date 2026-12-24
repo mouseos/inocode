@@ -1148,6 +1148,7 @@ async fn run_delegated(lead: &Lead<'_>, call_id: &str, arguments: &str) -> Deleg
         budget: Some(budget),
         tools: member.tools.clone(),
         title: None,
+        combo: None,
         refused: Vec::new(),
         stay_after: None,
         tuning: lead.tuning,

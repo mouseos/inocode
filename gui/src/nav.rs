@@ -15,6 +15,10 @@ pub(crate) enum Entry {
     Settings(i32),
     /// A screen of the account section: (provider, account), empty strings for the levels above.
     Account(String, String),
+    /// The models of a provider in the account section.
+    Models(String),
+    /// A combo of the combos section; "" is the one being added.
+    Combo(String),
     /// The reset-credit history of an account (a modal over its screen): (provider, account).
     Modal(String, String),
 }
@@ -131,6 +135,14 @@ pub(crate) fn dialog_go(app: &AppWindow, back: bool) {
             crate::accounts_page::close_history_modal(app);
             crate::accounts_page::show_at(app, provider, account);
         }
+        Entry::Models(provider) => {
+            crate::accounts_page::close_history_modal(app);
+            crate::accounts_page::show_models_at(app, provider);
+        }
+        Entry::Combo(name) => {
+            crate::accounts_page::close_history_modal(app);
+            crate::combos_page::show_at(app, name);
+        }
         Entry::Modal(provider, account) => {
             crate::accounts_page::show_at(app, provider, account);
             crate::accounts_page::open_history_modal(app, account);
@@ -181,7 +193,7 @@ fn go(app: &AppWindow, back: bool) {
             s.set_open(false);
             app.global::<Tabs>().invoke_select(*i);
         }
-        Entry::Modal(..) => {}
+        Entry::Modal(..) | Entry::Models(_) | Entry::Combo(_) => {}
         Entry::Account(provider, account) => {
             app.global::<Tabs>().set_current(0);
             s.set_open(true);

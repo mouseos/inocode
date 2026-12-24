@@ -434,6 +434,9 @@ msgstr "{} / {} items translated (created with LLM)"
 msgid "{} / {} 件接続"
 msgstr "{} / {} connected"
 
+msgid "{} / {} 有効"
+msgstr "{} / {} on"
+
 msgid "{} API キー"
 msgstr "{} API key"
 
@@ -476,6 +479,9 @@ msgstr "{} is waiting for input"
 msgid "{} が完了しました"
 msgstr "{} completed"
 
+msgid "{} が応答できないため、{} に切り替えました"
+msgstr "{} could not answer, so the chat switched to {}"
+
 msgid "{} が拒否したため、{} が回答しました"
 msgstr "{} declined, so {} answered"
 
@@ -515,6 +521,9 @@ msgstr "Run {}'s tool \"{}\"?"
 msgid "{} のツールが変更されました（{}）。承認するまで使用しません。"
 msgstr "{}'s tools changed ({}). They won't be used until you approve."
 
+msgid "{} のモデル"
+msgstr "{} models"
+
 msgid "{} の最後の設計"
 msgstr "Last design of {}"
 
@@ -550,6 +559,9 @@ msgstr "{} tokens"
 
 msgid "{} ファイル  +{} −{}"
 msgstr "{} files  +{} −{}"
+
+msgid "{} モデル"
+msgstr "{} models"
 
 msgid "{} 件"
 msgstr "{} items"
@@ -776,6 +788,18 @@ msgstr "This computer"
 msgid "このコンピューター上の任意の場所にあるファイルを読み取り、作成、変更、アップロード、削除する"
 msgstr "Read, create, modify, upload, and delete files anywhere on this computer"
 
+msgid "このコンボには使用できるモデルがありません: {}"
+msgstr "This combo has no model that can be used: {}"
+
+msgid "このコンボは存在しません。別のモデルを選択してください"
+msgstr "This combo does not exist. Choose another model"
+
+msgid "このコンボを使用中のチャットは、現在のモデルで続きます。"
+msgstr "Chats using this combo continue on their current model."
+
+msgid "このコンボを削除"
+msgstr "Delete this combo"
+
 msgid "このサーバーがまだ対応していない機能です（{}）"
 msgstr "This feature is not yet available on this server ({})"
 
@@ -850,6 +874,12 @@ msgstr "This message can't be opened"
 
 msgid "このモデルに fast はありません"
 msgstr "Fast is not available for this model"
+
+msgid "このモデルは無効になっています。別のモデルを選択してください"
+msgstr "This model is turned off. Choose another model"
+
+msgid "このモデルは追加済みです"
+msgstr "This model is already added"
 
 msgid "このモデルを使う"
 msgstr "Use this model"
@@ -949,6 +979,9 @@ msgstr "Yes"
 
 msgid "ほかの issue 待ち"
 msgstr "Waiting on other issues"
+
+msgid "まとめる"
+msgstr "Combine"
 
 msgid "もう一度試す"
 msgstr "Try again"
@@ -1127,6 +1160,9 @@ msgstr "Turned off"
 msgid "オフにしたコネクターは inocode だけで使いません。公式アプリとアカウントの設定は変わりません。"
 msgstr "Connectors you turned off are not used by inocode. Your official app and account settings are not changed."
 
+msgid "オフにしたモデルは、モデルの一覧に表示されず、役割やコンボでも使われません。"
+msgstr "Models that are off are not shown in model lists, and roles and combos do not use them."
+
 msgid "オン"
 msgstr "On"
 
@@ -1255,6 +1291,15 @@ msgstr "Context"
 
 msgid "コンテキストを圧縮しました"
 msgstr "Context compacted"
+
+msgid "コンボ"
+msgstr "Combos"
+
+msgid "コンボの中に別のコンボは追加できません"
+msgstr "A combo cannot contain another combo"
+
+msgid "コンボを追加"
+msgstr "Add combo"
 
 msgid "コーディング"
 msgstr "Coding"
@@ -1498,6 +1543,12 @@ msgstr "Checklist item"
 
 msgid "チャット"
 msgstr "Chat"
+
+msgid "チャットごとに、重みに応じた割合で順番に使います。"
+msgstr "Chats take the models in turn, in proportion to their weights."
+
+msgid "チャットごとに、重みに応じた確率で選びます。"
+msgstr "Each chat gets a model at random, with odds set by the weights."
 
 msgid "チーム"
 msgstr "Team"
@@ -1901,6 +1952,9 @@ msgstr "Model that answers when this chat's model refuses"
 msgid "モデルが見つかりません"
 msgstr "Model not found"
 
+msgid "モデルの一覧を取得できないため確認できませんでした: {}"
+msgstr "Not checked because the model list could not be read: {}"
+
 msgid "モデルの一覧を読み込めていません"
 msgstr "Could not load the model list"
 
@@ -1912,6 +1966,9 @@ msgstr "Model exploration"
 
 msgid "モデルの設定を変更できません: {}"
 msgstr "Could not change the model setting: {}"
+
+msgid "モデルの選び方"
+msgstr "How a model is chosen"
 
 msgid "モデルを再読み込み"
 msgstr "Reload models"
@@ -1933,6 +1990,12 @@ msgstr "Compare models"
 
 msgid "モデルを読み込み中…"
 msgstr "Loading models…"
+
+msgid "モデルを追加"
+msgstr "Add model"
+
+msgid "モデルを追加してください"
+msgstr "Add a model"
 
 msgid "モデルを選ぶ"
 msgstr "Choose a model"
@@ -1960,6 +2023,12 @@ msgstr "Light"
 
 msgid "ライト、ダーク、またはシステムの設定に合わせます。"
 msgstr "Follows light, dark, or system setting."
+
+msgid "ランダム"
+msgstr "Random"
+
+msgid "リセットが近い順"
+msgstr "Soonest reset"
 
 msgid "リダイレクトの URL またはコードを貼り付けてください。"
 msgstr "Paste the redirect URL or code."
@@ -2063,6 +2132,9 @@ msgstr "Pause"
 msgid "一時停止中"
 msgstr "Paused"
 
+msgid "一番上のモデルを使い、応答できないときは次のモデルに切り替えます。"
+msgstr "Uses the first model and switches to the next one when it cannot answer."
+
 msgid "一致するセッションはありません"
 msgstr "No matching sessions"
 
@@ -2074,6 +2146,9 @@ msgstr "Add a provider not in the list"
 
 msgid "一部達成"
 msgstr "Partly met"
+
+msgid "上から順に"
+msgstr "In order"
 
 msgid "上から順に使います。"
 msgstr "Used in order from top to bottom."
@@ -2273,6 +2348,9 @@ msgstr "Could not be used"
 msgid "使用中"
 msgstr "In use"
 
+msgid "使用回数が少ない順"
+msgstr "Least used"
+
 msgid "使用率"
 msgstr "Usage rate"
 
@@ -2284,6 +2362,9 @@ msgstr "Because usage is approaching the threshold"
 
 msgid "使用量が超える前に次のアカウントへ"
 msgstr "Switch to the next account before usage exceeds the limit"
+
+msgid "使用量のリセットが最も近いプロバイダーのモデルを使います。"
+msgstr "Uses the model of the provider whose usage resets soonest."
 
 msgid "使用量の上限"
 msgstr "Usage limit"
@@ -2302,6 +2383,9 @@ msgstr "Refresh usage"
 
 msgid "例: https://api.openai.com/v1、http://localhost:10100/v1"
 msgstr "Examples: https://api.openai.com/v1, http://localhost:10100/v1"
+
+msgid "例: luna-main"
+msgstr "Example: luna-main"
 
 msgid "依頼: {}"
 msgstr "Request: {}"
@@ -2549,6 +2633,9 @@ msgstr "Usage reset information could not be retrieved"
 msgid "削除"
 msgstr "Delete"
 
+msgid "削除する"
+msgstr "Delete"
+
 msgid "削除する(ログイン情報も消えます)"
 msgstr "Delete (also removes sign-in information)"
 
@@ -2636,8 +2723,17 @@ msgstr "Ended without agreement"
 msgid "合意せず終了: {}"
 msgstr "Ended without agreement: {}"
 
+msgid "同じ名前でも、プロバイダーによって性能や動作が異なる場合があります。"
+msgstr "Models with the same name can perform or behave differently depending on the provider."
+
+msgid "同じ名前のコンボがあります"
+msgstr "A combo with this name already exists"
+
 msgid "同じ名前のプロバイダーがあります"
 msgstr "A provider with this name already exists"
+
+msgid "同じ名前のモデル"
+msgstr "Models with the same name"
 
 msgid "同じ失敗"
 msgstr "Same failure"
@@ -2873,6 +2969,9 @@ msgstr "Waiting"
 msgid "待機中 ({} 件実行中)"
 msgstr "Waiting ({} running)"
 
+msgid "応答できなかったため休止中"
+msgstr "Paused because it could not answer"
+
 msgid "応答の長さの目安(Responses API の text.verbosity)。"
 msgstr "Guide for response length (text.verbosity in the Responses API)."
 
@@ -3067,6 +3166,9 @@ msgstr "New chat"
 
 msgid "新しいチャットで始める"
 msgstr "Start with a new chat"
+
+msgid "新しいチャットのモデルを決める方法です。始めたチャットは、そのモデルが応答できなくなるまで同じモデルを使います。"
+msgstr "This decides the model of a new chat. A chat keeps its model until that model cannot answer."
 
 msgid "新しいバージョン {} を利用できます。"
 msgstr "New version {} is available."
@@ -3437,6 +3539,9 @@ msgstr "We'll check whether the goal was achieved."
 msgid "直近3日"
 msgstr "Last 3 days"
 
+msgid "直近7日間のリクエスト数が最も少ないモデルを使います。"
+msgstr "Uses the model with the fewest requests in the last 7 days."
+
 msgid "直近の圧縮"
 msgstr "Latest compaction"
 
@@ -3637,6 +3742,9 @@ msgstr "Multiple"
 
 msgid "複数にする速度向上の閾値"
 msgstr "Speed-up threshold for multiple"
+
+msgid "複数のプロバイダーのモデルを、1つのモデルとして選択できます。"
+msgstr "Choose models from several providers as a single model."
 
 msgid "要約"
 msgstr "Summary"
@@ -3953,6 +4061,12 @@ msgstr "Analyze selected {} items"
 msgid "選択範囲を引用"
 msgstr "Quote selection"
 
+msgid "重み"
+msgstr "Weight"
+
+msgid "重みは1から100までの数字で入力してください"
+msgstr "Enter a weight from 1 to 100"
+
 msgid "閉じる"
 msgstr "Close"
 
@@ -3973,6 +4087,9 @@ msgstr "Item"
 
 msgid "順序"
 msgstr "Order"
+
+msgid "順番に"
+msgstr "In turn"
 
 msgid "高"
 msgstr "High"

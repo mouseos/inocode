@@ -8,6 +8,7 @@ import { StatsPage } from "tabs/stats.slint";
 import { Chip, Field } from "controls.slint";
 import { Group, GroupTitle, Row, ScreenHead, Dropdown, Segmented } from "setting_rows.slint";
 import { AccountsView } from "accounts_page.slint";
+import { CombosView } from "combos_page.slint";
 import { AboutPage, LanguagePage } from "about_page.slint";
 import { ModelField } from "model_field.slint";
 
@@ -328,6 +329,7 @@ export component SettingsPage inherits Rectangle {
                         Rectangle {
                             horizontal-stretch: 1;
                             if SettingsPageState.layout == 2: AccountsView { }
+                            if SettingsPageState.layout == 11: CombosView { }
                             if SettingsPageState.layout == 1: VerticalLayout {
                                 padding: 28px;
                                 padding-top: 20px;

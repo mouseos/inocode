@@ -13,6 +13,12 @@ export struct AcctBar {
     reset: string,
 }
 
+// A model of the open provider and its switch.
+export struct ModelSwitch {
+    id: string,
+    on: bool,
+}
+
 // One reset credit.
 export struct GrantRow {
     id: string,
@@ -125,6 +131,11 @@ export global AccountsState {
     in property <string> provider-name;
     in-out property <string> account-id;
     in-out property <bool> reorder: false;
+    // The models of the provider: how many are on ("" before the list came), and their own level
+    in property <string> models-count;
+    in-out property <bool> models-open: false;
+    in property <[ModelSwitch]> models;
+    in-out property <string> model-search;
     in property <[RowBar]> total;
     in-out property <string> threshold;
     in-out property <string> confirm-id;
@@ -180,6 +191,9 @@ export global AccountsState {
     callback make-default;
     // The models of the open provider are read again; a provider of the config is edited or removed
     callback reload-models;
+    callback open-models;
+    callback search-models;
+    callback switch-model(string, bool);
     // The key of an API-key account is replaced (inocode/accounts/update)
     callback replace-key(string);
     callback edit-provider;
@@ -465,7 +479,28 @@ export component AccountsView inherits Rectangle {
             }
 
             // Level 2: the accounts of one provider
-            if AccountsState.provider-id != "" && AccountsState.account-id == "": VerticalLayout {
+            if AccountsState.provider-id != "" && AccountsState.account-id == "" && AccountsState.models-open: VerticalLayout {
+                spacing: 10px;
+                ScreenHead { title: @tr("{} のモデル", AccountsState.provider-name); }
+                Text { text: @tr("オフにしたモデルは、モデルの一覧に表示されず、役割やコンボでも使われません。"); color: Theme.fg-secondary; font-size: 13px; wrap: word-wrap; }
+                Field {
+                    placeholder: @tr("検索");
+                    text <=> AccountsState.model-search;
+                    edited(t) => { AccountsState.search-models(); }
+                }
+                if AccountsState.models.length > 0: Group {
+                    for m[i] in AccountsState.models: Row {
+                        label: m.id;
+                        clickable: false;
+                        separator: i < AccountsState.models.length - 1;
+                        Switch {
+                            on: m.on;
+                            toggled(v) => { AccountsState.switch-model(m.id, v); }
+                        }
+                    }
+                }
+            }
+            if AccountsState.provider-id != "" && AccountsState.account-id == "" && !AccountsState.models-open: VerticalLayout {
                 spacing: 10px;
                 ScreenHead { title: AccountsState.provider-name; }
                 if AccountsState.total.length > 0: Group {
@@ -524,6 +559,7 @@ export component AccountsView inherits Rectangle {
                 }
                 Group {
                     if AccountsState.pooled: Row { label: @tr("アカウントを追加"); chevron: true; clicked => { AccountsState.begin(""); } }
+                    if AccountsState.models-count != "": Row { label: @tr("モデル"); value: AccountsState.models-count; chevron: true; clicked => { AccountsState.open-models(); } }
                     Row { label: @tr("モデルを再読み込み"); clicked => { AccountsState.reload-models(); } }
                     if AccountsState.cards.length > 1: Row {
                         label: @tr("並べ替え");

@@ -2909,6 +2909,18 @@ impl Pool {
         self.persist(writes).await;
     }
 
+    /// The soonest reset of the usage windows known of the accounts of the
+    /// store name `kind`.
+    pub(crate) fn next_reset(&self, kind: &str) -> Option<u64> {
+        let now = now_ms();
+        self.lock()
+            .quota
+            .iter()
+            .filter(|((of, _), _)| of == kind)
+            .filter_map(|(_, quota)| quota.next_reset(now))
+            .min()
+    }
+
     /// Keeps the short and weekly windows `quota` shows of `provider`'s
     /// `account` for the stats, when they changed (docs/evidence/stats.md).
     pub(crate) fn keep_for_stats(&self, provider: &str, account: &str, quota: &Quota) {

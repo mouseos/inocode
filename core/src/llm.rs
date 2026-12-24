@@ -160,6 +160,8 @@ pub struct Llm {
     account: Option<String>,
     /// See [`Llm::with_route`].
     route: Option<crate::pool::Route>,
+    /// See [`Llm::with_rests`].
+    rests: Option<(std::sync::Arc<crate::combo::Rests>, String)>,
     /// See [`Llm::with_token_url`].
     token_url: Option<String>,
     /// See [`Llm::with_modes`].
@@ -223,6 +225,7 @@ impl Llm {
             codex_client_version: None,
             account: None,
             route: None,
+            rests: None,
             token_url: None,
             modes: Modes::default(),
         })
@@ -240,6 +243,24 @@ impl Llm {
     pub(crate) fn with_route(mut self, route: Option<crate::pool::Route>) -> Self {
         self.route = route;
         self
+    }
+
+    /// Notes in `rests` how the requests on the provider `id` go, for the
+    /// combos.
+    pub(crate) fn with_rests(
+        mut self,
+        rests: std::sync::Arc<crate::combo::Rests>,
+        id: &str,
+    ) -> Self {
+        self.rests = Some((rests, id.to_string()));
+        self
+    }
+
+    /// Notes that this model could not answer.
+    pub(crate) fn failed(&self, error: &ErrorInfo) {
+        if let (Some((rests, id)), Some(rest)) = (&self.rests, error.elsewhere_ms) {
+            rests.failed(id, &self.config.model, rest);
+        }
     }
 
     /// Refreshes sign-ins at `token_url` instead of the provider's token
@@ -564,6 +585,25 @@ impl Llm {
         cap: Option<u64>,
         choice: Option<ToolChoice>,
     ) -> Result<ChatStream, ErrorInfo> {
+        let started = self
+            .start_once(conversation, tools, output, cap, choice)
+            .await;
+        match (&started, &self.rests) {
+            (Err(error), _) => self.failed(error),
+            (Ok(_), Some((rests, id))) => rests.answered(id, &self.config.model),
+            (Ok(_), None) => {}
+        }
+        started
+    }
+
+    async fn start_once(
+        &self,
+        conversation: &Conversation,
+        tools: &[ToolSpec],
+        output: Option<&JsonOutput>,
+        cap: Option<u64>,
+        choice: Option<ToolChoice>,
+    ) -> Result<ChatStream, ErrorInfo> {
         let started = Instant::now();
         let format = self.config.provider;
         let mut aliases = Vec::new();
@@ -652,7 +692,10 @@ impl Llm {
         loop {
             let (account, members) = match again.take() {
                 Some(same) => same,
-                None => self.pick(route, thread).await?,
+                None => self
+                    .pick(route, thread)
+                    .await
+                    .map_err(|error| Attempt::Unsent(error).error())?,
             };
             if let Some((_, error)) = refused.take_if(|(first, _)| *first == account) {
                 return Err(error);
@@ -677,21 +720,26 @@ impl Llm {
                     });
                     return Ok(stream);
                 }
-                Err(Attempt::Unsent(error)) => return Err(error),
+                Err(unsent @ Attempt::Unsent(_)) => return Err(unsent.error()),
                 Err(Attempt::Broken(error)) => {
                     record(crate::pool::Outcome::Broken(error.message.clone())).await;
-                    return Err(error);
+                    return Err(Attempt::Broken(error).error());
                 }
                 Err(Attempt::Unreachable { error, code }) => {
                     record(crate::pool::Outcome::Unreachable {
                         message: error.message.clone(),
-                        code,
+                        code: code.clone(),
                     })
                     .await;
-                    return Err(error);
+                    return Err(Attempt::Unreachable { error, code }.error());
                 }
                 Err(Attempt::Refused { error, outcome }) => {
                     let retry = outcome.retry(&route.kind, crate::pool::now_ms());
+                    let error = Attempt::Refused {
+                        error,
+                        outcome: outcome.clone(),
+                    }
+                    .error();
                     record(outcome).await;
                     let usable = members.iter().filter(|member| member.usable()).count();
                     let wait = match retry {
@@ -1793,12 +1841,24 @@ async fn read_usage(
 }
 
 impl Attempt {
+    /// The failure, with whether another provider may answer the request.
     fn error(self) -> ErrorInfo {
         match self {
-            Self::Unsent(error)
-            | Self::Broken(error)
-            | Self::Unreachable { error, .. }
-            | Self::Refused { error, .. } => error,
+            // The credential is at fault, unless the request asks for what
+            // the model does not do.
+            Self::Unsent(error) => {
+                let rest = (error.code != "provider_unsupported")
+                    .then_some(crate::combo::CREDENTIAL_REST_MS);
+                error.elsewhere(rest)
+            }
+            Self::Broken(error) | Self::Unreachable { error, .. } => {
+                error.elsewhere(Some(crate::combo::REST_MS))
+            }
+            Self::Refused { error, .. } if error.code == REFUSED => error,
+            Self::Refused { error, outcome } => {
+                let rest = crate::combo::rest_after(&outcome, crate::pool::now_ms());
+                error.elsewhere(rest)
+            }
         }
     }
 }

@@ -434,6 +434,9 @@ msgstr ""
 msgid "{} / {} 件接続"
 msgstr ""
 
+msgid "{} / {} 有効"
+msgstr ""
+
 msgid "{} API キー"
 msgstr ""
 
@@ -476,6 +479,9 @@ msgstr ""
 msgid "{} が完了しました"
 msgstr ""
 
+msgid "{} が応答できないため、{} に切り替えました"
+msgstr ""
+
 msgid "{} が拒否したため、{} が回答しました"
 msgstr ""
 
@@ -515,6 +521,9 @@ msgstr ""
 msgid "{} のツールが変更されました（{}）。承認するまで使用しません。"
 msgstr ""
 
+msgid "{} のモデル"
+msgstr ""
+
 msgid "{} の最後の設計"
 msgstr ""
 
@@ -549,6 +558,9 @@ msgid "{} トークン"
 msgstr ""
 
 msgid "{} ファイル  +{} −{}"
+msgstr ""
+
+msgid "{} モデル"
 msgstr ""
 
 msgid "{} 件"
@@ -776,6 +788,18 @@ msgstr ""
 msgid "このコンピューター上の任意の場所にあるファイルを読み取り、作成、変更、アップロード、削除する"
 msgstr ""
 
+msgid "このコンボには使用できるモデルがありません: {}"
+msgstr ""
+
+msgid "このコンボは存在しません。別のモデルを選択してください"
+msgstr ""
+
+msgid "このコンボを使用中のチャットは、現在のモデルで続きます。"
+msgstr ""
+
+msgid "このコンボを削除"
+msgstr ""
+
 msgid "このサーバーがまだ対応していない機能です（{}）"
 msgstr ""
 
@@ -849,6 +873,12 @@ msgid "このメッセージは開けません"
 msgstr ""
 
 msgid "このモデルに fast はありません"
+msgstr ""
+
+msgid "このモデルは無効になっています。別のモデルを選択してください"
+msgstr ""
+
+msgid "このモデルは追加済みです"
 msgstr ""
 
 msgid "このモデルを使う"
@@ -948,6 +978,9 @@ msgid "はい"
 msgstr ""
 
 msgid "ほかの issue 待ち"
+msgstr ""
+
+msgid "まとめる"
 msgstr ""
 
 msgid "もう一度試す"
@@ -1127,6 +1160,9 @@ msgstr ""
 msgid "オフにしたコネクターは inocode だけで使いません。公式アプリとアカウントの設定は変わりません。"
 msgstr ""
 
+msgid "オフにしたモデルは、モデルの一覧に表示されず、役割やコンボでも使われません。"
+msgstr ""
+
 msgid "オン"
 msgstr ""
 
@@ -1254,6 +1290,15 @@ msgid "コンテキスト"
 msgstr ""
 
 msgid "コンテキストを圧縮しました"
+msgstr ""
+
+msgid "コンボ"
+msgstr ""
+
+msgid "コンボの中に別のコンボは追加できません"
+msgstr ""
+
+msgid "コンボを追加"
 msgstr ""
 
 msgid "コーディング"
@@ -1497,6 +1542,12 @@ msgid "チェックリストの項目"
 msgstr ""
 
 msgid "チャット"
+msgstr ""
+
+msgid "チャットごとに、重みに応じた割合で順番に使います。"
+msgstr ""
+
+msgid "チャットごとに、重みに応じた確率で選びます。"
 msgstr ""
 
 msgid "チーム"
@@ -1901,6 +1952,9 @@ msgstr ""
 msgid "モデルが見つかりません"
 msgstr ""
 
+msgid "モデルの一覧を取得できないため確認できませんでした: {}"
+msgstr ""
+
 msgid "モデルの一覧を読み込めていません"
 msgstr ""
 
@@ -1911,6 +1965,9 @@ msgid "モデルの探索"
 msgstr ""
 
 msgid "モデルの設定を変更できません: {}"
+msgstr ""
+
+msgid "モデルの選び方"
 msgstr ""
 
 msgid "モデルを再読み込み"
@@ -1932,6 +1989,12 @@ msgid "モデルを比較"
 msgstr ""
 
 msgid "モデルを読み込み中…"
+msgstr ""
+
+msgid "モデルを追加"
+msgstr ""
+
+msgid "モデルを追加してください"
 msgstr ""
 
 msgid "モデルを選ぶ"
@@ -1959,6 +2022,12 @@ msgid "ライト"
 msgstr ""
 
 msgid "ライト、ダーク、またはシステムの設定に合わせます。"
+msgstr ""
+
+msgid "ランダム"
+msgstr ""
+
+msgid "リセットが近い順"
 msgstr ""
 
 msgid "リダイレクトの URL またはコードを貼り付けてください。"
@@ -2063,6 +2132,9 @@ msgstr ""
 msgid "一時停止中"
 msgstr ""
 
+msgid "一番上のモデルを使い、応答できないときは次のモデルに切り替えます。"
+msgstr ""
+
 msgid "一致するセッションはありません"
 msgstr ""
 
@@ -2073,6 +2145,9 @@ msgid "一覧にないプロバイダーを追加"
 msgstr ""
 
 msgid "一部達成"
+msgstr ""
+
+msgid "上から順に"
 msgstr ""
 
 msgid "上から順に使います。"
@@ -2273,6 +2348,9 @@ msgstr ""
 msgid "使用中"
 msgstr ""
 
+msgid "使用回数が少ない順"
+msgstr ""
+
 msgid "使用率"
 msgstr ""
 
@@ -2283,6 +2361,9 @@ msgid "使用量がしきい値に近づいたため"
 msgstr ""
 
 msgid "使用量が超える前に次のアカウントへ"
+msgstr ""
+
+msgid "使用量のリセットが最も近いプロバイダーのモデルを使います。"
 msgstr ""
 
 msgid "使用量の上限"
@@ -2301,6 +2382,9 @@ msgid "使用量を更新"
 msgstr ""
 
 msgid "例: https://api.openai.com/v1、http://localhost:10100/v1"
+msgstr ""
+
+msgid "例: luna-main"
 msgstr ""
 
 msgid "依頼: {}"
@@ -2549,6 +2633,9 @@ msgstr ""
 msgid "削除"
 msgstr ""
 
+msgid "削除する"
+msgstr ""
+
 msgid "削除する(ログイン情報も消えます)"
 msgstr ""
 
@@ -2636,7 +2723,16 @@ msgstr ""
 msgid "合意せず終了: {}"
 msgstr ""
 
+msgid "同じ名前でも、プロバイダーによって性能や動作が異なる場合があります。"
+msgstr ""
+
+msgid "同じ名前のコンボがあります"
+msgstr ""
+
 msgid "同じ名前のプロバイダーがあります"
+msgstr ""
+
+msgid "同じ名前のモデル"
 msgstr ""
 
 msgid "同じ失敗"
@@ -2873,6 +2969,9 @@ msgstr ""
 msgid "待機中 ({} 件実行中)"
 msgstr ""
 
+msgid "応答できなかったため休止中"
+msgstr ""
+
 msgid "応答の長さの目安(Responses API の text.verbosity)。"
 msgstr ""
 
@@ -3066,6 +3165,9 @@ msgid "新しいチャット"
 msgstr ""
 
 msgid "新しいチャットで始める"
+msgstr ""
+
+msgid "新しいチャットのモデルを決める方法です。始めたチャットは、そのモデルが応答できなくなるまで同じモデルを使います。"
 msgstr ""
 
 msgid "新しいバージョン {} を利用できます。"
@@ -3437,6 +3539,9 @@ msgstr ""
 msgid "直近3日"
 msgstr ""
 
+msgid "直近7日間のリクエスト数が最も少ないモデルを使います。"
+msgstr ""
+
 msgid "直近の圧縮"
 msgstr ""
 
@@ -3636,6 +3741,9 @@ msgid "複数"
 msgstr ""
 
 msgid "複数にする速度向上の閾値"
+msgstr ""
+
+msgid "複数のプロバイダーのモデルを、1つのモデルとして選択できます。"
 msgstr ""
 
 msgid "要約"
@@ -3953,6 +4061,12 @@ msgstr ""
 msgid "選択範囲を引用"
 msgstr ""
 
+msgid "重み"
+msgstr ""
+
+msgid "重みは1から100までの数字で入力してください"
+msgstr ""
+
 msgid "閉じる"
 msgstr ""
 
@@ -3972,6 +4086,9 @@ msgid "項目"
 msgstr ""
 
 msgid "順序"
+msgstr ""
+
+msgid "順番に"
 msgstr ""
 
 msgid "高"

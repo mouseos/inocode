@@ -876,6 +876,7 @@ pub(super) fn applied(result: &Value) -> Event {
     };
     Event::Applied {
         model: text("/model"),
+        provider: String::new(),
         effort: text("/reasoningEffort"),
         approval,
         sandbox: text("/sandbox/type"),

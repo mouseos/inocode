@@ -23,6 +23,7 @@ enum S {
     Shortcuts,
     Archive,
     Account,
+    Combos,
     Hooks,
     Plugins,
     Skills,
@@ -44,6 +45,7 @@ fn nav() -> Vec<(S, String)> {
         (S::Shortcuts, crate::i18n::tr("キーボードショートカット")),
         (S::Archive, crate::i18n::tr("アーカイブ済みチャット")),
         (S::Account, crate::i18n::tr("プロバイダー")),
+        (S::Combos, crate::i18n::tr("コンボ")),
         (S::Head, crate::i18n::tr("このコンピューター")),
         (S::Hooks, crate::i18n::tr("フック")),
         (S::Head, crate::i18n::tr("連携")),
@@ -69,6 +71,7 @@ fn glyph_of(s: S) -> &'static str {
         S::Shortcuts => "\u{e312}",
         S::Archive => "\u{e149}",
         S::Account => "\u{e875}",
+        S::Combos => "\u{e53b}",
         S::Hooks => "\u{e86f}",
         S::Plugins => "\u{e1bd}",
         S::Skills => "\u{e87b}",
@@ -330,6 +333,11 @@ pub(crate) fn show_accounts(app: &AppWindow) {
     load(app, index_of(S::Account));
 }
 
+/// Show the list of the combos.
+pub(crate) fn show_combos(app: &AppWindow) {
+    load(app, index_of(S::Combos));
+}
+
 pub(crate) fn open(app: &AppWindow) {
     show_home(app);
 }
@@ -423,6 +431,7 @@ pub(crate) fn provider_name(id: &str) -> String {
         "claude" => "Claude".to_string(),
         "deepai" => "DeepAI".to_string(),
         "muse" => "Muse".to_string(),
+        crate::combos_page::PROVIDER => crate::i18n::tr("コンボ"),
         "openai" | "" => "OpenAI".to_string(),
         other => other.to_string(),
     })
@@ -549,6 +558,11 @@ fn load(app: &AppWindow, section: i32) {
             s.set_layout(2);
             s.set_loading(false);
             crate::accounts_page::open(app);
+        }
+        S::Combos => {
+            s.set_layout(11);
+            s.set_loading(false);
+            crate::combos_page::open(app);
         }
         S::Hooks => {
             let cwd = STATE.with(|st| st.borrow().active_cwd.clone());
@@ -830,6 +844,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
     }
     if crate::import_page::on_rpc(app, tag, result)
         || crate::settings_roles::on_rpc(app, tag, result)
+        || crate::combos_page::on_rpc(app, tag, result)
         || crate::settings_mcp::on_rpc(app, tag, result)
         || crate::settings_plugins::on_rpc(app, tag, result)
         || crate::settings_plugin_options::on_rpc(app, tag, result)

@@ -789,6 +789,11 @@ async fn dispatch(
         | "providers/remove"
         | "models/list"
         | "models/visibility"
+        | "models/enabled"
+        | "combos/list"
+        | "combos/set"
+        | "combos/remove"
+        | "combos/suggest"
         | "thread/settings"
         | "settings/get"
         | "settings/set"
@@ -1134,7 +1139,13 @@ async fn settings_request(
                 "requires a \"provider\" string",
             )),
         };
-        models_payload(request.id, models)
+        let mut payload = models_payload(request.id, models);
+        if let (Some(provider), Some(_)) = (params["provider"].as_str(), payload.get("result")) {
+            if let Ok(disabled) = core.disabled_models(provider).await {
+                payload["result"]["disabled_models"] = json!(disabled);
+            }
+        }
+        payload
     } else {
         let result = match request.method.as_str() {
             "providers/list" => core.providers().await,
@@ -1148,6 +1159,11 @@ async fn settings_request(
             "locale/pullRequest" => core.propose_screen_language(&params).await,
             "settings/set" => core.set_settings(&params).await,
             "models/visibility" => core.set_model_visibility(&params).await,
+            "models/enabled" => core.set_model_enabled(&params).await,
+            "combos/list" => core.combos().await,
+            "combos/set" => core.set_combo(&params).await,
+            "combos/remove" => core.remove_combo(&params).await,
+            "combos/suggest" => core.suggest_combos().await,
             "accounts/list" => core.accounts_list(&params).await,
             "accounts/login/start" => core.login_start(&params).await,
             "accounts/login/code" => core.login_code(&params).await,
@@ -3181,6 +3197,7 @@ fn turn_event(id: u64, event: TurnEvent) -> EventPayload {
         TurnEvent::Diff(diff) => EventPayload::diff(id, diff),
         TurnEvent::PlanMode(on) => EventPayload::plan_mode(id, on),
         TurnEvent::Refused(refused) => EventPayload::carrying(id, "refused", refused),
+        TurnEvent::Moved(moved) => EventPayload::carrying(id, "moved", moved),
         TurnEvent::ReviewDenied(denied) => {
             EventPayload::notify(id, "item_autoApprovalReview_completed", denied)
         }

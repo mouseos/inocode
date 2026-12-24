@@ -434,6 +434,9 @@ msgstr "Đã dịch {} / {} mục (do LLM tạo)"
 msgid "{} / {} 件接続"
 msgstr "Đã kết nối {} / {}"
 
+msgid "{} / {} 有効"
+msgstr "{} / {} đang bật"
+
 msgid "{} API キー"
 msgstr "Khóa API {}"
 
@@ -476,6 +479,9 @@ msgstr "{} đang yêu cầu nhập liệu"
 msgid "{} が完了しました"
 msgstr "{} đã hoàn tất"
 
+msgid "{} が応答できないため、{} に切り替えました"
+msgstr "{} không thể trả lời nên đã chuyển sang {}"
+
 msgid "{} が拒否したため、{} が回答しました"
 msgstr "Vì {} đã từ chối, {} đã trả lời"
 
@@ -515,6 +521,9 @@ msgstr "Bạn có muốn chạy công cụ \"{}\" của {} không?"
 msgid "{} のツールが変更されました（{}）。承認するまで使用しません。"
 msgstr "Công cụ của {} đã thay đổi ({}). Sẽ không sử dụng cho đến khi bạn phê duyệt."
 
+msgid "{} のモデル"
+msgstr "Mô hình của {}"
+
 msgid "{} の最後の設計"
 msgstr "Thiết kế cuối cùng của {}"
 
@@ -550,6 +559,9 @@ msgstr "{} token"
 
 msgid "{} ファイル  +{} −{}"
 msgstr "{} tệp  +{} −{}"
+
+msgid "{} モデル"
+msgstr "{} mô hình"
 
 msgid "{} 件"
 msgstr "{} mục"
@@ -776,6 +788,18 @@ msgstr "Máy tính này"
 msgid "このコンピューター上の任意の場所にあるファイルを読み取り、作成、変更、アップロード、削除する"
 msgstr "Đọc, tạo, sửa, tải lên và xóa tệp ở bất kỳ vị trí nào trên máy tính này"
 
+msgid "このコンボには使用できるモデルがありません: {}"
+msgstr "Tổ hợp này không có mô hình nào dùng được: {}"
+
+msgid "このコンボは存在しません。別のモデルを選択してください"
+msgstr "Tổ hợp này không tồn tại. Hãy chọn mô hình khác"
+
+msgid "このコンボを使用中のチャットは、現在のモデルで続きます。"
+msgstr "Các cuộc trò chuyện đang dùng tổ hợp này sẽ tiếp tục với mô hình hiện tại."
+
+msgid "このコンボを削除"
+msgstr "Xóa tổ hợp này"
+
 msgid "このサーバーがまだ対応していない機能です（{}）"
 msgstr "Tính năng này chưa có trên máy chủ này ({})"
 
@@ -850,6 +874,12 @@ msgstr "Không thể mở tin nhắn này"
 
 msgid "このモデルに fast はありません"
 msgstr "Mô hình này không có fast"
+
+msgid "このモデルは無効になっています。別のモデルを選択してください"
+msgstr "Mô hình này đã tắt. Hãy chọn mô hình khác"
+
+msgid "このモデルは追加済みです"
+msgstr "Mô hình này đã được thêm"
 
 msgid "このモデルを使う"
 msgstr "Dùng mô hình này"
@@ -949,6 +979,9 @@ msgstr "Có"
 
 msgid "ほかの issue 待ち"
 msgstr "Chờ issue khác"
+
+msgid "まとめる"
+msgstr "Gộp"
 
 msgid "もう一度試す"
 msgstr "Thử lại"
@@ -1127,6 +1160,9 @@ msgstr "Đã tắt"
 msgid "オフにしたコネクターは inocode だけで使いません。公式アプリとアカウントの設定は変わりません。"
 msgstr "Các connector đã tắt sẽ không được inocode sử dụng. Cài đặt của ứng dụng chính thức và tài khoản không thay đổi."
 
+msgid "オフにしたモデルは、モデルの一覧に表示されず、役割やコンボでも使われません。"
+msgstr "Mô hình đã tắt không hiện trong danh sách mô hình, và vai trò cùng tổ hợp cũng không dùng."
+
 msgid "オン"
 msgstr "Bật"
 
@@ -1255,6 +1291,15 @@ msgstr "Ngữ cảnh"
 
 msgid "コンテキストを圧縮しました"
 msgstr "Đã nén ngữ cảnh"
+
+msgid "コンボ"
+msgstr "Tổ hợp"
+
+msgid "コンボの中に別のコンボは追加できません"
+msgstr "Không thể thêm một tổ hợp khác vào tổ hợp"
+
+msgid "コンボを追加"
+msgstr "Thêm tổ hợp"
 
 msgid "コーディング"
 msgstr "Lập trình"
@@ -1498,6 +1543,12 @@ msgstr "Mục danh sách kiểm tra"
 
 msgid "チャット"
 msgstr "Trò chuyện"
+
+msgid "チャットごとに、重みに応じた割合で順番に使います。"
+msgstr "Mỗi cuộc trò chuyện lần lượt dùng các mô hình theo tỷ lệ trọng số."
+
+msgid "チャットごとに、重みに応じた確率で選びます。"
+msgstr "Mỗi cuộc trò chuyện chọn mô hình ngẫu nhiên với xác suất theo trọng số."
 
 msgid "チーム"
 msgstr "Nhóm"
@@ -1901,6 +1952,9 @@ msgstr "Mô hình trả lời thay khi mô hình của cuộc trò chuyện này
 msgid "モデルが見つかりません"
 msgstr "Không tìm thấy mô hình"
 
+msgid "モデルの一覧を取得できないため確認できませんでした: {}"
+msgstr "Không kiểm tra được vì không lấy được danh sách mô hình: {}"
+
 msgid "モデルの一覧を読み込めていません"
 msgstr "Không tải được danh sách mô hình"
 
@@ -1912,6 +1966,9 @@ msgstr "Khám phá mô hình"
 
 msgid "モデルの設定を変更できません: {}"
 msgstr "Không thể đổi cài đặt mô hình: {}"
+
+msgid "モデルの選び方"
+msgstr "Cách chọn mô hình"
 
 msgid "モデルを再読み込み"
 msgstr "Tải lại mô hình"
@@ -1933,6 +1990,12 @@ msgstr "So sánh mô hình"
 
 msgid "モデルを読み込み中…"
 msgstr "Đang tải mô hình…"
+
+msgid "モデルを追加"
+msgstr "Thêm mô hình"
+
+msgid "モデルを追加してください"
+msgstr "Hãy thêm mô hình"
 
 msgid "モデルを選ぶ"
 msgstr "Chọn mô hình"
@@ -1960,6 +2023,12 @@ msgstr "Sáng"
 
 msgid "ライト、ダーク、またはシステムの設定に合わせます。"
 msgstr "Sáng, tối hoặc theo cài đặt hệ thống."
+
+msgid "ランダム"
+msgstr "Ngẫu nhiên"
+
+msgid "リセットが近い順"
+msgstr "Sắp đặt lại trước"
 
 msgid "リダイレクトの URL またはコードを貼り付けてください。"
 msgstr "Hãy dán URL chuyển hướng hoặc mã vào đây."
@@ -2063,6 +2132,9 @@ msgstr "Tạm dừng"
 msgid "一時停止中"
 msgstr "Đang tạm dừng"
 
+msgid "一番上のモデルを使い、応答できないときは次のモデルに切り替えます。"
+msgstr "Dùng mô hình đầu tiên và chuyển sang mô hình tiếp theo khi nó không thể trả lời."
+
 msgid "一致するセッションはありません"
 msgstr "Không có phiên nào khớp"
 
@@ -2074,6 +2146,9 @@ msgstr "Thêm nhà cung cấp không có trong danh sách"
 
 msgid "一部達成"
 msgstr "Đã đáp ứng một phần"
+
+msgid "上から順に"
+msgstr "Từ trên xuống"
 
 msgid "上から順に使います。"
 msgstr "Sử dụng theo thứ tự từ trên xuống."
@@ -2273,6 +2348,9 @@ msgstr "Không thể sử dụng"
 msgid "使用中"
 msgstr "Đang sử dụng"
 
+msgid "使用回数が少ない順"
+msgstr "Ít dùng nhất trước"
+
 msgid "使用率"
 msgstr "Tỷ lệ sử dụng"
 
@@ -2284,6 +2362,9 @@ msgstr "Mức sử dụng sắp chạm ngưỡng nên"
 
 msgid "使用量が超える前に次のアカウントへ"
 msgstr "Chuyển sang tài khoản tiếp theo trước khi vượt mức sử dụng"
+
+msgid "使用量のリセットが最も近いプロバイダーのモデルを使います。"
+msgstr "Dùng mô hình của nhà cung cấp có mức sử dụng sắp được đặt lại sớm nhất."
 
 msgid "使用量の上限"
 msgstr "Giới hạn sử dụng"
@@ -2302,6 +2383,9 @@ msgstr "Cập nhật mức sử dụng"
 
 msgid "例: https://api.openai.com/v1、http://localhost:10100/v1"
 msgstr "Ví dụ: https://api.openai.com/v1, http://localhost:10100/v1"
+
+msgid "例: luna-main"
+msgstr "Ví dụ: luna-main"
 
 msgid "依頼: {}"
 msgstr "Yêu cầu: {}"
@@ -2549,6 +2633,9 @@ msgstr "Chưa lấy được thông tin đặt lại mức sử dụng"
 msgid "削除"
 msgstr "Xóa"
 
+msgid "削除する"
+msgstr "Xóa"
+
 msgid "削除する(ログイン情報も消えます)"
 msgstr "Xóa (cả thông tin đăng nhập cũng sẽ bị xóa)"
 
@@ -2636,8 +2723,17 @@ msgstr "Kết thúc mà không đồng ý"
 msgid "合意せず終了: {}"
 msgstr "Kết thúc mà không đồng ý: {}"
 
+msgid "同じ名前でも、プロバイダーによって性能や動作が異なる場合があります。"
+msgstr "Mô hình cùng tên vẫn có thể có hiệu năng hoặc cách hoạt động khác nhau tùy nhà cung cấp."
+
+msgid "同じ名前のコンボがあります"
+msgstr "Đã có tổ hợp trùng tên"
+
 msgid "同じ名前のプロバイダーがあります"
 msgstr "Đã có nhà cung cấp trùng tên"
+
+msgid "同じ名前のモデル"
+msgstr "Mô hình cùng tên"
 
 msgid "同じ失敗"
 msgstr "Cùng một lỗi"
@@ -2873,6 +2969,9 @@ msgstr "Đang chờ"
 msgid "待機中 ({} 件実行中)"
 msgstr "Đang chờ ({} mục đang chạy)"
 
+msgid "応答できなかったため休止中"
+msgstr "Tạm dừng vì không thể trả lời"
+
 msgid "応答の長さの目安(Responses API の text.verbosity)。"
 msgstr "Gợi ý độ dài câu trả lời (text.verbosity của Responses API)."
 
@@ -3067,6 +3166,9 @@ msgstr "Trò chuyện mới"
 
 msgid "新しいチャットで始める"
 msgstr "Bắt đầu bằng trò chuyện mới"
+
+msgid "新しいチャットのモデルを決める方法です。始めたチャットは、そのモデルが応答できなくなるまで同じモデルを使います。"
+msgstr "Đây là cách chọn mô hình cho cuộc trò chuyện mới. Cuộc trò chuyện giữ nguyên mô hình cho đến khi mô hình đó không thể trả lời."
 
 msgid "新しいバージョン {} を利用できます。"
 msgstr "Có phiên bản mới {}."
@@ -3437,6 +3539,9 @@ msgstr "Kiểm tra xem mục tiêu đã đạt chưa."
 msgid "直近3日"
 msgstr "3 ngày gần nhất"
 
+msgid "直近7日間のリクエスト数が最も少ないモデルを使います。"
+msgstr "Dùng mô hình có ít yêu cầu nhất trong 7 ngày qua."
+
 msgid "直近の圧縮"
 msgstr "Lần nén gần nhất"
 
@@ -3637,6 +3742,9 @@ msgstr "Nhiều"
 
 msgid "複数にする速度向上の閾値"
 msgstr "Ngưỡng tăng tốc để chuyển sang nhiều"
+
+msgid "複数のプロバイダーのモデルを、1つのモデルとして選択できます。"
+msgstr "Có thể chọn mô hình của nhiều nhà cung cấp như một mô hình duy nhất."
 
 msgid "要約"
 msgstr "Tóm tắt"
@@ -3953,6 +4061,12 @@ msgstr "Phân tích {} mục đã chọn"
 msgid "選択範囲を引用"
 msgstr "Trích dẫn vùng đã chọn"
 
+msgid "重み"
+msgstr "Trọng số"
+
+msgid "重みは1から100までの数字で入力してください"
+msgstr "Nhập trọng số từ 1 đến 100"
+
 msgid "閉じる"
 msgstr "Đóng"
 
@@ -3973,6 +4087,9 @@ msgstr "Mục"
 
 msgid "順序"
 msgstr "Thứ tự"
+
+msgid "順番に"
+msgstr "Lần lượt"
 
 msgid "高"
 msgstr "Cao"
