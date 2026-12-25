@@ -269,7 +269,7 @@
 - **ホストの動き：**
   - プロセスは利用者と同じ権限で動く。三つの OS で同じ強さの閉じ込めはない（比較の報告。OpenAI は Windows に汎用の閉じ込めが標準でないと書いている、公式）。inocode が約束できるのは、別プロセスにすることと、MCP の通り道で何を通すかを決めることまで。
   - OS ごとの閉じ込め（macOS の Seatbelt、Linux の Landlock など）は任意の強化として後から足す。Windows では弱いことをこの文書と画面に書く。
-  - 渡す環境変数は `HOME`・`PATH`・`TMPDIR`（Windows は `USERPROFILE`・`PATH`・`TEMP` など、未確認）と、説明書で宣言した設定だけにする（Gemini CLI と同じ考え方、公式）。
+  - 渡す環境変数は `HOME`・`PATH`・`TMPDIR`（Windows は `USERPROFILE`・`PATH`・`TEMP` など、未確認）、Linux で画面につなぐための `DISPLAY`・`WAYLAND_DISPLAY`・`DBUS_SESSION_BUS_ADDRESS` など（Linux での動作は未確認）と、説明書で宣言した設定だけにする（Gemini CLI と同じ考え方、公式）。
   - 落ちたときの扱いは 6 節。
 - **危険と抑え方：** 同じプロセスにいる拡張どうしでの資格情報の漏れ（VS Code 拡張の 8.5%、査読前）は、別プロセスで避けられる。ただし OS の上ではプラグインは利用者のファイルを読める。
 - **MCP か独自か：** 独自（通信は MCP の stdio）。

@@ -23,7 +23,8 @@ const ARCHIVE_LIMIT: u64 = 4 * 1024 * 1024 * 1024;
 
 /// The variables of the environment a plugin's processes get besides its
 /// own settings and the `env` its manifest names (docs/plugin-spec.md,
-/// candidate 8).
+/// candidate 8). Without the names of the person's desktop session and its
+/// buses, a program on Linux can neither open nor read a window.
 #[cfg(windows)]
 pub(crate) const KEPT_ENV: &[&str] = &[
     "USERPROFILE",
@@ -39,7 +40,20 @@ pub(crate) const KEPT_ENV: &[&str] = &[
     "LOCALAPPDATA",
 ];
 #[cfg(not(windows))]
-pub(crate) const KEPT_ENV: &[&str] = &["HOME", "PATH", "TMPDIR", "LANG", "LC_ALL"];
+pub(crate) const KEPT_ENV: &[&str] = &[
+    "HOME",
+    "PATH",
+    "TMPDIR",
+    "LANG",
+    "LC_ALL",
+    "DISPLAY",
+    "XAUTHORITY",
+    "WAYLAND_DISPLAY",
+    "XDG_RUNTIME_DIR",
+    "XDG_SESSION_TYPE",
+    "XDG_CURRENT_DESKTOP",
+    "DBUS_SESSION_BUS_ADDRESS",
+];
 
 /// A server of an inocode plugin, as the MCP client starts it.
 #[derive(Clone, Debug)]
