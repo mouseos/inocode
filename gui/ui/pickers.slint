@@ -439,7 +439,7 @@ export component IntelligenceMenu inherits Rectangle {
             ? min(0px, PopupLimit.window-width - 8px - self.width - root.absolute-position.x)
             : root.width - self.width);
         y: self.under ? root.height + 6px : -(self.height + 12px);
-        width: root.model-only ? 528px : 720px;
+        width: min(root.model-only ? 528px : 720px, PopupLimit.window-width - 16px);
         height: min(self.wanted, max(160px, self.under ? self.below : self.above));
 
         function bring-into-view() {

@@ -1,4 +1,4 @@
-import { Theme } from "theme.slint";
+import { Theme, PopupLimit } from "theme.slint";
 import { Icon, Glyph } from "icons.slint";
 
 // One speech of a debate: what the speaker said, what it asked the lead agent to run or change,
@@ -90,7 +90,7 @@ export component DebateView inherits Rectangle {
         for t in root.debate.turns: HorizontalLayout {
             spacing: 8px;
             Text {
-                width: 150px;
+                width: clamp(PopupLimit.window-width * 0.16, 90px, 150px);
                 text: t.mine ? @tr("あなた") : t.speaker;
                 color: t.mine ? Theme.accent : Theme.fg-secondary;
                 font-size: 12px;

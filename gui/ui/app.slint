@@ -72,6 +72,8 @@ export component AppWindow inherits Window {
     in-out property <bool> sidebar-open: true;
     in-out property <bool> panel-open: true;
     in-out property <string> prompt;
+    // The session list gives way first when the chat (340px) and the side panel (280px) need the room.
+    property <length> sidebar-room: clamp(root.width - 340px - (root.panel-open && Tabs.current == 0 ? 280px : 0px), 220px, Theme.sidebar-width);
     callback submit(string);
     public function scroll-bottom(force: bool) { home.scroll-bottom(force); }
     public function scroll-to(index: int) { home.scroll-to(index); }
@@ -109,7 +111,7 @@ export component AppWindow inherits Window {
         HorizontalLayout {
             height: Theme.chrome-height;
             Rectangle {
-                width: root.sidebar-open ? Theme.sidebar-width : 160px;
+                width: root.sidebar-open ? root.sidebar-room : 160px;
                 background: root.sidebar-open ? Theme.sidebar : Theme.chrome;
                 HorizontalLayout {
                     padding-left: 10px;
@@ -142,7 +144,7 @@ export component AppWindow inherits Window {
                     TabStrip { }
                     Rectangle { width: 12px; }
                     if Tabs.current == 0: Text {
-                        min-width: min(self.preferred-width, 110px);
+                        min-width: min(self.preferred-width, 24px);
                         text: AppState.session-title;
                         color: Theme.fg;
                         font-size: 13px;
@@ -158,7 +160,9 @@ export component AppWindow inherits Window {
                     }
                     Rectangle { horizontal-stretch: 1; }
                     Rectangle {
-                        width: min(st.preferred-width + 12px, 220px);
+                        preferred-width: min(st.preferred-width + 12px, 220px);
+                        max-width: self.preferred-width;
+                        min-width: min(self.preferred-width, 24px);
                         clip: true;
                         border-radius: Theme.radius-row;
                         background: sta.has-hover ? Theme.hover : transparent;
@@ -217,6 +221,7 @@ export component AppWindow inherits Window {
                 height: parent.height;
                 // The session list is at the left of every tab, not only of the chat.
                 if root.sidebar-open: Sidebar {
+                    width: root.sidebar-room;
                     projects: AppState.projects;
                     user-name: AppState.account-label;
                     logged-in: AppState.logged-in;

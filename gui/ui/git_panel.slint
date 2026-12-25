@@ -145,24 +145,25 @@ export component GitPanel inherits Rectangle {
             spacing: 10px;
             HorizontalLayout {
                 spacing: 8px;
-                height: 28px;
-                Text { text: @tr("変更"); color: Theme.fg; font-size: 16px; font-weight: 600; vertical-alignment: center; }
-                Button {
-                    label: GitState.branch == "" ? @tr("ブランチ") : GitState.branch;
-                    clicked => { GitState.set-mode(GitState.mode == 1 ? 0 : 1); }
+                FlexboxLayout {
+                    horizontal-stretch: 1;
+                    spacing: 8px;
+                    Text { height: 28px; text: @tr("変更"); color: Theme.fg; font-size: 16px; font-weight: 600; vertical-alignment: center; }
+                    Button {
+                        label: GitState.branch == "" ? @tr("ブランチ") : GitState.branch;
+                        clicked => { GitState.set-mode(GitState.mode == 1 ? 0 : 1); }
+                    }
+                    Button {
+                        label: @tr("比較: {}", GitState.base-label);
+                        clicked => { GitState.set-mode(GitState.mode == 2 ? 0 : 2); }
+                    }
+                    Button { label: @tr("ワークツリー"); clicked => { GitState.set-mode(GitState.mode == 3 ? 0 : 3); } }
                 }
-                Button {
-                    label: @tr("比較: {}", GitState.base-label);
-                    clicked => { GitState.set-mode(GitState.mode == 2 ? 0 : 2); }
-                }
-                Button { label: @tr("ワークツリー"); clicked => { GitState.set-mode(GitState.mode == 3 ? 0 : 3); } }
-                Rectangle { horizontal-stretch: 1; }
-                Button { label: @tr("更新"); clicked => { GitState.refresh(); } }
-                Button { label: @tr("閉じる"); clicked => { GitState.open = false; } }
+                Button { y: 0px; label: @tr("更新"); clicked => { GitState.refresh(); } }
+                Button { y: 0px; label: @tr("閉じる"); clicked => { GitState.open = false; } }
             }
-            HorizontalLayout {
+            FlexboxLayout {
                 spacing: 8px;
-                height: 28px;
                 alignment: end;
                 Button { label: @tr("プッシュ"); clicked => { GitState.push(); } }
                 Button { label: @tr("PR を作成"); clicked => { GitState.create-pr(false); } }
@@ -249,7 +250,7 @@ export component GitPanel inherits Rectangle {
                     height: parent.height;
                     spacing: 12px;
                     VerticalLayout {
-                        width: 330px;
+                        width: min(330px, root.width - 80px);
                         spacing: 8px;
                         Flickable {
                             vertical-stretch: 1;

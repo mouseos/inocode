@@ -662,21 +662,18 @@ export component Home inherits Rectangle {
             alignment: center;
             spacing: 28px;
 
-            HorizontalLayout {
-                alignment: center;
-                spacing: 10px;
-                Text {
-                    text: @tr("こんにちは、何を作りましょうか？");
-                    font-size: 30px;
-                    font-weight: 400;
-                    font-family: Theme.font-serif;
-                    color: Theme.fg;
-                    vertical-alignment: center;
-                }
+            Text {
+                text: @tr("こんにちは、何を作りましょうか？");
+                font-size: 30px;
+                font-weight: 400;
+                font-family: Theme.font-serif;
+                color: Theme.fg;
+                horizontal-alignment: center;
+                wrap: word-wrap;
             }
 
             // Not signed in: the three ways to start (ChatGPT, API key, another provider).
-            if !AppState.logged-in: HorizontalLayout {
+            if !AppState.logged-in: FlexboxLayout {
                 alignment: center;
                 spacing: 8px;
                 ApprovalButton { label: @tr("ChatGPT でログイン"); primary: true; clicked => { AccountsState.begin("chatgpt"); } }
