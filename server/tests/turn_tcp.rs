@@ -22,7 +22,7 @@ fn database() -> std::path::PathBuf {
         .expect("clock")
         .as_nanos();
     let index = NEXT.fetch_add(1, Ordering::SeqCst);
-    let folder = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+    let folder = crate::support::output().join(format!(
         "inocode-turn-{}-{nanos}-{index}",
         std::process::id()
     ));
@@ -1812,7 +1812,7 @@ async fn method_tags_must_be_in_use_unless_given_as_new() {
 #[tokio::test]
 async fn approved_methods_are_shared_across_projects_and_recalled_whole() {
     with_timeout(async {
-        let base = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        let base = crate::support::output().join(format!(
             "inocode-methods-{}-{}",
             std::process::id(),
             database()
@@ -1915,7 +1915,7 @@ async fn approved_methods_are_shared_across_projects_and_recalled_whole() {
 #[tokio::test]
 async fn lessons_need_a_condition_and_rules_are_not_duplicated() {
     with_timeout(async {
-        let project = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        let project = crate::support::output().join(format!(
             "inocode-project-{}-{}",
             std::process::id(),
             database()
@@ -2957,7 +2957,7 @@ async fn a_history_too_long_for_a_new_model_is_compacted_before_it_is_sent() {
 #[tokio::test]
 async fn commands_run_in_a_terminal_that_can_be_answered() {
     with_timeout(async {
-        let project = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        let project = crate::support::output().join(format!(
             "inocode-shell-{}-{}",
             std::process::id(),
             database()
@@ -3553,7 +3553,7 @@ fn project_and_outside(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
         .unwrap()
         .to_string_lossy()
         .to_string();
-    let base = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"));
+    let base = crate::support::output();
     let project = base.join(format!("{stem}-{name}"));
     let outside = base.join(format!("{stem}-{name}-outside"));
     std::fs::create_dir_all(&project).expect("project");

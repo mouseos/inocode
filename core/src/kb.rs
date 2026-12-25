@@ -1499,7 +1499,7 @@ mod tests {
     #[test]
     fn relaxations_let_their_commands_past_a_rule_while_in_force() {
         use crate::rules::Decision;
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()

@@ -34,7 +34,7 @@ fn database() -> std::path::PathBuf {
         .duration_since(std::time::UNIX_EPOCH)
         .expect("clock")
         .as_nanos();
-    std::env::temp_dir().join(format!("inocode-rules-{}-{nanos}.db", std::process::id()))
+    crate::support::output().join(format!("inocode-rules-{}-{nanos}.db", std::process::id()))
 }
 
 fn remove(path: &std::path::Path) {

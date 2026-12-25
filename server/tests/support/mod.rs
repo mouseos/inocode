@@ -34,13 +34,37 @@ pub async fn with_timeout_of<T>(timeout: Duration, future: impl Future<Output = 
         .expect("test timed out")
 }
 
+/// The one folder every test writes under. It is emptied when a run starts,
+/// so runs do not pile up. The lock keeps a second run from emptying it
+/// under the first: it waits until the first process has ended.
+pub fn output() -> &'static std::path::Path {
+    static OUTPUT: std::sync::OnceLock<(std::path::PathBuf, std::fs::File)> =
+        std::sync::OnceLock::new();
+    let (folder, _lock) = OUTPUT.get_or_init(|| {
+        let base = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"));
+        std::fs::create_dir_all(base).expect("output folder");
+        let lock = std::fs::File::create(base.join("tests.lock")).expect("output lock");
+        lock.lock().expect("lock the output folder");
+        let folder = base.join("tests");
+        match std::fs::remove_dir_all(&folder) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                panic!("empty {}: {error}", folder.display())
+            }
+            _ => {}
+        }
+        std::fs::create_dir_all(&folder).expect("output folder");
+        (folder, lock)
+    });
+    folder
+}
+
 /// Points the home folder at an empty folder of this test binary, so the
 /// skills, commands and agents of the person running the tests (in
 /// `~/.claude`) stay out of what the tests see.
 pub fn isolate_home() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
-        let home = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+        let home = output()
             .join(format!("inocode-home-{}", std::process::id()));
         std::fs::create_dir_all(&home).expect("home folder");
         std::env::set_var("USERPROFILE", &home);
@@ -631,7 +655,7 @@ pub fn live_config() -> inocode_core::LlmConfig {
 
 /// A fresh folder for a live test's database and settings.
 pub fn live_folder(label: &str) -> std::path::PathBuf {
-    let folder = std::env::temp_dir().join(format!("inocode-live-{label}-{}", std::process::id()));
+    let folder = output().join(format!("inocode-live-{label}-{}", std::process::id()));
     std::fs::create_dir_all(&folder).expect("folder");
     folder
 }

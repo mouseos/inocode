@@ -16,7 +16,7 @@ fn folder() -> std::path::PathBuf {
         .expect("clock")
         .as_nanos();
     let index = NEXT.fetch_add(1, Ordering::SeqCst);
-    let folder = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+    let folder = crate::support::output().join(format!(
         "inocode-stats-{}-{nanos}-{index}",
         std::process::id()
     ));

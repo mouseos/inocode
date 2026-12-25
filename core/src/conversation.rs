@@ -948,7 +948,7 @@ mod tests {
 
     #[test]
     fn images_of_tool_results_reach_each_format() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let data = "UE5H"; // base64 of "PNG"
         let gone = format!(
             "(the image {} is no longer available)",
@@ -1016,7 +1016,7 @@ mod tests {
 
     #[test]
     fn images_of_the_persons_message_reach_each_format() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let path = dir.path().join("a.png");
         std::fs::write(&path, b"PNG").expect("image");
         let image = |path: &std::path::Path| Image {

@@ -67,6 +67,8 @@ pub mod settings;
 mod shell;
 pub mod stats;
 pub mod team;
+#[cfg(test)]
+mod test_output;
 pub mod views;
 mod worktree;
 pub use shell::{complete_utf8, JobInfo, JobLog, JobWatch};
@@ -4000,7 +4002,7 @@ mod tests {
     /// The changes of a turn, as `send_diffs` reports them when the turn
     /// ends: a file kept in the turn has changed.
     async fn diffs_at_the_end(tool_ran: bool) -> Vec<TurnEvent> {
-        let base = tempfile::tempdir().expect("dir");
+        let base = crate::test_output::tempdir().expect("dir");
         let store = Store::open(base.path().join("inocode.db"))
             .await
             .expect("store");

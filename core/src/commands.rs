@@ -4206,7 +4206,7 @@ mod tests {
 
     #[test]
     fn markdown_commands_are_read_with_their_front_matter() {
-        let folder = tempfile::tempdir().expect("folder");
+        let folder = crate::test_output::tempdir().expect("folder");
         std::fs::write(
             folder.path().join("fix.md"),
             "---\ndescription: \"Fix an issue\"\nargument-hint: <issue>\n---\nFix issue $ARGUMENTS now.\n",
@@ -4230,7 +4230,7 @@ mod tests {
 
     #[test]
     fn own_commands_and_skills_are_read_from_inocode_then_claude_folders() {
-        let root = tempfile::tempdir().expect("root");
+        let root = crate::test_output::tempdir().expect("root");
         let write = |path: &str, text: &str| {
             let path = root.path().join(path);
             std::fs::create_dir_all(path.parent().expect("parent")).expect("folder");
@@ -4306,7 +4306,7 @@ mod tests {
 
     #[test]
     fn a_skill_turned_off_is_listed_but_neither_offered_nor_run() {
-        let root = tempfile::tempdir().expect("temp");
+        let root = crate::test_output::tempdir().expect("temp");
         let data = root.path().join("data");
         let notes = data.join("skills").join("notes").join("SKILL.md");
         std::fs::create_dir_all(notes.parent().expect("folder")).expect("folder");

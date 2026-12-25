@@ -12,7 +12,7 @@ use support::*;
 
 /// A home folder of its own, with `settings` as its `.inocode/settings.json`.
 fn home(name: &str, settings: &str) -> PathBuf {
-    let home = Path::new(env!("CARGO_TARGET_TMPDIR"))
+    let home = crate::support::output()
         .join(format!("inocode-start-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(home.join(".inocode")).expect("home");

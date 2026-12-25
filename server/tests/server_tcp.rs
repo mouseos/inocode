@@ -317,7 +317,7 @@ async fn a_connection_without_the_token_is_refused_and_closed() {
 #[tokio::test]
 async fn an_answer_over_the_frame_limit_is_replaced_by_an_error() {
     with_timeout(async {
-        let database = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+        let database = crate::support::output()
             .join(format!("inocode-frame-limit-{}", std::process::id()))
             .join("inocode.db");
         let _ = std::fs::remove_dir_all(database.parent().unwrap());

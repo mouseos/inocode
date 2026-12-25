@@ -2862,7 +2862,7 @@ body",
 
     #[test]
     fn agent_files_of_the_project_come_first_and_a_name_is_kept_once() {
-        let root = tempfile::tempdir().expect("root");
+        let root = crate::test_output::tempdir().expect("root");
         let write = |path: &str, text: &str| {
             let path = root.path().join(path);
             std::fs::create_dir_all(path.parent().expect("parent")).expect("folder");

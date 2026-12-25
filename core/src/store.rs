@@ -2564,7 +2564,7 @@ mod tests {
 
     #[test]
     fn thread_ids_are_never_given_twice() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_output::tempdir().unwrap();
         let path = dir.path().join("inocode.db");
         // A database from before the sequence, whose latest thread is 5.
         {
@@ -2594,7 +2594,7 @@ mod tests {
             let fork = store.fork_session(after).await.unwrap();
             assert_eq!(fork, SessionId(8));
 
-            let fresh = tempfile::tempdir().unwrap();
+            let fresh = crate::test_output::tempdir().unwrap();
             let new = Store::open(fresh.path().join("inocode.db")).await.unwrap();
             let one = new.start_session(None, "").await.unwrap();
             new.delete_session(one).await.unwrap();
@@ -2604,7 +2604,7 @@ mod tests {
 
     #[test]
     fn what_a_turn_left_waiting_and_the_questions_of_mcp_servers_outlive_a_restart() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_output::tempdir().unwrap();
         run(async {
             let store = store(&dir).await;
             let thread = store.start_session(None, "").await.unwrap();
@@ -2636,7 +2636,7 @@ mod tests {
 
     #[test]
     fn calls_allowed_for_a_thread_or_a_project_are_kept_forked_and_deleted() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_output::tempdir().unwrap();
         run(async {
             let store = store(&dir).await;
             let project = store.project("/p").await.unwrap();
@@ -2705,7 +2705,7 @@ mod tests {
 
     #[test]
     fn history_pages_back_and_keeps_large_results_apart() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         run(async {
             let store = store(&dir).await;
             let project = store
@@ -2802,7 +2802,7 @@ mod tests {
 
     #[test]
     fn lessons_respect_scope_status_and_versions() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         run(async {
             let store = store(&dir).await;
             let a = store.project("a").await.expect("a");
@@ -2904,7 +2904,7 @@ mod tests {
 
     #[test]
     fn tags_normalize_and_resolve_aliases() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         run(async {
             let store = store(&dir).await;
             store.alias_tag("#RustLang", "rust").await.expect("alias");
@@ -2943,7 +2943,7 @@ mod tests {
 
     #[test]
     fn association_follows_links_then_shared_tags() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         run(async {
             let store = store(&dir).await;
             let p = store.project("p").await.expect("p");
@@ -3014,7 +3014,7 @@ mod measure {
     #[test]
     #[ignore = "measurement"]
     fn measure_store_at_scale() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()
@@ -3108,7 +3108,7 @@ mod migration {
 
     #[test]
     fn a_version_one_database_is_upgraded_in_place() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let path = dir.path().join("old.db");
         {
             let connection = connect(&path).expect("db");
@@ -3169,7 +3169,7 @@ mod migration {
 
     #[test]
     fn a_queue_is_kept_on_rewind_not_forked_and_deleted_with_its_thread() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -3192,7 +3192,7 @@ mod migration {
 
     #[test]
     fn a_thread_keeps_its_settings() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()

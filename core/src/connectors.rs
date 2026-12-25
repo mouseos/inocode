@@ -340,7 +340,7 @@ mod tests {
 
     #[tokio::test]
     async fn connectors_follow_the_providers_the_settings_use() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_output::tempdir().unwrap();
         let store = dir.path().join("auth.json");
         crate::oauth::Store::load(store.clone())
             .unwrap()

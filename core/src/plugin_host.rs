@@ -1372,7 +1372,7 @@ mod tests {
 
     #[test]
     fn changed_tools_wait_for_the_person() {
-        let temp = tempfile::tempdir().expect("temp");
+        let temp = crate::test_output::tempdir().expect("temp");
         let root = temp.path().join("tool");
         std::fs::create_dir_all(root.join(".inocode-plugin")).expect("folder");
         std::fs::write(
@@ -1422,7 +1422,7 @@ mod tests {
 
     #[test]
     fn settings_are_typed_and_reach_the_environment() {
-        let temp = tempfile::tempdir().expect("temp");
+        let temp = crate::test_output::tempdir().expect("temp");
         let plugins = temp.path();
         let root = plugins.join("installed/test/tool");
         std::fs::create_dir_all(root.join(".inocode-plugin")).expect("folder");
@@ -1494,7 +1494,7 @@ mod tests {
             assert!(check_settings(&manifest(wrong.clone())).is_err(), "{wrong}");
         }
 
-        let temp = tempfile::tempdir().expect("temp");
+        let temp = crate::test_output::tempdir().expect("temp");
         let plugins = temp.path();
         let root = plugins.join("installed/test/tool");
         std::fs::create_dir_all(root.join(".inocode-plugin")).expect("folder");
@@ -1558,7 +1558,7 @@ mod tests {
 
     #[test]
     fn commands_run_only_what_is_declared() {
-        let temp = tempfile::tempdir().expect("temp");
+        let temp = crate::test_output::tempdir().expect("temp");
         let plugins = temp.path();
         let root = plugins.join("installed/test/browser");
         std::fs::create_dir_all(root.join(".inocode-plugin")).expect("folder");
@@ -1597,7 +1597,7 @@ mod tests {
 
     #[test]
     fn a_trusted_folder_trusts_the_folders_in_it() {
-        let temp = tempfile::tempdir().expect("temp");
+        let temp = crate::test_output::tempdir().expect("temp");
         let file = temp.path().join(TRUSTED_FOLDERS);
         let project = temp.path().join("work/project");
         std::fs::create_dir_all(project.join("inner")).expect("folders");

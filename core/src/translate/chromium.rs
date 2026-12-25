@@ -2011,7 +2011,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_kept_pack_stays_unless_a_newer_one_installs() {
-        let folder = tempfile::tempdir().unwrap();
+        let folder = crate::test_output::tempdir().unwrap();
         let kept_folder = folder.path().join("en-ja");
         std::fs::create_dir_all(kept_folder.join("en_ja_nmt")).unwrap();
         std::fs::write(kept_folder.join("en_ja_nmt/encoder_0.tflite"), b"model").unwrap();
@@ -2111,7 +2111,7 @@ mod tests {
 
     #[tokio::test]
     async fn an_update_check_waits_while_the_server_asked_but_a_first_fetch_does_not() {
-        let folder = tempfile::tempdir().unwrap();
+        let folder = crate::test_output::tempdir().unwrap();
         let kept_folder = folder.path().join("en-ja");
         std::fs::create_dir_all(kept_folder.join("en_ja_nmt")).unwrap();
         std::fs::write(kept_folder.join("en_ja_nmt/encoder_0.tflite"), b"model").unwrap();

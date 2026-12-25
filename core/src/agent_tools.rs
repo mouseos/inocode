@@ -1038,7 +1038,7 @@ mod tests {
 
     #[tokio::test]
     async fn recall_leaves_out_the_notes_the_settings_turn_off() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let store = Store::open(&dir.path().join("s.db")).await.expect("store");
         let session = store.start_session(None, "t").await.expect("session");
         for (kind, title) in [

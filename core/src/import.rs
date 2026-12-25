@@ -530,7 +530,7 @@ mod tests {
 
     #[test]
     fn a_connector_is_turned_off_and_on_keeping_the_rest_of_the_file() {
-        let home = tempfile::tempdir().expect("home");
+        let home = crate::test_output::tempdir().expect("home");
         let path = home.path().join("mcp.json");
         std::fs::write(&path, r#"{"mcpServers": {"a": {"command": "x"}}}"#).expect("file");
         set_connector(&path, &["Gmail", "claude.ai Gmail"], false).expect("off");
@@ -545,7 +545,7 @@ mod tests {
 
     #[test]
     fn the_plugins_of_claude_code_and_codex_are_found_and_installed_on_or_off() {
-        let home = tempfile::tempdir().expect("home");
+        let home = crate::test_output::tempdir().expect("home");
         let claude = home.path().join(".claude").join("plugins");
         let notes_folder = claude
             .join("cache")
@@ -632,7 +632,7 @@ mod tests {
 
     #[test]
     fn the_servers_of_claude_code_codex_and_claude_desktop_are_found_and_written() {
-        let home = tempfile::tempdir().expect("home");
+        let home = crate::test_output::tempdir().expect("home");
         let project = home.path().join("work");
         std::fs::create_dir_all(&project).expect("project");
         let project_key = project.to_string_lossy().replace('\\', "/");

@@ -341,7 +341,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_reply_makes_a_thread_unread_until_it_is_read() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_output::tempdir().unwrap();
         let store = store(&dir).await;
         let thread = store.start_session(None, "t").await.unwrap();
         assert!(!summary(&store, thread).await.unread);
@@ -371,7 +371,7 @@ mod tests {
 
     #[tokio::test]
     async fn threads_move_between_sections() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_output::tempdir().unwrap();
         let store = store(&dir).await;
         let thread = store.start_session(None, "t").await.unwrap();
         assert_eq!(
@@ -399,7 +399,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_refusal_is_allowed_once() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_output::tempdir().unwrap();
         let store = store(&dir).await;
         let thread = store.start_session(None, "t").await.unwrap();
         assert_eq!(store.denial(thread, None).await.unwrap(), None);
@@ -423,7 +423,7 @@ mod tests {
 
     #[tokio::test]
     async fn resetting_the_memory_keeps_other_notes() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_output::tempdir().unwrap();
         let store = store(&dir).await;
         let note = |kind, title: &str| NewNote {
             project: None,

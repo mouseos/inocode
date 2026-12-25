@@ -417,7 +417,7 @@ mod tests {
             },
         };
         let pause = || tokio::time::sleep(std::time::Duration::from_millis(20));
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let store = Store::open(dir.path().join("inocode.db"))
             .await
             .expect("store");
@@ -454,7 +454,7 @@ mod tests {
 
     #[tokio::test]
     async fn requests_are_logged_and_summed_up_per_model_and_hour() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let store = Store::open(dir.path().join("inocode.db"))
             .await
             .expect("store");

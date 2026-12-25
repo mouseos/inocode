@@ -592,7 +592,7 @@ fn names_are_made_acceptable_and_results_rendered() {
 #[test]
 fn an_image_a_tool_returns_is_shown_to_the_model() {
     use base64::Engine;
-    let dir = tempfile::tempdir().expect("dir");
+    let dir = crate::test_output::tempdir().expect("dir");
     let mut png = Vec::new();
     image::DynamicImage::new_rgb8(4, 3)
         .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
@@ -661,7 +661,7 @@ async fn a_crashed_server_is_started_again_once_and_a_changed_file_is_read_again
         eprintln!("skipped: no Python to run the MCP server");
         return;
     };
-    let dir = tempfile::tempdir().expect("dir");
+    let dir = crate::test_output::tempdir().expect("dir");
     let script = dir.path().join("calc.py");
     std::fs::write(&script, CRASHING_SERVER).expect("script");
     let config = dir.path().join("mcp.json");
@@ -777,7 +777,7 @@ async fn a_projects_own_servers_start_once_the_person_allowed_them() {
         eprintln!("skipped: no Python to run the MCP server");
         return;
     };
-    let dir = tempfile::tempdir().expect("dir");
+    let dir = crate::test_output::tempdir().expect("dir");
     let script = dir.path().join("server.py");
     std::fs::write(&script, version_server("1")).expect("script");
     std::fs::write(
@@ -894,7 +894,7 @@ async fn a_projects_own_servers_are_listed_and_give_their_prompts() {
         eprintln!("skipped: no Python to run the MCP server");
         return;
     };
-    let dir = tempfile::tempdir().expect("dir");
+    let dir = crate::test_output::tempdir().expect("dir");
     let project = dir.path().join("project");
     std::fs::create_dir_all(project.join(".inocode")).expect("project");
     std::fs::write(project.join("prompts.py"), PROMPT_SERVER).expect("script");
@@ -953,7 +953,7 @@ async fn a_server_whose_program_changed_starts_again_alone() {
         eprintln!("skipped: no Python to run the MCP server");
         return;
     };
-    let dir = tempfile::tempdir().expect("dir");
+    let dir = crate::test_output::tempdir().expect("dir");
     let (changed, same) = (dir.path().join("changed.py"), dir.path().join("same.py"));
     std::fs::write(&changed, version_server("1")).expect("script");
     std::fs::write(&same, version_server("1")).expect("script");
@@ -993,7 +993,7 @@ async fn a_plugin_server_changed_from_outside_starts_again_with_its_new_settings
         eprintln!("skipped: no Python to run the MCP server");
         return;
     };
-    let dir = tempfile::tempdir().expect("dir");
+    let dir = crate::test_output::tempdir().expect("dir");
     let plugin = dir.path().join("plugins/installed/catalog/versions");
     std::fs::create_dir_all(&plugin).expect("plugin");
     for (file, version) in [("one.py", "1"), ("two.py", "2")] {
@@ -1021,7 +1021,7 @@ async fn servers_start_at_once_each_within_its_own_time() {
         eprintln!("skipped: no Python to run the MCP server");
         return;
     };
-    let dir = tempfile::tempdir().expect("dir");
+    let dir = crate::test_output::tempdir().expect("dir");
     let script = dir.path().join("slow.py");
     std::fs::write(
         &script,
@@ -1105,7 +1105,7 @@ fn a_question_goes_to_the_one_thread_whose_calls_wait() {
 
 #[tokio::test]
 async fn only_a_form_needs_content_to_be_accepted() {
-    let dir = tempfile::tempdir().expect("dir");
+    let dir = crate::test_output::tempdir().expect("dir");
     let store = Store::open(dir.path().join("inocode.db"))
         .await
         .expect("store");
@@ -1122,7 +1122,7 @@ async fn only_a_form_needs_content_to_be_accepted() {
 
 #[tokio::test]
 async fn missing_and_broken_servers_give_no_tools() {
-    let dir = tempfile::tempdir().expect("dir");
+    let dir = crate::test_output::tempdir().expect("dir");
     let config = dir.path().join("mcp.json");
     let accounts = dir.path().join("auth.json");
     let hosts = crate::connectors::Hosts::default();
@@ -1229,7 +1229,7 @@ fn signed_in(path: &Path, provider: &str, access: &str, account: Option<&str>) {
 
 #[tokio::test]
 async fn signed_in_accounts_bring_their_connectors() {
-    let dir = tempfile::tempdir().expect("dir");
+    let dir = crate::test_output::tempdir().expect("dir");
     let accounts = dir.path().join("auth.json");
     let listed = Arc::new(Mutex::new(Vec::new()));
     let claude_api = list_server(
@@ -1429,7 +1429,7 @@ fn many_tools_are_found_by_search_and_offered_from_then_on() {
 
 #[tokio::test]
 async fn a_sign_in_missing_the_connector_scope_is_refreshed_once() {
-    let dir = tempfile::tempdir().expect("dir");
+    let dir = crate::test_output::tempdir().expect("dir");
     let accounts = dir.path().join("auth.json");
     signed_in(&accounts, "claude-oauth", "old-token", None);
     let refreshes = Arc::new(Mutex::new(Vec::new()));
@@ -1801,7 +1801,7 @@ fn person(
 
 #[tokio::test]
 async fn input_progress_logs_and_tasks_of_a_new_server_reach_the_person() {
-    let dir = tempfile::tempdir().expect("dir");
+    let dir = crate::test_output::tempdir().expect("dir");
     let store = Store::open(dir.path().join("inocode.db"))
         .await
         .expect("store");
@@ -2005,7 +2005,7 @@ async fn new_and_old_servers_start_and_changed_tools_show_at_the_next_request() 
         eprintln!("skipped: no Python to run the MCP servers");
         return;
     };
-    let dir = tempfile::tempdir().expect("dir");
+    let dir = crate::test_output::tempdir().expect("dir");
     let (old, new) = (dir.path().join("old.py"), dir.path().join("new.py"));
     std::fs::write(&old, ENDS_BEFORE_INITIALIZE).expect("script");
     std::fs::write(&new, GROWING_SERVER).expect("script");
@@ -2682,7 +2682,7 @@ async fn eventually(seen: &Arc<Mutex<Vec<Value>>>, found: impl Fn(&[Value]) -> b
 
 #[tokio::test]
 async fn resources_prompts_and_completions_of_a_new_server_are_reached() {
-    let dir = tempfile::tempdir().expect("dir");
+    let dir = crate::test_output::tempdir().expect("dir");
     let project = dir.path().join("project");
     std::fs::create_dir_all(&project).expect("project");
     let (client_end, server_end) = tokio::io::duplex(1 << 16);
@@ -3068,7 +3068,7 @@ async fn shelf_server(
 
 #[tokio::test]
 async fn an_older_server_is_subscribed_to_given_roots_and_has_the_model_run() {
-    let dir = tempfile::tempdir().expect("dir");
+    let dir = crate::test_output::tempdir().expect("dir");
     let store = Store::open(dir.path().join("inocode.db"))
         .await
         .expect("store");
@@ -3211,7 +3211,7 @@ async fn weather_provider(seen: Arc<Mutex<Vec<Got>>>) -> String {
 
 #[tokio::test]
 async fn sampling_lets_the_model_use_the_servers_tools_as_its_tool_choice_says() {
-    let dir = tempfile::tempdir().expect("dir");
+    let dir = crate::test_output::tempdir().expect("dir");
     let store = Store::open(dir.path().join("inocode.db"))
         .await
         .expect("store");
@@ -3568,7 +3568,7 @@ fn sign_in_of(listed: &Value) -> Value {
 
 #[tokio::test]
 async fn an_http_server_is_signed_in_to_refreshed_and_stepped_up() {
-    let dir = tempfile::tempdir().expect("dir");
+    let dir = crate::test_output::tempdir().expect("dir");
     let world = Arc::new(OAuthWorld::default());
     let resource_seen = Arc::new(Mutex::new(Vec::new()));
     let mcp_url = protected_server(world.clone(), resource_seen.clone()).await;
@@ -3782,7 +3782,7 @@ async fn an_inocode_plugin_starts_when_used_with_its_settings_and_approved_tools
         eprintln!("skipped: no Python to run the MCP server");
         return;
     };
-    let dir = tempfile::tempdir().expect("dir");
+    let dir = crate::test_output::tempdir().expect("dir");
     let plugin = dir.path().join("plugins/installed/catalog/env");
     std::fs::create_dir_all(plugin.join(".inocode-plugin")).expect("plugin");
     std::fs::write(plugin.join("server.py"), env_server(false)).expect("script");
@@ -3853,7 +3853,7 @@ async fn a_browser_plugins_results_are_marked_as_text_from_web_pages() {
         eprintln!("skipped: no Python to run the MCP server");
         return;
     };
-    let dir = tempfile::tempdir().expect("dir");
+    let dir = crate::test_output::tempdir().expect("dir");
     let plugin = dir.path().join("plugins/installed/catalog/web");
     std::fs::create_dir_all(plugin.join(".inocode-plugin")).expect("plugin");
     std::fs::write(plugin.join("server.py"), env_server(false)).expect("script");
@@ -3944,7 +3944,7 @@ async fn a_plugin_adds_a_model_provider_it_serves_on_this_machine() {
         eprintln!("skipped: no Python to run the MCP server");
         return;
     };
-    let dir = tempfile::tempdir().expect("dir");
+    let dir = crate::test_output::tempdir().expect("dir");
     let plugins = dir.path().join("plugins");
     let plugin = plugins.join("installed/catalog/models");
     std::fs::create_dir_all(plugin.join(".inocode-plugin")).expect("plugin");
@@ -3996,7 +3996,7 @@ async fn a_dropped_connection_closes_the_servers_input_and_lets_it_end_by_itself
         eprintln!("skipped: no Python to run the MCP server");
         return;
     };
-    let dir = tempfile::tempdir().expect("dir");
+    let dir = crate::test_output::tempdir().expect("dir");
     let script = dir.path().join("server.py");
     let saved = dir.path().join("saved");
     std::fs::write(

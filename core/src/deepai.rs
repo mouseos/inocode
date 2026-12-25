@@ -1021,7 +1021,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_clients_of_one_account_share_its_single_metered_slot() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_output::tempdir().unwrap();
         let account = dir.path().join("auth.json");
         let other = dir.path().join("other.json");
         let (main, reviewer) = (Session::new(Some(&account)), Session::new(Some(&account)));

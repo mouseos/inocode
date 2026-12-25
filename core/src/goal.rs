@@ -845,7 +845,7 @@ mod tests {
     /// each case as claimed `claim`, and prints the verdicts.
     async fn judge(label: &str, claim: ClaimKind, cases: Vec<Case>) {
         let llm = crate::llm::live_test_llm();
-        let base = std::env::temp_dir().join(format!("inocode-{label}-{}", std::process::id()));
+        let base = crate::test_output::folder().join(format!("inocode-{label}-{}", std::process::id()));
         std::fs::create_dir_all(&base).expect("base");
         let store = crate::store::Store::open(base.join("inocode.db"))
             .await

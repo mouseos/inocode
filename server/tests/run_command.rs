@@ -14,7 +14,7 @@ use support::*;
 
 /// A home folder of its own, its settings naming `mock`, its key stored.
 fn home(name: &str, mock: &MockApi) -> PathBuf {
-    let home = Path::new(env!("CARGO_TARGET_TMPDIR"))
+    let home = crate::support::output()
         .join(format!("inocode-run-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(home.join(".inocode")).expect("home");

@@ -834,7 +834,7 @@ mod tests {
 
     #[test]
     fn a_claude_code_conversation_becomes_inocodes_messages() {
-        let home = tempfile::tempdir().expect("home");
+        let home = crate::test_output::tempdir().expect("home");
         let file = home.path().join(".claude/projects/D--work/abc.jsonl");
         let answer = |id: &str, content: Value| {
             json!({"type": "assistant", "cwd": "D:/work", "timestamp": "2026-11-01T00:00:01Z",
@@ -907,7 +907,7 @@ mod tests {
 
     #[test]
     fn a_codex_conversation_unpacked_becomes_inocodes_messages() {
-        let home = tempfile::tempdir().expect("home");
+        let home = crate::test_output::tempdir().expect("home");
         let lines = [
             json!({"type": "session_meta", "timestamp": "2026-11-02T00:00:00Z",
                    "payload": {"id": "c-1", "cwd": "/work", "timestamp": "2026-11-02T00:00:00Z"}}),

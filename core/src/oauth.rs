@@ -1999,15 +1999,7 @@ mod tests {
 
     #[test]
     fn store_redacts_credentials_in_debug_output() {
-        let mut path = std::env::temp_dir();
-        path.push(format!(
-            "inocode-store-test-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .expect("clock")
-                .as_nanos()
-        ));
+        let path = temp_store_path("test");
         let mut store = Store::load(path.clone()).expect("load the test store");
         store
             .save(
@@ -2037,14 +2029,9 @@ mod tests {
     }
 
     fn temp_store_path(tag: &str) -> PathBuf {
-        std::env::temp_dir().join(format!(
-            "inocode-store-{tag}-{}-{}",
-            std::process::id(),
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .expect("clock")
-                .as_nanos()
-        ))
+        let path = std::env::temp_dir().join(format!("inocode-store-{tag}"));
+        let _ = std::fs::remove_file(&path);
+        path
     }
 
     fn sample_credential(access: &str) -> Credential {

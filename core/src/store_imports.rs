@@ -170,7 +170,7 @@ mod tests {
 
     #[tokio::test]
     async fn an_imported_thread_keeps_where_it_came_from_and_the_choice_on_it() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let store = Store::open(dir.path().join("inocode.db"))
             .await
             .expect("store");

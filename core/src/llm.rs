@@ -4623,7 +4623,7 @@ mod tests {
         fn measure_credential_store_read() {
             const LOADS: usize = 1000;
             let path =
-                std::env::temp_dir().join(format!("inocode-measure-store-{}", std::process::id()));
+                crate::test_output::folder().join(format!("inocode-measure-store-{}", std::process::id()));
             let mut store = crate::oauth::Store::load(path.clone()).expect("load");
             for name in ["claude-oauth", "gpt-oauth", "muse-code"] {
                 store

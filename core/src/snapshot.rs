@@ -350,7 +350,7 @@ mod tests {
     use super::*;
 
     async fn setup() -> (tempfile::TempDir, Store, SessionId, PathBuf) {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let store = Store::open(dir.path().join("inocode.db"))
             .await
             .expect("store");

@@ -18,7 +18,7 @@ use support::*;
 fn folder() -> std::path::PathBuf {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let index = NEXT.fetch_add(1, Ordering::SeqCst);
-    let folder = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+    let folder = crate::support::output().join(format!(
         "inocode-settings-screen-{}-{index}",
         std::process::id()
     ));

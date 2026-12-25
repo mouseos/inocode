@@ -2218,7 +2218,7 @@ mod tests {
 
     #[test]
     fn a_log_is_never_replaced() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         std::fs::write(dir.path().join("old.log"), "kept").expect("write");
         let (first, _) = new_log(dir.path(), 1).expect("log");
         let (second, _) = new_log(dir.path(), 1).expect("log");
@@ -2256,7 +2256,7 @@ mod tests {
 
     #[test]
     fn a_log_is_read_in_parts_with_the_lines_text_lines_gives() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let path = dir.path().join("job.log");
         for text in ["", "a", "a\n", "a\r\nb\rc\n\nd", "\n", "x\r\n\r\ny"] {
             std::fs::write(&path, text).expect("write");
@@ -2277,7 +2277,7 @@ mod tests {
     #[tokio::test]
     async fn a_terminal_takes_input_and_a_new_size_and_reports_its_end() {
         use base64::Engine;
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let (activity, mut seen) = broadcast::channel(1024);
         let argv: Vec<String> = match cfg!(windows) {
             true => vec!["cmd.exe".into(), "/q".into()],

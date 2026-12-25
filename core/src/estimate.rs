@@ -1204,7 +1204,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_measured_runs_estimate_a_similar_translation() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let store = Store::open(dir.path().join("inocode.db"))
             .await
             .expect("store");
@@ -1236,7 +1236,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_goal_adds_up_its_turns_and_counts_once() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let store = Store::open(dir.path().join("inocode.db"))
             .await
             .expect("store");

@@ -1350,8 +1350,7 @@ mod tests {
     use super::*;
 
     fn folder(label: &str) -> std::path::PathBuf {
-        let folder =
-            std::env::temp_dir().join(format!("inocode-settings-{label}-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("inocode-settings-{label}"));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         folder

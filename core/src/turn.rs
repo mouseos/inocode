@@ -4646,8 +4646,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_change_of_the_settings_is_seen_by_a_running_turn() {
-        let folder =
-            std::env::temp_dir().join(format!("inocode-turn-translation-{}", std::process::id()));
+        let folder = std::env::temp_dir().join("inocode-turn-translation");
         std::fs::create_dir_all(&folder).unwrap();
         let settings = folder.join("settings.json");
         std::fs::write(&settings, r#"{"translation": {"thinking": false}}"#).unwrap();
@@ -4687,7 +4686,7 @@ mod tests {
     /// longer than it is given.
     #[tokio::test]
     async fn thinking_waiting_for_translation_is_sent_by_the_end_of_the_turn() {
-        let folder = tempfile::tempdir().unwrap();
+        let folder = crate::test_output::tempdir().unwrap();
         let settings = folder.path().join("settings.json");
         // A Google that takes the connection and never answers.
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();

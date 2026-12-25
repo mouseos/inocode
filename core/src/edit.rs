@@ -591,7 +591,7 @@ mod tests {
 
     #[tokio::test]
     async fn changes_that_add_syntax_errors_are_refused() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let folder = Some(dir.path());
         let path = dir.path().join("a.py");
         std::fs::write(&path, "def f():\n    return 1\n").expect("write");
@@ -641,7 +641,7 @@ mod tests {
 
     #[test]
     fn a_file_changed_meanwhile_is_not_written_over() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let (a, b) = (dir.path().join("a.txt"), dir.path().join("b.txt"));
         std::fs::write(&a, "a\n").expect("write");
         std::fs::write(&b, "changed by someone else\n").expect("write");
@@ -663,7 +663,7 @@ mod tests {
 
     #[test]
     fn a_failed_write_puts_the_written_files_back() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let a = dir.path().join("a.txt");
         std::fs::write(&a, "a\n").expect("write");
         let locked = dir.path().join("locked.txt");
@@ -689,7 +689,7 @@ mod tests {
 
     #[tokio::test]
     async fn edits_are_made_all_together_or_not_at_all() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let folder = Some(dir.path());
         std::fs::write(dir.path().join("a.txt"), "one\ntwo\n").expect("write");
         std::fs::write(dir.path().join("b.py"), "x = 1\n").expect("write");
@@ -764,7 +764,7 @@ mod tests {
 
     #[tokio::test]
     async fn edit_and_write_change_files_in_the_project_folder() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let folder = Some(dir.path());
         let created = write(
             folder,

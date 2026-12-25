@@ -18,7 +18,7 @@ async fn a_deferred_connector_tool_is_found_and_called() {
     let database = std::path::PathBuf::from(home)
         .join(".inocode")
         .join(format!("live-tool-search-{}.db", std::process::id()));
-    let project = std::env::temp_dir().join(format!("inocode-live-search-{}", std::process::id()));
+    let project = crate::support::output().join(format!("inocode-live-search-{}", std::process::id()));
     std::fs::create_dir_all(&project).expect("project");
     let store = Store::open(&database).await.expect("store");
     let core = Core::new().with_store(store);

@@ -1085,7 +1085,7 @@ mod tests {
 
     #[test]
     fn codex_history_gives_requests_and_windows_and_is_left_as_it_was() {
-        let home = tempfile::tempdir().expect("home");
+        let home = crate::test_output::tempdir().expect("home");
         let file = home
             .path()
             .join("sessions/2026/11/02/rollout-2026-11-02-x.jsonl");

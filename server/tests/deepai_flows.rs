@@ -18,7 +18,7 @@ use tokio::io::AsyncWriteExt;
 const NONCE: &str = "0123456789abcdef0123456789abcdef";
 
 fn store_path(name: &str) -> std::path::PathBuf {
-    std::env::temp_dir().join(format!(
+    crate::support::output().join(format!(
         "inocode-deepai-test-{name}-{}-{}.json",
         std::process::id(),
         std::time::SystemTime::now()

@@ -232,7 +232,7 @@ mod tests {
 
     #[test]
     fn a_window_is_numbered_and_says_how_long_the_file_is() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let path = dir.path().join("a.txt");
         let text: String = (1..=250).map(|n| format!("line {n}\r\n")).collect();
         std::fs::write(&path, text).expect("write");
@@ -258,7 +258,7 @@ mod tests {
 
     #[test]
     fn a_definition_is_read_by_name_in_windows() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let path = dir.path().join("a.rs");
         let body: String = (1..=150)
             .map(|n| format!("    let x{n} = {n};\n"))
@@ -288,7 +288,7 @@ mod tests {
 
     #[test]
     fn same_named_definitions_are_chosen_by_line() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let path = dir.path().join("a.py");
         std::fs::write(
             &path,
@@ -304,7 +304,7 @@ mod tests {
 
     #[test]
     fn a_c_function_includes_its_body() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let path = dir.path().join("a.c");
         std::fs::write(
             &path,
@@ -318,7 +318,7 @@ mod tests {
 
     #[test]
     fn other_languages_end_by_indentation() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let ruby = dir.path().join("shape.rb");
         std::fs::write(
             &ruby,

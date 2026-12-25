@@ -859,7 +859,7 @@ mod tests {
 
     #[test]
     fn relevant_rules_are_logged_as_presented() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         run(async {
             let store = Store::open(dir.path().join("r.db")).await.expect("open");
             let p = store.project("p").await.expect("p");
@@ -907,7 +907,7 @@ mod tests {
 
     #[test]
     fn must_rules_fire_only_after_approval() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         run(async {
             let store = Store::open(dir.path().join("r.db")).await.expect("open");
             let p = store.project("p").await.expect("p");
@@ -1041,7 +1041,7 @@ mod tests {
 
     #[test]
     fn rules_on_shell_commands_also_check_what_job_types() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         run(async {
             let store = Store::open(dir.path().join("r.db")).await.expect("open");
             let rule = store
@@ -1075,7 +1075,7 @@ mod tests {
 
     #[test]
     fn issues_order_by_priority_and_track_blockers() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         run(async {
             let store = Store::open(dir.path().join("r.db")).await.expect("open");
             let p = store.project("p").await.expect("p");

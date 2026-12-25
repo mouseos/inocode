@@ -2016,7 +2016,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn a_plugin_whose_program_is_ending_is_deleted() {
-        let temp = tempfile::tempdir().expect("temp");
+        let temp = crate::test_output::tempdir().expect("temp");
         let root = temp.path().join("plugins");
         let folder = installed_at(&root, "test", "busy");
         std::fs::create_dir_all(&folder).expect("folder");
@@ -2044,7 +2044,7 @@ mod tests {
 
     #[tokio::test]
     async fn catalogs_are_added_listed_and_removed() {
-        let temp = tempfile::tempdir().expect("temp");
+        let temp = crate::test_output::tempdir().expect("temp");
         let root = temp.path().join("plugins");
         let list = |name: &str| {
             json!({"name": name, "plugins": [
@@ -2103,7 +2103,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs the network"]
     async fn the_official_catalogs_are_read() {
-        let temp = tempfile::tempdir().expect("temp");
+        let temp = crate::test_output::tempdir().expect("temp");
         let (entries, unavailable) = entries(temp.path(), &official()).await;
         assert!(unavailable.is_empty(), "{unavailable:?}");
         for catalog in ["claude-plugins-official", "openai-curated"] {
@@ -2153,7 +2153,7 @@ mod tests {
 
     #[test]
     fn a_failed_replacement_keeps_the_installed_plugin() {
-        let temp = tempfile::tempdir().expect("temp");
+        let temp = crate::test_output::tempdir().expect("temp");
         let target = temp.path().join("installed").join("notes");
         write(&target.join("old.txt"), "old");
         let missing = temp.path().join("no-staging");
@@ -2171,7 +2171,7 @@ mod tests {
 
     #[tokio::test]
     async fn plugins_are_found_installed_and_used() {
-        let temp = tempfile::tempdir().expect("temp");
+        let temp = crate::test_output::tempdir().expect("temp");
         let outside = repository(
             &temp.path().join("outside"),
             &[(
@@ -2338,7 +2338,7 @@ mod tests {
 
     #[test]
     fn inocode_manifests_are_checked() {
-        let temp = tempfile::tempdir().expect("temp");
+        let temp = crate::test_output::tempdir().expect("temp");
         let check = |name: &str, manifest: Value| {
             inocode_plugin(&temp.path().join(name), &manifest).check()
         };
@@ -2397,7 +2397,7 @@ mod tests {
 
     #[test]
     fn the_inocode_manifest_is_read_alone_and_names_the_data_folder() {
-        let temp = tempfile::tempdir().expect("temp");
+        let temp = crate::test_output::tempdir().expect("temp");
         let folder = temp.path().join("tool");
         write(
             &folder.join(".claude-plugin/plugin.json"),
@@ -2452,7 +2452,7 @@ mod tests {
 
     #[tokio::test]
     async fn an_inocode_plugin_is_shown_pinned_and_installed_with_its_programs() {
-        let temp = tempfile::tempdir().expect("temp");
+        let temp = crate::test_output::tempdir().expect("temp");
         let programs = temp.path().join("programs");
         write(&programs.join("tool.txt"), "the program");
         let archive = temp.path().join("tool.tar");
