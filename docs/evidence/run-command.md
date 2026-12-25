@@ -12,7 +12,7 @@
 
 ## 決まり
 
-- 形：`inocode-server run [--json] [--mode ask|on-request|auto|full] [--thread N] [--project <フォルダ>] "<指示>"`。指示が無ければ標準入力を読む。
+- 形：`inocode-server run [--json] [--mode ask|on-request|auto|full] [--thread N] [--project <フォルダ>] [--host <host[:port]>] "<指示>"`。`--host` は [remote-client.md](remote-client.md)。指示が無ければ標準入力を読む。
 - `/` で始まる指示（`/notes`、`/issues list`、`/review` など）は、エンジンのコマンドとして `command/run` で実行する。すぐ答えるコマンドは、その答え（JSON）を出力する。ターンを始めるコマンドは、ふつうの指示と同じように最後の答えを出力する。GUI の入力欄と同じ扱い。
 - 承認：ターンは `--mode` のモードで走る（省けば既定の `on-request`）。人に聞く問い（承認・計画・MCP の質問）が来たら、その場で断る（`decline`）。`--mode full` なら承認は聞かれない。
 - 出力：既定は最後の答えの本文だけを標準出力に書く。`--json` なら、ターンの出来事を 1 行に 1 つの JSON で書く。誤りは標準エラーに書き、終了コードを 0 以外にする。

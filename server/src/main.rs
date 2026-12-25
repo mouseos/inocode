@@ -52,6 +52,7 @@ use inocode_core::settings::{self, Kind};
 use inocode_core::Core;
 use tokio::net::TcpListener;
 
+mod connection;
 mod import;
 mod run;
 
@@ -88,7 +89,12 @@ fn main() -> io::Result<()> {
             )))
         }
     }
-    unlock_credentials()?;
+    // The credentials of another machine are there.
+    let elsewhere = words.first().is_some_and(|word| word == "run")
+        && words.iter().any(|word| word == "--host");
+    if !elsewhere {
+        unlock_credentials()?;
+    }
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?
@@ -125,7 +131,8 @@ usage: inocode-server [--port N] [--sandbox on|off] [command]
 
 commands:
   serve                     run the server (the default)
-  run [options] [text]      send one instruction to the running server; run --help for its options
+  run [options] [text]      send one instruction to the running server, or with --host to the
+                            server of another machine; run --help for its options
   login claude|gpt|muse-code|deepai
                             sign in to a provider
   key set <provider-id> [--account <alias>]

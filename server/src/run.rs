@@ -7,15 +7,17 @@ use std::io::{self, IsTerminal, Read, Write};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use inocode::{FrameReader, FrameWriter};
 use serde_json::{json, Value};
-use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::{TcpListener, TcpStream};
 
+use super::connection::{self, Connection};
 use super::invalid;
 
 const USAGE: &str = "usage: inocode-server run [--json] [--mode ask|on-request|auto|full] \
-                     [--thread N] [--project <folder>] [instruction]";
+                     [--thread N] [--project <folder>] [--host <host>[:port]] [instruction]\n\
+                     --host works with the server of another machine: its password is read from \
+                     INOCODE_REMOTE_PASSWORD, or asked for at the terminal, and --project is a \
+                     folder of that machine";
 
 const MODES: [&str; 4] = ["ask", "on-request", "auto", "full"];
 
@@ -27,6 +29,8 @@ struct Request {
     mode: Option<String>,
     thread: Option<i64>,
     project: Option<PathBuf>,
+    /// Another machine whose server runs the instruction.
+    host: Option<String>,
     prompt: String,
 }
 
@@ -60,6 +64,7 @@ fn parse(words: Vec<String>) -> io::Result<Request> {
                         .map_err(|_| invalid("--thread needs a thread number"))?,
                 );
             }
+            "--host" => request.host = Some(value("--host")?),
             "--project" => request.project = Some(PathBuf::from(value("--project")?)),
             _ => prompt.push(word),
         }
@@ -68,18 +73,11 @@ fn parse(words: Vec<String>) -> io::Result<Request> {
     Ok(request)
 }
 
-type Connection = (FrameReader<OwnedReadHalf>, FrameWriter<OwnedWriteHalf>);
-
 /// Sends `request` on `stream` and returns the first frame of that stream.
 async fn call(connection: &mut Connection, stream: u64, request: Value) -> io::Result<Value> {
-    connection
-        .1
-        .write_json(stream, &request)
-        .await
-        .map_err(io::Error::other)?;
+    connection.send(stream, &request).await?;
     loop {
-        let (from, answer): (u64, Value) =
-            connection.0.read_json().await.map_err(io::Error::other)?;
+        let (from, answer) = connection.receive().await?;
         if from == stream {
             return Ok(answer);
         }
@@ -98,9 +96,7 @@ fn result(answer: Value, what: &str) -> io::Result<Value> {
 
 async fn connect(port: u16, token: &str) -> io::Result<Connection> {
     let stream = TcpStream::connect(("127.0.0.1", port)).await?;
-    stream.set_nodelay(true)?;
-    let (read, write) = stream.into_split();
-    let mut connection = (FrameReader::new(read), FrameWriter::new(write));
+    let mut connection = Connection::local(stream)?;
     let answer = call(
         &mut connection,
         0,
@@ -133,18 +129,34 @@ pub(super) async fn run(
     let Server {
         mut connection,
         here: _here,
-    } = server(port, sandbox_flag).await?;
+    } = match &request.host {
+        Some(host) => Server {
+            connection: Connection::remote(host, &connection::password(host)?).await?,
+            here: None,
+        },
+        None => server(port, sandbox_flag).await?,
+    };
     let thread = match request.thread {
         Some(thread) => thread,
         None => {
-            let project = match request.project.take() {
-                Some(project) => project,
-                None => std::env::current_dir()?,
+            let project = match (request.project.take(), &request.host) {
+                (Some(project), Some(_)) => project,
+                (None, Some(host)) => latest_project(&mut connection).await?.ok_or_else(|| {
+                    invalid(format!("--project で {host} の作業フォルダーを指定してください"))
+                })?,
+                (project, None) => {
+                    let project = match project {
+                        Some(project) => project,
+                        None => std::env::current_dir()?,
+                    };
+                    plain_path(std::fs::canonicalize(&project).map_err(|error| {
+                        io::Error::other(format!(
+                            "the project folder {}: {error}",
+                            project.display()
+                        ))
+                    })?)
+                }
             };
-            let project = std::fs::canonicalize(&project).map_err(|error| {
-                io::Error::other(format!("the project folder {}: {error}", project.display()))
-            })?;
-            let project = plain_path(project);
             let answer = call(
                 &mut connection,
                 1,
@@ -157,13 +169,24 @@ pub(super) async fn run(
                 .ok_or_else(|| io::Error::other("thread/start gave no thread"))?
         }
     };
+    let host = request.host.as_deref();
     let before = waiting_plugins(&mut connection).await;
-    tell_waiting(&before, &[]);
+    tell_waiting(&before, &[], host);
     let mut told = needing_sign_in(&mut connection).await;
-    tell_sign_in(&told, &[]);
-    let mut ended = turn(&mut connection, thread, &request).await?;
+    tell_sign_in(&told, &[], host);
+    let mut ended = match (turn(&mut connection, thread, &request).await, host) {
+        // The turn goes on without this client; sending the instruction again could run it twice.
+        (Err(error), Some(host)) => {
+            return Err(io::Error::other(format!(
+                "{error}。指示の結果は確認できていません。{host} で続いている可能性があります\
+                 （スレッド {thread}）"
+            )))
+        }
+        (ended, _) => ended?,
+    };
     if let Ended::Stopped(why) = &ended {
-        if is_sign_in_error(why) {
+        // The sign-in of another machine is done there.
+        if host.is_none() && is_sign_in_error(why) {
             let needing = needing_sign_in(&mut connection).await;
             let account = needing
                 .iter()
@@ -184,13 +207,31 @@ pub(super) async fn run(
         }
     }
     // Servers that started during the turn may have found changed tools.
-    tell_waiting(&waiting_plugins(&mut connection).await, &before);
+    tell_waiting(&waiting_plugins(&mut connection).await, &before, host);
     // A refresh refused during the turn marks its account.
-    tell_sign_in(&needing_sign_in(&mut connection).await, &told);
+    tell_sign_in(&needing_sign_in(&mut connection).await, &told, host);
     match ended {
         Ended::Completed => Ok(()),
         Ended::Stopped(why) => Err(io::Error::other(why)),
     }
+}
+
+/// The folder of the latest thread, for a machine whose folders are not here to be in.
+async fn latest_project(connection: &mut Connection) -> io::Result<Option<PathBuf>> {
+    let answer = call(
+        connection,
+        5,
+        json!({"id": 5, "method": "thread/list", "params": {}}),
+    )
+    .await?;
+    let list = result(answer, "thread/list")?;
+    Ok(list["threads"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|thread| thread["project"].as_str())
+        .find(|project| !project.is_empty())
+        .map(PathBuf::from))
 }
 
 /// The plugins whose changed tools wait for the person to approve them
@@ -207,9 +248,17 @@ async fn waiting_plugins(connection: &mut Connection) -> Vec<Value> {
 }
 
 /// Tells the person, on stderr, of the waiting plugins not in `told`.
-fn tell_waiting(waiting: &[Value], told: &[Value]) {
+fn tell_waiting(waiting: &[Value], told: &[Value], host: Option<&str>) {
     for plugin in waiting.iter().filter(|plugin| !told.contains(plugin)) {
-        eprintln!("{}", waiting_notice(plugin));
+        eprintln!("{}", at(host, waiting_notice(plugin)));
+    }
+}
+
+/// A notice whose command is for this machine, or for `host`.
+fn at(host: Option<&str>, notice: String) -> String {
+    match host {
+        Some(host) => format!("{host}: {notice}"),
+        None => notice,
     }
 }
 
@@ -249,9 +298,9 @@ async fn needing_sign_in(connection: &mut Connection) -> Vec<Value> {
 }
 
 /// Tells the person, on stderr, of the accounts in `needing` not in `told`.
-fn tell_sign_in(needing: &[Value], told: &[Value]) {
+fn tell_sign_in(needing: &[Value], told: &[Value], host: Option<&str>) {
     for account in needing.iter().filter(|account| !told.contains(account)) {
-        eprintln!("{}", sign_in_notice(account));
+        eprintln!("{}", at(host, sign_in_notice(account)));
     }
 }
 
@@ -416,19 +465,13 @@ async fn turn(connection: &mut Connection, thread: i64, request: &Request) -> io
     let method = first["method"].as_str().unwrap_or_default().to_string();
     if request.prompt.trim().starts_with("/extract") {
         connection
-            .1
-            .write_json(
+            .send(
                 WATCH,
                 &json!({"id": WATCH, "method": "thread/subscribe", "params": {"thread_id": thread}}),
             )
-            .await
-            .map_err(io::Error::other)?;
+            .await?;
     }
-    connection
-        .1
-        .write_json(TURN, &first)
-        .await
-        .map_err(io::Error::other)?;
+    connection.send(TURN, &first).await?;
     let mut answers = TURN;
     let mut last_answer = String::new();
     // The output tokens and speed of the turn's latest request, and of the answer it wrote.
@@ -436,8 +479,7 @@ async fn turn(connection: &mut Connection, thread: i64, request: &Request) -> io
     let mut last_stats: Option<String> = None;
     let mut stdout = io::stdout();
     loop {
-        let (from, event): (u64, Value) =
-            connection.0.read_json().await.map_err(io::Error::other)?;
+        let (from, event) = connection.receive().await?;
         if from == WATCH && !request.json {
             if let Some(line) = drawing_line(&event) {
                 eprintln!("{line}");
@@ -499,15 +541,13 @@ async fn turn(connection: &mut Connection, thread: i64, request: &Request) -> io
                             .unwrap_or("a question for the person")
                     );
                     connection
-                        .1
-                        .write_json(
+                        .send(
                             answers,
                             &json!({"id": answers, "method": "turn/answer", "params": {
                                 "thread_id": thread, "elicitation": id, "action": "decline"
                             }}),
                         )
-                        .await
-                        .map_err(io::Error::other)?;
+                        .await?;
                 }
             }
             "refused" => {
@@ -654,9 +694,12 @@ mod tests {
                 mode: Some("full".into()),
                 thread: Some(7),
                 project: None,
+                host: None,
                 prompt: "fix the tests".into(),
             }
         );
+        let far = parse(words(&["--host", "pc:9000", "hello"])).expect("parsed");
+        assert_eq!((far.host.as_deref(), far.prompt.as_str()), (Some("pc:9000"), "hello"));
         assert!(parse(words(&["--mode", "yolo"])).is_err());
         assert!(parse(words(&["--thread"])).is_err());
         assert!(parse(words(&["--help"])).expect("parsed").help);

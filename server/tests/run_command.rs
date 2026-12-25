@@ -201,3 +201,80 @@ async fn a_running_server_is_asked_instead_of_a_second_one() {
     assert!(ran.status.success(), "{}", text(&ran.stderr));
     assert_eq!(text(&ran.stdout), "from the server\n");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_server_of_another_machine_is_asked_over_remote_access() {
+    let mock = start_mock(|request: &MockRequest| {
+        if request.method == "GET" {
+            return MockReply::status(404, "{}");
+        }
+        match request.body["messages"].to_string().contains("take long") {
+            true => text_reply("late").with_head_delay(std::time::Duration::from_secs(30)),
+            false => text_reply("from afar"),
+        }
+    })
+    .await;
+    let far = home("far", &mock);
+    let near = home("near", &mock);
+    let free = || {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        listener.local_addr().expect("address").port()
+    };
+    let (port, remote_port) = (free(), free());
+    let settings = far.join(".inocode").join("settings.json");
+    let mut value: Value =
+        serde_json::from_str(&std::fs::read_to_string(&settings).expect("settings")).expect("JSON");
+    value["server"]["remote"] = json!(true);
+    value["server"]["remote_port"] = json!(remote_port);
+    value["server"]["remote_password_hash"] =
+        json!(inocode_core::remote_password::hash("open sesame").expect("hash"));
+    std::fs::write(&settings, value.to_string()).expect("settings");
+    let mut child = command(&far, &["serve", "--port", &port.to_string()])
+        .spawn()
+        .expect("start");
+    let stdout = child.stdout.take().expect("stdout");
+    let server = Killed(child);
+    let mut lines = BufReader::new(stdout).lines();
+    while !lines
+        .next()
+        .expect("the server ended")
+        .expect("line")
+        .contains("remote access listening")
+    {}
+
+    let host = format!("127.0.0.1:{remote_port}");
+    let project = far.join("project").to_string_lossy().into_owned();
+    let ask = |password: &str, words: &[&str]| {
+        let mut run = command(&near, &[&["run", "--host", &host], words].concat());
+        run.env("INOCODE_REMOTE_PASSWORD", password);
+        run
+    };
+    let refused = output(ask("wrong", &["hello"])).await;
+    assert!(!refused.status.success());
+    let said = text(&refused.stderr);
+    assert!(said.contains("パスワードが違います"), "{said}");
+    // The new machine has no thread whose folder could be used.
+    let nowhere = output(ask("open sesame", &["hello"])).await;
+    assert!(text(&nowhere.stderr).contains("--project"), "{}", text(&nowhere.stderr));
+
+    let ran = output(ask("open sesame", &["--project", &project, "hello"])).await;
+    assert!(ran.status.success(), "{}", text(&ran.stderr));
+    assert_eq!(text(&ran.stdout), "from afar\n");
+    let again = output(ask("open sesame", &["hello again"])).await;
+    assert!(again.status.success(), "{}", text(&again.stderr));
+    assert!(!near.join(".inocode").join("inocode.db").exists(), "nothing ran here");
+
+    let long = tokio::spawn(output(ask("open sesame", &["take long"])));
+    while !mock
+        .requests()
+        .iter()
+        .any(|request| request.body["messages"].to_string().contains("take long"))
+    {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    drop(server);
+    let lost = long.await.expect("joined");
+    assert!(!lost.status.success());
+    let said = text(&lost.stderr);
+    assert!(said.contains("結果は確認できていません"), "{said}");
+}
