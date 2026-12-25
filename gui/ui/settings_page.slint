@@ -447,7 +447,7 @@ export component SettingsPage inherits Rectangle {
                                         spacing: 8px;
                                         Text { text: SettingsFit.stacked ? "" : SettingsPageState.raw-note; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
                                         Chip { label: @tr("再読み込み"); clicked => { SettingsPageState.reload-raw(); } }
-                                        Chip { label: @tr("保存"); active: SettingsPageState.raw-ready; clicked => { SettingsPageState.save-raw(); } }
+                                        Chip { label: @tr("保存"); active: true; clicked => { SettingsPageState.save-raw(); } }
                                     }
                                 }
                             }

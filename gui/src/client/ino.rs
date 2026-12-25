@@ -2534,6 +2534,8 @@ struct Kept {
     cwd: Option<String>,
     settings: Settings,
     sent: Option<Sent>,
+    /// The open thread is read again before the list with its title comes.
+    titles: HashMap<i64, String>,
 }
 
 /// A command that comes while nothing is connected. Some ends the waiting.
@@ -2753,7 +2755,10 @@ pub(super) fn supervise(
                     active: &mut kept.active,
                     cwd: &mut kept.cwd,
                     settings: &mut kept.settings,
-                    ctx: Ctx::default(),
+                    ctx: Ctx {
+                        titles: std::mem::take(&mut kept.titles),
+                        ..Ctx::default()
+                    },
                     told: None,
                     moved: None,
                     sub: None,
@@ -2775,6 +2780,7 @@ pub(super) fn supervise(
                 };
                 let end = session.run(&inputs, &rx, connection, &mut early);
                 session.abandon();
+                kept.titles = std::mem::take(&mut session.ctx.titles);
                 if session.live || session.sent.is_some() {
                     on_event(Event::TurnDone { interrupted: true });
                 }
