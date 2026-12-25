@@ -118,6 +118,7 @@ export component AppWindow inherits Window {
         if root.compact { root.fold(); }
     }
     changed safe-height => { PopupLimit.window-height = root.height - root.safe-bottom; }
+    changed safe-bottom => { PopupLimit.window-height = root.height - root.safe-bottom; }
     changed safe-top => { PopupLimit.window-top = root.safe-top; }
     changed width => { PopupLimit.window-width = self.width; }
     changed low => { PopupLimit.low = self.low; }

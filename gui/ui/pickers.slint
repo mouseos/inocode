@@ -1141,7 +1141,7 @@ export component FullAccessDialog inherits Rectangle {
     TouchArea { }
     Rectangle {
         width: min(420px, PopupLimit.window-width - 32px);
-        height: min(col.preferred-height + 8px, parent.height - 32px);
+        height: min(col.preferred-height, parent.height - 32px);
         clip: true;
         border-radius: 14px;
         background: Theme.composer;
@@ -1151,10 +1151,11 @@ export component FullAccessDialog inherits Rectangle {
         drop-shadow-color: #00000066;
         // Scrolls in a window that is not high enough
         Flickable {
-          content-height: col.preferred-height + 8px;
+          content-height: col.preferred-height;
           col := VerticalLayout {
             width: parent.width;
             padding: 20px;
+            padding-bottom: 12px;
             spacing: 12px;
             Text { text: @tr("フルアクセスをオンにしますか？"); color: Theme.fg; font-size: 16px; font-weight: 600; }
             Text {
@@ -1169,9 +1170,8 @@ export component FullAccessDialog inherits Rectangle {
                 { label: @tr("インターネットと連携アプリ"), desc: @tr("ウェブサイトにアクセスし、データを送信し、有効なプラグインを使用する") },
             ]: VerticalLayout {
                 Text { text: item.label; color: Theme.fg; font-size: 13px; font-weight: 600; }
-                if PopupLimit.window-width >= 840px: Text { text: item.desc; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
                 // A text with a width of its own knows how tall it is, however often it wraps
-                if PopupLimit.window-width < 840px: Text { width: col.width - 40px; text: item.desc; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
+                Text { width: col.width - 40px; text: item.desc; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
             }
             HorizontalLayout {
                 alignment: end;
