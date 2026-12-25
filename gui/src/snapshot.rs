@@ -119,6 +119,10 @@ pub(crate) fn install(app: &AppWindow) {
             app.window().set_size(slint::LogicalSize::new(w, h));
         }
     }
+    // INOCODE_GUI_TOUCH=1: the sizes for a finger, as on a phone. INOCODE_GUI_FOLD=list|panel: the
+    // list or the side panel open over a narrow window.
+    app.global::<Theme>()
+        .set_touch(std::env::var("INOCODE_GUI_TOUCH").is_ok());
     let tab = env_num("INOCODE_GUI_TAB", 0) as i32;
     let delay = env_num("INOCODE_GUI_SNAPSHOT_DELAY", 8);
     let weak = app.as_weak();
@@ -129,6 +133,11 @@ pub(crate) fn install(app: &AppWindow) {
         move || {
             if let Some(app) = weak.upgrade() {
                 app.global::<Tabs>().invoke_select(tab);
+                match std::env::var("INOCODE_GUI_FOLD").as_deref() {
+                    Ok("list") => app.set_sidebar_open(true),
+                    Ok("panel") => app.set_panel_open(true),
+                    _ => {}
+                }
             }
         },
     );

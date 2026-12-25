@@ -216,7 +216,10 @@ fn go(app: &AppWindow, back: bool) {
 fn toggle_sidebar(app: &AppWindow) {
     let open = !app.get_sidebar_open();
     app.set_sidebar_open(open);
-    crate::settings_page::set_sidebar_open(open);
+    // Over a narrow window the list is opened for a moment; that is not how the window is kept.
+    if !app.get_compact() {
+        crate::settings_page::set_sidebar_open(open);
+    }
 }
 
 pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {

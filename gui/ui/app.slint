@@ -19,7 +19,29 @@ import { AccountsState } from "accounts_page.slint";
 import { AttachState, ImagePreview } from "attach.slint";
 import { ShortcutState } from "shortcuts.slint";
 import { NavState } from "nav.slint";
+import { HostState, HostLine } from "hosts.slint";
+import { GitState } from "git_panel.slint";
 import { SidebarState } from "menus.slint";
+
+// The session list with what its rows do.
+component Sessions inherits Sidebar {
+    projects: AppState.projects;
+    user-name: AppState.account-label;
+    logged-in: AppState.logged-in;
+    callback left;
+    login => { AccountsState.begin(""); root.left(); }
+    open-settings => { SettingsPageState.open-page(); root.left(); }
+    new-chat-in(cwd) => { Tabs.select(0); AppState.new-chat-in(cwd); root.left(); }
+    new-chat => { Tabs.select(0); AppState.new-chat(); root.left(); }
+    open-thread(id) => { Tabs.select(0); AppState.open-thread(id); root.left(); }
+}
+
+component ChatPanel inherits SidePanel {
+    cwd: AppState.cwd-text;
+    context-percent: AppState.context-percent;
+    usage-text: AppState.usage-text;
+    rate-text: AppState.rate-text;
+}
 
 // Rust から各タブの状態へ届くように、ここで書き出す(タブを足したら 1 行足す)。
 export { Tabs } from "tabs.slint";
@@ -44,6 +66,7 @@ export { CompareState, CmpRow, CmpChip } from "compare.slint";
 export { CardActions, ChatCard, CardButton } from "cards.slint";
 export { ShortcutState } from "shortcuts.slint";
 export { NavState } from "nav.slint";
+export { HostState, HostRow } from "hosts.slint";
 export { MetricsState } from "metrics.slint";
 export { Theme } from "theme.slint";
 export { AttachState } from "attach.slint";
@@ -60,12 +83,61 @@ export component AppWindow inherits Window {
     icon: @image-url("../assets/app/icon.png");
     preferred-width: 1280px;
     preferred-height: 760px;
-    min-width: 560px;
+    min-width: 320px;
     min-height: 360px;
     background: Theme.surface;
-    init => { PopupLimit.window-height = self.height; PopupLimit.window-width = self.width; }
-    changed height => { PopupLimit.window-height = self.height; }
+    // What the system leaves free: not under its bars or the keyboard on the screen.
+    property <length> safe-top: root.safe-area-insets.top;
+    property <length> safe-bottom: max(root.safe-area-insets.bottom, root.virtual-keyboard-size.height > 0px ? root.height - root.virtual-keyboard-position.y : 0px);
+    property <length> safe-width: root.width - root.safe-area-insets.left - root.safe-area-insets.right;
+    property <length> safe-height: root.height - root.safe-top - root.safe-bottom;
+    out property <bool> compact: PopupLimit.compact;
+    // Whether the list and the panel were open before the window became narrow
+    in-out property <bool> kept-sidebar: true;
+    in-out property <bool> kept-panel: true;
+    function fold() {
+        if root.compact {
+            root.kept-sidebar = root.sidebar-open;
+            root.kept-panel = root.panel-open;
+            root.sidebar-open = false;
+            root.panel-open = false;
+        } else {
+            root.sidebar-open = root.kept-sidebar;
+            root.panel-open = root.kept-panel;
+        }
+    }
+    init => {
+        PopupLimit.window-height = root.height - root.safe-bottom;
+        PopupLimit.window-width = self.width;
+        if root.compact { root.fold(); }
+    }
+    changed safe-height => { PopupLimit.window-height = root.height - root.safe-bottom; }
     changed width => { PopupLimit.window-width = self.width; }
+    changed compact => { root.fold(); }
+    // Over a narrow window only one of the two is open.
+    changed panel-open => { if root.compact && root.panel-open { root.sidebar-open = false; } }
+    changed sidebar-open => { if root.compact && root.sidebar-open { root.panel-open = false; } }
+
+    // Closes what is on top; false when nothing is left to close (the back key of a phone).
+    public function step-back() -> bool {
+        if SidebarState.menu-open { SidebarState.menu-open = false; return true; }
+        if SidebarState.confirm-open { SidebarState.cancel-confirm(); return true; }
+        if PaletteState.open { PaletteState.open = false; return true; }
+        if AttachState.preview-open { AttachState.preview-open = false; return true; }
+        if CompareState.open { CompareState.open = false; return true; }
+        if AppState.full-confirm-open { AppState.cancel-full(); return true; }
+        if SettingsPageState.open {
+            if SettingsPageState.can-back { SettingsPageState.go-back(); return true; }
+            if PopupLimit.narrow && SettingsPageState.detail { SettingsPageState.detail = false; return true; }
+            SettingsPageState.open = false;
+            return true;
+        }
+        if GitState.open { GitState.open = false; return true; }
+        if root.compact && root.panel-open { root.panel-open = false; return true; }
+        if root.compact && root.sidebar-open { root.sidebar-open = false; return true; }
+        if Tabs.current != 0 { Tabs.select(0); return true; }
+        return false;
+    }
     default-font-size: 14px;
     default-font-family: Theme.font-sans;
 
@@ -73,14 +145,21 @@ export component AppWindow inherits Window {
     in-out property <bool> panel-open: true;
     in-out property <string> prompt;
     // The session list gives way first when the chat (340px) and the side panel (280px) need the room.
-    property <length> sidebar-room: clamp(root.width - 340px - (root.panel-open && Tabs.current == 0 ? 280px : 0px), 220px, Theme.sidebar-width);
+    property <length> sidebar-room: clamp(root.safe-width - 340px - (root.panel-open && Tabs.current == 0 ? 280px : 0px), 220px, Theme.sidebar-width);
     callback submit(string);
     public function scroll-bottom(force: bool) { home.scroll-bottom(force); }
     public function scroll-to(index: int) { home.scroll-to(index); }
 
     // Ctrl+K opens the command palette from anywhere in the window (key events bubble up).
     FocusScope {
+    x: root.safe-area-insets.left;
+    y: root.safe-top;
+    width: root.safe-width;
+    height: root.safe-height;
     key-pressed(e) => {
+        if e.text == Key.Back {
+            return root.step-back() ? accept : reject;
+        }
         if e.text.to-lowercase() == ShortcutState.palette-key && e.modifiers.control == ShortcutState.palette-ctrl
             && e.modifiers.shift == ShortcutState.palette-shift && e.modifiers.alt == ShortcutState.palette-alt {
             PaletteState.open = true;
@@ -106,18 +185,77 @@ export component AppWindow inherits Window {
         return reject;
     }
     VerticalLayout {
+        // A narrow window: the session list, the title and the side panel; the rest is at the top
+        // of the session list.
+        if PopupLimit.narrow: HorizontalLayout {
+            height: Theme.chrome-height;
+            padding-left: 4px;
+            padding-right: 4px;
+            spacing: 2px;
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    glyph: Glyph.menu;
+                    label: @tr("一覧");
+                    selected: root.sidebar-open;
+                    clicked => { NavState.toggle-sidebar(); }
+                }
+            }
+            title := Rectangle {
+                horizontal-stretch: 1;
+                border-radius: Theme.radius-row;
+                background: tta.pressed ? Theme.pressed : tta.has-hover ? Theme.hover : transparent;
+                HorizontalLayout {
+                    padding-left: 6px;
+                    spacing: 2px;
+                    Text {
+                        text: Tabs.current == 0 ? AppState.session-title : Tabs.titles[Tabs.current];
+                        color: Theme.fg;
+                        font-size: 14px;
+                        font-weight: 500;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                    }
+                    if Tabs.current == 0: Icon { width: 18px; text: Glyph.expand-more; font-size: 16px; }
+                }
+                tta := TouchArea {
+                    enabled: Tabs.current == 0;
+                    mouse-cursor: pointer;
+                    clicked => { SidebarState.open-menu("head", PanelState.thread-id, title.absolute-position.x, title.absolute-position.y + title.height); }
+                }
+            }
+            if Tabs.current == 0: VerticalLayout {
+                alignment: center;
+                IconButton {
+                    glyph: Glyph.list;
+                    label: @tr("右パネル");
+                    selected: root.panel-open;
+                    clicked => { root.panel-open = !root.panel-open; }
+                }
+            }
+            if Tabs.current == 0: VerticalLayout {
+                alignment: center;
+                IconButton {
+                    glyph: Glyph.more-horiz;
+                    label: @tr("その他");
+                    clicked => { SidebarState.open-menu("head-more", PanelState.thread-id, self.absolute-position.x, self.absolute-position.y + self.height); }
+                }
+            }
+        }
         // Chrome bar: menu, sidebar toggle, history and mode switch on the left,
         // session title and panel toggles on the right.
-        HorizontalLayout {
+        if !PopupLimit.narrow: HorizontalLayout {
             height: Theme.chrome-height;
             Rectangle {
-                width: root.sidebar-open ? root.sidebar-room : 160px;
-                background: root.sidebar-open ? Theme.sidebar : Theme.chrome;
+                width: root.sidebar-open && !root.compact ? root.sidebar-room : max(160px, 4 * Theme.press-size + 24px);
+                background: root.sidebar-open && !root.compact ? Theme.sidebar : Theme.chrome;
                 HorizontalLayout {
                     padding-left: 10px;
                     padding-right: 8px;
-                    padding-top: 6px;
-                    padding-bottom: 6px;
+                    padding-top: Theme.touch ? 2px : 6px;
+                    padding-bottom: self.padding-top;
                     spacing: 2px;
                     IconButton {
                         glyph: Glyph.menu;
@@ -138,8 +276,8 @@ export component AppWindow inherits Window {
                 HorizontalLayout {
                     padding-left: 12px;
                     padding-right: 8px;
-                    padding-top: 6px;
-                    padding-bottom: 6px;
+                    padding-top: Theme.touch ? 2px : 6px;
+                    padding-bottom: self.padding-top;
                     spacing: 2px;
                     TabStrip { }
                     Rectangle { width: 12px; }
@@ -169,7 +307,7 @@ export component AppWindow inherits Window {
                         st := Text {
                             // The text is cut at the box (a long error does not run over the tabs)
                             width: parent.width;
-                            text: AppState.status + " · " + AppState.transport;
+                            text: AppState.status + " · " + (HostState.name != "" ? HostState.name : AppState.transport);
                             color: AppState.status-level == 3 ? Theme.danger
                                 : AppState.status-level == 2 ? Theme.warning
                                 : Theme.fg-tertiary;
@@ -180,7 +318,7 @@ export component AppWindow inherits Window {
                         }
                         sta := TouchArea {
                             mouse-cursor: MouseCursor.pointer;
-                            clicked => { AppState.switch-transport(); }
+                            clicked => { HostState.open-menu(sta.absolute-position.x, sta.absolute-position.y + sta.height); }
                         }
                     }
                     Rectangle { width: 6px; }
@@ -220,16 +358,8 @@ export component AppWindow inherits Window {
                 width: parent.width;
                 height: parent.height;
                 // The session list is at the left of every tab, not only of the chat.
-                if root.sidebar-open: Sidebar {
+                if root.sidebar-open && !root.compact: Sessions {
                     width: root.sidebar-room;
-                    projects: AppState.projects;
-                    user-name: AppState.account-label;
-                    logged-in: AppState.logged-in;
-                    login => { AccountsState.begin(""); }
-                    open-settings => { SettingsPageState.open-page(); }
-                    new-chat-in(cwd) => { Tabs.select(0); AppState.new-chat-in(cwd); }
-                    new-chat => { Tabs.select(0); AppState.new-chat(); }
-                    open-thread(id) => { Tabs.select(0); AppState.open-thread(id); }
                 }
                 Rectangle {
                     horizontal-stretch: 1;
@@ -242,12 +372,8 @@ export component AppWindow inherits Window {
                             prompt <=> root.prompt;
                             submit(t) => { root.submit(t); }
                         }
-                        if root.panel-open: SidePanel {
+                        if root.panel-open && !root.compact: ChatPanel {
                             limit: max(280px, parent.width - 360px);
-                            cwd: AppState.cwd-text;
-                            context-percent: AppState.context-percent;
-                            usage-text: AppState.usage-text;
-                            rate-text: AppState.rate-text;
                         }
                     }
                     if Tabs.current != 0: TabHost {
@@ -256,23 +382,66 @@ export component AppWindow inherits Window {
                     }
                 }
             }
+            if root.compact && (root.sidebar-open || (root.panel-open && Tabs.current == 0)): Rectangle {
+                background: #00000066;
+                clip: true;
+                TouchArea {
+                    clicked => { root.sidebar-open = false; root.panel-open = false; }
+                }
+                if root.sidebar-open: Rectangle {
+                    x: 0px;
+                    width: min(320px, parent.width - 48px);
+                    background: Theme.sidebar;
+                    TouchArea { }
+                    VerticalLayout {
+                        if PopupLimit.narrow: VerticalLayout {
+                            padding: 8px;
+                            padding-bottom: 0px;
+                            HorizontalLayout {
+                                height: max(28px, Theme.press-size);
+                                TabStrip { }
+                                Rectangle { horizontal-stretch: 1; }
+                                IconButton { glyph: Glyph.arrow-back; enabled: NavState.can-back; clicked => { NavState.back(); } }
+                                IconButton { glyph: Glyph.arrow-forward; enabled: NavState.can-forward; clicked => { NavState.forward(); } }
+                                IconButton {
+                                    glyph: Glyph.more-horiz;
+                                    label: @tr("メニュー");
+                                    clicked => { SidebarState.open-menu("app", "", self.absolute-position.x, self.absolute-position.y + self.height); }
+                                }
+                            }
+                            HostLine { }
+                        }
+                        Sessions {
+                            vertical-stretch: 1;
+                            max-width: 100000px;
+                            left => { root.sidebar-open = false; }
+                        }
+                    }
+                }
+                if root.panel-open && Tabs.current == 0: ChatPanel {
+                    over: true;
+                    width: PopupLimit.narrow ? parent.width : min(460px, parent.width - 48px);
+                    x: parent.width - self.width;
+                    TouchArea { z: -1; }
+                }
+            }
         }
     }
 
     }
 
     if AttachState.preview-open: ImagePreview {
-        x: 0px;
-        y: 0px;
-        width: root.width;
-        height: root.height;
+        x: root.safe-area-insets.left;
+        y: root.safe-top;
+        width: root.safe-width;
+        height: root.safe-height;
     }
 
     if AppState.settings-open: SettingsDialog {
-        x: 0px;
-        y: 0px;
-        width: root.width;
-        height: root.height;
+        x: root.safe-area-insets.left;
+        y: root.safe-top;
+        width: root.safe-width;
+        height: root.safe-height;
         discovery: AppState.discovery;
         close => { AppState.settings-open = false; }
         toggle-enabled => { AppState.toggle-discovery(); }
@@ -282,39 +451,39 @@ export component AppWindow inherits Window {
     }
 
     if CompareState.open: CompareModal {
-        x: 0px;
-        y: 0px;
-        width: root.width;
-        height: root.height;
+        x: root.safe-area-insets.left;
+        y: root.safe-top;
+        width: root.safe-width;
+        height: root.safe-height;
     }
 
     if AppState.full-confirm-open: FullAccessDialog {
-        x: 0px;
-        y: 0px;
-        width: root.width;
-        height: root.height;
+        x: root.safe-area-insets.left;
+        y: root.safe-top;
+        width: root.safe-width;
+        height: root.safe-height;
         confirm => { AppState.confirm-full(); }
         cancel => { AppState.cancel-full(); }
     }
 
     SettingsPage {
-        x: 0px;
-        y: 0px;
-        width: root.width;
-        height: root.height;
+        x: root.safe-area-insets.left;
+        y: root.safe-top;
+        width: root.safe-width;
+        height: root.safe-height;
     }
 
     PaletteOverlay {
-        x: 0px;
-        y: 0px;
-        width: root.width;
-        height: root.height;
+        x: root.safe-area-insets.left;
+        y: root.safe-top;
+        width: root.safe-width;
+        height: root.safe-height;
     }
 
     MenuOverlay {
-        x: 0px;
-        y: 0px;
-        width: root.width;
-        height: root.height;
+        x: root.safe-area-insets.left;
+        y: root.safe-top;
+        width: root.safe-width;
+        height: root.safe-height;
     }
 }

@@ -1,0 +1,52 @@
+import { Theme } from "theme.slint";
+import { Icon, Glyph } from "icons.slint";
+import { AppState } from "state.slint";
+
+// One machine whose inocode-server the window can work with.
+export struct HostRow {
+    id: string,
+    name: string,
+    // Empty for this machine
+    address: string,
+    current: bool,
+}
+
+// The machine the window works with, and the others it can switch to (src/hosts.rs).
+export global HostState {
+    // The name of the current machine, empty for this one
+    in property <string> name;
+    in property <bool> remote: false;
+    in property <[HostRow]> hosts;
+    // Opens the menu of machines at a window position
+    callback open-menu(length, length);
+}
+
+// The machine and the state of its connection, at the top of the session list of a narrow window.
+export component HostLine inherits Rectangle {
+    height: Theme.row-height;
+    border-radius: Theme.radius-row;
+    background: ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: t.text;
+    accessible-action-default => { ta.clicked(); }
+    HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 8px;
+        spacing: Theme.row-gap;
+        Icon { width: Theme.leading-slot; text: Glyph.computer; font-size: Theme.icon-size; color: Theme.fg; }
+        t := Text {
+            text: (HostState.name == "" ? @tr("この PC") : HostState.name) + " · " + AppState.status;
+            color: AppState.status-level == 3 ? Theme.danger
+                : AppState.status-level == 2 ? Theme.warning : Theme.fg;
+            font-size: Theme.row-font;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        Icon { width: 16px; text: Glyph.expand-more; font-size: 16px; color: Theme.fg-tertiary; }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { HostState.open-menu(root.absolute-position.x, root.absolute-position.y + root.height); }
+    }
+}

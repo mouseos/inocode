@@ -34,6 +34,8 @@ export component SidePanel inherits Rectangle {
     in property <string> rate-text;
     // The widest the area may be dragged to: what the chat beside it leaves.
     in property <length> limit: 720px;
+    // Shown over the chat of a narrow window, which sets its width
+    in property <bool> over: false;
     background: Theme.surface;
     preferred-width: SidePanelState.width > 0 ? SidePanelState.width : SidePanelState.tab == 0 ? Theme.panel-width : 460px;
     min-width: 280px;
@@ -42,7 +44,33 @@ export component SidePanel inherits Rectangle {
     Rectangle { x: 0px; width: 1px; background: Theme.border; }
 
     VerticalLayout {
-        HorizontalLayout {
+        if root.over: Flickable {
+            height: max(36px, Theme.press-size);
+            content-width: strip.preferred-width;
+            strip := HorizontalLayout {
+                height: parent.height;
+                padding-left: 8px;
+                padding-right: 8px;
+                for tab-id in KbState.panel-order: Rectangle {
+                    width: max(name.preferred-width + 24px, Theme.press-size);
+                    border-radius: Theme.radius-row;
+                    background: SidePanelState.tab == tab-id ? Theme.selected : transparent;
+                    name := Text {
+                        text: SidePanelState.titles[tab-id];
+                        color: SidePanelState.tab == tab-id ? Theme.fg : Theme.fg-secondary;
+                        font-size: 13px;
+                        font-weight: SidePanelState.tab == tab-id ? 600 : 400;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { SidePanelState.select(tab-id); }
+                    }
+                }
+            }
+        }
+        if !root.over: HorizontalLayout {
             height: 32px;
             padding-left: 8px;
             padding-right: 8px;
@@ -122,7 +150,7 @@ export component SidePanel inherits Rectangle {
         }
     }
     // Dragging the left edge sets the width.
-    TouchArea {
+    if !root.over: TouchArea {
         x: 0px;
         width: 6px;
         mouse-cursor: MouseCursor.ew-resize;

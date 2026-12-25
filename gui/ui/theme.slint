@@ -27,14 +27,18 @@ export global Theme {
     out property <length> radius-row: 6px;
     out property <length> radius-composer: 14px;
     out property <length> radius-bubble: 12px;
-    out property <length> row-height: 26px;
+    // Operated with a finger: what is pressed is at least 48px (docs/evidence/responsive-layout.md)
+    // and what a mouse finds by hovering is always shown. Set from Rust.
+    in-out property <bool> touch: false;
+    out property <length> press-size: touch ? 48px : 0px;
+    out property <length> row-height: touch ? 48px : 26px;
     out property <length> row-font: 13px;
     out property <length> group-font: 12px;
     out property <length> icon-size: 16px;
     out property <length> leading-slot: 24px;
     out property <length> row-gap: 4px;
     out property <length> stack-gap: 2px;
-    out property <length> chrome-height: 36px;
+    out property <length> chrome-height: touch ? 52px : 36px;
     out property <length> sidebar-width: 288px;
     out property <length> panel-width: 288px;
     out property <length> composer-max-width: 672px;
@@ -49,4 +53,8 @@ export global Theme {
 export global PopupLimit {
     in-out property <length> window-height: 760px;
     in-out property <length> window-width: 1180px;
+    // The two narrow kinds of windows (docs/evidence/responsive-layout.md): the session list and the
+    // side panel open over the chat; below 600px windows and panels also take the whole width.
+    out property <bool> compact: window-width < 840px;
+    out property <bool> narrow: window-width < 600px;
 }

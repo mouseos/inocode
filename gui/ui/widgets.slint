@@ -1,6 +1,33 @@
 import { Theme } from "theme.slint";
 import { Icon, Glyph } from "icons.slint";
 
+// A place that is clicked, and whose menu opens with the right button or, by finger, by holding it.
+export component HoldArea inherits TouchArea {
+    // Window position of the click or the finger
+    callback menu(length, length);
+    callback tapped;
+    in property <bool> has-menu: true;
+    property <bool> held: false;
+    mouse-cursor: pointer;
+    clicked => {
+        if !root.held { root.tapped(); }
+    }
+    pointer-event(e) => {
+        if e.kind == PointerEventKind.down { root.held = false; }
+        if root.has-menu && e.button == PointerEventButton.right && e.kind == PointerEventKind.up {
+            root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+        }
+    }
+    Timer {
+        interval: 500ms;
+        running: Theme.touch && root.has-menu && root.pressed && !root.held;
+        triggered => {
+            root.held = true;
+            root.menu(root.absolute-position.x + root.mouse-x, root.absolute-position.y + root.mouse-y);
+        }
+    }
+}
+
 export component IconButton inherits Rectangle {
     in property <string> glyph;
     in property <length> icon-size: Theme.icon-size;
@@ -28,8 +55,8 @@ export component IconButton inherits Rectangle {
     accessible-enabled: root.enabled;
     accessible-action-default => { if root.enabled { root.clicked(); } }
 
-    width: root.box-size;
-    height: root.box-size;
+    width: max(root.box-size, Theme.press-size);
+    height: max(root.box-size, Theme.press-size);
     border-radius: Theme.radius-row;
     background: !root.enabled ? transparent
         : ta.pressed ? Theme.pressed
@@ -127,14 +154,10 @@ export component NavRow inherits Rectangle {
         : root.selected ? Theme.selected
         : ta.has-hover ? Theme.hover : transparent;
 
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-        pointer-event(e) => {
-            if root.has-menu && e.button == PointerEventButton.right && e.kind == PointerEventKind.up {
-                root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
-            }
-        }
+    ta := HoldArea {
+        has-menu: root.has-menu;
+        tapped => { root.clicked(); }
+        menu(x, y) => { root.menu(x, y); }
     }
     HorizontalLayout {
         padding-left: 4px + root.indent;
@@ -207,7 +230,7 @@ export component NavRow inherits Rectangle {
             horizontal-stretch: 1;
         }
         if !root.editing: StatusMark { kind: root.status; }
-        if !root.editing && (root.has-menu ? (root.selected || ta.has-hover) : (ta.has-hover && root.action-glyph != "")): btn := IconButton {
+        if !root.editing && (root.has-menu ? (root.selected || ta.has-hover || Theme.touch) : ((ta.has-hover || Theme.touch) && root.action-glyph != "")): btn := IconButton {
             glyph: root.action-glyph != "" ? root.action-glyph : Glyph.more-horiz;
             box-size: 20px;
             icon-size: 14px;
@@ -220,7 +243,7 @@ export component NavRow inherits Rectangle {
                 }
             }
         }
-        if !root.editing && !root.has-menu && !ta.has-hover && root.action-glyph != "": Rectangle { width: 20px; }
+        if !root.editing && !root.has-menu && !ta.has-hover && !Theme.touch && root.action-glyph != "": Rectangle { width: 20px; }
     }
 }
 
@@ -234,7 +257,7 @@ export component Chip inherits Rectangle {
     accessible-label: root.label;
     accessible-action-default => { root.clicked(); }
 
-    height: 24px;
+    height: max(24px, Theme.press-size);
     border-radius: Theme.radius-row;
     background: ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
 
@@ -289,6 +312,11 @@ export component Switch inherits Rectangle {
         animate x { duration: 120ms; easing: ease-out; }
     }
     TouchArea {
+        // Pressed around the switch too, by finger
+        width: max(parent.width, Theme.press-size);
+        height: max(parent.height, Theme.press-size);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
         mouse-cursor: pointer;
         clicked => {
             root.on = !root.on;

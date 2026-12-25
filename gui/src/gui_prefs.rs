@@ -279,7 +279,8 @@ pub(crate) fn save(p: &Prefs) {
 /// Push the preferences into the window's globals.
 pub(crate) fn apply(app: &AppWindow, p: &Prefs) {
     app.global::<Theme>().set_scheme(p.scheme);
-    app.set_sidebar_open(p.sidebar_open);
+    app.set_kept_sidebar(p.sidebar_open);
+    app.set_sidebar_open(p.sidebar_open && !app.get_compact());
     let s = app.global::<ShortcutState>();
     s.set_palette_key(p.palette.key.as_str().into());
     s.set_palette_ctrl(p.palette.ctrl);

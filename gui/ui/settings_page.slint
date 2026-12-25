@@ -52,6 +52,8 @@ export struct SGroup {
 export global SettingsPageState {
     in-out property <bool> open: false;
     in-out property <int> section: 0;
+    // In a narrow window the section is shown instead of the list of sections
+    in-out property <bool> detail: false;
     in property <int> layout: 0;
     in property <[NavItem]> sections;
     // The text of the search field above the list of sections

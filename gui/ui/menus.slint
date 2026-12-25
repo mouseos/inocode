@@ -45,7 +45,7 @@ export global SidebarState {
 export component MenuRow inherits Rectangle {
     in property <MenuItem> item;
     callback picked;
-    height: root.item.separator ? 9px : 28px;
+    height: root.item.separator ? 9px : max(28px, Theme.press-size);
     if root.item.separator: Rectangle {
         y: 4px;
         height: 1px;
@@ -93,8 +93,8 @@ export component MenuOverlay inherits Rectangle {
             }
         }
         Rectangle {
-            x: max(4px, min(SidebarState.menu-x, root.width - self.width - 4px));
-            y: SidebarState.menu-up ? max(4px, SidebarState.menu-y - self.height) : max(4px, min(SidebarState.menu-y, root.height - self.height - 4px));
+            x: max(4px, min(SidebarState.menu-x - root.absolute-position.x, root.width - self.width - 4px));
+            y: SidebarState.menu-up ? max(4px, SidebarState.menu-y - root.absolute-position.y - self.height) : max(4px, min(SidebarState.menu-y - root.absolute-position.y, root.height - self.height - 4px));
             width: 224px;
             height: min(col.preferred-height + 8px, root.height - 8px);
             border-radius: 10px;
@@ -124,7 +124,7 @@ export component MenuOverlay inherits Rectangle {
         background: #00000066;
         TouchArea { }
         Rectangle {
-            width: 400px;
+            width: min(400px, root.width - 32px);
             height: dcol.preferred-height + 8px;
             border-radius: 14px;
             background: Theme.composer;
@@ -142,7 +142,7 @@ export component MenuOverlay inherits Rectangle {
                     spacing: 8px;
                     Rectangle {
                         width: ct.preferred-width + 28px;
-                        height: 30px;
+                        height: max(30px, Theme.press-size);
                         border-radius: Theme.radius-row;
                         background: ca.has-hover ? Theme.pressed : Theme.selected;
                         ct := Text { text: @tr("キャンセル"); color: Theme.fg; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
@@ -150,7 +150,7 @@ export component MenuOverlay inherits Rectangle {
                     }
                     Rectangle {
                         width: ot.preferred-width + 28px;
-                        height: 30px;
+                        height: max(30px, Theme.press-size);
                         border-radius: Theme.radius-row;
                         background: SidebarState.confirm-danger
                             ? (oa.has-hover ? #e0484d : Theme.danger)

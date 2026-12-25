@@ -1,4 +1,4 @@
-import { Theme } from "theme.slint";
+import { Theme, PopupLimit } from "theme.slint";
 import { Icon, Glyph } from "icons.slint";
 
 export struct PaletteRow {
@@ -82,9 +82,9 @@ export component PaletteOverlay inherits Rectangle {
             clicked => { PaletteState.open = false; }
         }
         Rectangle {
-            y: 70px;
+            y: PopupLimit.narrow ? 8px : 70px;
             width: min(560px, root.width - 32px);
-            height: min(col.preferred-height + 8px, root.height - 100px);
+            height: min(col.preferred-height + 8px, root.height - (PopupLimit.narrow ? 16px : 100px));
             x: (root.width - self.width) / 2;
             border-radius: 12px;
             background: Theme.composer;

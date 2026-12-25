@@ -181,7 +181,7 @@ export component Sidebar inherits Rectangle {
 
         // Footer: the settings.
         Rectangle {
-            height: 44px;
+            height: max(44px, Theme.press-size);
             background: sa.has-hover ? Theme.hover : transparent;
             border-radius: Theme.radius-row;
             HorizontalLayout {

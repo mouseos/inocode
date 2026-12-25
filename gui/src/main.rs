@@ -21,6 +21,7 @@ mod events;
 mod git_panel;
 mod gui_prefs;
 mod highlight;
+mod hosts;
 mod i18n;
 mod import_page;
 mod markdown;
@@ -137,6 +138,7 @@ fn main() {
     about_page::install(&app);
     model_field::install(&app);
     combos_page::install(&app);
+    hosts::install(&app);
     window_fit::install(&app);
     app.run().unwrap();
     // Closing the window: stop the client so the app-server child it started exits too.
