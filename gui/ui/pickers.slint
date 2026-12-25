@@ -1169,7 +1169,9 @@ export component FullAccessDialog inherits Rectangle {
                 { label: @tr("インターネットと連携アプリ"), desc: @tr("ウェブサイトにアクセスし、データを送信し、有効なプラグインを使用する") },
             ]: VerticalLayout {
                 Text { text: item.label; color: Theme.fg; font-size: 13px; font-weight: 600; }
-                Text { width: col.width - 40px; text: item.desc; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
+                if PopupLimit.window-width >= 840px: Text { text: item.desc; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
+                // A text with a width of its own knows how tall it is, however often it wraps
+                if PopupLimit.window-width < 840px: Text { width: col.width - 40px; text: item.desc; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
             }
             HorizontalLayout {
                 alignment: end;
