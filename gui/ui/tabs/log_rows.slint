@@ -52,6 +52,7 @@ export component LogList inherits VerticalLayout {
                 color: Theme.fg-secondary;
                 font-size: 12px;
                 font-family: root.mono-detail ? Theme.font-mono : "";
+                min-width: 0px;
                 wrap: word-wrap;
             }
             if r.open && (r.action-label != "" || r.action2-label != ""): HorizontalLayout {

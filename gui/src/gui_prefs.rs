@@ -64,19 +64,7 @@ impl Default for Prefs {
 }
 
 fn path() -> PathBuf {
-    let dir = if let Some(p) = std::env::var_os("INOCODE_DESKTOP_DATA") {
-        PathBuf::from(p)
-    } else if let Some(p) = std::env::var_os("LOCALAPPDATA") {
-        PathBuf::from(p).join("inocode-desktop")
-    } else {
-        std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .unwrap_or_default()
-            .join(".local")
-            .join("share")
-            .join("inocode-desktop")
-    };
-    dir.join("gui.json")
+    crate::platform::data_dir().join("gui.json")
 }
 
 fn shortcut_from(v: &Value, default: Shortcut) -> Shortcut {
@@ -128,55 +116,76 @@ pub(crate) fn load() -> Prefs {
     }
 }
 
-/// The model chosen last: (id, provider).
-pub(crate) fn load_last_model() -> Option<(String, String)> {
-    let text = std::fs::read_to_string(path()).ok()?;
-    let v = serde_json::from_str::<Value>(&text).ok()?;
-    let id = v
-        .get("lastModel")
-        .and_then(Value::as_str)
-        .filter(|c| !c.is_empty())?
-        .to_string();
-    let provider = v
-        .get("lastModelProvider")
-        .and_then(Value::as_str)
-        .filter(|c| !c.is_empty())
-        .unwrap_or("openai")
-        .to_string();
-    Some((id, provider))
-}
-
-pub(crate) fn save_last_model(id: &str, provider: &str) {
-    let path = path();
-    let mut v = std::fs::read_to_string(&path)
-        .ok()
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-        .unwrap_or_else(|| json!({}));
-    v["lastModel"] = json!(id);
-    v["lastModelProvider"] = json!(provider);
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
+/// The object that holds the last model and folder: the file itself for this machine, and one for
+/// each other machine, whose folders and models are its own.
+fn of_machine(v: &mut Value) -> &mut Value {
+    match crate::hosts::current_id() {
+        Some(id) => {
+            if !v["machines"].is_object() {
+                v["machines"] = json!({});
+            }
+            if !v["machines"][&id].is_object() {
+                v["machines"][&id] = json!({});
+            }
+            &mut v["machines"][&id]
+        }
+        None => v,
     }
-    let _ = std::fs::write(path, v.to_string());
 }
 
-/// The working folder that was used last (where a new chat starts after a restart).
-pub(crate) fn load_last_cwd() -> Option<String> {
-    let text = std::fs::read_to_string(path()).ok()?;
-    let v = serde_json::from_str::<Value>(&text).ok()?;
-    v.get("lastCwd")
+fn load_last(key: &str) -> Option<String> {
+    of_machine(&mut read_file())
+        .get(key)
         .and_then(Value::as_str)
         .filter(|c| !c.is_empty())
         .map(str::to_string)
 }
 
+/// The model chosen last: (id, provider).
+pub(crate) fn load_last_model() -> Option<(String, String)> {
+    let id = load_last("lastModel")?;
+    let provider = load_last("lastModelProvider").unwrap_or_else(|| "openai".to_string());
+    Some((id, provider))
+}
+
+pub(crate) fn save_last_model(id: &str, provider: &str) {
+    let mut v = read_file();
+    let machine = of_machine(&mut v);
+    machine["lastModel"] = json!(id);
+    machine["lastModelProvider"] = json!(provider);
+    write_file(&v);
+}
+
+/// The working folder that was used last (where a new chat starts after a restart).
+pub(crate) fn load_last_cwd() -> Option<String> {
+    load_last("lastCwd")
+}
+
 pub(crate) fn save_last_cwd(cwd: &str) {
-    let path = path();
-    let mut v = std::fs::read_to_string(&path)
+    let mut v = read_file();
+    of_machine(&mut v)["lastCwd"] = json!(cwd);
+    write_file(&v);
+}
+
+/// The machine `id` is no longer among the saved ones.
+pub(crate) fn forget_machine(id: &str) {
+    let mut v = read_file();
+    if let Some(machines) = v.get_mut("machines").and_then(Value::as_object_mut) {
+        machines.remove(id);
+        write_file(&v);
+    }
+}
+
+fn read_file() -> Value {
+    std::fs::read_to_string(path())
         .ok()
         .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-        .unwrap_or_else(|| json!({}));
-    v["lastCwd"] = json!(cwd);
+        .filter(Value::is_object)
+        .unwrap_or_else(|| json!({}))
+}
+
+fn write_file(v: &Value) {
+    let path = path();
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
@@ -243,17 +252,9 @@ pub(crate) fn save_favorites(list: &[(String, String)]) {
 }
 
 fn write_key(key: &str, value: Value) {
-    let path = path();
-    let mut v = std::fs::read_to_string(&path)
-        .ok()
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-        .filter(Value::is_object)
-        .unwrap_or_else(|| json!({}));
+    let mut v = read_file();
     v[key] = value;
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    let _ = std::fs::write(path, v.to_string());
+    write_file(&v);
 }
 
 pub(crate) fn save(p: &Prefs) {

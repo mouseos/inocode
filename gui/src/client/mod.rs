@@ -13,6 +13,7 @@ mod ino_rpc;
 mod mock;
 mod notify;
 mod parse;
+mod remote;
 mod session;
 mod transport;
 mod types;
@@ -53,7 +54,7 @@ pub fn spawn(cfg: Config, on_event: impl Fn(Event) + Send + 'static) -> Handle {
         if legacy {
             supervise(cfg, rx, on_event)
         } else {
-            ino::supervise(rx, on_event)
+            ino::supervise(cfg.host, rx, on_event)
         }
     });
     Handle {
@@ -394,6 +395,7 @@ s"
                 .unwrap_or_else(|_| "ws://127.0.0.1:18802".into()),
             stdio_program: std::env::var("INOCODE_BIN").unwrap_or_default(),
             use_stdio: std::env::var("INOCODE_WS_URL").is_err(),
+            host: None,
         };
         let (tx, rx) = mpsc::channel();
         let tx = std::sync::Mutex::new(tx);

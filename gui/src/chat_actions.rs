@@ -69,7 +69,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             } else {
                 msg.detail.to_string()
             };
-            match arboard::Clipboard::new().and_then(|mut c| c.set_text(text)) {
+            match crate::platform::copy_text(text) {
                 Ok(()) => {}
                 Err(e) => status(&app, &crate::i18n::trf("コピーできませんでした: {}", &[&e]), 2),
             }
@@ -190,4 +190,10 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
             }
         }
     }
+}
+
+/// The window works with another machine now: what the one before said is dropped.
+pub(crate) fn machine_changed() {
+    PENDING.with(|p| *p.borrow_mut() = None);
+    RESEND.with(|r| *r.borrow_mut() = None);
 }

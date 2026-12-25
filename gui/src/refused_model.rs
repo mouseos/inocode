@@ -102,6 +102,12 @@ fn shown(
     (values, labels, index)
 }
 
+/// The window works with another machine now: what the one before said is dropped.
+pub(crate) fn machine_changed(app: &AppWindow) {
+    CHOICES.with(|c| c.borrow_mut().clear());
+    app.global::<RefusedState>().set_ready(false);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

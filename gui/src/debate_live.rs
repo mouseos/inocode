@@ -308,6 +308,11 @@ fn show(app: &AppWindow, call: &str, debate: Debate) {
     }
 }
 
+/// The window works with another machine now: what the one before said is dropped.
+pub(crate) fn machine_changed() {
+    LIVE.with(|l| l.borrow_mut().clear());
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

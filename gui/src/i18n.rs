@@ -190,6 +190,15 @@ pub(crate) const fn mark(text: &'static str) -> &'static str {
 /// The font the screen's text is drawn with in `code`, so that Chinese and Korean use their own
 /// forms of the characters they share with Japanese. Empty: the system's default.
 pub(crate) fn sans_font(code: &str) -> &'static str {
+    if cfg!(target_os = "android") {
+        // The system's own fallback draws the shared characters in their Japanese form.
+        return match code {
+            "zh-Hans" => "Noto Sans CJK SC",
+            "zh-Hant" => "Noto Sans CJK TC",
+            "ko" => "Noto Sans CJK KR",
+            _ => "",
+        };
+    }
     if !cfg!(windows) {
         return "";
     }
@@ -209,6 +218,8 @@ pub(crate) fn mono_font() -> &'static str {
         "Consolas"
     } else if cfg!(target_os = "macos") {
         "Menlo"
+    } else if cfg!(target_os = "android") {
+        "Droid Sans Mono"
     } else {
         "DejaVu Sans Mono"
     }

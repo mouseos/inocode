@@ -243,6 +243,12 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         }
     });
     let weak = app.as_weak();
+    app.global::<SettingsPageState>().on_forget(move || {
+        if let Some(app) = weak.upgrade() {
+            dialog_reset(&app);
+        }
+    });
+    let weak = app.as_weak();
     app.global::<NavState>().on_visited_tab(move |i| {
         if let Some(app) = weak.upgrade() {
             visit(&app, Entry::Tab(i));
@@ -258,43 +264,47 @@ pub(crate) fn app_menu(app: &AppWindow) -> Vec<MenuItem> {
         m.disabled = true;
         m
     };
-    let fullscreen = app.window().is_fullscreen();
-    let maximized = app.window().is_maximized();
-    vec![
+    let mut items = vec![
         head(&crate::i18n::tr("ファイル")),
         it("app:new", &crate::i18n::tr("新規セッション"), ""),
         it("app:palette", &crate::i18n::tr("コマンドパレット"), ""),
         it("app:settings", &crate::i18n::tr("設定"), ""),
-        it("app:quit", &crate::i18n::tr("終了"), ""),
+    ];
+    // A phone has no windows to size, and its system ends the apps.
+    if !crate::platform::PHONE {
+        items.push(it("app:quit", &crate::i18n::tr("終了"), ""));
+    }
+    items.extend([
         menus::separator(),
         head(&crate::i18n::tr("表示")),
         it("app:sidebar", &crate::i18n::tr("サイドバーの表示切り替え"), ""),
         it("app:panel", &crate::i18n::tr("右パネルの表示切り替え"), ""),
-        it(
-            "app:fullscreen",
-            &if fullscreen {
-                crate::i18n::tr("全画面表示を終了")
-            } else {
-                crate::i18n::tr("全画面表示")
-            },
-            "",
-        ),
-        menus::separator(),
-        head(&crate::i18n::tr("ウィンドウ")),
-        it("app:min", &crate::i18n::tr("最小化"), ""),
-        it(
-            "app:max",
-            &if maximized {
-                crate::i18n::tr("元のサイズに戻す")
-            } else {
-                crate::i18n::tr("最大化")
-            },
-            "",
-        ),
+    ]);
+    if !crate::platform::PHONE {
+        let fullscreen = if app.window().is_fullscreen() {
+            crate::i18n::tr("全画面表示を終了")
+        } else {
+            crate::i18n::tr("全画面表示")
+        };
+        let maximized = if app.window().is_maximized() {
+            crate::i18n::tr("元のサイズに戻す")
+        } else {
+            crate::i18n::tr("最大化")
+        };
+        items.extend([
+            it("app:fullscreen", &fullscreen, ""),
+            menus::separator(),
+            head(&crate::i18n::tr("ウィンドウ")),
+            it("app:min", &crate::i18n::tr("最小化"), ""),
+            it("app:max", &maximized, ""),
+        ]);
+    }
+    items.extend([
         menus::separator(),
         head(&crate::i18n::tr("ヘルプ")),
         it("app:about", &crate::i18n::tr("バージョン情報"), ""),
-    ]
+    ]);
+    items
 }
 
 /// Menu actions of the ≡ menu. Returns true when the action was ours.
@@ -323,4 +333,10 @@ pub(crate) fn menu_pick(app: &AppWindow, action: &str) -> bool {
         _ => return false,
     }
     true
+}
+
+/// The window works with another machine now: what the one before said is dropped.
+pub(crate) fn machine_changed(app: &AppWindow) {
+    HISTORY.with(|h| *h.borrow_mut() = History::default());
+    flags(app);
 }

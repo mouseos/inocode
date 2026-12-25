@@ -69,6 +69,7 @@ pub(super) fn supervise(mut cfg: Config, rx: Receiver<Command>, on_event: impl F
                             attempt = 0;
                             break;
                         }
+                        Ok(Command::SwitchHost(_)) => on_event(Event::HostChanged),
                         Ok(Command::Quit) => return,
                         Ok(Command::Reconnect) => {
                             attempt = 0;
@@ -319,6 +320,9 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 cfg.use_stdio = !cfg.use_stdio;
                 return Ok(Some(End::Switch));
             }
+            // The other server is chosen by INOCODE_WS_URL alone.
+            Command::SwitchHost(_) => (self.on_event)(Event::HostChanged),
+            Command::RestartServer => {}
             Command::Quit => return Ok(Some(End::Quit)),
             Command::Rpc {
                 tag,
@@ -822,7 +826,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             }
             Pending::Login => {
                 if let Some(url) = result.get("authUrl").and_then(Value::as_str) {
-                    open_url(url);
+                    crate::platform::open(url);
                     (self.on_event)(Event::Status(
                         crate::i18n::tr("ブラウザーでログインしてください"),
                         Level::Warn,

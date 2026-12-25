@@ -1,4 +1,4 @@
-import { Theme } from "theme.slint";
+import { Theme, PopupLimit } from "theme.slint";
 import { AppState } from "state.slint";
 import { ImportPage } from "import_page.slint";
 import { Icon, Glyph } from "icons.slint";
@@ -6,8 +6,8 @@ import { IconButton, Switch } from "widgets.slint";
 import { InocodePage } from "tabs/settings.slint";
 import { StatsPage } from "tabs/stats.slint";
 import { Chip, Field } from "controls.slint";
-import { Group, GroupTitle, Row, ScreenHead, Dropdown, Segmented } from "setting_rows.slint";
-import { AccountsView } from "accounts_page.slint";
+import { Group, GroupTitle, Row, ScreenHead, Dropdown, Segmented, SettingsFit } from "setting_rows.slint";
+import { AccountsView, AccountsState } from "accounts_page.slint";
 import { CombosView } from "combos_page.slint";
 import { AboutPage, LanguagePage } from "about_page.slint";
 import { ModelField } from "model_field.slint";
@@ -87,6 +87,8 @@ export global SettingsPageState {
     // AGENTS.md
     in-out property <string> raw-text;
     in property <string> raw-note;
+    // The file has been read: before that, writing would replace it with something else.
+    in-out property <bool> raw-ready: false;
     // The transport of the connection (stdio or WS)
 
     callback open-page;
@@ -95,6 +97,27 @@ export global SettingsPageState {
     in property <bool> can-forward: false;
     callback go-back;
     callback go-forward;
+    // The history starts again
+    callback forget;
+    // A section is chosen in the list; in a narrow window the way back from it is the list.
+    public function enter(index: int) {
+        if PopupLimit.narrow { self.forget(); }
+        self.detail = true;
+        self.select(index);
+    }
+    // One step back, whether by the arrow or by the back key of a phone: what is open over the
+    // section, the screen before, the list of sections, out of the settings.
+    public function step-back() {
+        if AccountsState.add-step != 0 && self.layout == 2 && (!PopupLimit.narrow || self.detail) {
+            AccountsState.close-add();
+        } else if self.can-back && (!PopupLimit.narrow || self.detail) {
+            self.go-back();
+        } else if PopupLimit.narrow && self.detail {
+            self.detail = false;
+        } else {
+            self.open = false;
+        }
+    }
     callback nav-search-changed(string);
     callback open-section(int);
     callback open-providers;
@@ -122,7 +145,10 @@ export global SettingsPageState {
 component LinesField inherits VerticalLayout {
     in-out property <string> text;
     callback saved(string);
-    width: 240px;
+    in property <bool> fill: false;
+    min-width: 240px;
+    preferred-width: 240px;
+    max-width: root.fill ? 100000px : 240px;
     spacing: 6px;
     Rectangle {
         height: 84px;
@@ -165,6 +191,7 @@ component Rows inherits VerticalLayout {
                 value: r.kind == 4 && SettingsPageState.recording-id == r.id ? @tr("キーを押してください…") : (r.kind == 0 || r.kind == 4) ? r.value : "";
                 value-color: r.kind == 4 && SettingsPageState.recording-id == r.id ? Theme.accent : Theme.fg-secondary;
                 clickable: false;
+                wide-control: r.kind == 3 || r.kind == 5 || r.kind == 7 || r.kind == 8 || r.kind == 9 || r.kind == 10;
                 separator: i < g.rows.length - 1;
                 if r.kind == 1: Switch {
                     on: r.on;
@@ -172,34 +199,42 @@ component Rows inherits VerticalLayout {
                 }
                 if r.kind == 2: Chip { label: r.value; clicked => { SettingsPageState.row-action(r.id); } }
                 if r.kind == 3: Dropdown {
+                    fill: SettingsFit.stacked;
                     options: r.opts;
                     current: r.value;
                     selected(n) => { SettingsPageState.row-choose(r.id, n); }
                 }
                 if r.kind == 10: ModelField {
                     field: r.id;
+                    from-left: SettingsFit.stacked;
                     label: r.value;
                     none-label: r.opts[0];
                     none-chosen: r.on;
                 }
                 if r.kind == 7: Segmented {
+                    fill: SettingsFit.stacked;
                     options: r.opts;
                     cur: r.cur;
                     selected(n) => { SettingsPageState.row-choose(r.id, n); }
                 }
                 if r.kind == 4: Chip { label: @tr("変更"); clicked => { root.record-start(r.id); } }
                 if r.kind == 5: Field {
-                    width: 240px;
+                    min-width: 240px;
+                    preferred-width: 240px;
+                    max-width: SettingsFit.stacked ? 100000px : 240px;
                     placeholder: @tr("既定");
                     text: r.value;
                     accepted(t) => { SettingsPageState.row-text(r.id, t); }
                 }
                 if r.kind == 8: LinesField {
+                    fill: SettingsFit.stacked;
                     text: r.value;
                     saved(t) => { SettingsPageState.row-text(r.id, t); }
                 }
                 if r.kind == 9: Field {
-                    width: 240px;
+                    min-width: 240px;
+                    preferred-width: 240px;
+                    max-width: SettingsFit.stacked ? 100000px : 240px;
                     secret: true;
                     placeholder: r.value;
                     accepted(t) => {
@@ -217,7 +252,7 @@ component Screen inherits Flickable {
     in property <string> title;
     content-height: col.preferred-height;
     col := VerticalLayout {
-        padding: 28px;
+        padding: SettingsFit.side(28px);
         padding-top: 20px;
         padding-bottom: 28px;
         spacing: 0px;
@@ -233,11 +268,11 @@ export component SettingsPage inherits Rectangle {
         background: #00000080;
         TouchArea { clicked => { SettingsPageState.open = false; } }
         Rectangle {
-            width: min(1000px, parent.width - 48px);
-            height: min(720px, parent.height - 40px);
-            border-radius: 14px;
+            width: PopupLimit.narrow ? parent.width : min(1000px, parent.width - (PopupLimit.compact ? 24px : 48px));
+            height: PopupLimit.narrow ? parent.height : min(720px, parent.height - (PopupLimit.compact ? 24px : 40px));
+            border-radius: PopupLimit.narrow ? 0px : 14px;
             background: Theme.surface;
-            border-width: 1px;
+            border-width: PopupLimit.narrow ? 0px : 1px;
             border-color: Theme.border;
             clip: true;
             drop-shadow-blur: 30px;
@@ -262,14 +297,14 @@ export component SettingsPage inherits Rectangle {
                 VerticalLayout {
                     HorizontalLayout {
                         height: 52px;
-                        padding-left: 12px;
-                        padding-right: 12px;
+                        padding-left: PopupLimit.narrow ? 4px : 12px;
+                        padding-right: self.padding-left;
                         spacing: 4px;
                         VerticalLayout {
                             alignment: center;
-                            IconButton { glyph: Glyph.arrow-back; box-size: 30px; enabled: SettingsPageState.can-back; clicked => { SettingsPageState.go-back(); } }
+                            IconButton { glyph: Glyph.arrow-back; box-size: 30px; enabled: SettingsPageState.can-back || PopupLimit.narrow; clicked => { if PopupLimit.narrow { SettingsPageState.step-back(); } else { SettingsPageState.go-back(); } } }
                         }
-                        VerticalLayout {
+                        if !PopupLimit.narrow: VerticalLayout {
                             alignment: center;
                             IconButton { glyph: Glyph.arrow-forward; box-size: 30px; enabled: SettingsPageState.can-forward; clicked => { SettingsPageState.go-forward(); } }
                         }
@@ -283,10 +318,10 @@ export component SettingsPage inherits Rectangle {
                     HorizontalLayout {
                         vertical-stretch: 1;
                         // Left: the search field and the grouped list of sections
-                        Rectangle {
-                            width: 250px;
+                        if !PopupLimit.narrow || !SettingsPageState.detail: Rectangle {
+                            width: PopupLimit.narrow ? root.width : PopupLimit.compact ? 216px : 250px;
                             VerticalLayout {
-                                padding: 12px;
+                                padding: PopupLimit.compact && !PopupLimit.narrow ? 8px : 12px;
                                 padding-top: 16px;
                                 spacing: 8px;
                                 Field {
@@ -300,9 +335,9 @@ export component SettingsPage inherits Rectangle {
                                         spacing: 2px;
                                         alignment: start;
                                         for item in SettingsPageState.sections: Rectangle {
-                                            height: item.heading ? 34px : 36px;
+                                            height: item.heading ? 34px : max(36px, Theme.press-size);
                                             border-radius: Theme.radius-row;
-                                            background: !item.heading && item.index == SettingsPageState.section ? Theme.selected : (!item.heading && na.has-hover) ? Theme.hover : transparent;
+                                            background: !item.heading && !PopupLimit.narrow && item.index == SettingsPageState.section ? Theme.selected : (!item.heading && na.has-hover) ? Theme.hover : transparent;
                                             if item.heading: Text {
                                                 x: 8px;
                                                 y: 10px;
@@ -314,26 +349,26 @@ export component SettingsPage inherits Rectangle {
                                                 padding-left: 10px;
                                                 spacing: 10px;
                                                 Icon { width: 20px; text: item.glyph; font-size: 18px; color: Theme.fg-secondary; }
-                                                Text { text: item.label; color: Theme.fg; font-size: 13px; vertical-alignment: center; }
+                                                Text { text: item.label; color: Theme.fg; font-size: PopupLimit.narrow ? 14px : 13px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
                                             }
                                             na := TouchArea {
                                                 enabled: !item.heading;
                                                 mouse-cursor: pointer;
-                                                clicked => { SettingsPageState.select(item.index); }
+                                                clicked => { SettingsPageState.enter(item.index); }
                                             }
                                         }
                                     }
                                 }
                             }
                         }
-                        Rectangle { width: 1px; background: Theme.border; }
+                        if !PopupLimit.narrow: Rectangle { width: 1px; background: Theme.border; }
                         // Right: the section
-                        Rectangle {
+                        if !PopupLimit.narrow || SettingsPageState.detail: Rectangle {
                             horizontal-stretch: 1;
                             if SettingsPageState.layout == 2: AccountsView { }
                             if SettingsPageState.layout == 11: CombosView { }
                             if SettingsPageState.layout == 1: VerticalLayout {
-                                padding: 28px;
+                                padding: SettingsFit.side(28px);
                                 padding-top: 20px;
                                 spacing: 4px;
                                 Text { text: SettingsPageState.title; color: Theme.fg; font-size: 18px; font-weight: 700; height: 40px; vertical-alignment: center; }
@@ -348,7 +383,7 @@ export component SettingsPage inherits Rectangle {
                                 InocodePage { vertical-stretch: 1; }
                             }
                             if SettingsPageState.layout == 8: VerticalLayout {
-                                padding: 28px;
+                                padding: SettingsFit.side(28px);
                                 padding-top: 20px;
                                 spacing: 4px;
                                 Text { text: SettingsPageState.title; color: Theme.fg; font-size: 18px; font-weight: 700; height: 40px; vertical-alignment: center; }
@@ -356,7 +391,7 @@ export component SettingsPage inherits Rectangle {
                             }
                             if SettingsPageState.layout == 9 || SettingsPageState.layout == 10: Flickable {
                                 VerticalLayout {
-                                    padding: 28px;
+                                    padding: SettingsFit.side(28px);
                                     padding-top: 20px;
                                     spacing: 4px;
                                     alignment: start;
@@ -366,7 +401,7 @@ export component SettingsPage inherits Rectangle {
                                 }
                             }
                             if SettingsPageState.layout == 7: VerticalLayout {
-                                padding: 28px;
+                                padding: SettingsFit.side(28px);
                                 padding-top: 20px;
                                 spacing: 4px;
                                 Text { text: SettingsPageState.title; color: Theme.fg; font-size: 18px; font-weight: 700; height: 40px; vertical-alignment: center; }
@@ -399,6 +434,7 @@ export component SettingsPage inherits Rectangle {
                                                 width: parent.width - 24px;
                                                 height: max(parent.height - 20px, self.preferred-height);
                                                 text <=> SettingsPageState.raw-text;
+                                                read-only: !SettingsPageState.raw-ready;
                                                 font-size: 13px;
                                                 color: Theme.fg;
                                                 wrap: word-wrap;
@@ -406,11 +442,12 @@ export component SettingsPage inherits Rectangle {
                                             }
                                         }
                                     }
+                                    if SettingsFit.stacked: Text { text: SettingsPageState.raw-note; color: Theme.fg-secondary; font-size: 12px; min-width: 0px; wrap: word-wrap; }
                                     HorizontalLayout {
                                         spacing: 8px;
-                                        Text { text: SettingsPageState.raw-note; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                                        Text { text: SettingsFit.stacked ? "" : SettingsPageState.raw-note; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
                                         Chip { label: @tr("再読み込み"); clicked => { SettingsPageState.reload-raw(); } }
-                                        Chip { label: @tr("保存"); active: true; clicked => { SettingsPageState.save-raw(); } }
+                                        Chip { label: @tr("保存"); active: SettingsPageState.raw-ready; clicked => { SettingsPageState.save-raw(); } }
                                     }
                                 }
                             }

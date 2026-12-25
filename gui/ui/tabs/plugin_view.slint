@@ -3,6 +3,7 @@ import { Spinner } from "std-widgets.slint";
 import { IconButton } from "../widgets.slint";
 import { Glyph } from "../icons.slint";
 import { MenuItem, MenuRow } from "../menus.slint";
+import { HostState } from "../hosts.slint";
 
 // 右の作業域の、プラグインの frames の画面。上の帯は本体が描くタブ(開いた 1 枚ごと)、その下にプラグインが
 // 描いた絵を貼る。タブの中身はプラグインが描く(docs/plugin-spec.md 5.5)。
@@ -61,13 +62,23 @@ export component PluginViewTab inherits Rectangle {
         b == PointerEventButton.left ? "left" : b == PointerEventButton.right ? "right"
             : b == PointerEventButton.middle ? "middle" : ""
     }
+    if HostState.remote: Text {
+        x: 12px;
+        y: 12px;
+        width: parent.width - 24px;
+        text: @tr("ほかの PC に接続しているときは使用できません");
+        color: Theme.fg-secondary;
+        font-size: 12px;
+        wrap: word-wrap;
+    }
     VerticalLayout {
+        visible: !HostState.remote;
         HorizontalLayout {
-            height: 30px;
+            height: max(30px, Theme.press-size);
             padding-left: 8px;
             padding-right: 8px;
-            padding-top: 3px;
-            padding-bottom: 3px;
+            padding-top: Theme.touch ? 0px : 3px;
+            padding-bottom: self.padding-top;
             spacing: 2px;
             // Every tab gets the same share of the strip, at most 200px, at least 24px.
             for tab[i] in PluginViewState.tabs: Rectangle {
@@ -85,7 +96,7 @@ export component PluginViewTab inherits Rectangle {
                 property <bool> closable: tab.active || self.width >= 64px;
                 Text {
                     x: 8px;
-                    width: parent.width - (parent.closable ? 32px : 12px);
+                    width: parent.width - (parent.closable ? max(22px, Theme.press-size) + 10px : 12px);
                     text: tab.title;
                     overflow: elide;
                     color: tab.active ? Theme.fg : Theme.fg-secondary;
@@ -261,9 +272,9 @@ export component PluginViewTab inherits Rectangle {
         }
         Rectangle {
             x: root.width - self.width - 8px;
-            y: 30px;
+            y: max(30px, Theme.press-size);
             width: 240px;
-            height: min(bar-col.preferred-height + 8px, root.height - 8px);
+            height: min(bar-col.preferred-height + 8px, root.height - self.y - 8px);
             border-radius: 10px;
             background: Theme.composer;
             border-width: 1px;

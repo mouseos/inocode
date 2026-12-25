@@ -366,6 +366,11 @@ pub fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>) -> boo
     false
 }
 
+/// The window works with another machine now: what the one before said is dropped.
+pub(crate) fn machine_changed() {
+    D.with(|d| *d.borrow_mut() = Data::default());
+}
+
 #[cfg(test)]
 mod tests {
     use super::{enum_of, installed, typed_value};

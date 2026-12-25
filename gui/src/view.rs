@@ -243,9 +243,8 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
         .clone()
         .unwrap_or_else(|| st.active_cwd.clone());
     let base = |p: &str| {
-        std::path::Path::new(p)
-            .file_name()
-            .map(|n| n.to_string_lossy().to_string())
+        Some(crate::hosts::folder_name(p))
+            .filter(|n| !n.is_empty())
             .unwrap_or_else(|| p.to_string())
     };
     let project_rows: Vec<MenuRow> = cwds
@@ -253,7 +252,9 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
         .map(|c| row(&base(c), c, *c == chosen, false))
         .collect();
     app.global::<AppState>().set_project(ProjectState {
-        location: crate::i18n::tr("ローカルで作業").into(),
+        location: crate::hosts::current()
+            .map_or_else(|| crate::i18n::tr("ローカルで作業"), |h| h.name)
+            .into(),
         project: if chosen.is_empty() {
             crate::i18n::tr("プロジェクトを選択").into()
         } else if st.branch.is_empty() || chosen != st.active_cwd {
@@ -447,23 +448,18 @@ pub(crate) fn rebuild_projects(app: &AppWindow, state: &State) {
             }
         }
         for (cwd, items) in groups {
-            let base = std::path::Path::new(cwd)
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())
+            let base = Some(crate::hosts::folder_name(cwd))
                 .filter(|n| !n.is_empty())
                 .unwrap_or_else(|| crate::i18n::tr("(フォルダーなし)"));
             // Same name, different folder: show the parent folder too.
             let dup = projects.iter().any(|p| p.name.as_str() == base)
                 || threads().any(|o| {
                     o.cwd != cwd
-                        && std::path::Path::new(&o.cwd).file_name()
-                            == std::path::Path::new(cwd).file_name()
+                        && crate::hosts::folder_name(&o.cwd) == crate::hosts::folder_name(cwd)
                 });
             let name = if dup && !cwd.is_empty() {
-                let parent = std::path::Path::new(cwd)
-                    .parent()
-                    .and_then(|p| p.file_name())
-                    .map(|n| n.to_string_lossy().to_string())
+                let parent = crate::hosts::parent_of(cwd)
+                    .map(|p| crate::hosts::folder_name(&p))
                     .unwrap_or_default();
                 if parent.is_empty() {
                     base
@@ -645,7 +641,8 @@ pub(crate) fn has_tool(model: &VecModel<Message>, id: &str) -> bool {
 
 /// Current git branch of a folder, or "" when it is not a repository (or git is missing).
 pub(crate) fn git_branch(cwd: &str) -> String {
-    if cwd.is_empty() {
+    // A folder of another machine: git_panel.rs asks that machine.
+    if cwd.is_empty() || crate::hosts::remote() {
         return String::new();
     }
     let mut cmd = std::process::Command::new("git");

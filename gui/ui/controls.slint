@@ -7,7 +7,7 @@ export component Chip inherits Rectangle {
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => { root.clicked(); }
-    height: 26px;
+    height: max(26px, Theme.press-size);
     width: t.preferred-width + 20px;
     border-radius: Theme.radius-row;
     background: root.active ? Theme.fg : ta.has-hover ? Theme.pressed : Theme.selected;
@@ -27,7 +27,7 @@ export component Field inherits Rectangle {
     in property <bool> secret: false;
     callback accepted(string);
     callback edited(string);
-    height: 30px;
+    height: max(30px, Theme.press-size);
     border-radius: Theme.radius-row;
     background: Theme.composer;
     border-width: 1px;

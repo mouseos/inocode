@@ -323,6 +323,8 @@ pub enum Event {
     },
     Status(String, Level),
     Threads(Vec<ThreadInfo>),
+    /// The open thread got another title (a new one is named while its first turn runs).
+    ThreadTitle(String),
     ThreadActive {
         id: String,
         title: String,
@@ -364,6 +366,23 @@ pub enum Event {
     },
     ApprovalResolved(String),
     Error(String),
+    /// `Command::SwitchHost` was carried out: what comes after this is of that machine.
+    HostChanged,
+    /// The other machine refused the password, or refuses to hear another for a while: nothing is
+    /// tried again until the person acts.
+    HostRefused(String),
+    /// Whether this window started the server it works with, and so can restart it.
+    OwnServer(bool),
+    /// The machine has no folder to work in yet: the person chooses one.
+    NeedFolder,
+    /// The connection ended before it was known whether this message arrived, and it did not (or
+    /// that cannot be told): it is the person's to send again. The items are the ones of
+    /// `Command::PromptWith`; `why` is what to tell.
+    Unsent {
+        text: String,
+        items: Vec<Value>,
+        why: String,
+    },
     /// Which transport is in use ("WS" or "stdio").
     Transport(String),
     /// Response to a Command::Rpc (the tag is the caller's); the error is the JSON-RPC message.
@@ -439,6 +458,10 @@ pub enum Command {
         decision: Decision,
     },
     SwitchTransport,
+    /// Work with the server of another machine, or of this one (None).
+    SwitchHost(Option<crate::hosts::Host>),
+    /// Stop the server this window started and start it again, with the settings saved since.
+    RestartServer,
     /// Reconnect now (do not wait for the retry timer).
     Reconnect,
     /// Generic request for the screen tabs; answered with Event::Rpc.
@@ -475,4 +498,6 @@ pub struct Config {
     pub ws_url: String,
     pub stdio_program: String,
     pub use_stdio: bool,
+    /// The other machine to start with; none for this one.
+    pub host: Option<crate::hosts::Host>,
 }

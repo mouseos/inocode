@@ -1,6 +1,6 @@
-import { Theme } from "theme.slint";
+import { Theme, PopupLimit } from "theme.slint";
 import { Icon, Glyph } from "icons.slint";
-import { IconButton, Chip } from "widgets.slint";
+import { IconButton, Chip, HoldArea, WrapRow } from "widgets.slint";
 import { TriggerChip, IntelligenceMenu, PermMenu, LocationRow, IntelligenceState, PermState, ProjectState } from "pickers.slint";
 import { AppState, Message, Approval } from "state.slint";
 import { MessageActions } from "chat_actions.slint";
@@ -26,7 +26,7 @@ component ApprovalButton inherits Rectangle {
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => { root.clicked(); }
-    height: 28px;
+    height: max(28px, Theme.press-size);
     width: t.preferred-width + 24px;
     border-radius: Theme.radius-row;
     background: root.primary ? (ta.has-hover ? Theme.fg-secondary : Theme.fg)
@@ -63,12 +63,13 @@ component ApprovalCard inherits Rectangle {
         HorizontalLayout {
             spacing: 6px;
             Icon { width: 18px; text: Glyph.shield; font-size: 16px; color: Theme.warning; }
-            Text { text: root.item.title; color: Theme.fg; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+            Text { text: root.item.title; color: Theme.fg; font-size: 13px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
         }
         if root.item.detail != "": Text {
             text: root.item.detail;
             font-size: 12px;
             color: Theme.fg-secondary;
+            min-width: 0px;
             wrap: word-wrap;
         }
         if root.item.lines.length > 0: Rectangle {
@@ -80,8 +81,9 @@ component ApprovalCard inherits Rectangle {
                 spacing: 4px;
                 if root.item.summary != "" || root.item.long: HorizontalLayout {
                     spacing: 8px;
-                    Text { text: root.item.summary; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
+                    Text { text: root.item.summary; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
                     if root.item.long: Text {
+                        height: max(self.preferred-height, Theme.press-size);
                         text: root.open ? @tr("折りたたむ") : @tr("すべて表示");
                         color: Theme.accent;
                         font-size: 12px;
@@ -100,6 +102,7 @@ component ApprovalCard inherits Rectangle {
                             text: ln.text;
                             font-family: Theme.font-mono;
                             font-size: 12px;
+                            min-width: 0px;
                             wrap: word-wrap;
                             font-weight: ln.kind == 3 ? 600 : 400;
                             color: ln.kind == 1 ? (Theme.dark ? #3fb950 : #1a7f37)
@@ -112,7 +115,7 @@ component ApprovalCard inherits Rectangle {
                 }
             }
         }
-        HorizontalLayout {
+        WrapRow {
             spacing: 6px;
             alignment: end;
             ApprovalButton { label: root.item.simple ? @tr("辞退") : @tr("拒否"); clicked => { root.decide(root.item.key, "decline"); } }
@@ -129,6 +132,8 @@ component NoticeBar inherits Rectangle {
     in property <string> text;
     in property <string> action;
     in property <string> dismiss;
+    // Two buttons beside the text leave it no width in a narrow window
+    property <bool> stacked: PopupLimit.narrow && root.action != "" && root.dismiss != "";
     callback acted;
     callback dismissed;
     border-radius: Theme.radius-composer;
@@ -136,31 +141,46 @@ component NoticeBar inherits Rectangle {
     border-width: 1px;
     border-color: Theme.border;
     height: row.preferred-height;
-    row := HorizontalLayout {
+    row := VerticalLayout {
         padding: 10px;
         padding-left: 14px;
         padding-right: 14px;
         spacing: 8px;
-        Text { text: root.text; color: Theme.fg; font-size: 12px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
-        if root.action != "": ApprovalButton { label: root.action; primary: true; clicked => { root.acted(); } }
-        if root.dismiss != "": ApprovalButton { label: root.dismiss; clicked => { root.dismissed(); } }
+        HorizontalLayout {
+            spacing: 8px;
+            Text { text: root.text; color: Theme.fg; font-size: 12px; min-width: 0px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+            if root.action != "" && !root.stacked: ApprovalButton { label: root.action; primary: true; clicked => { root.acted(); } }
+            if root.dismiss != "" && !root.stacked: ApprovalButton { label: root.dismiss; clicked => { root.dismissed(); } }
+        }
+        if root.stacked: HorizontalLayout {
+            spacing: 8px;
+            alignment: end;
+            ApprovalButton { label: root.dismiss; clicked => { root.dismissed(); } }
+            ApprovalButton { label: root.action; primary: true; clicked => { root.acted(); } }
+        }
     }
 }
 
-// Round send button shown while the prompt is non-empty.
+// Round button at the end of the composer: it sends, or stops the turn while nothing is typed.
 component SendButton inherits Rectangle {
+    in property <bool> stop: false;
     callback clicked;
     accessible-role: button;
-    accessible-label: @tr("送信");
+    accessible-label: root.stop ? @tr("停止") : @tr("送信");
     accessible-action-default => { root.clicked(); }
-    width: 28px;
-    height: 28px;
-    border-radius: 14px;
-    background: Theme.fg;
-    Icon {
-        text: Glyph.arrow-upward;
-        font-size: 18px;
-        color: Theme.surface;
+    width: max(28px, Theme.press-size);
+    height: max(28px, Theme.press-size);
+    Rectangle {
+        width: Theme.touch ? 36px : 28px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Theme.fg;
+        if !root.stop: Icon {
+            text: Glyph.arrow-upward;
+            font-size: 18px;
+            color: Theme.surface;
+        }
+        if root.stop: Rectangle { width: 10px; height: 10px; border-radius: 2px; background: Theme.surface; }
     }
     TouchArea {
         mouse-cursor: MouseCursor.pointer;
@@ -194,13 +214,19 @@ component Composer inherits VerticalLayout {
     callback pick-perm(int);
     callback pick-project(int);
     spacing: 8px;
+    property <length> tool-height: max(30px, Theme.press-size);
+    // Where the 28px (by finger 48px) controls of the toolbar sit
+    property <length> mid: (root.tool-height - max(28px, Theme.press-size)) / 2;
+    // A narrow box gives its side padding to the toolbar; the text keeps its own.
+    property <length> text-inset: PopupLimit.narrow ? 10px : 0px;
+    property <length> perm-widest: PopupLimit.narrow ? (AppState.plan-mode ? 64px : 112px) : 100000px;
 
     Rectangle {
         border-radius: Theme.radius-composer;
         background: Theme.composer;
         border-width: 1px;
         border-color: Theme.border;
-        min-height: 84px;
+        min-height: PopupLimit.low ? 0px : 84px;
         drop-shadow-blur: 20px;
         drop-shadow-color: #00000012;
         drop-shadow-offset-y: 4px;
@@ -222,7 +248,7 @@ component Composer inherits VerticalLayout {
                         AttachState.suggest-index = max(AttachState.suggest-index - 1, 0);
                         return accept;
                     }
-                    if (event.text == Key.Return && !event.modifiers.shift) {
+                    if (event.text == Key.Return && !event.modifiers.shift && !Theme.touch) {
                         AttachState.pick-suggestion(AttachState.suggestions[min(AttachState.suggest-index, AttachState.suggestions.length - 1)].id);
                         return accept;
                     }
@@ -235,7 +261,8 @@ component Composer inherits VerticalLayout {
                         return accept;
                     }
                 }
-                if (event.text == Key.Return && !event.modifiers.shift && root.text != "" && input.preedit-text == "") {
+                // The keyboard of a phone has no Shift+Enter: there Enter is a new line.
+                if (event.text == Key.Return && !event.modifiers.shift && !Theme.touch && root.text != "" && input.preedit-text == "") {
                     root.submit(root.text);
                     return accept;
                 }
@@ -253,19 +280,23 @@ component Composer inherits VerticalLayout {
             }
 
             VerticalLayout {
-                padding: 10px;
-                padding-left: 14px;
-                spacing: 4px;
+                padding: PopupLimit.low ? 2px : 10px;
+                padding-left: PopupLimit.narrow ? 4px : 14px;
+                padding-right: PopupLimit.narrow ? 4px : 10px;
+                spacing: PopupLimit.low ? 0px : 4px;
 
-                if ReplyState.chips.length > 0: ReplyChips { }
-                if AttachState.items.length > 0: AttachChips { }
+                if ReplyState.chips.length > 0: ReplyChips { padding-left: root.text-inset; padding-right: root.text-inset; }
+                if AttachState.items.length > 0: AttachChips { inset: root.text-inset; }
                 Rectangle {
-                    min-height: max(40px, input.preferred-height + 8px);
-                    max-height: 240px;
+                    min-height: PopupLimit.low ? root.tool-height : max(40px, input.preferred-height + 8px);
+                    max-height: PopupLimit.low ? root.tool-height : 240px;
+                    clip: PopupLimit.low;
                     input := TextInput {
                         selection-foreground-color: Theme.fg;
-                        y: 4px;
-                        width: parent.width;
+                        x: root.text-inset;
+                        // One line in view there: the last one
+                        y: PopupLimit.low ? min(4px, parent.height - self.preferred-height - 4px) : 4px;
+                        width: parent.width - 2 * root.text-inset - (PopupLimit.low ? root.tool-height : 0px);
                         text <=> root.text;
                         wrap: word-wrap;
                         single-line: false;
@@ -275,43 +306,58 @@ component Composer inherits VerticalLayout {
                         edited => { AttachState.text-changed(self.text); }
                     }
                     if root.text == "" && input.preedit-text == "": Text {
-                        x: 3px;
+                        x: root.text-inset + 3px;
                         y: 4px;
-                        width: parent.width - 3px;
+                        width: parent.width - 2 * root.text-inset - 3px;
                         text: root.placeholder;
                         color: Theme.fg-tertiary;
                         font-size: Theme.body-font;
                         overflow: elide;
                         wrap: no-wrap;
                     }
+                    // The row of buttons has no room then; sending and stopping stay in reach.
+                    if PopupLimit.low && (root.text != "" || root.busy): SendButton {
+                        x: parent.width - self.width;
+                        stop: root.text == "";
+                        opacity: root.text != "" && root.intelligence.missing ? 0.4 : 1.0;
+                        clicked => { if (root.text == "") { root.interrupt(); } else { root.submit(root.text); } }
+                    }
                 }
 
                 HorizontalLayout {
-                    height: 30px;
+                    height: PopupLimit.low ? 0px : root.tool-height;
+                    visible: !PopupLimit.low;
                     spacing: 2px;
                     plus := IconButton {
                         glyph: Glyph.add;
                         box-size: 28px;
                         icon-size: 20px;
-                        y: 1px;
+                        y: root.mid;
                         clicked => { AttachState.open-plus(self.absolute-position.x, self.absolute-position.y); }
                     }
-                    PermMenu {
-                        y: 1px;
+                    permchip := PermMenu {
+                        y: root.mid;
+                        widest: root.perm-widest;
                         state: root.perm;
                         pick(i) => { root.pick-perm(i); }
                     }
                     if AppState.plan-mode: TriggerChip {
-                        y: 1px;
+                        y: root.mid;
+                        widest: PopupLimit.narrow ? 64px : 100000px;
                         label: @tr("プラン");
                         glyph: "";
                         tint: Theme.accent;
                         clicked => { AppState.toggle-plan(); }
                     }
-                    if GitState.branch != "": GitChip { y: 1px; }
+                    // A narrow window has no room for it: the side panel opens the same page.
+                    if GitState.branch != "" && !PopupLimit.narrow: GitChip { y: root.mid; height: max(28px, Theme.press-size); }
                     Rectangle { horizontal-stretch: 1; }
                     picker := IntelligenceMenu {
-                        y: 1px;
+                        y: root.mid;
+                        // What the box, the other controls and the send button leave
+                        widest: PopupLimit.narrow
+                            ? PopupLimit.window-width - 40px - 10px - plus.width - permchip.width - max(28px, Theme.press-size) - (AppState.plan-mode ? 66px : 0px)
+                            : 100000px;
                         state: root.intelligence;
                         search(q) => { root.search-model(q); }
                         pick-effort(i) => { root.pick-effort(i); }
@@ -324,23 +370,15 @@ component Composer inherits VerticalLayout {
                         toggle-fast(on) => { root.toggle-fast(on); }
                         toggle-daybreak(on) => { root.toggle-daybreak(on); }
                     }
-                    if root.text == "" && root.busy: Rectangle {
-                        width: 28px;
-                        height: 28px;
-                        y: 1px;
-                        border-radius: 14px;
-                        background: Theme.fg;
-                        Rectangle { width: 10px; height: 10px; border-radius: 2px; background: Theme.surface; }
-                        TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.interrupt(); } }
-                    }
-                    if root.text != "": SendButton { y: 1px; opacity: root.intelligence.missing ? 0.4 : 1.0; clicked => { root.submit(root.text); } }
+                    if root.text == "" && root.busy: SendButton { y: root.mid; stop: true; clicked => { root.interrupt(); } }
+                    if root.text != "": SendButton { y: root.mid; opacity: root.intelligence.missing ? 0.4 : 1.0; clicked => { root.submit(root.text); } }
                 }
             }
         }
     }
 
     // What the thread has used so far.
-    if MetricsState.thread-text != "" && !root.fresh: Text {
+    if MetricsState.thread-text != "" && !root.fresh && !PopupLimit.low: Text {
         text: MetricsState.thread-text;
         color: Theme.fg-tertiary;
         font-size: 11px;
@@ -348,8 +386,8 @@ component Composer inherits VerticalLayout {
         horizontal-alignment: center;
     }
 
-    if root.fresh: LocationRow {
-        height: 28px;
+    if root.fresh && !PopupLimit.low: LocationRow {
+        height: max(28px, Theme.press-size);
         state: root.project;
         pick-project(i) => { root.pick-project(i); }
         choose-folder => { AttachState.choose-folder(); }
@@ -376,7 +414,7 @@ component ActionRow inherits HorizontalLayout {
     }
     spacing: 2px;
     alignment: user ? LayoutAlignment.end : LayoutAlignment.start;
-    height: 24px;
+    height: max(24px, Theme.press-size);
     Timer {
         interval: 1200ms;
         running: root.copied;
@@ -472,22 +510,14 @@ component ChatView inherits Rectangle {
                             max-width: 520px;
                             border-radius: Theme.radius-bubble;
                             background: Theme.bubble;
-                            TouchArea {
-                                pointer-event(e) => {
-                                    if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
-                                        MessageActions.context(mi, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
-                                    }
-                                }
-                            }
+                            HoldArea { mouse-cursor: MouseCursor.default; menu(x, y) => { MessageActions.context(mi, x, y); } }
                             VerticalLayout {
                                 padding: 8px;
                                 padding-left: 12px;
                                 padding-right: 12px;
                                 spacing: 4px;
                                 for r in m.refs: RefChip { item: r; }
-                                if m.images.length > 0: HorizontalLayout {
-                                    spacing: 6px;
-                                    alignment: start;
+                                if m.images.length > 0: WrapRow {
                                     for im in m.images: Rectangle {
                                         width: 96px;
                                         height: 96px;
@@ -498,9 +528,7 @@ component ChatView inherits Rectangle {
                                         TouchArea { mouse-cursor: pointer; clicked => { AttachState.preview-image = im; AttachState.preview-open = true; } }
                                     }
                                 }
-                                if m.files.length > 0: HorizontalLayout {
-                                    spacing: 6px;
-                                    alignment: start;
+                                if m.files.length > 0: WrapRow {
                                     for f in m.files: SentPill { label: f; }
                                 }
                                 if m.refs.length == 0 || m.shown != "": VerticalLayout {
@@ -531,17 +559,12 @@ component ChatView inherits Rectangle {
                     // The answer as blocks; "select" shows the plain text, which can be selected by dragging.
                     if m.role == "assistant" && !select-mode && m.blocks.length > 0: Rectangle {
                         height: md.preferred-height;
-                        TouchArea {
-                            pointer-event(e) => {
-                                if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
-                                    MessageActions.context(mi, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
-                                }
-                            }
-                        }
+                        HoldArea { mouse-cursor: MouseCursor.default; menu(x, y) => { MessageActions.context(mi, x, y); } }
                         md := MarkdownView { rows: m.blocks; }
                     }
                     if m.role == "assistant" && !select-mode && m.blocks.length == 0 && m.text != "": Text {
                         text: m.text;
+                        min-width: 0px;
                         wrap: word-wrap;
                         color: Theme.fg;
                         font-size: Theme.body-font;
@@ -629,10 +652,22 @@ component ChatView inherits Rectangle {
     }
 }
 
+component Greeting inherits Text {
+    text: @tr("こんにちは、何を作りましょうか？");
+    font-size: 30px;
+    font-weight: 400;
+    font-family: Theme.font-serif;
+    color: Theme.fg;
+    vertical-alignment: center;
+}
+
 export component Home inherits Rectangle {
     in-out property <string> prompt;
     callback submit(string);
     property <bool> chat-active: AppState.messages.length > 0;
+    property <bool> has-cards: AppState.approvals.length > 0 || GoalState.edit-open || GoalState.evidence-open || ImportState.ask
+        || AppState.disconnected || AppState.sandbox-notice != "" || AppState.plugin-notice != "" || AppState.signin-notice != ""
+        || PromptState.question-open || PromptState.banner-level != 0 || PromptState.queue.length > 0;
     public function scroll-bottom(force: bool) { chat.scroll-bottom(force); }
     public function scroll-to(index: int) { chat.scroll-to(index); }
 
@@ -648,7 +683,7 @@ export component Home inherits Rectangle {
     }
 
     VerticalLayout {
-        padding-bottom: 12px;
+        padding-bottom: PopupLimit.low ? 4px : 12px;
 
         chat := ChatView {
             visible: root.chat-active;
@@ -657,23 +692,25 @@ export component Home inherits Rectangle {
         }
 
         // A new chat: the greeting in the middle of the empty chat, the composer at the bottom as in a chat.
-        if !root.chat-active: VerticalLayout {
+        if !root.chat-active && PopupLimit.low: Rectangle { vertical-stretch: 1; }
+        if !root.chat-active && !PopupLimit.low: VerticalLayout {
             vertical-stretch: 1;
             alignment: center;
             spacing: 28px;
 
-            Text {
-                text: @tr("こんにちは、何を作りましょうか？");
-                font-size: 30px;
-                font-weight: 400;
-                font-family: Theme.font-serif;
-                color: Theme.fg;
-                horizontal-alignment: center;
-                wrap: word-wrap;
+            // Under 1100px the list and the side panel together leave less than the greeting's own width
+            if PopupLimit.window-width >= 1100px: HorizontalLayout {
+                alignment: center;
+                Greeting { }
+            }
+            if PopupLimit.window-width < 1100px: HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                Greeting { horizontal-alignment: center; wrap: word-wrap; }
             }
 
             // Not signed in: the three ways to start (ChatGPT, API key, another provider).
-            if !AppState.logged-in: FlexboxLayout {
+            if !AppState.logged-in: WrapRow {
                 alignment: center;
                 spacing: 8px;
                 ApprovalButton { label: @tr("ChatGPT でログイン"); primary: true; clicked => { AccountsState.begin("chatgpt"); } }
@@ -683,12 +720,16 @@ export component Home inherits Rectangle {
             }
         }
 
-        Rectangle {
-            height: col.preferred-height;
-            col := VerticalLayout {
+        // The cards over the composer. They scroll where they would push it out of a low window.
+        Flickable {
+            height: root.has-cards ? min(cards.preferred-height, max(PopupLimit.low ? 0px : 80px, PopupLimit.window-height - PopupLimit.window-top - (PopupLimit.low ? 0px : Theme.chrome-height) - col.preferred-height - (PopupLimit.low ? 4px : 56px))) : 0px;
+            content-height: cards.preferred-height;
+            cards := VerticalLayout {
+                width: parent.width;
                 spacing: 28px;
                 padding-left: 16px;
                 padding-right: 16px;
+                padding-bottom: 28px;
 
                 for a in AppState.approvals: ApprovalCard {
                     item: a;
@@ -730,6 +771,16 @@ export component Home inherits Rectangle {
                 if PromptState.question-open: QuestionCard { max-width: Theme.composer-max-width; }
                 if PromptState.banner-level != 0: ErrorBanner { max-width: Theme.composer-max-width; }
                 if PromptState.queue.length > 0: QueueList { max-width: Theme.composer-max-width; }
+            }
+        }
+
+        Rectangle {
+            height: col.preferred-height;
+            col := VerticalLayout {
+                spacing: 28px;
+                padding-left: 16px;
+                padding-right: 16px;
+
                 // Zero height: the list opens upward over the chat, the composer stays where it is.
                 if AttachState.suggestions.length > 0: Rectangle {
                     max-width: Theme.composer-max-width;
@@ -761,7 +812,7 @@ export component Home inherits Rectangle {
                         pick-perm(i) => { AppState.pick-perm(i); }
                         pick-project(i) => { AppState.pick-project(i); }
                         interrupt => { AppState.interrupt(); }
-                        placeholder: AppState.busy ? @tr("処理中…") : @tr("Enter で送信、Shift+Enter で改行");
+                        placeholder: AppState.busy ? @tr("処理中…") : Theme.touch ? @tr("Enter で改行、送信ボタンで送信") : @tr("Enter で送信、Shift+Enter で改行");
                         submit(t) => { root.submit(t); }
                     }
                     Rectangle { horizontal-stretch: 1; }

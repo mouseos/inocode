@@ -2,6 +2,7 @@ import { Theme } from "../theme.slint";
 import { Icon, Glyph } from "../icons.slint";
 import { IconButton } from "../widgets.slint";
 import { Button, LineEdit } from "../tabs/g_widgets.slint";
+import { HostState } from "../hosts.slint";
 
 export struct FileEntry {
     name: string,
@@ -33,11 +34,11 @@ export component FilesView inherits Rectangle {
     background: Theme.surface;
     if !FilesState.viewing: VerticalLayout {
         HorizontalLayout {
-            height: 30px;
+            height: max(30px, Theme.press-size);
             padding-left: 12px;
             padding-right: 8px;
-            padding-top: 3px;
-            padding-bottom: 3px;
+            padding-top: Theme.touch ? 0px : 3px;
+            padding-bottom: self.padding-top;
             Text {
                 text: FilesState.root-name;
                 color: Theme.fg;
@@ -50,7 +51,7 @@ export component FilesView inherits Rectangle {
             IconButton { glyph: Glyph.sync; icon-size: 15px; clicked => { FilesState.refresh(); } }
         }
         HorizontalLayout {
-            height: 30px;
+            height: max(28px, Theme.press-size) + 2px;
             padding-left: 8px;
             padding-right: 8px;
             padding-bottom: 2px;
@@ -64,6 +65,7 @@ export component FilesView inherits Rectangle {
             text: FilesState.error;
             color: Theme.danger;
             font-size: 12px;
+            min-width: 0px;
             wrap: word-wrap;
         }
         if FilesState.query != "": Flickable {
@@ -75,7 +77,7 @@ export component FilesView inherits Rectangle {
                 padding-left: 6px;
                 padding-right: 6px;
                 for r[i] in FilesState.results: Rectangle {
-                    height: 24px;
+                    height: max(24px, Theme.press-size);
                     border-radius: Theme.radius-row;
                     background: rt.has-hover ? Theme.hover : transparent;
                     rt := TouchArea {
@@ -103,7 +105,7 @@ export component FilesView inherits Rectangle {
                 padding-left: 6px;
                 padding-right: 6px;
                 for e[i] in FilesState.entries: Rectangle {
-                    height: 24px;
+                    height: max(24px, Theme.press-size);
                     border-radius: Theme.radius-row;
                     background: ta.has-hover ? Theme.hover : transparent;
                     ta := TouchArea {
@@ -134,11 +136,11 @@ export component FilesView inherits Rectangle {
     }
     if FilesState.viewing: VerticalLayout {
         HorizontalLayout {
-            height: 30px;
+            height: max(30px, Theme.press-size);
             padding-left: 6px;
             padding-right: 8px;
-            padding-top: 3px;
-            padding-bottom: 3px;
+            padding-top: Theme.touch ? 0px : 3px;
+            padding-bottom: self.padding-top;
             IconButton { glyph: Glyph.arrow-back; icon-size: 16px; clicked => { FilesState.close-file(); } }
             Text {
                 text: FilesState.viewing-name;
@@ -149,7 +151,8 @@ export component FilesView inherits Rectangle {
                 overflow: elide;
                 horizontal-stretch: 1;
             }
-            Button { label: @tr("エディターで開く"); clicked => { FilesState.open-external(); } }
+            // The editor is on this machine; the file may not be.
+            if !HostState.remote: Button { label: @tr("エディターで開く"); clicked => { FilesState.open-external(); } }
         }
         Flickable {
             vertical-stretch: 1;

@@ -919,6 +919,13 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     }
 }
 
+/// The window works with another machine now: what the one before said is dropped.
+pub(crate) fn machine_changed() {
+    INFO.with(|i| i.borrow_mut().clear());
+    QUEUE.with(|q| q.borrow_mut().clear());
+    ABSORBED.with(|a| a.borrow_mut().clear());
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

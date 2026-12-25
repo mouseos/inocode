@@ -2,7 +2,6 @@
 
 use super::*;
 use serde_json::{json, Value};
-use std::process::Command as Proc;
 
 // ------------------------------------------------------------------ helpers
 
@@ -1049,20 +1048,6 @@ pub fn rate_limit_text(snapshot: &Value) -> Option<String> {
     }
 }
 
-pub(super) fn open_url(url: &str) {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        let _ = Proc::new("rundll32")
-            .args(["url.dll,FileProtocolHandler", url])
-            .creation_flags(0x0800_0000)
-            .spawn();
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = Proc::new("xdg-open").arg(url).spawn();
-    }
-}
 
 pub(super) fn approval_result(method: &str, params: &Value, decision: Decision) -> Value {
     if method == "item/permissions/requestApproval" {

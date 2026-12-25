@@ -138,10 +138,10 @@ msgid "5時間"
 msgstr "5 giờ"
 
 msgid "5時間枠"
-msgstr "Khung 5 giờ"
+msgstr "5 giờ"
 
 msgid "5時間枠 ≤"
-msgstr "Khung 5 giờ ≤"
+msgstr "5 giờ ≤"
 
 msgid "5時間枠 約 {} まで、週枠 約 {} まで、{}"
 msgstr "Khung 5 giờ tối đa khoảng {}, khung tuần tối đa khoảng {}, {}"
@@ -244,6 +244,9 @@ msgstr "Claude (gói đăng ký)"
 
 msgid "DeepAI でログイン"
 msgstr "Đăng nhập bằng DeepAI"
+
+msgid "Enter で改行、送信ボタンで送信"
+msgstr "Enter để xuống dòng, nút gửi để gửi"
 
 msgid "Enter で送信、Shift+Enter で改行"
 msgstr "Enter để gửi, Shift+Enter để xuống dòng"
@@ -473,6 +476,9 @@ msgstr "{} — Hoàn tất"
 msgid "{} — 実行中…"
 msgstr "{} — Đang chạy…"
 
+msgid "{} から応答がありません"
+msgstr "{} không phản hồi"
+
 msgid "{} が入力を求めています"
 msgstr "{} đang yêu cầu nhập liệu"
 
@@ -485,11 +491,17 @@ msgstr "{} không thể trả lời nên đã chuyển sang {}"
 msgid "{} が拒否したため、{} が回答しました"
 msgstr "Vì {} đã từ chối, {} đã trả lời"
 
+msgid "{} が見つかりません"
+msgstr "Không tìm thấy {}"
+
 msgid "{} が見つかりません。INOCODE_BIN を指定してください"
 msgstr "Không tìm thấy {}. Hãy chỉ định INOCODE_BIN"
 
 msgid "{} が見つかりません（INOCODE_SERVER で場所を指定できます）"
 msgstr "Không tìm thấy {} (có thể chỉ định vị trí bằng INOCODE_SERVER)"
+
+msgid "{} でリモート接続が有効になっていません"
+msgstr "Kết nối từ xa chưa được bật tại {}"
 
 msgid "{} でログイン"
 msgstr "Đăng nhập bằng {}"
@@ -529,6 +541,12 @@ msgstr "Thiết kế cuối cùng của {}"
 
 msgid "{} の認証に失敗しました{}"
 msgstr "Xác thực {} thất bại{}"
+
+msgid "{} は 10 MB を超えているため添付できません"
+msgstr "{} lớn hơn 10 MB nên không thể đính kèm"
+
+msgid "{} は inocode のリモート接続ではありません"
+msgstr "{} không phải là kết nối từ xa của inocode"
 
 msgid "{} を許可しますか"
 msgstr "Cho phép {}?"
@@ -695,6 +713,9 @@ msgstr "Không có mô hình nào khớp với \"{}\" (hiện tại: {})"
 msgid "「{}」のこの hunk の変更を捨てます。この操作は元に戻せません。"
 msgstr "Sẽ hủy thay đổi của đoạn này trong \"{}\". Thao tác này không thể hoàn tác."
 
+msgid "「{}」のアドレスとパスワードを削除します。"
+msgstr "Địa chỉ và mật khẩu của “{}” sẽ bị xóa."
+
 msgid "「{}」の変更をすべて捨てて、HEAD の状態に戻します。この操作は元に戻せません。"
 msgstr "Sẽ hủy toàn bộ thay đổi của \"{}\" và đưa về trạng thái HEAD. Thao tác này không thể hoàn tác."
 
@@ -766,6 +787,12 @@ msgstr "Đoạn văn viết ở đây sẽ được đưa vào thảo luận tr�
 
 msgid "ここまで巻き戻す"
 msgstr "Quay lại đến đây"
+
+msgid "この PC"
+msgstr "PC này"
+
+msgid "この PC の Tailscale アドレス"
+msgstr "Địa chỉ Tailscale của PC này"
 
 msgid "このアカウントからログアウトします。"
 msgstr "Đăng xuất khỏi tài khoản này."
@@ -977,8 +1004,14 @@ msgstr "Không"
 msgid "はい"
 msgstr "Có"
 
+msgid "ほかの PC に接続しているときは使用できません"
+msgstr "Không dùng được khi đang kết nối với PC khác"
+
 msgid "ほかの issue 待ち"
 msgstr "Chờ issue khác"
+
+msgid "ほかのデバイスからの接続を許可"
+msgstr "Cho phép kết nối từ thiết bị khác"
 
 msgid "まとめる"
 msgstr "Gộp"
@@ -1042,6 +1075,15 @@ msgstr "Lời khuyên từ cố vấn: {}"
 
 msgid "アドバイザーの失敗: {}"
 msgstr "Cố vấn gặp lỗi: {}"
+
+msgid "アドレス"
+msgstr "Địa chỉ"
+
+msgid "アドレスが正しくありません"
+msgstr "Địa chỉ không hợp lệ"
+
+msgid "アドレスは「ホスト名:ポート」の形で入力してください"
+msgstr "Nhập địa chỉ theo dạng “tên máy chủ:cổng”"
 
 msgid "アドレスを解決できません"
 msgstr "Không phân giải được địa chỉ"
@@ -1364,6 +1406,12 @@ msgstr "Sandbox"
 msgid "サーバー"
 msgstr "Máy chủ"
 
+msgid "サーバーからの応答がありません"
+msgstr "Máy chủ không phản hồi"
+
+msgid "サーバーからの応答が途中で切れました"
+msgstr "Phản hồi của máy chủ bị ngắt giữa chừng"
+
 msgid "サーバーから不正なフレームを受信しました"
 msgstr "Đã nhận khung dữ liệu không hợp lệ từ máy chủ"
 
@@ -1405,6 +1453,9 @@ msgstr "Xác thực máy chủ thất bại: {}"
 
 msgid "サーバーの起動が時間内に終わりませんでした"
 msgstr "Máy chủ không khởi động xong trong thời gian quy định"
+
+msgid "サーバーを再起動しますか？"
+msgstr "Khởi động lại máy chủ?"
 
 msgid "サーバーを追加する"
 msgstr "Thêm máy chủ"
@@ -1621,6 +1672,24 @@ msgstr "Phiên bản"
 
 msgid "バージョン情報"
 msgstr "Thông tin phiên bản"
+
+msgid "パスワード"
+msgstr "Mật khẩu"
+
+msgid "パスワードが違います"
+msgstr "Sai mật khẩu"
+
+msgid "パスワードの間違いが続いたため、{} 秒間は接続できません"
+msgstr "Nhập sai mật khẩu quá nhiều lần. Không thể kết nối trong {} giây"
+
+msgid "パスワードは {} バイト以内にしてください"
+msgstr "Mật khẩu không được dài quá {} byte"
+
+msgid "パスワードを入力してください"
+msgstr "Nhập mật khẩu"
+
+msgid "パスワードを知っている人は、このサーバーのすべての操作ができます。通信は暗号化されないため、Tailscale か自宅のネットワークで使用してください。"
+msgstr "Người biết mật khẩu có thể thực hiện mọi thao tác trên máy chủ này. Kết nối không được mã hóa, vì vậy hãy dùng qua Tailscale hoặc trong mạng gia đình."
 
 msgid "パーシステント"
 msgstr "Cố định"
@@ -1874,6 +1943,12 @@ msgstr "Đã tìm trong trang"
 msgid "ホストが確認した事実"
 msgstr "Sự kiện do host xác nhận"
 
+msgid "ポート"
+msgstr "Cổng"
+
+msgid "ポートは 1〜65535 の数字で入力してください"
+msgstr "Nhập số cổng từ 1 đến 65535"
+
 msgid "マインドマップ"
 msgstr "Sơ đồ tư duy"
 
@@ -1909,6 +1984,9 @@ msgstr "Phương tiện"
 
 msgid "メトリクスの記録"
 msgstr "Ghi số liệu"
+
+msgid "メニュー"
+msgstr "Menu"
 
 msgid "メモ"
 msgstr "Ghi chú"
@@ -2033,6 +2111,9 @@ msgstr "Sắp đặt lại trước"
 msgid "リダイレクトの URL またはコードを貼り付けてください。"
 msgstr "Hãy dán URL chuyển hướng hoặc mã vào đây."
 
+msgid "リモート接続"
+msgstr "Kết nối từ xa"
+
 msgid "リンク"
 msgstr "Liên kết"
 
@@ -2141,6 +2222,9 @@ msgstr "Không có phiên nào khớp"
 msgid "一般"
 msgstr "Chung"
 
+msgid "一覧"
+msgstr "Danh sách"
+
 msgid "一覧にないプロバイダーを追加"
 msgstr "Thêm nhà cung cấp không có trong danh sách"
 
@@ -2155,6 +2239,9 @@ msgstr "Sử dụng theo thứ tự từ trên xuống."
 
 msgid "上のアカウントの使用量が、この値を超える前に、次のアカウントへ切り替えます。"
 msgstr "Trước khi mức sử dụng của tài khoản phía trên vượt giá trị này, chuyển sang tài khoản tiếp theo."
+
+msgid "上のフォルダー"
+msgstr "Thư mục cha"
 
 msgid "上へ"
 msgstr "Lên"
@@ -2294,6 +2381,9 @@ msgstr "Thư mục làm việc"
 msgid "作業フォルダー: {}"
 msgstr "Thư mục làm việc: {}"
 
+msgid "作業フォルダーが変わったので、変更を読み込み直しました"
+msgstr "Thư mục làm việc đã thay đổi nên các thay đổi đã được tải lại"
+
 msgid "作業フォルダーがありません"
 msgstr "Chưa có thư mục làm việc"
 
@@ -2310,6 +2400,9 @@ msgid "作業フォルダーを表示"
 msgstr "Hiển thị thư mục làm việc"
 
 msgid "作業フォルダーを選択"
+msgstr "Chọn thư mục làm việc"
+
+msgid "作業フォルダーを選択してください"
 msgstr "Chọn thư mục làm việc"
 
 msgid "作業中"
@@ -2399,8 +2492,14 @@ msgstr "Lưu"
 msgid "保存されているメモリを消去します。この操作は元に戻せません。"
 msgstr "Xóa bộ nhớ đã lưu. Thao tác này không thể hoàn tác."
 
+msgid "保存できませんでした"
+msgstr "Không thể lưu"
+
 msgid "保存できませんでした: {}"
 msgstr "Không thể lưu: {}"
+
+msgid "保存済み"
+msgstr "Đã lưu"
 
 msgid "信頼する"
 msgstr "Tin cậy"
@@ -2539,6 +2638,9 @@ msgstr "Thử lại"
 
 msgid "再読み込み"
 msgstr "Tải lại"
+
+msgid "再起動"
+msgstr "Khởi động lại"
 
 msgid "再開する"
 msgstr "Tiếp tục"
@@ -2702,6 +2804,9 @@ msgstr "Hộp thư đến"
 msgid "受信トレイ  {}"
 msgstr "Hộp thư đến  {}"
 
+msgid "右パネル"
+msgstr "Bảng bên phải"
+
 msgid "右パネルに表示できるプラグインがインストールされていないか、無効になっています"
 msgstr "Chưa cài plugin nào hiển thị được trong bảng bên phải, hoặc plugin đang bị tắt"
 
@@ -2813,6 +2918,9 @@ msgstr "Không thay đổi được: {}"
 msgid "変更はありません"
 msgstr "Không có thay đổi"
 
+msgid "変更はサーバーの再起動後に反映されます"
+msgstr "Thay đổi có hiệu lực sau khi máy chủ khởi động lại"
+
 msgid "変更をレビューして問題を見つける(続けて指示も書ける)"
 msgstr "Xem xét thay đổi để tìm vấn đề (cũng có thể viết thêm chỉ dẫn)"
 
@@ -2890,6 +2998,9 @@ msgstr "Không có agent nào đang chạy"
 
 msgid "実行中のターンがありません"
 msgstr "Không có lượt nào đang chạy"
+
+msgid "実行中の作業はすべて中断されます。"
+msgstr "Mọi công việc đang chạy sẽ bị gián đoạn."
 
 msgid "実行中は使えません"
 msgstr "Không dùng được khi đang chạy"
@@ -3089,11 +3200,26 @@ msgstr "Giới hạn khám phá"
 msgid "探索中…"
 msgstr "Đang khám phá…"
 
+msgid "接続"
+msgstr "Kết nối"
+
+msgid "接続が切れたため、このメッセージが届いたか確認できませんでした"
+msgstr "Mất kết nối nên không xác nhận được tin nhắn này đã đến hay chưa"
+
+msgid "接続が切れたため、このメッセージは送信されませんでした"
+msgstr "Mất kết nối nên tin nhắn này chưa được gửi"
+
+msgid "接続が切れたため、結果を確認できません"
+msgstr "Mất kết nối nên không xác nhận được kết quả"
+
 msgid "接続が閉じられました"
 msgstr "Kết nối đã đóng"
 
 msgid "接続されたコネクターはありません"
 msgstr "Không có connector nào được kết nối"
+
+msgid "接続を許可するには、パスワードを設定してください。"
+msgstr "Hãy đặt mật khẩu để cho phép kết nối."
 
 msgid "接続中…"
 msgstr "Đang kết nối…"
@@ -3103,6 +3229,24 @@ msgstr "Không có máy chủ MCP nào đang kết nối"
 
 msgid "接続先"
 msgstr "Đích kết nối"
+
+msgid "接続先がありません"
+msgstr "Không có máy nào để kết nối"
+
+msgid "接続先なし"
+msgstr "Chưa có kết nối"
+
+msgid "接続先の PC にあるファイルです: {}"
+msgstr "Tệp này nằm trên PC đang kết nối: {}"
+
+msgid "接続先を削除しますか？"
+msgstr "Xóa kết nối này?"
+
+msgid "接続先を編集"
+msgstr "Sửa kết nối"
+
+msgid "接続先を追加"
+msgstr "Thêm kết nối"
 
 msgid "接続済み"
 msgstr "Đã kết nối"
@@ -3424,6 +3568,12 @@ msgstr "So sánh: {}"
 
 msgid "混在"
 msgstr "Hỗn hợp"
+
+msgid "添付できるファイルは {} 個までです"
+msgstr "Có thể đính kèm tối đa {} tệp"
+
+msgid "添付ファイルの合計が大きすぎます"
+msgstr "Tổng dung lượng tệp đính kèm quá lớn"
 
 msgid "済"
 msgstr "Xong"
@@ -4014,7 +4164,7 @@ msgid "週枠"
 msgstr "Hạn mức tuần"
 
 msgid "週枠 ≤"
-msgstr "Hạn mức tuần ≤"
+msgstr "Tuần ≤"
 
 msgid "進む"
 msgstr "Tiến"

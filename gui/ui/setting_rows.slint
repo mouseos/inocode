@@ -14,6 +14,16 @@ export struct RowBar {
     used: float,
 }
 
+// How the settings give way to a window that is not wide.
+export global SettingsFit {
+    // The control of a row goes under its text
+    out property <bool> stacked: PopupLimit.window-width < 760px;
+    // The space at both sides of a page that has `wide` in a wide window
+    pure public function side(wide: length) -> length {
+        return PopupLimit.narrow ? 16px : PopupLimit.compact ? min(wide, 20px) : wide;
+    }
+}
+
 // A section's rows.
 export component Group inherits Rectangle {
     VerticalLayout {
@@ -34,9 +44,15 @@ export component GroupTitle inherits Text {
 export component Dropdown inherits Rectangle {
     in property <[string]> options;
     in property <string> current;
+    // As wide as the place it is in
+    in property <bool> fill: false;
     callback selected(int);
-    width: 190px;
-    height: 32px;
+    property <length> item-height: max(30px, Theme.press-size);
+    property <length> list-height: root.options.length * root.item-height + 8px;
+    min-width: 190px;
+    preferred-width: 190px;
+    max-width: root.fill ? 100000px : 190px;
+    height: max(32px, Theme.press-size);
     border-radius: Theme.radius-row;
     background: ta.has-hover ? Theme.pressed : Theme.selected;
     HorizontalLayout {
@@ -49,21 +65,24 @@ export component Dropdown inherits Rectangle {
     ta := TouchArea { mouse-cursor: pointer; clicked => { pop.show(); } }
     pop := PopupWindow {
         x: 0px;
-        y: root.height + 2px;
+        property <length> below: PopupLimit.window-height - root.absolute-position.y - root.height - 2px - 12px;
+        // In a low window the list may cover the box instead of being only a strip under it.
+        property <bool> over: PopupLimit.compact && self.below < min(root.list-height, 200px);
+        y: self.over ? PopupLimit.window-height - 12px - self.height - root.absolute-position.y : root.height + 2px;
         width: root.width;
-        height: min(root.options.length * 30px + 8px, max(60px, PopupLimit.window-height - root.absolute-position.y - root.height - 2px - 12px));
+        height: min(root.list-height, self.over ? PopupLimit.window-height - 24px : max(60px, self.below));
         Rectangle {
             background: Theme.composer;
             border-radius: Theme.radius-row;
             border-width: 1px;
             border-color: Theme.border;
             Flickable {
-              content-height: root.options.length * 30px + 8px;
+              content-height: root.list-height;
               VerticalLayout {
                 width: parent.width;
                 padding: 4px;
                 for o[i] in root.options: Rectangle {
-                    height: 30px;
+                    height: root.item-height;
                     border-radius: 6px;
                     background: oa.has-hover ? Theme.hover : transparent;
                     Text { x: 10px; text: o; color: o == root.current ? Theme.accent : Theme.fg; font-size: 13px; vertical-alignment: center; }
@@ -79,9 +98,13 @@ export component Dropdown inherits Rectangle {
 export component Segmented inherits Rectangle {
     in property <[string]> options;
     in property <int> cur;
+    // As wide as the place it is in, shared equally
+    in property <bool> fill: false;
     callback selected(int);
-    width: seg.preferred-width + 6px;
-    height: 32px;
+    min-width: seg.preferred-width + 6px;
+    preferred-width: self.min-width;
+    max-width: root.fill ? 100000px : self.min-width;
+    height: max(32px, Theme.press-size);
     border-radius: Theme.radius-row;
     background: Theme.composer;
     border-width: 1px;
@@ -90,7 +113,9 @@ export component Segmented inherits Rectangle {
         padding: 2px;
         spacing: 2px;
         for o[i] in root.options: Rectangle {
-            width: t.preferred-width + 24px;
+            min-width: t.preferred-width + 24px;
+            preferred-width: self.min-width;
+            max-width: root.fill ? 100000px : self.min-width;
             border-radius: 6px;
             background: i == root.cur ? Theme.selected : transparent;
             t := Text { text: o; color: Theme.fg; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
@@ -141,6 +166,11 @@ export component Row inherits Rectangle {
     // The label's font when it is in a language other than the screen's; "": the screen's.
     in property <string> label-font: "";
     in property <color> value-color: Theme.fg-secondary;
+    // The control needs room: where there is little, it goes under the text
+    in property <bool> wide-control: false;
+    out property <bool> below: root.wide-control && SettingsFit.stacked;
+    // A long value goes under the text too
+    property <bool> value-below: SettingsFit.stacked && value-size.preferred-width > root.width * 0.45;
     callback clicked;
     accessible-role: button;
     accessible-enabled: root.clickable;
@@ -149,14 +179,18 @@ export component Row inherits Rectangle {
     accessible-value: root.value;
     accessible-action-default => { if root.clickable { root.clicked(); } }
 
-    height: max(56px, col.preferred-height + 24px, controls.preferred-height + 16px);
+    height: root.below ? col.preferred-height + controls.preferred-height + 32px
+        : max(56px, col.preferred-height + 24px, controls.preferred-height + 16px);
     background: ta.has-hover && root.clickable ? Theme.hover : transparent;
     ta := TouchArea {
         enabled: root.clickable;
         mouse-cursor: root.clickable ? pointer : default;
         clicked => { root.clicked(); }
     }
+    value-size := Text { visible: false; text: SettingsFit.stacked ? root.value : ""; font-size: 13px; }
     HorizontalLayout {
+        y: 0px;
+        height: root.below ? col.preferred-height + 24px : root.height;
         padding-left: 4px;
         padding-right: 4px;
         spacing: 12px;
@@ -196,8 +230,9 @@ export component Row inherits Rectangle {
             alignment: center;
             spacing: 4px;
             horizontal-stretch: 1;
-            Text { text: root.label; font-family: root.label-font; color: root.danger ? Theme.danger : Theme.fg; font-size: 14px; font-weight: 600; wrap: word-wrap; }
-            if root.sub != "": Text { text: root.sub; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
+            Text { text: root.label; font-family: root.label-font; color: root.danger ? Theme.danger : Theme.fg; font-size: 14px; font-weight: 600; min-width: 0px; wrap: word-wrap; }
+            if root.sub != "": Text { text: root.sub; color: Theme.fg-secondary; font-size: 12px; min-width: 0px; wrap: word-wrap; }
+            if root.value-below: Text { text: root.value; color: root.value-color; font-size: 13px; min-width: 0px; wrap: word-wrap; }
             if root.pct >= 0: Rectangle {
                 height: 4px;
                 border-radius: 2px;
@@ -211,7 +246,7 @@ export component Row inherits Rectangle {
             }
             for b in root.bars: BarLine { b: b; }
         }
-        if root.value != "": Text {
+        if root.value != "" && !root.value-below: Text {
             text: root.value;
             color: root.value-color;
             font-size: 13px;
@@ -219,17 +254,22 @@ export component Row inherits Rectangle {
             overflow: elide;
             horizontal-stretch: 0;
         }
-        controls := VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 0;
-            @children
-        }
+        slot := Rectangle { width: root.below ? 0px : controls.preferred-width; }
         if root.chevron: Icon {
             width: 18px;
             text: Glyph.chevron-right;
             font-size: 18px;
             color: Theme.fg-tertiary;
         }
+    }
+    controls := VerticalLayout {
+        x: root.below ? 4px : slot.x;
+        y: root.below ? root.height - self.height - 12px : 0px;
+        width: root.below ? root.width - 8px : self.preferred-width;
+        height: root.below ? self.preferred-height : root.height;
+        alignment: center;
+        spacing: root.below ? 8px : 0px;
+        @children
     }
     if root.separator: Rectangle {
         y: parent.height - 1px;
@@ -245,7 +285,7 @@ export component ScreenHead inherits VerticalLayout {
     callback back;
     spacing: 4px;
     if root.back-label != "": Rectangle {
-        height: 30px;
+        height: max(30px, Theme.press-size);
         HorizontalLayout {
             alignment: start;
             spacing: 2px;
@@ -254,7 +294,7 @@ export component ScreenHead inherits VerticalLayout {
         }
         TouchArea { mouse-cursor: pointer; clicked => { root.back(); } }
     }
-    Text { text: root.title; color: Theme.fg; font-size: 18px; font-weight: 700; height: 40px; vertical-alignment: center; }
+    Text { text: root.title; color: Theme.fg; font-size: 18px; font-weight: 700; height: max(40px, self.preferred-height); vertical-alignment: center; min-width: 0px; wrap: word-wrap; }
 }
 
 // A button: a filled one for the main action, an outlined one otherwise; dimmed when it cannot be pressed.
@@ -268,7 +308,7 @@ export component ActionButton inherits Rectangle {
     accessible-label: root.label;
     accessible-enabled: root.enabled;
     accessible-action-default => { if root.enabled { root.clicked(); } }
-    height: 34px;
+    height: max(34px, Theme.press-size);
     width: bt.preferred-width + 32px;
     border-radius: 8px;
     border-width: 1px;

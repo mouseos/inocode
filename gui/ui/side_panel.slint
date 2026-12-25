@@ -71,7 +71,7 @@ export component SidePanel inherits Rectangle {
             }
         }
         if !root.over: HorizontalLayout {
-            height: 32px;
+            height: max(32px, Theme.press-size);
             padding-left: 8px;
             padding-right: 8px;
             padding-top: 4px;
@@ -140,7 +140,7 @@ export component SidePanel inherits Rectangle {
                 height: parent.height;
                 Rectangle {
                     width: 180px;
-                    height: 32px;
+                    height: max(32px, Theme.press-size);
                     border-radius: Theme.radius-row;
                     background: ca.has-hover ? Theme.pressed : Theme.selected;
                     Text { text: @tr("変更を開く"); color: Theme.fg; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }

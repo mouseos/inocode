@@ -158,7 +158,8 @@ pub fn install(app: &AppWindow, host: &Host) {
     state.on_open_external(move || {
         let Some(app) = weak.upgrade() else { return };
         let path = DATA.with(|d| d.borrow().viewing.clone());
-        if path.is_empty() {
+        // A file of another machine is not here to open.
+        if path.is_empty() || crate::hosts::remote() {
             return;
         }
         if let Err(e) = open_external(&path) {
@@ -171,6 +172,18 @@ pub fn install(app: &AppWindow, host: &Host) {
             app.global::<FilesState>().set_viewing(false);
         }
     });
+}
+
+/// The window works with another machine now.
+pub fn machine_changed(app: &AppWindow) {
+    DATA.with(|d| *d.borrow_mut() = Data::default());
+    let st = app.global::<FilesState>();
+    st.set_viewing(false);
+    st.set_viewing_text("".into());
+    st.set_query("".into());
+    st.set_results(Default::default());
+    st.set_error("".into());
+    render(app);
 }
 
 pub fn opened(app: &AppWindow, host: &Host) {

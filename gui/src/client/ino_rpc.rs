@@ -689,6 +689,8 @@ pub(super) const SAME_SHAPE: &[&str] = &[
     "messages/resolve",
     "compaction/state",
     "team/status",
+    "fs/remove",
+    "fs/writeFile",
     "process/spawn",
     "process/writeStdin",
     "process/resizePty",

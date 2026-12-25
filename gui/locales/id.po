@@ -138,10 +138,10 @@ msgid "5時間"
 msgstr "5 jam"
 
 msgid "5時間枠"
-msgstr "Periode 5 jam"
+msgstr "5 jam"
 
 msgid "5時間枠 ≤"
-msgstr "Periode 5 jam ≤"
+msgstr "5 jam ≤"
 
 msgid "5時間枠 約 {} まで、週枠 約 {} まで、{}"
 msgstr "Periode 5 jam hingga sekitar {}, periode mingguan hingga sekitar {}, {}"
@@ -244,6 +244,9 @@ msgstr "Claude (Langganan)"
 
 msgid "DeepAI でログイン"
 msgstr "Masuk dengan DeepAI"
+
+msgid "Enter で改行、送信ボタンで送信"
+msgstr "Enter untuk baris baru, tombol kirim untuk mengirim"
 
 msgid "Enter で送信、Shift+Enter で改行"
 msgstr "Enter untuk kirim, Shift+Enter untuk baris baru"
@@ -473,6 +476,9 @@ msgstr "{} — Selesai"
 msgid "{} — 実行中…"
 msgstr "{} — Sedang berjalan…"
 
+msgid "{} から応答がありません"
+msgstr "{} tidak merespons"
+
 msgid "{} が入力を求めています"
 msgstr "{} meminta input"
 
@@ -485,11 +491,17 @@ msgstr "{} tidak dapat menjawab, jadi beralih ke {}"
 msgid "{} が拒否したため、{} が回答しました"
 msgstr "{} menolak, jadi {} yang menjawab"
 
+msgid "{} が見つかりません"
+msgstr "{} tidak ditemukan"
+
 msgid "{} が見つかりません。INOCODE_BIN を指定してください"
 msgstr "{} tidak ditemukan. Tentukan INOCODE_BIN"
 
 msgid "{} が見つかりません（INOCODE_SERVER で場所を指定できます）"
 msgstr "{} tidak ditemukan (lokasi dapat ditentukan dengan INOCODE_SERVER)"
+
+msgid "{} でリモート接続が有効になっていません"
+msgstr "Koneksi jarak jauh belum diaktifkan di {}"
 
 msgid "{} でログイン"
 msgstr "Masuk dengan {}"
@@ -529,6 +541,12 @@ msgstr "Desain terakhir {}"
 
 msgid "{} の認証に失敗しました{}"
 msgstr "Autentikasi {} gagal{}"
+
+msgid "{} は 10 MB を超えているため添付できません"
+msgstr "{} lebih besar dari 10 MB sehingga tidak dapat dilampirkan"
+
+msgid "{} は inocode のリモート接続ではありません"
+msgstr "{} bukan koneksi jarak jauh inocode"
 
 msgid "{} を許可しますか"
 msgstr "Izinkan {}?"
@@ -695,6 +713,9 @@ msgstr "Tidak ada model yang cocok dengan \"{}\" (saat ini: {})"
 msgid "「{}」のこの hunk の変更を捨てます。この操作は元に戻せません。"
 msgstr "Perubahan pada hunk ini di \"{}\" akan dibuang. Tindakan ini tidak dapat dibatalkan."
 
+msgid "「{}」のアドレスとパスワードを削除します。"
+msgstr "Alamat dan kata sandi “{}” akan dihapus."
+
 msgid "「{}」の変更をすべて捨てて、HEAD の状態に戻します。この操作は元に戻せません。"
 msgstr "Semua perubahan di \"{}\" akan dibuang dan dikembalikan ke keadaan HEAD. Tindakan ini tidak dapat dibatalkan."
 
@@ -766,6 +787,12 @@ msgstr "Teks yang ditulis di sini masuk ke diskusi sebelum pesan berikutnya, dan
 
 msgid "ここまで巻き戻す"
 msgstr "Kembali ke sini"
+
+msgid "この PC"
+msgstr "PC ini"
+
+msgid "この PC の Tailscale アドレス"
+msgstr "Alamat Tailscale PC ini"
 
 msgid "このアカウントからログアウトします。"
 msgstr "Anda akan keluar dari akun ini."
@@ -977,8 +1004,14 @@ msgstr "Tidak ada"
 msgid "はい"
 msgstr "Ya"
 
+msgid "ほかの PC に接続しているときは使用できません"
+msgstr "Tidak dapat digunakan saat terhubung ke PC lain"
+
 msgid "ほかの issue 待ち"
 msgstr "Menunggu issue lain"
+
+msgid "ほかのデバイスからの接続を許可"
+msgstr "Izinkan koneksi dari perangkat lain"
 
 msgid "まとめる"
 msgstr "Gabungkan"
@@ -1042,6 +1075,15 @@ msgstr "Saran penasihat: {}"
 
 msgid "アドバイザーの失敗: {}"
 msgstr "Kegagalan penasihat: {}"
+
+msgid "アドレス"
+msgstr "Alamat"
+
+msgid "アドレスが正しくありません"
+msgstr "Alamat tidak valid"
+
+msgid "アドレスは「ホスト名:ポート」の形で入力してください"
+msgstr "Masukkan alamat dalam format “nama host:port”"
 
 msgid "アドレスを解決できません"
 msgstr "Alamat tidak dapat diselesaikan"
@@ -1364,6 +1406,12 @@ msgstr "Sandbox"
 msgid "サーバー"
 msgstr "Server"
 
+msgid "サーバーからの応答がありません"
+msgstr "Server tidak merespons"
+
+msgid "サーバーからの応答が途中で切れました"
+msgstr "Respons server terputus di tengah jalan"
+
 msgid "サーバーから不正なフレームを受信しました"
 msgstr "Frame tidak valid diterima dari server"
 
@@ -1405,6 +1453,9 @@ msgstr "Autentikasi server gagal: {}"
 
 msgid "サーバーの起動が時間内に終わりませんでした"
 msgstr "Server tidak selesai dimulai dalam waktu yang ditentukan"
+
+msgid "サーバーを再起動しますか？"
+msgstr "Mulai ulang server?"
 
 msgid "サーバーを追加する"
 msgstr "Tambahkan server"
@@ -1621,6 +1672,24 @@ msgstr "Versi"
 
 msgid "バージョン情報"
 msgstr "Informasi versi"
+
+msgid "パスワード"
+msgstr "Kata sandi"
+
+msgid "パスワードが違います"
+msgstr "Kata sandi salah"
+
+msgid "パスワードの間違いが続いたため、{} 秒間は接続できません"
+msgstr "Terlalu banyak kata sandi salah. Tidak dapat terhubung selama {} detik"
+
+msgid "パスワードは {} バイト以内にしてください"
+msgstr "Kata sandi tidak boleh lebih dari {} byte"
+
+msgid "パスワードを入力してください"
+msgstr "Masukkan kata sandi"
+
+msgid "パスワードを知っている人は、このサーバーのすべての操作ができます。通信は暗号化されないため、Tailscale か自宅のネットワークで使用してください。"
+msgstr "Siapa pun yang mengetahui kata sandi dapat melakukan semua tindakan di server ini. Komunikasi tidak dienkripsi, jadi gunakan melalui Tailscale atau di jaringan rumah."
 
 msgid "パーシステント"
 msgstr "Persisten"
@@ -1874,6 +1943,12 @@ msgstr "Pencarian di dalam halaman selesai"
 msgid "ホストが確認した事実"
 msgstr "Fakta yang diverifikasi host"
 
+msgid "ポート"
+msgstr "Port"
+
+msgid "ポートは 1〜65535 の数字で入力してください"
+msgstr "Masukkan nomor port dari 1 hingga 65535"
+
 msgid "マインドマップ"
 msgstr "Peta pikiran"
 
@@ -1909,6 +1984,9 @@ msgstr "Media"
 
 msgid "メトリクスの記録"
 msgstr "Catat metrik"
+
+msgid "メニュー"
+msgstr "Menu"
 
 msgid "メモ"
 msgstr "Catatan"
@@ -2033,6 +2111,9 @@ msgstr "Reset terdekat"
 msgid "リダイレクトの URL またはコードを貼り付けてください。"
 msgstr "Tempel URL pengalihan atau kode."
 
+msgid "リモート接続"
+msgstr "Koneksi jarak jauh"
+
 msgid "リンク"
 msgstr "Tautan"
 
@@ -2141,6 +2222,9 @@ msgstr "Tidak ada sesi yang cocok"
 msgid "一般"
 msgstr "Umum"
 
+msgid "一覧"
+msgstr "Daftar"
+
 msgid "一覧にないプロバイダーを追加"
 msgstr "Tambah penyedia yang tidak ada dalam daftar"
 
@@ -2155,6 +2239,9 @@ msgstr "Digunakan berurutan dari atas."
 
 msgid "上のアカウントの使用量が、この値を超える前に、次のアカウントへ切り替えます。"
 msgstr "Akun di atas akan dialihkan ke akun berikutnya sebelum penggunaannya melebihi nilai ini."
+
+msgid "上のフォルダー"
+msgstr "Folder induk"
 
 msgid "上へ"
 msgstr "Naik"
@@ -2294,6 +2381,9 @@ msgstr "Folder kerja"
 msgid "作業フォルダー: {}"
 msgstr "Folder kerja: {}"
 
+msgid "作業フォルダーが変わったので、変更を読み込み直しました"
+msgstr "Folder kerja berubah, jadi perubahan dimuat ulang"
+
 msgid "作業フォルダーがありません"
 msgstr "Tidak ada folder kerja"
 
@@ -2310,6 +2400,9 @@ msgid "作業フォルダーを表示"
 msgstr "Tampilkan folder kerja"
 
 msgid "作業フォルダーを選択"
+msgstr "Pilih folder kerja"
+
+msgid "作業フォルダーを選択してください"
 msgstr "Pilih folder kerja"
 
 msgid "作業中"
@@ -2399,8 +2492,14 @@ msgstr "Simpan"
 msgid "保存されているメモリを消去します。この操作は元に戻せません。"
 msgstr "Hapus memori yang tersimpan. Tindakan ini tidak dapat dibatalkan."
 
+msgid "保存できませんでした"
+msgstr "Tidak dapat menyimpan"
+
 msgid "保存できませんでした: {}"
 msgstr "Gagal menyimpan: {}"
+
+msgid "保存済み"
+msgstr "Tersimpan"
 
 msgid "信頼する"
 msgstr "Percaya"
@@ -2539,6 +2638,9 @@ msgstr "Coba lagi"
 
 msgid "再読み込み"
 msgstr "Muat ulang"
+
+msgid "再起動"
+msgstr "Mulai ulang"
 
 msgid "再開する"
 msgstr "Lanjutkan"
@@ -2702,6 +2804,9 @@ msgstr "Kotak masuk"
 msgid "受信トレイ  {}"
 msgstr "Kotak masuk  {}"
 
+msgid "右パネル"
+msgstr "Panel kanan"
+
 msgid "右パネルに表示できるプラグインがインストールされていないか、無効になっています"
 msgstr "Tidak ada plugin terpasang yang dapat ditampilkan di panel kanan, atau plugin tersebut dinonaktifkan"
 
@@ -2813,6 +2918,9 @@ msgstr "Tidak dapat mengubah: {}"
 msgid "変更はありません"
 msgstr "Tidak ada perubahan"
 
+msgid "変更はサーバーの再起動後に反映されます"
+msgstr "Perubahan berlaku setelah server dimulai ulang"
+
 msgid "変更をレビューして問題を見つける(続けて指示も書ける)"
 msgstr "Tinjau perubahan untuk menemukan masalah (Anda juga bisa menulis instruksi lanjutan)"
 
@@ -2890,6 +2998,9 @@ msgstr "Tidak ada agen yang berjalan"
 
 msgid "実行中のターンがありません"
 msgstr "Tidak ada giliran yang berjalan"
+
+msgid "実行中の作業はすべて中断されます。"
+msgstr "Semua pekerjaan yang sedang berjalan akan dihentikan."
 
 msgid "実行中は使えません"
 msgstr "Tidak dapat digunakan saat berjalan"
@@ -3089,11 +3200,26 @@ msgstr "Batas eksplorasi"
 msgid "探索中…"
 msgstr "Mengeksplorasi…"
 
+msgid "接続"
+msgstr "Hubungkan"
+
+msgid "接続が切れたため、このメッセージが届いたか確認できませんでした"
+msgstr "Koneksi terputus sehingga tidak dapat dipastikan apakah pesan ini sampai"
+
+msgid "接続が切れたため、このメッセージは送信されませんでした"
+msgstr "Koneksi terputus sehingga pesan ini tidak terkirim"
+
+msgid "接続が切れたため、結果を確認できません"
+msgstr "Koneksi terputus sehingga hasilnya tidak dapat dipastikan"
+
 msgid "接続が閉じられました"
 msgstr "Koneksi ditutup"
 
 msgid "接続されたコネクターはありません"
 msgstr "Tidak ada konektor yang terhubung"
+
+msgid "接続を許可するには、パスワードを設定してください。"
+msgstr "Atur kata sandi untuk mengizinkan koneksi."
 
 msgid "接続中…"
 msgstr "Menghubungkan…"
@@ -3103,6 +3229,24 @@ msgstr "Tidak ada server MCP yang terhubung"
 
 msgid "接続先"
 msgstr "Tujuan koneksi"
+
+msgid "接続先がありません"
+msgstr "Tidak ada PC untuk dihubungkan"
+
+msgid "接続先なし"
+msgstr "Tidak ada koneksi"
+
+msgid "接続先の PC にあるファイルです: {}"
+msgstr "File ini berada di PC yang terhubung: {}"
+
+msgid "接続先を削除しますか？"
+msgstr "Hapus koneksi ini?"
+
+msgid "接続先を編集"
+msgstr "Edit koneksi"
+
+msgid "接続先を追加"
+msgstr "Tambah koneksi"
 
 msgid "接続済み"
 msgstr "Terhubung"
@@ -3424,6 +3568,12 @@ msgstr "Perbandingan: {}"
 
 msgid "混在"
 msgstr "Campuran"
+
+msgid "添付できるファイルは {} 個までです"
+msgstr "Anda dapat melampirkan hingga {} file"
+
+msgid "添付ファイルの合計が大きすぎます"
+msgstr "Ukuran total lampiran terlalu besar"
 
 msgid "済"
 msgstr "Selesai"
@@ -4014,7 +4164,7 @@ msgid "週枠"
 msgstr "Kuota mingguan"
 
 msgid "週枠 ≤"
-msgstr "Kuota mingguan ≤"
+msgstr "Minggu ≤"
 
 msgid "進む"
 msgstr "Maju"

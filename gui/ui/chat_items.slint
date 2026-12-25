@@ -58,7 +58,7 @@ export component ToolRow inherits VerticalLayout {
     spacing: 4px;
 
     Rectangle {
-        height: 22px;
+        height: max(22px, root.expandable || root.open ? Theme.press-size : 0px);
         HorizontalLayout {
             spacing: 2px;
             if root.running: Pulse { }
@@ -94,7 +94,7 @@ export component ToolRow inherits VerticalLayout {
             }
         }
         if root.expandable: TouchArea {
-            width: root.open ? parent.width - 26px : parent.width;
+            width: root.open ? parent.width - max(26px, Theme.press-size) : parent.width;
             mouse-cursor: pointer;
             clicked => { root.open = !root.open; }
         }
@@ -118,6 +118,7 @@ export component ToolRow inherits VerticalLayout {
             padding: 8px;
             Text {
                 text: root.detail;
+                min-width: 0px;
                 wrap: word-wrap;
                 color: Theme.fg;
                 font-family: Theme.font-mono;

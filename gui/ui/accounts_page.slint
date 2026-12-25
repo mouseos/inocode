@@ -2,7 +2,7 @@ import { Theme } from "theme.slint";
 import { Icon, Glyph } from "icons.slint";
 import { IconButton, Switch } from "widgets.slint";
 import { Chip, Field } from "controls.slint";
-import { Group, GroupTitle, Row, ScreenHead, Dropdown, RowBar, ActionButton } from "setting_rows.slint";
+import { Group, GroupTitle, Row, ScreenHead, Dropdown, RowBar, ActionButton, SettingsFit } from "setting_rows.slint";
 
 export struct AcctBar {
     label: string,
@@ -229,7 +229,7 @@ component HistoryDialog inherits Rectangle {
                 IconButton { glyph: Glyph.close; clicked => { AccountsState.close-history(); } }
             }
             if AccountsState.history-loading: Text { text: @tr("読み込み中…"); color: Theme.fg-tertiary; font-size: 13px; }
-            if !AccountsState.history-loading && AccountsState.history-error != "": Text { text: AccountsState.history-error; color: Theme.fg-secondary; font-size: 13px; wrap: word-wrap; }
+            if !AccountsState.history-loading && AccountsState.history-error != "": Text { text: AccountsState.history-error; color: Theme.fg-secondary; font-size: 13px; min-width: 0px; wrap: word-wrap; }
             if !AccountsState.history-loading && AccountsState.history-error == "" && AccountsState.history.length == 0: Text { text: @tr("記録はまだありません"); color: Theme.fg-secondary; font-size: 13px; }
             Flickable {
                 content-height: hcol.preferred-height;
@@ -242,11 +242,11 @@ component HistoryDialog inherits Rectangle {
                             spacing: 3px;
                             HorizontalLayout {
                                 spacing: 10px;
-                                Text { text: h.kind; color: Theme.fg; font-size: 14px; font-weight: 600; horizontal-stretch: 1; wrap: word-wrap; }
+                                Text { text: h.kind; color: Theme.fg; font-size: 14px; font-weight: 600; horizontal-stretch: 1; min-width: 0px; wrap: word-wrap; }
                                 Text { text: h.when; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
                             }
-                            if h.title != "": Text { text: h.title; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
-                            if h.detail != "": Text { text: h.detail; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
+                            if h.title != "": Text { text: h.title; color: Theme.fg-secondary; font-size: 12px; min-width: 0px; wrap: word-wrap; }
+                            if h.detail != "": Text { text: h.detail; color: Theme.fg-secondary; font-size: 12px; min-width: 0px; wrap: word-wrap; }
                         }
                         if i < AccountsState.history.length - 1: Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
                     }
@@ -273,7 +273,10 @@ component AddDialog inherits Rectangle {
         drop-shadow-blur: 30px;
         drop-shadow-color: #00000066;
         TouchArea { }
+        Flickable {
+        content-height: dcol.height;
         dcol := VerticalLayout {
+            height: max(parent.height, self.preferred-height);
             padding: 20px;
             spacing: 10px;
             HorizontalLayout {
@@ -285,6 +288,8 @@ component AddDialog inherits Rectangle {
                     font-size: 16px;
                     font-weight: 600;
                     vertical-alignment: center;
+                    min-width: 0px;
+                    wrap: word-wrap;
                     horizontal-stretch: 1;
                 }
                 IconButton { glyph: Glyph.close; clicked => { AccountsState.close-add(); } }
@@ -297,7 +302,7 @@ component AddDialog inherits Rectangle {
                     edited(t) => { AccountsState.search-changed(t); }
                 }
                 for r in AccountsState.add-rows: Rectangle {
-                    height: 40px;
+                    height: max(40px, Theme.press-size);
                     border-radius: Theme.radius-row;
                     background: ra.has-hover ? Theme.hover : transparent;
                     HorizontalLayout {
@@ -319,7 +324,7 @@ component AddDialog inherits Rectangle {
                     ra := TouchArea { mouse-cursor: pointer; clicked => { AccountsState.pick-row(r.id); } }
                 }
                 if AccountsState.provider-id == "": Rectangle {
-                    height: 32px;
+                    height: max(32px, Theme.press-size);
                     border-radius: Theme.radius-row;
                     background: fa.has-hover ? Theme.hover : transparent;
                     Text { x: 10px; text: @tr("一覧にないプロバイダーを追加"); color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
@@ -329,7 +334,7 @@ component AddDialog inherits Rectangle {
             if AccountsState.add-step == 2 && (AccountsState.add-kind == "chatgpt" || AccountsState.add-kind == "claude" || AccountsState.add-kind == "deepai" || AccountsState.add-kind == "muse"): VerticalLayout {
                 spacing: 8px;
                 Field { placeholder: @tr("別名(任意)"); text <=> AccountsState.add-alias; }
-                if !AccountsState.waiting: HorizontalLayout {
+                if !AccountsState.waiting: FlexboxLayout {
                     spacing: 8px;
                     alignment: start;
                     Chip {
@@ -341,6 +346,8 @@ component AddDialog inherits Rectangle {
                     if AccountsState.add-kind == "claude": Chip { label: @tr("コードを貼り付けてログイン"); clicked => { AccountsState.start-login("oauthCode"); } }
                 }
                 if !AccountsState.waiting: HorizontalLayout {
+                    padding-top: Theme.touch ? 16px : 0px;
+                    padding-bottom: self.padding-top;
                     spacing: 8px;
                     Switch { on <=> AccountsState.no-browser; }
                     Text { text: @tr("ブラウザーを自動で開かない"); color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
@@ -372,7 +379,7 @@ component AddDialog inherits Rectangle {
                         Chip { label: @tr("送信"); active: true; clicked => { AccountsState.submit-code(); } }
                     }
                 }
-                if AccountsState.login-note != "": Text { text: AccountsState.login-note; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
+                if AccountsState.login-note != "": Text { text: AccountsState.login-note; color: Theme.fg-secondary; font-size: 12px; min-width: 0px; wrap: word-wrap; }
                 if AccountsState.login-detail != "": HorizontalLayout {
                     alignment: start;
                     Chip { label: AccountsState.login-detail-open ? @tr("詳細を隠す") : @tr("詳細を表示"); clicked => { AccountsState.login-detail-open = !AccountsState.login-detail-open; } }
@@ -405,7 +412,7 @@ component AddDialog inherits Rectangle {
                     Chip { label: AccountsState.show-key ? @tr("非表示") : @tr("表示"); clicked => { AccountsState.show-key = !AccountsState.show-key; } }
                     Chip { label: AccountsState.edit-id != "" ? @tr("保存") : @tr("追加"); active: true; clicked => { AccountsState.add-compatible(); } }
                 }
-                if AccountsState.login-note != "": Text { text: AccountsState.login-note; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
+                if AccountsState.login-note != "": Text { text: AccountsState.login-note; color: Theme.fg-secondary; font-size: 12px; min-width: 0px; wrap: word-wrap; }
             }
             if AccountsState.add-step == 2 && AccountsState.add-kind.starts-with("key:"): VerticalLayout {
                 spacing: 8px;
@@ -422,8 +429,9 @@ component AddDialog inherits Rectangle {
                     Chip { label: AccountsState.show-key ? @tr("非表示") : @tr("表示"); clicked => { AccountsState.show-key = !AccountsState.show-key; } }
                     Chip { label: @tr("追加"); active: true; clicked => { AccountsState.add-key-now(); } }
                 }
-                if AccountsState.login-note != "": Text { text: AccountsState.login-note; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
+                if AccountsState.login-note != "": Text { text: AccountsState.login-note; color: Theme.fg-secondary; font-size: 12px; min-width: 0px; wrap: word-wrap; }
             }
+        }
         }
     }
 }
@@ -433,11 +441,11 @@ export component AccountsView inherits Rectangle {
         content-height: body.preferred-height;
         body := VerticalLayout {
             padding: 24px;
-            padding-left: 40px;
-            padding-right: 40px;
+            padding-left: SettingsFit.side(40px);
+            padding-right: self.padding-left;
             spacing: 10px;
             alignment: start;
-            if AccountsState.note != "": Text { text: AccountsState.note; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
+            if AccountsState.note != "": Text { text: AccountsState.note; color: Theme.fg-secondary; font-size: 12px; min-width: 0px; wrap: word-wrap; }
             if AccountsState.note-detail != "": HorizontalLayout {
                 alignment: start;
                 Chip { label: AccountsState.detail-open ? @tr("詳細を隠す") : @tr("詳細を表示"); clicked => { AccountsState.detail-open = !AccountsState.detail-open; } }
@@ -577,8 +585,10 @@ export component AccountsView inherits Rectangle {
                             label: st.title;
                             sub: st.desc;
                             clickable: false;
+                            wide-control: true;
                             separator: i < AccountsState.settings.length - 1;
                             Dropdown {
+                                fill: SettingsFit.stacked;
                                 options: st.opts;
                                 current: st.value;
                                 selected(n) => { AccountsState.choose-setting(st.key, n); }
@@ -616,9 +626,12 @@ export component AccountsView inherits Rectangle {
                     Row {
                         label: @tr("別名");
                         clickable: false;
+                        wide-control: true;
                         VerticalLayout {
                             alignment: center;
-                            width: 200px;
+                            min-width: 200px;
+                            preferred-width: 200px;
+                            max-width: SettingsFit.stacked ? 100000px : 200px;
                             Field {
                                 text <=> AccountsState.rename-text;
                                 accepted(t) => { AccountsState.rename(AccountsState.cur.id, t); }
@@ -651,14 +664,14 @@ export component AccountsView inherits Rectangle {
                         separator: i < AccountsState.cur.bars.length - 1;
                     }
                 }
-                HorizontalLayout {
+                FlexboxLayout {
                     spacing: 8px;
                     alignment: start;
                     if !AccountsState.cur.in-use && AccountsState.cur.enabled && AccountsState.cards.length > 1: ActionButton { primary: true; label: @tr("このアカウントを使う"); clicked => { AccountsState.use-next(AccountsState.cur.id); } }
                     ActionButton { label: AccountsState.cur.enabled ? @tr("一時停止する") : @tr("再開する"); clicked => { AccountsState.toggle(AccountsState.cur.id, !AccountsState.cur.enabled); } }
                     if AccountsState.cur.can-reauth: ActionButton { label: @tr("再ログイン"); clicked => { AccountsState.reauth(AccountsState.cur.id); } }
                 }
-                HorizontalLayout {
+                FlexboxLayout {
                     spacing: 8px;
                     alignment: start;
                     if AccountsState.cur.kind-label == @tr("API キー"): ActionButton { label: @tr("API キーを変更"); clicked => { AccountsState.replace-key(AccountsState.cur.id); } }

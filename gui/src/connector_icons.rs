@@ -119,6 +119,11 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
     }
 }
 
+/// The window works with another machine now: what the one before said is dropped.
+pub(crate) fn machine_changed() {
+    I.with(|i| *i.borrow_mut() = Icons::default());
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -258,3 +258,8 @@ mod tests {
         assert!(pairs(&Value::Null).is_empty());
     }
 }
+
+/// The window works with another machine now: what the one before said is dropped.
+pub(crate) fn machine_changed() {
+    ROLES_NOW.with(|r| *r.borrow_mut() = Value::Null);
+}

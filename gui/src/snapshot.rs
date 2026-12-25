@@ -18,7 +18,7 @@ fn env_num(name: &str, default: u64) -> u64 {
 }
 
 /// One step of INOCODE_GUI_PROMPT: "@decide:<answer>" answers the first approval card, "@run-plan"
-/// is what the button under a plan does, "@attach:<file>" attaches a file for the next message,
+/// is what the button under a plan does, "@stop" presses the stop button once the answer has begun, "@attach:<file>" attaches a file for the next message,
 /// "@side:<question>" asks in the side chat,
 /// anything else is sent the way a typed message is.
 fn run_step(app: &AppWindow, step: String) {
@@ -44,6 +44,8 @@ fn run_step(app: &AppWindow, step: String) {
         if let Some(a) = first {
             app.global::<AppState>().invoke_decide(a.key, d.into());
         }
+    } else if step == "@stop" {
+        app.global::<AppState>().invoke_interrupt();
     } else if let Some(id) = step.strip_prefix("@open-id:") {
         // "@open-id:<thread id>": that session (a click on it in the list).
         app.global::<AppState>()
@@ -141,7 +143,7 @@ pub(crate) fn install(app: &AppWindow) {
             }
         },
     );
-    // INOCODE_GUI_ATTACH=<picture>: a sent message with the picture, and chips in the composer.
+    // INOCODE_GUI_ATTACH=<picture>;<file>...: a sent message with the files, and chips in the composer.
     let mut extra: Vec<slint::Timer> = Vec::new();
     if let Ok(file) = std::env::var("INOCODE_GUI_ATTACH") {
         let weak = app.as_weak();
@@ -151,8 +153,50 @@ pub(crate) fn install(app: &AppWindow) {
             Duration::from_secs(delay + 1),
             move || {
                 if let Some(app) = weak.upgrade() {
-                    crate::attach::demo(&app, std::path::Path::new(&file));
+                    let mut files = file.split(';');
+                    let first = files.next().unwrap_or_default();
+                    let more: Vec<&str> = files.collect();
+                    let attach_more = || {
+                        for f in &more {
+                            crate::attach::attach_file(&app, std::path::Path::new(f));
+                        }
+                    };
+                    attach_more();
+                    crate::attach::demo(&app, std::path::Path::new(first));
+                    attach_more();
                 }
+            },
+        );
+        extra.push(t);
+    }
+    // INOCODE_GUI_GOAL=1: the request to change the goal text and the completion record, open.
+    if std::env::var("INOCODE_GUI_GOAL").is_ok() {
+        let weak = app.as_weak();
+        let t = slint::Timer::default();
+        t.start(
+            slint::TimerMode::SingleShot,
+            Duration::from_secs(delay + 1),
+            move || {
+                let Some(app) = weak.upgrade() else { return };
+                let g = app.global::<GoalState>();
+                let lines = |texts: &[&str]| {
+                    let v: Vec<GoalLine> = texts
+                        .iter()
+                        .map(|t| GoalLine {
+                            text: (*t).into(),
+                            kind: 0,
+                        })
+                        .collect();
+                    slint::ModelRc::from(std::rc::Rc::new(slint::VecModel::from(v)))
+                };
+                g.set_edit_reason("対象のファイルが増えたので、範囲を書き直したい。".into());
+                g.set_edit_meta("1,200 トークン · 3 分".into());
+                g.set_edit_open(true);
+                g.set_evidence_objective("テストを全部通し、結果を記録する。".into());
+                g.set_claims(lines(&["テスト 12 件が通った。", "README の手順を直した。"]));
+                g.set_facts(lines(&["cargo test -p core: 終了コード 0", "変更したファイル: 2 件"]));
+                g.set_evidence_expanded(true);
+                g.set_evidence_open(true);
             },
         );
         extra.push(t);
@@ -435,9 +479,11 @@ pub(crate) fn install(app: &AppWindow) {
     }
     // INOCODE_GUI_OPEN=picker opens the model popup (=sort: with its 「並び」 menu open; =refused:
     // with the list of the models for refused turns open);
+    // =effort: at its reasoning step in a narrow window; =perm opens the permission popup, =full the
+    // full access confirmation;
     // =compare opens the table of the models from the popup's link; =project opens the folder popup.
     let open_what = std::env::var("INOCODE_GUI_OPEN").unwrap_or_default();
-    if matches!(open_what.as_str(), "picker" | "sort" | "refused" | "compare" | "project") {
+    if matches!(open_what.as_str(), "picker" | "sort" | "refused" | "effort" | "perm" | "full" | "compare" | "project") {
         let weak = app.as_weak();
         let t = slint::Timer::default();
         t.start(
@@ -450,11 +496,17 @@ pub(crate) fn install(app: &AppWindow) {
                     app.global::<CompareState>().invoke_opened();
                 } else if open_what == "project" {
                     app.global::<PickerDemo>().set_project_open(true);
+                } else if open_what == "perm" {
+                    app.global::<PickerDemo>().set_perm_open(true);
+                } else if open_what == "full" {
+                    app.global::<AppState>().set_full_confirm_open(true);
                 } else {
                     app.global::<PickerDemo>()
                         .set_sort_open(open_what == "sort");
                     app.global::<PickerDemo>()
                         .set_refused_open(open_what == "refused");
+                    app.global::<PickerDemo>()
+                        .set_effort_open(open_what == "effort");
                     app.global::<PickerDemo>().set_open(true);
                 }
             },
@@ -465,7 +517,7 @@ pub(crate) fn install(app: &AppWindow) {
     // account:<provider>:<account id> | history:<provider>:<account id> | add
     if let Ok(what) = std::env::var("INOCODE_GUI_OPEN")
         .map(|w| {
-            if matches!(w.as_str(), "picker" | "sort" | "refused" | "compare" | "project") {
+            if matches!(w.as_str(), "picker" | "sort" | "refused" | "effort" | "perm" | "full" | "compare" | "project") {
                 String::new()
             } else {
                 w
@@ -488,6 +540,10 @@ pub(crate) fn install(app: &AppWindow) {
             move || {
                 let Some(app) = weak.upgrade() else { return };
                 match w1.split(':').next().unwrap_or("") {
+                    // The list of the sections, as the gear opens it
+                    "settings" if w1 == "settings:list" => {
+                        app.global::<SettingsPageState>().invoke_open_page()
+                    }
                     "settings" => {
                         let n = w1
                             .split(':')
@@ -524,7 +580,10 @@ pub(crate) fn install(app: &AppWindow) {
     }
     // INOCODE_GUI_ACT=<step>;<step>...: what a hand would do on the open settings page, one step every
     // second from delay+3 (the picture is taken three seconds after the last): text:<row id>=<text> | action:<row id> | toggle:<row id>=on|off |
-    // choose:<row id>=<index>. The rows are the ones of src/settings_page.rs (row-text, row-action,
+    // choose:<row id>=<index> | enter:<section> (a tap on the list of sections) | back (the back key) |
+    // combo:<name> | begin:<kind of sign-in> | host:<menu, add, edit or folder> |
+    // menu:<action of a menu row> | confirm (the button of the confirmation dialog).
+    // The rows are the ones of src/settings_page.rs (row-text, row-action,
     // row-toggle, row-choose): the same callbacks the page's own controls call.
     if let Ok(steps) = std::env::var("INOCODE_GUI_ACT") {
         for (i, step) in steps
@@ -550,6 +609,15 @@ pub(crate) fn install(app: &AppWindow) {
                             }
                         }
                         "action" => st.invoke_row_action(rest.into()),
+                        "enter" => st.invoke_enter(rest.parse().unwrap_or(0)),
+                        "combo" => crate::combos_page::show_at(&app, rest),
+                        "begin" => app.global::<AccountsState>().invoke_begin(rest.into()),
+                        "host" => crate::hosts::demo(&app, rest),
+                        "menu" => app.global::<SidebarState>().invoke_menu_pick(rest.into()),
+                        "confirm" => app.global::<SidebarState>().invoke_confirm(),
+                        "back" => {
+                            app.invoke_step_back();
+                        }
                         "toggle" => {
                             if let Some((id, v)) = rest.split_once('=') {
                                 st.invoke_row_toggle(id.into(), v == "on");
@@ -694,7 +762,11 @@ pub(crate) fn install(app: &AppWindow) {
                         .front()
                         .map(|s| s.starts_with("@decide:"))
                         .unwrap_or(false);
-                    let ready_for_next = if decide {
+                    let stop = steps.front().is_some_and(|s| s == "@stop");
+                    let ready_for_next = if stop {
+                        app.global::<AppState>().get_busy()
+                            && app.global::<AppState>().get_messages().row_count() > 1
+                    } else if decide {
                         app.global::<AppState>().get_approvals().row_count() > 0
                     } else {
                         !app.global::<AppState>().get_busy()
@@ -706,7 +778,7 @@ pub(crate) fn install(app: &AppWindow) {
                     {
                         // The model is checked again right before each message: opening a thread shows
                         // that thread's model, which may be another provider's.
-                        if !decide && !model_is(&model) {
+                        if !decide && !stop && !model_is(&model) {
                             if let Some(m) = &model {
                                 app.invoke_submit(format!("/model {m}").into());
                             }

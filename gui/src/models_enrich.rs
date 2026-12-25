@@ -576,3 +576,8 @@ mod tests {
         assert_eq!(rank_label(&st, &st.models[2]), "—");
     }
 }
+
+/// The window works with another machine now: what the one before said is dropped.
+pub(crate) fn machine_changed() {
+    ASKED.with(|a| a.borrow_mut().clear());
+}

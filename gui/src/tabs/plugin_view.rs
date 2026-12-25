@@ -171,7 +171,9 @@ fn frames_view(list: &Value) -> Option<Found> {
 
 /// Whether the view can be seen: its tab of the right-hand area is shown beside the chat.
 fn shown(app: &AppWindow) -> bool {
-    app.get_panel_open()
+    // The view draws into memory shared with this machine's server only.
+    !crate::hosts::remote()
+        && app.get_panel_open()
         && app.global::<SidePanelState>().get_tab() == SIDE_TAB
         && app.global::<Tabs>().get_current() == 0
 }
@@ -266,6 +268,9 @@ fn reset_input(app: &AppWindow) {
 
 /// Open a new instance of the view in a new tab and show it.
 fn open_tab(app: &AppWindow) {
+    if crate::hosts::remote() {
+        return;
+    }
     reset_input(app);
     let (w, h, k) = physical(app);
     let (tx, rx) = mpsc::channel();
@@ -593,7 +598,13 @@ impl Shm {
         })
     }
 
-    #[cfg(unix)]
+    // Android has no named shared memory, and no plugin runs on the phone.
+    #[cfg(target_os = "android")]
+    fn open(name: &str, _len: usize) -> Result<Shm, String> {
+        Err(crate::i18n::trf("プラグインの共有メモリ {} を開けません", &[&name]))
+    }
+
+    #[cfg(all(unix, not(target_os = "android")))]
     fn open(name: &str, len: usize) -> Result<Shm, String> {
         let cname = std::ffi::CString::new(name).map_err(|e| e.to_string())?;
         let fd = unsafe { libc::shm_open(cname.as_ptr(), libc::O_RDONLY, 0) };

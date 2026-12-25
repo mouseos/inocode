@@ -4,6 +4,70 @@ use crate::state::*;
 use crate::view::*;
 use crate::*;
 
+/// The window works with another machine now: nothing of the one before stays on the screen or is
+/// used, except the text in the composer. The settings of the next chat start again from what that
+/// machine was last used with.
+pub(crate) fn machine_changed(app: &AppWindow) {
+    crate::stream::reset();
+    crate::chat_md::reset();
+    let s = app.global::<AppState>();
+    s.set_messages(ModelRc::from(Rc::new(VecModel::<Message>::default())));
+    s.set_busy(false);
+    s.set_session_title(crate::i18n::tr("新しいセッション").into());
+    s.set_cwd_text("".into());
+    s.set_context_percent(0);
+    s.set_usage_text("".into());
+    s.set_rate_text("".into());
+    s.set_account_label("".into());
+    s.set_full_confirm_open(false);
+    app.global::<SidebarState>().set_account_initial("".into());
+    STATE.with(|state| {
+        let mut st = state.borrow_mut();
+        let old = std::mem::take(&mut *st);
+        *st = State {
+            prefs: old.prefs,
+            outcome: old.outcome,
+            discovery_running: old.discovery_running,
+            discovery_started: old.discovery_started,
+            favorites: old.favorites,
+            use_filter: old.use_filter,
+            settings: Settings {
+                cwd: crate::gui_prefs::load_last_cwd(),
+                ..Settings::default()
+            },
+            ..State::default()
+        };
+        sync_project_cwds(&mut st);
+        refresh_pickers(app, &st);
+        rebuild_projects(app, &st);
+        crate::coding::render_approvals(app, &st);
+    });
+    crate::model_init::machine_changed();
+    crate::models_enrich::machine_changed();
+    crate::refused_model::machine_changed(app);
+    crate::metrics::reset(app);
+    crate::nav::machine_changed(app);
+    crate::sidebar::machine_changed(app);
+    crate::prompts::machine_changed(app);
+    crate::attach::machine_changed(app);
+    crate::panel_data::machine_changed(app);
+    crate::coding::machine_changed(app);
+    crate::signin_watch::machine_changed(app);
+    crate::plugin_waiting::machine_changed(app);
+    crate::connector_icons::machine_changed();
+    crate::cards::machine_changed();
+    crate::debate_live::machine_changed();
+    crate::reply::machine_changed(app);
+    crate::chat_actions::machine_changed();
+    crate::import_page::machine_changed(app);
+    crate::accounts_page::machine_changed(app);
+    crate::combos_page::machine_changed();
+    crate::settings_page::machine_changed(app);
+    crate::tabs::machine_changed(app);
+    app.global::<PaletteState>().set_query("".into());
+    crate::palette::show_recents(app);
+}
+
 pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
     match event {
         Event::Status(text, level) => {
@@ -24,6 +88,11 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             st.pending.clear();
             crate::coding::render_approvals(app, &st);
         }
+        Event::HostChanged => {}
+        Event::HostRefused(message) => crate::hosts::refused(app, &message),
+        Event::OwnServer(own) => crate::settings_page::own_server(app, own),
+        Event::NeedFolder => crate::hosts::pick_folder(app),
+        Event::Unsent { text, items, why } => crate::prompts::on_unsent(app, &text, items, &why),
         Event::Models(list) => {
             let mut st = state.borrow_mut();
             st.settings.programs = list.clone();
@@ -103,14 +172,19 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
                 st.applied_perm = Some(Perm::from_server(&approval, &sandbox, &reviewer));
             }
             crate::coding::on_applied(app, &mut st, &sandbox, &cwd);
-            st.branch = git_branch(&cwd);
-            crate::git_panel::set_branch(app, &st.branch);
+            // The branch of a folder of another machine stays until that machine answers.
+            if !crate::hosts::remote() || st.active_cwd != cwd {
+                st.branch = git_branch(&cwd);
+                crate::git_panel::set_branch(app, &st.branch);
+            }
             st.active_cwd = cwd.clone();
             crate::panel_data::on_thread_active(app, &st.active, &cwd);
             app.global::<AppState>().set_cwd_text(cwd.into());
             refresh_pickers(app, &st);
             // The folder of the open session is marked in the sidebar.
             rebuild_projects(app, &st);
+            drop(st);
+            crate::git_panel::far_branch(app);
         }
         Event::Account { logged_in, label } => {
             app.global::<AppState>().set_logged_in(logged_in);
@@ -171,6 +245,16 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             // The checklist panel shows the working checklist of this thread.
             crate::tabs::kb::render_plan(app);
             crate::import_page::on_thread_active(app, &active_id, &active_title);
+        }
+        Event::ThreadTitle(title) => {
+            let mut st = state.borrow_mut();
+            st.sync_model = !title.is_empty();
+            st.model_locked = !title.is_empty();
+            app.global::<AppState>().set_session_title(match title.is_empty() {
+                true => crate::i18n::tr("新しいセッション").into(),
+                false => title.into(),
+            });
+            rebuild_projects(app, &st);
         }
         Event::History(list) => {
             crate::stream::reset();
@@ -378,6 +462,7 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             crate::prompts::on_rpc(app, &tag, &result);
             crate::attach::on_rpc(app, &tag, &result);
             crate::projects::on_rpc(app, &tag, &result);
+            crate::hosts::on_rpc(app, &tag, &result);
             crate::panel_data::on_rpc(app, &tag, &result);
             crate::settings_page::on_rpc(app, &tag, &result);
             crate::about_page::on_rpc(app, &tag, &result);

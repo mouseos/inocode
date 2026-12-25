@@ -135,8 +135,8 @@ export component MenuOverlay inherits Rectangle {
             dcol := VerticalLayout {
                 padding: 20px;
                 spacing: 12px;
-                Text { text: SidebarState.confirm-title; color: Theme.fg; font-size: 16px; font-weight: 600; wrap: word-wrap; }
-                Text { text: SidebarState.confirm-body; color: Theme.fg-secondary; font-size: 13px; wrap: word-wrap; }
+                Text { text: SidebarState.confirm-title; color: Theme.fg; font-size: 16px; font-weight: 600; min-width: 0px; wrap: word-wrap; }
+                Text { text: SidebarState.confirm-body; color: Theme.fg-secondary; font-size: 13px; min-width: 0px; wrap: word-wrap; }
                 HorizontalLayout {
                     alignment: end;
                     spacing: 8px;

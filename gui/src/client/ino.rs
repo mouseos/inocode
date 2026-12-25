@@ -10,14 +10,18 @@ use super::ino_rpc::{
     Translation, NOTICES,
 };
 use super::mock::mock_rpc;
+use super::remote::{self, Failure, Remote};
 use super::*;
+use crate::hosts::Host;
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
 use std::process::{Child, Command as Proc, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const HEADER: usize = 16;
@@ -25,10 +29,7 @@ const MAX_FRAME: usize = 16 * 1024 * 1024;
 const SERVER_START: Duration = Duration::from_secs(30);
 
 pub(crate) fn home() -> PathBuf {
-    let base = std::env::var_os("USERPROFILE")
-        .or_else(|| std::env::var_os("HOME"))
-        .unwrap_or_default();
-    PathBuf::from(base).join(".inocode")
+    crate::platform::home().join(".inocode")
 }
 
 /// The port of `settings.json` (`server.port`), 8787 when it names none.
@@ -197,7 +198,13 @@ fn start_server() -> Result<Child, String> {
     }
 }
 
-pub(crate) struct Frames {
+/// A connection to a server: this PC's over TCP, another machine's over WebSocket.
+pub(crate) enum Frames {
+    Tcp(Tcp),
+    Remote(Box<Remote>),
+}
+
+pub(crate) struct Tcp {
     stream: TcpStream,
     buf: Vec<u8>,
 }
@@ -211,28 +218,55 @@ impl Frames {
         stream
             .set_read_timeout(Some(POLL))
             .map_err(|e| e.to_string())?;
-        Ok(Frames {
+        Ok(Frames::Tcp(Tcp {
             stream,
             buf: Vec::new(),
-        })
+        }))
     }
 
     /// The same connection read without the poll interval, for a thread that only waits for
     /// frames; reads of both share the socket, so only one of them may read.
     fn blocking_reader(&mut self) -> Result<Frames, String> {
-        let stream = self.stream.try_clone().map_err(|e| e.to_string())?;
-        stream.set_read_timeout(None).map_err(|e| e.to_string())?;
-        Ok(Frames {
-            stream,
-            buf: std::mem::take(&mut self.buf),
-        })
+        match self {
+            Frames::Tcp(tcp) => {
+                let stream = tcp.stream.try_clone().map_err(|e| e.to_string())?;
+                stream.set_read_timeout(None).map_err(|e| e.to_string())?;
+                Ok(Frames::Tcp(Tcp {
+                    stream,
+                    buf: std::mem::take(&mut tcp.buf),
+                }))
+            }
+            Frames::Remote(remote) => Ok(Frames::Remote(Box::new(remote.reader()))),
+        }
     }
 
     fn close(&self) {
-        let _ = self.stream.shutdown(std::net::Shutdown::Both);
+        match self {
+            Frames::Tcp(tcp) => {
+                let _ = tcp.stream.shutdown(std::net::Shutdown::Both);
+            }
+            Frames::Remote(remote) => remote.close(),
+        }
     }
 
     pub(crate) fn send(&mut self, id: u64, value: &Value) -> Result<(), String> {
+        match self {
+            Frames::Tcp(tcp) => tcp.send(id, value),
+            Frames::Remote(remote) => remote.send(id, value),
+        }
+    }
+
+    /// The JSON frames that arrived within the poll interval.
+    pub(crate) fn poll(&mut self) -> Result<Vec<Value>, String> {
+        match self {
+            Frames::Tcp(tcp) => tcp.poll(),
+            Frames::Remote(remote) => remote.poll(),
+        }
+    }
+}
+
+impl Tcp {
+    fn send(&mut self, id: u64, value: &Value) -> Result<(), String> {
         let mut frame = vec![0, 0, 0, 0, 1, 0, 0, 0];
         frame.extend_from_slice(&id.to_be_bytes());
         serde_json::to_writer(&mut frame, value).map_err(|e| e.to_string())?;
@@ -242,8 +276,7 @@ impl Frames {
         self.stream.write_all(&frame).map_err(|e| e.to_string())
     }
 
-    /// The JSON frames that arrived within the poll interval.
-    pub(crate) fn poll(&mut self) -> Result<Vec<Value>, String> {
+    fn poll(&mut self) -> Result<Vec<Value>, String> {
         let mut chunk = [0u8; 65536];
         match self.stream.read(&mut chunk) {
             Ok(0) => return Err(crate::i18n::tr("サーバーとの接続が切れました")),
@@ -547,6 +580,13 @@ enum Pending {
     Answer(String),
     /// command/run of a slash command the screens do not run themselves: its name.
     Command(String),
+    /// fs/getMetadata of a folder of another machine a new thread could work in, and the ones to
+    /// try after it.
+    Folder(String, Vec<String>),
+    /// thread/list to find the folder worked in last.
+    LatestFolder,
+    /// thread/read of the thread a message was sent to when the connection ended.
+    Sent,
     Defaults,
     DefaultModels,
     /// A panel's data, passed on as a notification named after the method.
@@ -576,11 +616,56 @@ struct Asked {
     questions: Vec<String>,
 }
 
+/// A message of the person until the server is known to have it.
+struct Sent {
+    /// None while its thread is being started.
+    thread: Option<i64>,
+    text: String,
+    items: Vec<Value>,
+    /// The request that carried it; none while something before it is still asked.
+    request: Option<u64>,
+    /// The text as it was sent.
+    wire: String,
+    /// The last message of the thread known before it.
+    after: Option<i64>,
+}
+
+impl Sent {
+    /// Whether the thread, as `thread/read` gives it, has the message.
+    fn is_in(&self, read: &Value) -> bool {
+        read.get("messages")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|m| m.get("seq").and_then(Value::as_i64) > self.after)
+            .filter_map(|m| m.pointer("/message/body"))
+            .filter(|b| b.get("from").and_then(Value::as_str) == Some("person"))
+            .any(|b| text_of_parts(b.get("parts")).contains(self.wire.trim()))
+    }
+
+    /// Whether the thread's latest messages, as `thread/read` gives them, reach back to the one
+    /// before this.
+    fn covered_by(&self, read: &Value) -> bool {
+        let first = read.pointer("/messages/0/seq").and_then(Value::as_i64);
+        self.after.is_some_and(|after| first.is_none_or(|first| first <= after + 1))
+    }
+
+    fn give_back(self, why: String) -> Event {
+        Event::Unsent {
+            text: self.text,
+            items: self.items,
+            why,
+        }
+    }
+}
+
 /// Provider, model, effort and plan mode.
 type Told = (Option<String>, Option<String>, Option<String>, bool, bool, bool);
 
 struct Session<'a, F: Fn(Event)> {
     frames: Frames,
+    /// The server is another machine's: its folders and files are not this one's.
+    remote: bool,
     on_event: &'a F,
     next_id: u64,
     pending: HashMap<u64, Pending>,
@@ -601,6 +686,11 @@ struct Session<'a, F: Fn(Event)> {
     live: bool,
     /// The request id of this client's own turn/start, until its turn is seen starting.
     own: Option<u64>,
+    sent: &'a mut Option<Sent>,
+    /// `sent` waits until the thread for it is found: on another machine that takes a while.
+    held: bool,
+    /// The last message of the active thread, once its messages were read.
+    last_seq: Option<i64>,
     assistant_open: bool,
     /// The output tokens and speed of the turn's latest request, for the answer it wrote.
     pending_answer: Option<String>,
@@ -618,6 +708,14 @@ struct Session<'a, F: Fn(Event)> {
 enum End {
     Quit,
     Lost(String),
+    /// The other machine refuses the password: only the person can go on.
+    Refused(String),
+    /// Work with another machine, or with this one.
+    Switch(Option<Host>),
+    /// Stop the server this client started, and start it again.
+    Restart,
+    /// Connect again at once.
+    Again,
 }
 
 /// What the connection's thread waits for: a command of the screens, or frames read from the
@@ -625,6 +723,8 @@ enum End {
 enum Input {
     Command(Command),
     Frames(u64, Result<Vec<Value>, String>),
+    /// The connection with this number was opened, or could not be.
+    Opened(u64, Result<Frames, Failure>),
     /// The screens are gone.
     Closed,
 }
@@ -660,13 +760,40 @@ fn attachments(text: String, items: &[Value]) -> (String, Value, Value) {
     (text, Value::Array(files), Value::Array(mentions))
 }
 
+/// The most a message may attach (the server's own limits, attach.rs of core).
+const ATTACHED_FILES: usize = 10;
+const ATTACHED_BYTES: u64 = 10 * 1024 * 1024;
+
+/// The files of this machine among `items` with their contents, for a server that cannot read
+/// them; the other items name something of the server's machine and stay.
+fn with_contents(items: &[Value]) -> Result<(Vec<Value>, Vec<Value>), String> {
+    let local = |i: &&Value| i.get("local").and_then(Value::as_bool) == Some(true);
+    let (files, others): (Vec<&Value>, Vec<&Value>) = items.iter().partition(local);
+    if files.len() > ATTACHED_FILES {
+        return Err(crate::i18n::trf("添付できるファイルは {} 個までです", &[&ATTACHED_FILES]));
+    }
+    let mut sent = Vec::new();
+    for file in files {
+        let path = std::path::Path::new(file.get("path").and_then(Value::as_str).unwrap_or(""));
+        let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy();
+        let cannot = |e: std::io::Error| crate::i18n::trf("{} を読み取れません: {}", &[&name, &e]);
+        if std::fs::metadata(path).map_err(cannot)?.len() > ATTACHED_BYTES {
+            return Err(crate::i18n::trf("{} は 10 MB を超えているため添付できません", &[&name]));
+        }
+        let data = std::fs::read(path).map_err(cannot)?;
+        sent.push(json!({ "name": name, "data": crate::side_panel::b64::encode(&data) }));
+    }
+    Ok((sent, others.into_iter().cloned().collect()))
+}
+
 impl<'a, F: Fn(Event)> Session<'a, F> {
     fn request(&mut self, method: &str, params: Value, kind: Pending) -> Result<u64, String> {
         self.next_id += 1;
         let id = self.next_id;
+        // Known before it leaves: when the connection ends here, `abandon` answers it.
+        self.pending.insert(id, kind);
         self.frames
             .send(id, &json!({ "id": id, "method": method, "params": params }))?;
-        self.pending.insert(id, kind);
         Ok(id)
     }
 
@@ -675,6 +802,9 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
     }
 
     fn start(&mut self) -> Result<(), String> {
+        if self.remote {
+            return self.ready();
+        }
         let path = home().join("server-token");
         let token = std::fs::read_to_string(&path)
             .map_err(|e| crate::i18n::trf("{} を読み取れません: {}", &[&path.display(), &e]))?;
@@ -694,23 +824,55 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                             &[&e.get("message").and_then(Value::as_str).unwrap_or("")],
                         ));
                     }
-                    self.emit(Event::Status(crate::i18n::tr("接続済み"), Level::Ok));
-                    self.emit(Event::Threads(Vec::new()));
-                    self.status_sub = Some(self.request(
-                        "thread/status/subscribe",
-                        json!({}),
-                        Pending::Ignore,
-                    )?);
-                    self.request("settings/get", json!({}), Pending::Defaults)?;
-                    match *self.active {
-                        Some(t) => self.open(t)?,
-                        None => self.fresh()?,
-                    }
-                    return Ok(());
+                    return self.ready();
                 }
             }
             if Instant::now() > deadline {
                 return Err(crate::i18n::tr("サーバーから認証の応答がありません"));
+            }
+        }
+    }
+
+    /// The server let this client in: asks for what the screens show.
+    fn ready(&mut self) -> Result<(), String> {
+        self.emit(Event::Status(crate::i18n::tr("接続済み"), Level::Ok));
+        self.emit(Event::Threads(Vec::new()));
+        self.status_sub =
+            Some(self.request("thread/status/subscribe", json!({}), Pending::Ignore)?);
+        self.request("settings/get", json!({}), Pending::Defaults)?;
+        match *self.active {
+            Some(t) => self.open(t)?,
+            None => self.fresh()?,
+        }
+        // A message the connection before ended on is looked for in its thread, after the thread
+        // was read for the screen; it is not sent again.
+        match self.sent.as_ref().map(|s| (s.thread, s.request)) {
+            Some((Some(thread), Some(_))) => {
+                self.request("thread/read", json!({ "thread_id": thread }), Pending::Sent)?;
+            }
+            Some(_) => self.give_back(crate::i18n::tr(NOT_SENT)),
+            None => {}
+        }
+        Ok(())
+    }
+
+    /// The message that did not arrive goes back to the composer.
+    fn give_back(&mut self, why: String) {
+        if let Some(sent) = self.sent.take() {
+            self.emit(sent.give_back(why));
+        }
+    }
+
+    /// Answers what the screens still wait for: the connection ended.
+    fn abandon(&mut self) {
+        let unknown = || Err(crate::i18n::tr("接続が切れたため、結果を確認できません"));
+        let gathers = std::mem::take(&mut self.gathers);
+        for tag in gathers.into_values().map(|g| g.tag) {
+            self.emit(Event::Rpc { tag, result: unknown() });
+        }
+        for kind in std::mem::take(&mut self.pending).into_values() {
+            if let Pending::Rpc(tag, _) | Pending::StopJobs(tag, _) = kind {
+                self.emit(Event::Rpc { tag, result: unknown() });
             }
         }
     }
@@ -743,6 +905,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
 
     fn open_as(&mut self, thread: i64, empty: bool) -> Result<(), String> {
         self.subscribe(thread)?;
+        self.last_seq = None;
         self.request(
             "thread/read",
             json!({ "thread_id": thread }),
@@ -799,8 +962,33 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
     /// Opens an empty thread of the project, or starts one: the screens always have a thread open,
     /// and a new one each time would fill the list with empty threads.
     fn fresh(&mut self) -> Result<(), String> {
+        if self.remote {
+            let mut folders: Vec<String> = Vec::new();
+            for folder in self.cwd.iter().chain(&self.settings.cwd) {
+                if !folder.is_empty() && !folders.contains(folder) {
+                    folders.push(folder.clone());
+                }
+            }
+            return self.first_folder(folders);
+        }
         let project = self.project();
         self.request("thread/list", json!({}), Pending::FindEmpty(project))?;
+        Ok(())
+    }
+
+    /// A new thread in the first of `folders` that is there on the other machine, else in the one
+    /// worked in last there.
+    fn first_folder(&mut self, mut folders: Vec<String>) -> Result<(), String> {
+        if folders.is_empty() {
+            self.request("thread/list", json!({}), Pending::LatestFolder)?;
+        } else {
+            let folder = folders.remove(0);
+            self.request(
+                "fs/getMetadata",
+                json!({ "path": folder }),
+                Pending::Folder(folder, folders),
+            )?;
+        }
         Ok(())
     }
 
@@ -813,9 +1001,64 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
         }
     }
 
+    /// Whether the thread the screens start with is still being found on the other machine.
+    fn finding_thread(&self) -> bool {
+        self.remote
+            && self.pending.values().any(|p| {
+                matches!(
+                    p,
+                    Pending::Folder(..)
+                        | Pending::LatestFolder
+                        | Pending::FindEmpty(_)
+                        | Pending::ThreadStart(None)
+                        | Pending::ThreadRead(_, true)
+                )
+            })
+    }
+
+    /// Sends the message that waited for its thread.
+    fn release(&mut self) -> Result<(), String> {
+        if std::mem::take(&mut self.held) {
+            if let Some(sent) = self.sent.take() {
+                return self.prompt(sent.text, sent.items);
+            }
+        }
+        Ok(())
+    }
+
+    /// Gives back the message that waited for its thread: there will be none for it.
+    fn unhold(&mut self, why: String) {
+        if std::mem::take(&mut self.held) {
+            self.give_back(why);
+            self.emit(Event::TurnDone { interrupted: false });
+        }
+    }
+
     fn prompt(&mut self, text: String, items: Vec<Value>) -> Result<(), String> {
+        self.unhold(crate::i18n::tr("送信できませんでした"));
+        *self.sent = Some(Sent {
+            thread: *self.active,
+            text: text.clone(),
+            items: items.clone(),
+            request: None,
+            wire: String::new(),
+            after: self.last_seq,
+        });
+        if self.finding_thread() {
+            self.held = true;
+            return Ok(());
+        }
         let Some(thread) = *self.active else {
-            let project = self.project();
+            let project = match (self.remote, &self.cwd) {
+                (false, _) => self.project(),
+                (true, Some(folder)) => folder.clone(),
+                (true, None) => {
+                    self.give_back(crate::i18n::tr("作業フォルダーを選択してください"));
+                    self.emit(Event::TurnDone { interrupted: false });
+                    self.emit(Event::NeedFolder);
+                    return Ok(());
+                }
+            };
             self.request(
                 "thread/start",
                 json!({ "project": project }),
@@ -843,7 +1086,16 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             Pending::Command(name),
         )?;
         self.own = Some(id);
+        self.on_the_way(id, String::new());
         Ok(())
+    }
+
+    /// The message left with the request `id`; `wire` is its text there.
+    fn on_the_way(&mut self, id: u64, wire: String) {
+        if let Some(sent) = self.sent.as_mut() {
+            sent.request = Some(id);
+            sent.wire = wire;
+        }
     }
 
     /// The thread/settings change that gives `thread` the model chosen on the screen, when it was told
@@ -883,7 +1135,21 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
         items: Vec<Value>,
         reply_to: Option<i64>,
     ) -> Result<(), String> {
-        let (text, files, mentions) = attachments(text, &items);
+        let (mut contents, items) = match self.remote {
+            true => match with_contents(&items) {
+                Ok(split) => split,
+                Err(e) => {
+                    self.give_back(e);
+                    self.emit(Event::TurnDone { interrupted: false });
+                    return Ok(());
+                }
+            },
+            false => (Vec::new(), items),
+        };
+        let (text, mut files, mentions) = attachments(text, &items);
+        if let Some(files) = files.as_array_mut() {
+            files.append(&mut contents);
+        }
         let mut p = json!({ "thread_id": thread, "prompt": text });
         if files.as_array().is_some_and(|a| !a.is_empty()) {
             p["attachments"] = files;
@@ -897,8 +1163,15 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
         if let Some(seq) = reply_to {
             p["reply_to"] = json!(seq);
         }
+        if self.remote && p.to_string().len() > MAX_FRAME - 1024 {
+            self.give_back(crate::i18n::tr("添付ファイルの合計が大きすぎます"));
+            self.emit(Event::TurnDone { interrupted: false });
+            return Ok(());
+        }
+        let wire = p["prompt"].as_str().unwrap_or("").to_string();
         let id = self.request("turn/start", p, Pending::Ignore)?;
         self.own = Some(id);
+        self.on_the_way(id, wire);
         Ok(())
     }
 
@@ -938,11 +1211,17 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
         match cmd {
             Command::Quit => return Ok(Some(End::Quit)),
             Command::Reconnect | Command::SwitchTransport => {
-                return Ok(Some(End::Lost(crate::i18n::tr("再接続します"))))
+                return Ok(Some(match self.remote {
+                    true => End::Again,
+                    false => End::Lost(crate::i18n::tr("再接続します")),
+                }))
             }
+            Command::SwitchHost(host) => return Ok(Some(End::Switch(host))),
+            Command::RestartServer => return Ok(Some(End::Restart)),
             Command::Prompt(text) => self.prompt(text, Vec::new())?,
             Command::PromptWith(text, items) => self.prompt(text, items)?,
             Command::NewThread | Command::NewThreadIn(_) => {
+                self.unhold(crate::i18n::tr("送信できませんでした"));
                 if let Command::NewThreadIn(dir) = &cmd {
                     *self.cwd = Some(dir.clone());
                 }
@@ -952,6 +1231,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             }
             Command::OpenThread(id) => match id.parse::<i64>() {
                 Ok(t) => {
+                    self.unhold(crate::i18n::tr("送信できませんでした"));
                     *self.active = Some(t);
                     // The thread works in its project's folder (the side panel, the composer's @).
                     if let Some(folder) = self.ctx.projects.get(&t) {
@@ -1086,6 +1366,10 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
         let Some(id) = v.get("id").and_then(Value::as_u64) else {
             return Ok(());
         };
+        // Whatever the server says to the request that carried it, it has the message.
+        if self.sent.as_ref().is_some_and(|s| s.request == Some(id)) {
+            *self.sent = None;
+        }
         if let Some(event) = v.get("event").and_then(Value::as_str) {
             if let Some((_, thread)) = self.sub.filter(|(s, _)| *s == id) {
                 self.thread_event(thread, event, &v)?;
@@ -1284,6 +1568,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     };
                     *self.active = Some(thread);
                     self.told = None;
+                    self.last_seq = Some(0);
                     self.subscribe(thread)?;
                     self.emit(Event::ThreadActive {
                         id: thread.to_string(),
@@ -1295,16 +1580,73 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                         json!({ "thread_id": thread }),
                         Pending::ThreadSettings(true),
                     )?;
-                    if prompt.is_none() {
+                    if prompt.is_none() && !self.held {
                         self.emit(Event::History(Vec::new()));
                     }
                     self.panels(thread)?;
-                    if let Some((text, items)) = prompt {
-                        self.prompt(text, items)?;
+                    match prompt {
+                        Some((text, items)) => self.prompt(text, items)?,
+                        None => self.release()?,
                     }
                 }
-                Err(e) => self.emit(Event::Error(crate::i18n::trf("スレッドを始められません: {}", &[&e]))),
+                Err(e) => {
+                    let why = crate::i18n::trf("スレッドを始められません: {}", &[&e]);
+                    match self.remote && self.sent.is_some() {
+                        true => {
+                            self.held = false;
+                            self.give_back(why);
+                            self.emit(Event::TurnDone { interrupted: false });
+                        }
+                        false => {
+                            *self.sent = None;
+                            self.emit(Event::Error(why));
+                        }
+                    }
+                }
             },
+            Pending::Folder(folder, rest) => match result {
+                Ok(r) if matches!(r["kind"].as_str(), Some("directory" | "symlink")) => {
+                    self.use_folder(folder)?;
+                }
+                _ => self.first_folder(rest)?,
+            },
+            Pending::LatestFolder => {
+                // The server lists the thread of the latest activity first.
+                let latest = result.ok().and_then(|r| {
+                    r.get("threads")?
+                        .as_array()?
+                        .iter()
+                        .filter_map(|t| t.get("project")?.as_str())
+                        .find(|p| !p.is_empty())
+                        .map(str::to_string)
+                });
+                match latest {
+                    Some(folder) => self.use_folder(folder)?,
+                    None => {
+                        *self.cwd = None;
+                        self.unhold(crate::i18n::tr("作業フォルダーを選択してください"));
+                        self.emit(Event::NeedFolder);
+                    }
+                }
+            }
+            Pending::Sent => {
+                if let Some(sent) = self.sent.take() {
+                    let arrived = !sent.wire.is_empty()
+                        && result.as_ref().is_ok_and(|read| sent.is_in(read));
+                    // A turn that runs may not have written its message yet, and a long one can
+                    // have moved it off the page. Without the number of the last message before
+                    // it, the same words sent earlier could be taken for it.
+                    let sure = !self.live
+                        && !sent.wire.is_empty()
+                        && result.as_ref().is_ok_and(|read| sent.covered_by(read));
+                    if !arrived || sent.after.is_none() {
+                        self.emit(sent.give_back(crate::i18n::tr(match sure {
+                            true => NOT_SENT,
+                            false => MAYBE_SENT,
+                        })));
+                    }
+                }
+            }
             Pending::FindEmpty(project) => {
                 let empty = result.as_ref().ok().and_then(|r| {
                     r.get("threads")
@@ -1335,6 +1677,10 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             }
             Pending::ThreadRead(thread, empty) => match result {
                 Ok(r) => {
+                    if *self.active == Some(thread) {
+                        let last = r["messages"].as_array().and_then(|m| m.last()?["seq"].as_i64());
+                        self.last_seq = Some(last.unwrap_or(0).max(self.last_seq.unwrap_or(0)));
+                    }
                     // The screens take a thread without a title for a new one, which gets the
                     // model chosen last.
                     let title = if empty {
@@ -1351,9 +1697,26 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                         id: thread.to_string(),
                         title,
                     });
-                    self.emit(Event::History(history(&r)));
+                    // The message that waits for this empty thread is on the screen already.
+                    let held = empty && self.held;
+                    if !held {
+                        self.emit(Event::History(history(&r)));
+                    }
+                    // The turn that runs was told before the screen took the thread.
+                    if self.remote && self.live {
+                        self.emit(Event::TurnStarted);
+                    }
+                    if held {
+                        self.release()?;
+                    }
                 }
-                Err(e) => self.emit(Event::Error(crate::i18n::trf("スレッドを開けません: {}", &[&e]))),
+                Err(e) => {
+                    let why = crate::i18n::trf("スレッドを開けません: {}", &[&e]);
+                    match empty && self.held {
+                        true => self.unhold(why),
+                        false => self.emit(Event::Error(why)),
+                    }
+                }
             },
             Pending::ThreadSettings(empty) => {
                 if let Ok(r) = result {
@@ -1407,6 +1770,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             }
             Pending::SettingsThenTurn(text, items) => {
                 if let Err(e) = &result {
+                    *self.sent = None;
                     self.emit(Event::Error(crate::i18n::trf("モデルの設定を変更できません: {}", &[&e])));
                     self.told = None;
                     self.emit(Event::TurnDone { interrupted: false });
@@ -1454,6 +1818,13 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             }
             Pending::Ignore => {}
         }
+        Ok(())
+    }
+
+    /// A new thread of another machine works in `folder`.
+    fn use_folder(&mut self, folder: String) -> Result<(), String> {
+        *self.cwd = Some(folder.clone());
+        self.request("thread/list", json!({}), Pending::FindEmpty(folder))?;
         Ok(())
     }
 
@@ -1588,6 +1959,12 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 self.emit(Event::ToolDelta { id, delta: text });
             }
             "message" => {
+                if let (Some(seq), Some(last)) = (
+                    v.pointer("/message/seq").and_then(Value::as_i64),
+                    self.last_seq,
+                ) {
+                    self.last_seq = Some(last.max(seq));
+                }
                 let body = v.pointer("/message/message/body").unwrap_or(&Value::Null);
                 match body.get("role").and_then(Value::as_str) {
                     Some("assistant") => {
@@ -1869,10 +2246,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     .unwrap_or("")
                     .to_string();
                 self.ctx.titles.insert(thread, title.clone());
-                self.emit(Event::ThreadActive {
-                    id: thread.to_string(),
-                    title,
-                });
+                self.emit(Event::ThreadTitle(title));
             }
             "thread_deleted" => {
                 self.sub = None;
@@ -2064,7 +2438,14 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
 
     /// Serves the connection numbered `connection`: a thread reads its frames into `inputs`,
     /// so this one sleeps until a frame or a command comes, or a sign-in is due to be asked.
-    fn run(&mut self, inputs: &mpsc::Sender<Input>, rx: &Receiver<Input>, connection: u64) -> End {
+    /// `early` are the commands that came before it was open; the ones not carried out stay there.
+    fn run(
+        &mut self,
+        inputs: &mpsc::Sender<Input>,
+        rx: &Receiver<Input>,
+        connection: u64,
+        early: &mut VecDeque<Command>,
+    ) -> End {
         if let Err(e) = self.start() {
             return End::Lost(e);
         }
@@ -2080,7 +2461,17 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 break;
             }
         });
-        let end = self.serve(rx, connection);
+        let mut end = None;
+        while let Some(cmd) = early.pop_front() {
+            end = match self.command(cmd) {
+                Ok(end) => end,
+                Err(e) => Some(End::Lost(e)),
+            };
+            if end.is_some() {
+                break;
+            }
+        }
+        let end = end.unwrap_or_else(|| self.serve(rx, connection));
         self.frames.close();
         end
     }
@@ -2110,6 +2501,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     Err(e) => return End::Lost(e),
                 },
                 Input::Frames(from, _) if from != connection => {}
+                Input::Opened(..) => {}
                 Input::Frames(_, Err(e)) => return End::Lost(e),
                 Input::Frames(_, Ok(values)) => {
                     for v in values {
@@ -2130,7 +2522,187 @@ fn own_ended(child: &mut Option<Child>) -> bool {
         .is_some_and(|c| c.try_wait().ok().flatten().is_some())
 }
 
-pub(super) fn supervise(commands: Receiver<Command>, on_event: impl Fn(Event)) {
+const NOT_SENT: &str =
+    crate::i18n::mark("接続が切れたため、このメッセージは送信されませんでした");
+const MAYBE_SENT: &str =
+    crate::i18n::mark("接続が切れたため、このメッセージが届いたか確認できませんでした");
+
+/// What the connections have in common: the thread that is open and what a new one starts with.
+#[derive(Default)]
+struct Kept {
+    active: Option<i64>,
+    cwd: Option<String>,
+    settings: Settings,
+    sent: Option<Sent>,
+}
+
+/// A command that comes while nothing is connected. Some ends the waiting.
+fn idle(kept: &mut Kept, on_event: &impl Fn(Event), cmd: Command) -> Option<End> {
+    let unsent = |text: String, items: Vec<Value>| {
+        on_event(Event::Unsent {
+            text,
+            items,
+            why: crate::i18n::tr("未接続のため送信できません"),
+        });
+        on_event(Event::TurnDone { interrupted: false });
+    };
+    match cmd {
+        Command::Quit => return Some(End::Quit),
+        Command::Reconnect | Command::SwitchTransport => return Some(End::Again),
+        Command::SwitchHost(host) => return Some(End::Switch(host)),
+        Command::RestartServer => return Some(End::Restart),
+        Command::Prompt(text) => unsent(text, Vec::new()),
+        Command::PromptWith(text, items) => unsent(text, items),
+        Command::SetSettings(s) => kept.settings = *s,
+        Command::OpenThread(id) => kept.active = id.parse().ok().or(kept.active),
+        Command::NewThread => kept.active = None,
+        Command::NewThreadIn(folder) => {
+            kept.active = None;
+            kept.cwd = Some(folder);
+        }
+        Command::Steer { key, .. } => on_event(Event::Rpc {
+            tag: format!("prompt.steer:{key}"),
+            result: Err(crate::i18n::tr("未接続です")),
+        }),
+        Command::Rpc {
+            tag,
+            method,
+            params,
+        } if !mock_rpc(on_event, &tag, &method, &params) => {
+            on_event(Event::Rpc {
+                tag,
+                result: Err(crate::i18n::tr("未接続です")),
+            });
+        }
+        _ => {}
+    }
+    None
+}
+
+/// Whether a command ends the connection, or the waiting for one: what comes after it is of the
+/// next one.
+fn ends(cmd: &Command) -> bool {
+    matches!(
+        cmd,
+        Command::Quit
+            | Command::Reconnect
+            | Command::SwitchTransport
+            | Command::SwitchHost(_)
+            | Command::RestartServer
+    )
+}
+
+/// Takes the commands that came while a server was started, up to one that ends the connection:
+/// the first thread starts with the settings and in the folder that are already told.
+fn take_early(rx: &Receiver<Input>, kept: &mut Kept, early: &mut VecDeque<Command>) {
+    if early.back().is_some_and(ends) {
+        return;
+    }
+    while let Ok(input) = rx.try_recv() {
+        let cmd = match input {
+            Input::Command(Command::SetSettings(s)) => {
+                kept.settings = *s;
+                continue;
+            }
+            Input::Command(cmd) => cmd,
+            Input::Closed => Command::Quit,
+            Input::Frames(..) | Input::Opened(..) => continue,
+        };
+        let last = ends(&cmd);
+        early.push_back(cmd);
+        if last {
+            break;
+        }
+    }
+}
+
+/// Tells the thread that opens a connection that nobody waits for it any more.
+struct Given(Arc<AtomicBool>);
+
+impl Drop for Given {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+}
+
+/// Opens the connection to another machine on a thread of its own, so that the person can turn to
+/// something else meanwhile. The commands that only a connection can carry out wait in `early`.
+fn open_remote(
+    host: &Host,
+    connection: u64,
+    inputs: &mpsc::Sender<Input>,
+    rx: &Receiver<Input>,
+    kept: &mut Kept,
+    early: &mut VecDeque<Command>,
+) -> Result<Frames, End> {
+    let (to, host) = (inputs.clone(), host.clone());
+    let deadline = Instant::now() + remote::OPEN;
+    let given_up = Given(Arc::default());
+    let stop = given_up.0.clone();
+    std::thread::spawn(move || {
+        let opened = remote::open(&host, deadline, &stop).map(|r| Frames::Remote(Box::new(r)));
+        let _ = to.send(Input::Opened(connection, opened));
+    });
+    loop {
+        match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            Ok(Input::Opened(n, opened)) if n == connection => {
+                return opened.map_err(|e| match e {
+                    Failure::Refused(e) => End::Refused(e),
+                    Failure::Other(e) => End::Lost(e),
+                })
+            }
+            Ok(Input::Command(cmd)) => match cmd {
+                Command::Quit => return Err(End::Quit),
+                Command::Reconnect | Command::SwitchTransport => return Err(End::Again),
+                Command::SwitchHost(host) => return Err(End::Switch(host)),
+                Command::RestartServer => {}
+                Command::SetSettings(s) => kept.settings = *s,
+                cmd => early.push_back(cmd),
+            },
+            Ok(Input::Frames(..) | Input::Opened(..)) => {}
+            Ok(Input::Closed) | Err(mpsc::RecvTimeoutError::Disconnected) => {
+                return Err(End::Quit)
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                return Err(End::Lost(crate::i18n::tr("サーバーからの応答がありません")))
+            }
+        }
+    }
+}
+
+/// The connection to this PC's server, which is started when none answers.
+fn open_local(child: &mut Option<Child>) -> Result<Frames, String> {
+    let port = port();
+    // Windows takes about 2 s to refuse a connection to a closed port, so a server known
+    // to have ended is started without trying it first.
+    if own_ended(child) {
+        *child = Some(start_server()?);
+        return Frames::connect(port);
+    }
+    Frames::connect(port).or_else(|first| {
+        if child
+            .as_mut()
+            .is_some_and(|c| c.try_wait().ok().flatten().is_none())
+        {
+            return Err(first);
+        }
+        *child = Some(start_server()?);
+        Frames::connect(port)
+    })
+}
+
+fn stop(child: &mut Option<Child>) {
+    if let Some(mut c) = child.take() {
+        let _ = c.kill();
+        let _ = c.wait();
+    }
+}
+
+pub(super) fn supervise(
+    mut host: Option<Host>,
+    commands: Receiver<Command>,
+    on_event: impl Fn(Event),
+) {
     let (inputs, rx) = mpsc::channel();
     let forward = inputs.clone();
     std::thread::spawn(move || {
@@ -2142,51 +2714,45 @@ pub(super) fn supervise(commands: Receiver<Command>, on_event: impl Fn(Event)) {
         let _ = forward.send(Input::Closed);
     });
     let mut connection: u64 = 0;
-    let mut active: Option<i64> = None;
-    let mut cwd: Option<String> = None;
-    let mut settings = Settings::default();
+    let mut kept = Kept::default();
     let mut child: Option<Child> = None;
     let mut attempt: u32 = 0;
+    // What came before a connection was open and is not carried out yet, in its order.
+    let mut early = VecDeque::new();
     loop {
-        on_event(Event::Transport("TCP".into()));
-        on_event(Event::Status(
-            if attempt == 0 {
-                crate::i18n::tr("接続中…")
-            } else {
-                crate::i18n::trf("再接続中 ({})…", &[&attempt])
-            },
-            Level::Info,
-        ));
-        let port = port();
-        // Windows takes about 2 s to refuse a connection to a closed port, so a server known
-        // to have ended is started without trying it first.
-        let frames = if own_ended(&mut child) {
-            start_server().and_then(|started| {
-                child = Some(started);
-                Frames::connect(port)
-            })
-        } else {
-            Frames::connect(port).or_else(|first| {
-                if child
-                    .as_mut()
-                    .is_some_and(|c| c.try_wait().ok().flatten().is_none())
-                {
-                    return Err(first);
-                }
-                child = Some(start_server()?);
-                Frames::connect(port)
-            })
+        // A phone has no server of its own: without a machine there is nothing to connect to.
+        let nowhere = host.is_none() && crate::platform::PHONE;
+        on_event(Event::Transport(if host.is_some() { "WS" } else { "TCP" }.into()));
+        if !nowhere {
+            on_event(Event::Status(
+                if attempt == 0 {
+                    crate::i18n::tr("接続中…")
+                } else {
+                    crate::i18n::trf("再接続中 ({})…", &[&attempt])
+                },
+                Level::Info,
+            ));
+        }
+        connection += 1;
+        let frames = match &host {
+            Some(host) => open_remote(host, connection, &inputs, &rx, &mut kept, &mut early),
+            None if nowhere => Err(End::Refused(crate::i18n::tr("接続先がありません"))),
+            None => open_local(&mut child)
+                .map_err(End::Lost)
+                .inspect(|_| take_early(&rx, &mut kept, &mut early)),
         };
         let end = match frames {
             Ok(frames) => {
+                on_event(Event::OwnServer(host.is_none() && child.is_some() && !own_ended(&mut child)));
                 let mut session = Session {
                     frames,
+                    remote: host.is_some(),
                     on_event: &on_event,
                     next_id: 0,
                     pending: HashMap::new(),
-                    active: &mut active,
-                    cwd: &mut cwd,
-                    settings: &mut settings,
+                    active: &mut kept.active,
+                    cwd: &mut kept.cwd,
+                    settings: &mut kept.settings,
                     ctx: Ctx::default(),
                     told: None,
                     moved: None,
@@ -2194,6 +2760,9 @@ pub(super) fn supervise(commands: Receiver<Command>, on_event: impl Fn(Event)) {
                     status_sub: None,
                     live: false,
                     own: None,
+                    sent: &mut kept.sent,
+                    held: false,
+                    last_seq: None,
                     assistant_open: false,
                     pending_answer: None,
                     thinking: None,
@@ -2204,18 +2773,26 @@ pub(super) fn supervise(commands: Receiver<Command>, on_event: impl Fn(Event)) {
                     asked: HashMap::new(),
                     logins: Vec::new(),
                 };
-                connection += 1;
-                let end = session.run(&inputs, &rx, connection);
-                if session.live {
+                let end = session.run(&inputs, &rx, connection, &mut early);
+                session.abandon();
+                if session.live || session.sent.is_some() {
                     on_event(Event::TurnDone { interrupted: true });
                 }
                 attempt = 0;
                 end
             }
-            Err(e) => End::Lost(e),
+            Err(end) => end,
         };
-        match end {
-            End::Quit => break,
+        // While nothing is connected, the screens that asked something wait for an answer and the
+        // messages go back to the composer: first what came early, then what comes.
+        let mut next = |wait: Option<Duration>| match early.pop_front() {
+            Some(cmd) => Ok(Input::Command(cmd)),
+            None => match wait {
+                Some(wait) => rx.recv_timeout(wait),
+                None => rx.recv().map_err(|_| mpsc::RecvTimeoutError::Disconnected),
+            },
+        };
+        let end = match end {
             End::Lost(reason) => {
                 attempt += 1;
                 let delay = Duration::from_secs((1u64 << attempt.min(4)).min(10));
@@ -2229,51 +2806,86 @@ pub(super) fn supervise(commands: Receiver<Command>, on_event: impl Fn(Event)) {
                     Level::Error,
                 ));
                 let deadline = Instant::now() + delay;
-                let mut quit = false;
-                while Instant::now() < deadline {
-                    // A server this client started that has ended is started again at once the
-                    // first time; one that keeps ending waits as any lost connection does.
-                    if attempt == 1 && own_ended(&mut child) {
-                        break;
-                    }
-                    match rx.recv_timeout(Duration::from_millis(100)) {
-                        Ok(Input::Command(Command::Quit))
-                        | Ok(Input::Closed)
-                        | Err(mpsc::RecvTimeoutError::Disconnected) => {
-                            quit = true;
-                            break;
-                        }
-                        Ok(Input::Command(Command::Reconnect))
-                        | Ok(Input::Command(Command::SwitchTransport)) => break,
-                        Ok(Input::Command(Command::Prompt(_)))
-                        | Ok(Input::Command(Command::PromptWith(..))) => {
-                            on_event(Event::Error(crate::i18n::tr("未接続のため送信できません")))
-                        }
-                        Ok(Input::Command(Command::Rpc {
-                            tag,
-                            method,
-                            params,
-                        })) => {
-                            if !mock_rpc(&on_event, &tag, &method, &params) {
-                                on_event(Event::Rpc {
-                                    tag,
-                                    result: Err(crate::i18n::tr("未接続です")),
-                                });
+                loop {
+                    match next(Some(Duration::from_millis(100))) {
+                        Ok(Input::Command(cmd)) => {
+                            if let Some(end) = idle(&mut kept, &on_event, cmd) {
+                                break end;
                             }
+                        }
+                        Ok(Input::Closed) | Err(mpsc::RecvTimeoutError::Disconnected) => {
+                            break End::Quit
                         }
                         Ok(_) | Err(mpsc::RecvTimeoutError::Timeout) => {}
                     }
-                }
-                if quit {
-                    break;
+                    // A server this client started that has ended is started again at once the
+                    // first time; one that keeps ending waits as any lost connection does.
+                    if Instant::now() >= deadline
+                        || (host.is_none() && attempt == 1 && own_ended(&mut child))
+                    {
+                        break End::Again;
+                    }
                 }
             }
+            End::Refused(reason) => {
+                on_event(Event::Status(
+                    format!("{}: {reason}", crate::i18n::tr("未接続")),
+                    Level::Error,
+                ));
+                if !nowhere {
+                    on_event(Event::HostRefused(reason));
+                }
+                loop {
+                    match next(None) {
+                        Ok(Input::Command(cmd)) => {
+                            if let Some(end) = idle(&mut kept, &on_event, cmd) {
+                                break end;
+                            }
+                        }
+                        Ok(Input::Closed) | Err(_) => break End::Quit,
+                        Ok(_) => {}
+                    }
+                }
+            }
+            end => end,
+        };
+        match end {
+            End::Quit => break,
+            End::Switch(to) => {
+                host = to;
+                attempt = 0;
+                let mut unsent = Vec::new();
+                for cmd in early.drain(..) {
+                    match cmd {
+                        Command::Prompt(text) => unsent.push((text, Vec::new())),
+                        Command::PromptWith(text, items) => unsent.push((text, items)),
+                        cmd => {
+                            idle(&mut kept, &on_event, cmd);
+                        }
+                    }
+                }
+                let sent = std::mem::take(&mut kept).sent;
+                on_event(Event::HostChanged);
+                if let Some(sent) = sent {
+                    let why = match sent.request {
+                        Some(_) => MAYBE_SENT,
+                        None => NOT_SENT,
+                    };
+                    on_event(sent.give_back(crate::i18n::tr(why)));
+                }
+                for (text, items) in unsent {
+                    let why = crate::i18n::tr("未接続のため送信できません");
+                    on_event(Event::Unsent { text, items, why });
+                }
+            }
+            End::Restart => {
+                stop(&mut child);
+                attempt = 0;
+            }
+            End::Again | End::Lost(_) | End::Refused(_) => {}
         }
     }
-    if let Some(mut c) = child {
-        let _ = c.kill();
-        let _ = c.wait();
-    }
+    stop(&mut child);
 }
 
 /// What an error of the server says, in the screen's language when the person has to choose
@@ -2451,8 +3063,10 @@ mod tests {
             }
         };
         let (mut active, mut cwd, mut settings) = (None, None, Settings::default());
+        let mut sent = None;
         let mut session = Session {
             frames: Frames::connect(listener.local_addr().unwrap().port()).unwrap(),
+            remote: false,
             on_event: &on_event,
             next_id: 0,
             pending: HashMap::new(),
@@ -2466,6 +3080,9 @@ mod tests {
             status_sub: None,
             live: false,
             own: None,
+            sent: &mut sent,
+            held: false,
+            last_seq: None,
             assistant_open: false,
             pending_answer: None,
             thinking: None,
@@ -2493,7 +3110,96 @@ mod tests {
         answer_read(&mut session);
         session.open(3).unwrap();
         answer_read(&mut session);
+        // A new title is not another thread: that would end the running turn on the screen.
+        session.thread_event(3, "thread_renamed", &json!({"title": "x"})).unwrap();
         assert_eq!(*titles.borrow(), ["", "(無題)"]);
+    }
+
+    #[test]
+    fn commands_that_came_early_stay_when_the_connection_does_not_start() {
+        let (to, rx) = mpsc::channel();
+        let settings = |model: &str| {
+            Command::SetSettings(Box::new(Settings {
+                model: Some(model.into()),
+                ..Settings::default()
+            }))
+        };
+        for cmd in [
+            settings("a"),
+            Command::Prompt("hello".into()),
+            Command::SwitchHost(None),
+            settings("b"),
+            Command::Quit,
+        ] {
+            to.send(Input::Command(cmd)).unwrap();
+        }
+        let (mut kept, mut early) = (Kept::default(), VecDeque::new());
+        take_early(&rx, &mut kept, &mut early);
+        take_early(&rx, &mut kept, &mut early);
+        assert_eq!(kept.settings.model.as_deref(), Some("a"));
+        let is_early = |early: &VecDeque<Command>| {
+            matches!(
+                early.iter().collect::<Vec<_>>()[..],
+                [Command::Prompt(_), Command::SwitchHost(None)]
+            )
+        };
+        assert!(is_early(&early));
+        // The next connection's settings and the end of the client wait their turn.
+        assert_eq!(rx.try_iter().count(), 2);
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let frames = Frames::connect(listener.local_addr().unwrap().port()).unwrap();
+        frames.close();
+        let on_event = |_: Event| {};
+        let mut session = Session {
+            frames,
+            remote: true,
+            on_event: &on_event,
+            next_id: 0,
+            pending: HashMap::new(),
+            active: &mut kept.active,
+            cwd: &mut kept.cwd,
+            settings: &mut kept.settings,
+            ctx: Ctx::default(),
+            told: None,
+            moved: None,
+            sub: None,
+            status_sub: None,
+            live: false,
+            own: None,
+            sent: &mut kept.sent,
+            held: false,
+            last_seq: None,
+            assistant_open: false,
+            pending_answer: None,
+            thinking: None,
+            think_count: 0,
+            calls: HashMap::new(),
+            gathers: HashMap::new(),
+            forms: HashMap::new(),
+            asked: HashMap::new(),
+            logins: Vec::new(),
+        };
+        assert!(matches!(session.run(&to, &rx, 1, &mut early), End::Lost(_)));
+        assert!(is_early(&early));
+    }
+
+    #[test]
+    fn a_message_is_only_missing_when_the_page_reaches_back_to_it() {
+        let sent = |after| Sent {
+            thread: Some(1),
+            text: "hello".into(),
+            items: Vec::new(),
+            request: Some(1),
+            wire: "hello".into(),
+            after,
+        };
+        let page = |first: i64| json!({ "messages": [{ "seq": first }] });
+        assert!(sent(Some(4)).covered_by(&page(5)));
+        assert!(sent(Some(4)).covered_by(&page(1)));
+        assert!(!sent(Some(4)).covered_by(&page(6)));
+        assert!(sent(Some(0)).covered_by(&json!({ "messages": [] })));
+        assert!(!sent(None).covered_by(&page(1)));
     }
 
     #[test]

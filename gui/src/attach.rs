@@ -135,26 +135,44 @@ pub(crate) fn attach_file(app: &AppWindow, f: &std::path::Path) {
             app,
             name,
             "image",
-            json!({ "type": "localImage", "path": path }),
+            json!({ "type": "localImage", "path": path, "local": true }),
         );
     } else {
         add(
             app,
             name.clone(),
             "file",
-            json!({ "type": "mention", "name": name, "path": path }),
+            json!({ "type": "mention", "name": name, "path": path, "local": true }),
         );
     }
 }
 
+/// The folder becomes a project of the server, and a new session starts in it.
+pub(crate) fn use_folder(app: &AppWindow, dir: &str) {
+    crate::projects::create(dir);
+    app.global::<AppState>().invoke_new_chat_in(dir.into());
+    // A folder that was just added: ask whether to trust it.
+    crate::sidebar::ask_trust(app, dir);
+}
+
+/// What went with a message that did not arrive is attached again.
+pub(crate) fn put_back(app: &AppWindow, items: Vec<Value>) {
+    for input in items {
+        let text = |k: &str| input.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+        let kind = match text("type").as_str() {
+            "localImage" => "image",
+            "skill" => "skill",
+            _ => "file",
+        };
+        let label = Some(text("name"))
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| crate::hosts::base_name(&text("path")));
+        add(app, label, kind, input);
+    }
+}
+
 fn pick_files(app: &AppWindow) {
-    let Some(files) = rfd::FileDialog::new()
-        .set_title(crate::i18n::tr("ファイルまたは写真を追加"))
-        .pick_files()
-    else {
-        return;
-    };
-    for f in files {
+    for f in crate::platform::pick_files(&crate::i18n::tr("ファイルまたは写真を追加")) {
         attach_file(app, &f);
     }
 }
@@ -178,13 +196,10 @@ fn rgba_to_png(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, String> 
 /// The picture on the clipboard becomes an attachment (a PNG file in the temp folder).
 /// False when the clipboard holds no picture: the paste is then left to the text field.
 fn paste_image(app: &AppWindow) -> bool {
-    let Ok(mut clip) = arboard::Clipboard::new() else {
+    let Some((width, height, rgba)) = crate::platform::clipboard_picture() else {
         return false;
     };
-    let Ok(img) = clip.get_image() else {
-        return false;
-    };
-    match rgba_to_png(img.width as u32, img.height as u32, &img.bytes) {
+    match rgba_to_png(width, height, &rgba) {
         Ok(png) => {
             let dir = std::env::temp_dir().join("inocode-desktop-paste");
             let _ = std::fs::create_dir_all(&dir);
@@ -198,7 +213,7 @@ fn paste_image(app: &AppWindow) -> bool {
                     app,
                     crate::i18n::tr("貼り付けた画像"),
                     "image",
-                    json!({ "type": "localImage", "path": path.to_string_lossy() }),
+                    json!({ "type": "localImage", "path": path.to_string_lossy(), "local": true }),
                 ),
                 Err(e) => app
                     .global::<AppState>()
@@ -246,6 +261,7 @@ pub(crate) fn menu_pick(app: &AppWindow, action: &str) -> bool {
 
 /// Files dropped on the window go with the next message (the same as the "+" menu's files).
 /// Slint's winit backend leaves the drop to us: the window's own events carry it.
+#[cfg(not(target_os = "android"))]
 fn install_drop(app: &AppWindow) {
     use slint::winit_030::{winit, EventResult, WinitWindowAccessor};
     let weak = app.as_weak();
@@ -260,17 +276,22 @@ fn install_drop(app: &AppWindow) {
 }
 
 pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
+    #[cfg(not(target_os = "android"))]
     install_drop(app);
     crate::chat_cmds::register(app, handle);
     HANDLE.with(|c| *c.borrow_mut() = Some(handle.clone()));
     let weak = app.as_weak();
     app.global::<AttachState>().on_open_plus(move |x, y| {
         let Some(app) = weak.upgrade() else { return };
-        let mut items = vec![
-            menus::simple_item("plus:file", &crate::i18n::tr("ファイルまたは写真を追加"), "\u{e145}"),
-            menus::simple_item("plus:paste", &crate::i18n::tr("クリップボードの画像を貼り付け"), "\u{e14f}"),
-            menus::simple_item("plus:slash", &crate::i18n::tr("スラッシュコマンド"), "\u{e86f}"),
-        ];
+        let mut items = Vec::new();
+        // The phone's own file picker and pictures on its clipboard are not reachable from here.
+        if !crate::platform::PHONE {
+            items.extend([
+                menus::simple_item("plus:file", &crate::i18n::tr("ファイルまたは写真を追加"), "\u{e145}"),
+                menus::simple_item("plus:paste", &crate::i18n::tr("クリップボードの画像を貼り付け"), "\u{e14f}"),
+            ]);
+        }
+        items.push(menus::simple_item("plus:slash", &crate::i18n::tr("スラッシュコマンド"), "\u{e86f}"));
         let skills = DATA.with(|d| d.borrow().skills.clone());
         if !skills.is_empty() {
             items.push(menus::separator());
@@ -294,16 +315,12 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     let weak = app.as_weak();
     app.global::<AttachState>().on_choose_folder(move || {
         let Some(app) = weak.upgrade() else { return };
-        if let Some(dir) = rfd::FileDialog::new()
-            .set_title(crate::i18n::tr("作業フォルダーを選択"))
-            .pick_folder()
+        if crate::hosts::remote() {
+            crate::hosts::pick_folder(&app);
+        } else if let Some(dir) =
+            crate::platform::pick_folder(&crate::i18n::tr("作業フォルダーを選択"))
         {
-            // The folder becomes a project of the server, and a new session starts in it.
-            crate::projects::create(&dir.to_string_lossy());
-            app.global::<AppState>()
-                .invoke_new_chat_in(dir.to_string_lossy().to_string().into());
-            // A folder that was just added: ask whether to trust it.
-            crate::sidebar::ask_trust(&app, &dir.to_string_lossy());
+            use_folder(&app, &dir.to_string_lossy());
         }
     });
     let weak = app.as_weak();
@@ -400,6 +417,8 @@ fn on_text(app: &AppWindow, text: &str) {
             .iter()
             .chain(crate::chat_cmds::MORE.iter())
             .filter(|(c, _)| c.starts_with(text))
+            // A phone has no dialog to choose where the file goes.
+            .filter(|(c, _)| !crate::platform::PHONE || *c != "/export")
             .map(|(c, d)| SuggestRow {
                 id: format!("slash:{c}").into(),
                 label: (*c).into(),
@@ -488,10 +507,14 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         if rel.is_empty() || rel.starts_with(".git") {
             continue;
         }
-        let abs = std::path::Path::new(&active_cwd())
-            .join(rel)
-            .to_string_lossy()
-            .to_string();
+        let abs = if crate::hosts::remote() {
+            crate::hosts::join(&active_cwd(), rel)
+        } else {
+            std::path::Path::new(&active_cwd())
+                .join(rel)
+                .to_string_lossy()
+                .to_string()
+        };
         let name = rel.rsplit('/').next().unwrap_or(rel).to_string();
         hits.push((name, abs, rel.to_string()));
         if hits.len() == 8 {
@@ -673,12 +696,16 @@ fn run_slash(app: &AppWindow, h: &client::Handle, cmd: &str, arg: &str) -> bool 
             if rows.is_empty() {
                 return false;
             }
-            if let Some(path) = rfd::FileDialog::new()
-                .set_title(crate::i18n::tr("会話をエクスポート"))
-                .set_file_name("conversation.md")
-                .add_filter("Markdown", &["md"])
-                .save_file()
-            {
+            if crate::platform::PHONE {
+                app.global::<AppState>()
+                    .set_status(crate::i18n::tr("使用できませんでした").into());
+                return true;
+            }
+            if let Some(path) = crate::platform::pick_save(
+                Some(&crate::i18n::tr("会話をエクスポート")),
+                "conversation.md",
+                Some(("Markdown", "md")),
+            ) {
                 if let Err(e) = std::fs::write(&path, export_markdown(&rows)) {
                     app.global::<AppState>()
                         .set_status(crate::i18n::trf("エクスポートできません: {}", &[&e]).into());
@@ -738,6 +765,20 @@ pub(crate) fn try_slash(app: &AppWindow, h: &client::Handle, text: &str) -> bool
         return false;
     }
     run_slash(app, h, cmd, arg.trim())
+}
+
+/// The window works with another machine now: what the one before said is dropped.
+pub(crate) fn machine_changed(app: &AppWindow) {
+    // Files of this machine go with a message to any machine; the others name something of the
+    // machine before.
+    DATA.with(|d| {
+        let mut d = d.borrow_mut();
+        d.items.retain(|a| a.input.get("local").is_some());
+        d.skills.clear();
+        d.hits.clear();
+    });
+    refresh_chips(app);
+    clear_suggestions(app);
 }
 
 #[cfg(test)]

@@ -28,6 +28,22 @@ export component HoldArea inherits TouchArea {
     }
 }
 
+// A row that wraps. Used where the row is shown conditionally: there the layout around it asks a bare
+// FlexboxLayout for its height without telling its width, and gets the height of a guess.
+export component WrapRow inherits Rectangle {
+    in property <length> spacing: 6px;
+    in property <length> inset: 0px;
+    in property <LayoutAlignment> alignment: LayoutAlignment.start;
+    height: row.preferred-height;
+    row := FlexboxLayout {
+        padding-left: root.inset;
+        padding-right: root.inset;
+        spacing: root.spacing;
+        alignment: root.alignment;
+        @children
+    }
+}
+
 export component IconButton inherits Rectangle {
     in property <string> glyph;
     in property <length> icon-size: Theme.icon-size;
@@ -107,7 +123,7 @@ export component Pulse inherits Rectangle {
 export component StatusMark inherits Rectangle {
     in property <int> kind;
     width: root.kind == 0 ? 0px : 16px;
-    height: 16px;
+    height: Theme.touch ? Theme.row-height : 16px;
     // working: it moves; a chat that waits for you (4) does not
     if root.kind == 1: Pulse { }
     if root.kind == 2: Rectangle {

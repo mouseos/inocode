@@ -81,10 +81,7 @@ pub(crate) fn install(app: &AppWindow) {
         let weak = app.as_weak();
         move || {
             let Some(app) = weak.upgrade() else { return };
-            let Some(path) = rfd::FileDialog::new()
-                .set_file_name("inocode-backup.db")
-                .save_file()
-            else {
+            let Some(path) = crate::platform::pick_save(None, "inocode-backup.db", None) else {
                 return;
             };
             app.global::<AboutState>()

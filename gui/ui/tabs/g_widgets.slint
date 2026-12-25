@@ -6,7 +6,7 @@ export component Tag inherits Rectangle {
     in property <string> label;
     in property <bool> selected;
     callback clicked;
-    height: 24px;
+    height: max(24px, Theme.press-size);
     width: t.preferred-width + 18px;
     border-radius: 12px;
     background: root.selected ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
@@ -25,12 +25,16 @@ export component Tag inherits Rectangle {
 export component Button inherits Rectangle {
     in property <string> label;
     in property <bool> primary: false;
+    // The widest it gets; a longer label is cut
+    in property <length> limit: 100000px;
     callback clicked;
-    height: 28px;
-    width: t.preferred-width + 24px;
+    height: max(28px, Theme.press-size);
+    width: min(t.preferred-width + 24px, root.limit);
     border-radius: Theme.radius-row;
     background: root.primary ? (ta.has-hover ? Theme.fg-secondary : Theme.fg) : ta.has-hover ? Theme.pressed : Theme.selected;
     t := Text {
+        width: parent.width;
+        overflow: elide;
         text: root.label;
         color: root.primary ? Theme.surface : Theme.fg;
         font-size: 12px;
@@ -63,7 +67,7 @@ export component StatusLabel inherits Rectangle {
 export component LineEdit inherits Rectangle {
     in-out property <string> text;
     callback edited(string);
-    height: 28px;
+    height: max(28px, Theme.press-size);
     border-radius: 6px;
     background: Theme.hover;
     ti := TextInput {

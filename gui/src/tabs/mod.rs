@@ -99,3 +99,14 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
     }
     crate::side_panel::event(app, host, event);
 }
+
+/// The window works with another machine now: what the one before said is dropped.
+pub(crate) fn machine_changed(app: &AppWindow) {
+    team::machine_changed(app);
+    team_log::machine_changed(app);
+    stats::machine_changed(app);
+    kb::machine_changed(app);
+    goal::machine_changed(app);
+    accounts::machine_changed(app);
+    crate::side_panel::machine_changed(app);
+}

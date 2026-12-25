@@ -1,6 +1,7 @@
-import { Theme } from "../theme.slint";
+import { Theme, PopupLimit } from "../theme.slint";
 import { Icon, Glyph } from "../icons.slint";
 import { IconButton } from "../widgets.slint";
+import { Chip } from "../controls.slint";
 
 export struct TermRun {
     text: string,
@@ -47,40 +48,60 @@ export global TerminalState {
     callback paste();
 }
 
+component TabChip inherits Rectangle {
+    in property <TermTab> tab;
+    in property <int> index;
+    width: tl.preferred-width + 22px + max(22px, Theme.press-size);
+    border-radius: Theme.radius-row;
+    background: root.tab.selected ? Theme.selected : ta.has-hover ? Theme.hover : transparent;
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { TerminalState.select(root.index); }
+    }
+    HorizontalLayout {
+        padding-left: 8px;
+        spacing: 2px;
+        tl := Text {
+            text: root.tab.title;
+            color: root.tab.exited ? Theme.fg-tertiary : root.tab.selected ? Theme.fg : Theme.fg-secondary;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+        IconButton {
+            glyph: Glyph.close;
+            icon-size: 12px;
+            box-size: 22px;
+            y: 0px;
+            clicked => { TerminalState.close(root.index); }
+        }
+    }
+}
+
 export component TerminalView inherits Rectangle {
     background: Theme.surface;
+    // Ctrl of the row of keys: held for the next letter
+    property <bool> ctrl: false;
     VerticalLayout {
         HorizontalLayout {
-            height: 30px;
+            height: max(30px, Theme.press-size);
             padding-left: 8px;
             padding-right: 8px;
-            padding-top: 3px;
-            padding-bottom: 3px;
+            padding-top: Theme.touch ? 0px : 3px;
+            padding-bottom: self.padding-top;
             spacing: 2px;
-            for tab[i] in TerminalState.tabs: Rectangle {
-                width: tl.preferred-width + 44px;
-                border-radius: Theme.radius-row;
-                background: tab.selected ? Theme.selected : ta.has-hover ? Theme.hover : transparent;
-                ta := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { TerminalState.select(i); }
-                }
-                HorizontalLayout {
-                    padding-left: 8px;
+            if !PopupLimit.compact: HorizontalLayout {
+                spacing: 2px;
+                for tab[i] in TerminalState.tabs: TabChip { tab: tab; index: i; }
+            }
+            if PopupLimit.compact: Flickable {
+                preferred-width: chips.preferred-width;
+                max-width: chips.preferred-width;
+                horizontal-stretch: 1;
+                content-width: chips.preferred-width;
+                chips := HorizontalLayout {
+                    height: parent.height;
                     spacing: 2px;
-                    tl := Text {
-                        text: tab.title;
-                        color: tab.exited ? Theme.fg-tertiary : tab.selected ? Theme.fg : Theme.fg-secondary;
-                        font-size: 12px;
-                        vertical-alignment: center;
-                    }
-                    IconButton {
-                        glyph: Glyph.close;
-                        icon-size: 12px;
-                        box-size: 22px;
-                        y: 0px;
-                        clicked => { TerminalState.close(i); }
-                    }
+                    for tab[i] in TerminalState.tabs: TabChip { tab: tab; index: i; }
                 }
             }
             IconButton {
@@ -110,7 +131,7 @@ export component TerminalView inherits Rectangle {
             changed width => { TerminalState.viewport(self.width, self.height, self.cell-w); }
             changed height => { TerminalState.viewport(self.width, self.height, self.cell-w); }
             changed cell-w => { TerminalState.viewport(self.width, self.height, self.cell-w); }
-            init => { TerminalState.viewport(self.width, self.height, self.cell-w); ti.focus(); }
+            init => { TerminalState.viewport(self.width, self.height, self.cell-w); if !Theme.touch { ti.focus(); } }
             input := FocusScope {
                 // Keys that are not text (Enter, arrows, Tab, Ctrl/Alt combinations) go to the terminal here.
                 // Text goes on to the small text field below, so an input method (Japanese) can compose
@@ -132,11 +153,45 @@ export component TerminalView inherits Rectangle {
                     single-line: true;
                     color: transparent;
                     edited => {
-                        TerminalState.type-text(self.text);
+                        if root.ctrl {
+                            root.ctrl = false;
+                            TerminalState.key(self.text, true, false, false);
+                        } else {
+                            TerminalState.type-text(self.text);
+                        }
                         self.text = "";
                     }
                 }
-                TouchArea {
+                // By finger: a tap opens the keyboard of the screen, a drag moves through the history.
+                if Theme.touch: TouchArea {
+                    property <length> from;
+                    property <bool> dragged;
+                    pointer-event(e) => {
+                        if e.kind == PointerEventKind.down {
+                            self.from = self.mouse-y;
+                            self.dragged = false;
+                        }
+                    }
+                    moved => {
+                        if self.pressed && abs(self.mouse-y - self.from) >= 17px {
+                            self.dragged = true;
+                            TerminalState.scroll(self.mouse-y > self.from ? floor((self.mouse-y - self.from) / 17px) : ceil((self.mouse-y - self.from) / 17px));
+                            self.from += self.mouse-y > self.from ? floor((self.mouse-y - self.from) / 17px) * 17px : ceil((self.mouse-y - self.from) / 17px) * 17px;
+                        }
+                    }
+                    clicked => {
+                        if !self.dragged {
+                            // A keyboard the person put away comes back only with a new focus.
+                            ti.clear-focus();
+                            ti.focus();
+                        }
+                    }
+                    scroll-event(e) => {
+                        TerminalState.scroll(e.delta-y > 0px ? 3 : -3);
+                        accept
+                    }
+                }
+                if !Theme.touch: TouchArea {
                     mouse-cursor: MouseCursor.text;
                     pointer-event(e) => {
                         if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
@@ -180,6 +235,21 @@ export component TerminalView inherits Rectangle {
                     }
                 }
             }
+        }
+        if Theme.touch: keys := HorizontalLayout {
+            property <length> key-width: (root.width - 20px) / 7;
+            height: Theme.press-size + 4px;
+            padding: 2px;
+            padding-left: 4px;
+            padding-right: 4px;
+            spacing: 2px;
+            Chip { width: keys.key-width; height: Theme.press-size; label: "Esc"; clicked => { TerminalState.key(Key.Escape, false, false, false); } }
+            Chip { width: keys.key-width; height: Theme.press-size; label: "Tab"; clicked => { TerminalState.key(Key.Tab, false, false, false); } }
+            Chip { width: keys.key-width; height: Theme.press-size; label: "Ctrl"; active: root.ctrl; clicked => { root.ctrl = !root.ctrl; } }
+            Chip { width: keys.key-width; height: Theme.press-size; label: "←"; clicked => { TerminalState.key(Key.LeftArrow, false, false, false); } }
+            Chip { width: keys.key-width; height: Theme.press-size; label: "↓"; clicked => { TerminalState.key(Key.DownArrow, false, false, false); } }
+            Chip { width: keys.key-width; height: Theme.press-size; label: "↑"; clicked => { TerminalState.key(Key.UpArrow, false, false, false); } }
+            Chip { width: keys.key-width; height: Theme.press-size; label: "→"; clicked => { TerminalState.key(Key.RightArrow, false, false, false); } }
         }
     }
 }

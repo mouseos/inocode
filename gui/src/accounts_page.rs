@@ -186,7 +186,7 @@ pub(crate) fn reauth(app: &AppWindow, id: &str, kind: &str) {
 /// A sign-in entry (ChatGPT, Claude, API key): the same call from the empty page, the add dialog,
 /// the home screen and the sidebar.
 pub(crate) fn begin(app: &AppWindow, kind: &str) {
-    app.global::<SettingsPageState>().set_open(true);
+    crate::settings_page::begin_dialog(app);
     let (pid, aid) = {
         let st = app.global::<AccountsState>();
         (
@@ -964,7 +964,9 @@ fn local_offset_minutes() -> i64 {
         let extra = if r == 2 { t.dst_bias } else { t.std_bias };
         -((t.bias + extra) as i64)
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "android")]
+    return crate::platform::utc_offset_minutes();
+    #[cfg(not(any(windows, target_os = "android")))]
     {
         0
     }
@@ -1338,7 +1340,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     st.on_copy_link(move || {
         let Some(app) = weak.upgrade() else { return };
         let url = DATA.with(|d| d.borrow().auth_url.clone());
-        match arboard::Clipboard::new().and_then(|mut c| c.set_text(url)) {
+        match crate::platform::copy_text(url) {
             Ok(()) => login_note(&app, &crate::i18n::tr("リンクをコピーしました")),
             Err(_) => login_note(&app, &crate::i18n::tr("コピーできませんでした")),
         }
@@ -2216,6 +2218,13 @@ pub(crate) fn on_notify(app: &AppWindow, method: &str, params: &Value) {
         }
         _ => {}
     }
+}
+
+/// The window works with another machine now: what the one before said is dropped.
+pub(crate) fn machine_changed(app: &AppWindow) {
+    POLL.with(|p| *p.borrow_mut() = None);
+    DATA.with(|d| *d.borrow_mut() = Data::default());
+    render(app);
 }
 
 #[cfg(test)]

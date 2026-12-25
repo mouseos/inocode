@@ -1,4 +1,4 @@
-import { Theme } from "theme.slint";
+import { Theme, PopupLimit } from "theme.slint";
 import { Icon, Glyph } from "icons.slint";
 import { IconButton } from "widgets.slint";
 
@@ -25,6 +25,8 @@ export global PromptState {
     in property <int> banner-level: 0;
     // The error came from a sign-in that ran out: the banner offers the sign-in, not a retry.
     in property <bool> banner-signin: false;
+    // The message is back in the composer: it is sent again from there
+    in property <bool> banner-unsent: false;
     // The thread's context window use is shown in the panel; this carries the compaction state.
     in property <bool> compacting: false;
 
@@ -42,7 +44,7 @@ component FlatButton inherits Rectangle {
     in property <string> label;
     in property <bool> primary: false;
     callback clicked;
-    height: 28px;
+    height: max(28px, Theme.press-size);
     width: t.preferred-width + 24px;
     border-radius: Theme.radius-row;
     background: root.primary ? (ta.has-hover ? Theme.fg-secondary : Theme.fg)
@@ -89,12 +91,14 @@ export component QuestionCard inherits Rectangle {
                 vertical-alignment: center;
             }
         }
-        Text { text: PromptState.question-text; color: Theme.fg; font-size: 13px; wrap: word-wrap; }
+        Text { text: PromptState.question-text; color: Theme.fg; font-size: 13px; min-width: 0px; wrap: word-wrap; }
         for o in PromptState.question-options: Rectangle {
-            height: 30px;
+            // A narrow window shows all of a long answer
+            height: max(30px, Theme.press-size, PopupLimit.compact ? ot.preferred-height + 12px : 0px);
             border-radius: Theme.radius-row;
             background: oa.has-hover ? Theme.selected : Theme.hover;
-            Text {
+            ot := Text {
+                wrap: PopupLimit.compact ? TextWrap.word-wrap : TextWrap.no-wrap;
                 x: 10px;
                 width: parent.width - 20px;
                 text: o;
@@ -106,7 +110,7 @@ export component QuestionCard inherits Rectangle {
             oa := TouchArea { mouse-cursor: pointer; clicked => { PromptState.answer(o); } }
         }
         Rectangle {
-            height: 30px;
+            height: max(30px, Theme.press-size);
             border-radius: Theme.radius-row;
             border-width: 1px;
             border-color: Theme.border;
@@ -157,7 +161,7 @@ export component QuestionCard inherits Rectangle {
 export component QueueList inherits VerticalLayout {
     spacing: 2px;
     for q in PromptState.queue: Rectangle {
-        height: 30px;
+        height: max(30px, Theme.press-size);
         border-radius: Theme.radius-row;
         background: Theme.hover;
         HorizontalLayout {
@@ -173,23 +177,24 @@ export component QueueList inherits VerticalLayout {
                 horizontal-stretch: 1;
             }
             if q.state == "sending": Text { text: @tr("送信中"); color: Theme.fg-tertiary; font-size: 12px; vertical-alignment: center; }
-            if q.state == "failed": FlatButton { y: 1px; height: 28px; label: @tr("再試行"); clicked => { PromptState.queue-act("retry", q.id); } }
-            IconButton { glyph: Glyph.edit-note; box-size: 24px; icon-size: 14px; y: 3px; clicked => { PromptState.queue-act("edit", q.id); } }
-            if q.state == "": IconButton { glyph: Glyph.arrow-upward; label: @tr("今すぐ送信"); box-size: 24px; icon-size: 14px; y: 3px; clicked => { PromptState.queue-act("now", q.id); } }
-            IconButton { glyph: Glyph.close; box-size: 24px; icon-size: 14px; y: 3px; clicked => { PromptState.queue-act("remove", q.id); } }
+            if q.state == "failed": FlatButton { y: (parent.height - self.height) / 2; label: @tr("再試行"); clicked => { PromptState.queue-act("retry", q.id); } }
+            IconButton { glyph: Glyph.edit-note; box-size: 24px; icon-size: 14px; y: (parent.height - self.height) / 2; clicked => { PromptState.queue-act("edit", q.id); } }
+            if q.state == "": IconButton { glyph: Glyph.arrow-upward; label: @tr("今すぐ送信"); box-size: 24px; icon-size: 14px; y: (parent.height - self.height) / 2; clicked => { PromptState.queue-act("now", q.id); } }
+            IconButton { glyph: Glyph.close; box-size: 24px; icon-size: 14px; y: (parent.height - self.height) / 2; clicked => { PromptState.queue-act("remove", q.id); } }
         }
     }
 }
 
 export component ErrorBanner inherits Rectangle {
-    height: 36px;
+    height: max(36px, Theme.press-size, PopupLimit.compact ? bt.preferred-height + 16px : 0px);
     border-radius: Theme.radius-row;
     background: PromptState.banner-level == 2 ? #ff5a5f22 : #e0a41a22;
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 4px;
         spacing: 6px;
-        Text {
+        bt := Text {
+            wrap: PopupLimit.compact ? TextWrap.word-wrap : TextWrap.no-wrap;
             text: PromptState.banner-text;
             color: PromptState.banner-level == 2 ? Theme.danger : Theme.warning;
             font-size: 12px;
@@ -197,8 +202,8 @@ export component ErrorBanner inherits Rectangle {
             overflow: elide;
             horizontal-stretch: 1;
         }
-        if !PromptState.banner-signin: FlatButton { y: 4px; height: 28px; label: @tr("再試行"); clicked => { PromptState.banner-retry(); } }
-        if PromptState.banner-signin: FlatButton { y: 4px; height: 28px; label: @tr("再サインイン"); clicked => { PromptState.banner-signin-act(); } }
-        IconButton { glyph: Glyph.close; box-size: 24px; icon-size: 14px; y: 6px; clicked => { PromptState.banner-close(); } }
+        if !PromptState.banner-signin && !PromptState.banner-unsent: FlatButton { y: (parent.height - self.height) / 2; label: @tr("再試行"); clicked => { PromptState.banner-retry(); } }
+        if PromptState.banner-signin: FlatButton { y: (parent.height - self.height) / 2; label: @tr("再サインイン"); clicked => { PromptState.banner-signin-act(); } }
+        IconButton { glyph: Glyph.close; box-size: 24px; icon-size: 14px; y: (parent.height - self.height) / 2; clicked => { PromptState.banner-close(); } }
     }
 }

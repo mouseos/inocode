@@ -5,7 +5,7 @@ import { Sidebar, ChatItem, ProjectItem } from "sidebar.slint";
 import { Home } from "home.slint";
 import { AppState } from "state.slint";
 import { TaskPanel } from "panel.slint";
-import { SidePanel, SidePanelState } from "side_panel.slint";
+import { SidePanel, SidePanelState, FilesState } from "side_panel.slint";
 export { SidePanelState, TerminalState, FilesState, TermRun, TermLine, TermTab, FileEntry } from "side_panel.slint";
 import { IntelligenceState, PermState, ProjectState, FullAccessDialog, PickerDemo } from "pickers.slint";
 import { CompareModal, CompareState } from "compare.slint";
@@ -19,7 +19,7 @@ import { AccountsState } from "accounts_page.slint";
 import { AttachState, ImagePreview } from "attach.slint";
 import { ShortcutState } from "shortcuts.slint";
 import { NavState } from "nav.slint";
-import { HostState, HostLine } from "hosts.slint";
+import { HostState, HostLine, HostOverlay } from "hosts.slint";
 import { GitState } from "git_panel.slint";
 import { SidebarState } from "menus.slint";
 
@@ -92,6 +92,10 @@ export component AppWindow inherits Window {
     property <length> safe-width: root.width - root.safe-area-insets.left - root.safe-area-insets.right;
     property <length> safe-height: root.height - root.safe-top - root.safe-bottom;
     out property <bool> compact: PopupLimit.compact;
+    // The top bar with only the list, the title and the panel: buttons for a finger need the width.
+    property <bool> short-bar: PopupLimit.narrow || (Theme.touch && root.compact);
+    // The keyboard over a phone held sideways leaves room only for the text that is written.
+    property <bool> low: Theme.touch && root.safe-height < 260px;
     // Whether the list and the panel were open before the window became narrow
     in-out property <bool> kept-sidebar: true;
     in-out property <bool> kept-panel: true;
@@ -109,30 +113,36 @@ export component AppWindow inherits Window {
     init => {
         PopupLimit.window-height = root.height - root.safe-bottom;
         PopupLimit.window-width = self.width;
+        PopupLimit.window-top = root.safe-top;
+        PopupLimit.low = self.low;
         if root.compact { root.fold(); }
     }
     changed safe-height => { PopupLimit.window-height = root.height - root.safe-bottom; }
+    changed safe-top => { PopupLimit.window-top = root.safe-top; }
     changed width => { PopupLimit.window-width = self.width; }
+    changed low => { PopupLimit.low = self.low; }
     changed compact => { root.fold(); }
     // Over a narrow window only one of the two is open.
     changed panel-open => { if root.compact && root.panel-open { root.sidebar-open = false; } }
     changed sidebar-open => { if root.compact && root.sidebar-open { root.panel-open = false; } }
 
-    // Closes what is on top; false when nothing is left to close (the back key of a phone).
+    // Closes what is on top; false when nothing is left to close (the back button of a phone,
+    // src/platform.rs).
     public function step-back() -> bool {
         if SidebarState.menu-open { SidebarState.menu-open = false; return true; }
         if SidebarState.confirm-open { SidebarState.cancel-confirm(); return true; }
+        if HostState.dialog-open { HostState.cancel(); return true; }
+        if HostState.folder-open { HostState.folder-cancel(); return true; }
         if PaletteState.open { PaletteState.open = false; return true; }
         if AttachState.preview-open { AttachState.preview-open = false; return true; }
         if CompareState.open { CompareState.open = false; return true; }
         if AppState.full-confirm-open { AppState.cancel-full(); return true; }
         if SettingsPageState.open {
-            if SettingsPageState.can-back { SettingsPageState.go-back(); return true; }
-            if PopupLimit.narrow && SettingsPageState.detail { SettingsPageState.detail = false; return true; }
-            SettingsPageState.open = false;
+            SettingsPageState.step-back();
             return true;
         }
-        if GitState.open { GitState.open = false; return true; }
+        if GitState.open { GitState.step-back(); return true; }
+        if root.compact && root.panel-open && SidePanelState.tab == 2 && FilesState.viewing { FilesState.close-file(); return true; }
         if root.compact && root.panel-open { root.panel-open = false; return true; }
         if root.compact && root.sidebar-open { root.sidebar-open = false; return true; }
         if Tabs.current != 0 { Tabs.select(0); return true; }
@@ -157,9 +167,6 @@ export component AppWindow inherits Window {
     width: root.safe-width;
     height: root.safe-height;
     key-pressed(e) => {
-        if e.text == Key.Back {
-            return root.step-back() ? accept : reject;
-        }
         if e.text.to-lowercase() == ShortcutState.palette-key && e.modifiers.control == ShortcutState.palette-ctrl
             && e.modifiers.shift == ShortcutState.palette-shift && e.modifiers.alt == ShortcutState.palette-alt {
             PaletteState.open = true;
@@ -187,7 +194,7 @@ export component AppWindow inherits Window {
     VerticalLayout {
         // A narrow window: the session list, the title and the side panel; the rest is at the top
         // of the session list.
-        if PopupLimit.narrow: HorizontalLayout {
+        if root.short-bar && !root.low: HorizontalLayout {
             height: Theme.chrome-height;
             padding-left: 4px;
             padding-right: 4px;
@@ -246,7 +253,7 @@ export component AppWindow inherits Window {
         }
         // Chrome bar: menu, sidebar toggle, history and mode switch on the left,
         // session title and panel toggles on the right.
-        if !PopupLimit.narrow: HorizontalLayout {
+        if !root.short-bar && !root.low: HorizontalLayout {
             height: Theme.chrome-height;
             Rectangle {
                 width: root.sidebar-open && !root.compact ? root.sidebar-room : max(160px, 4 * Theme.press-size + 24px);
@@ -298,7 +305,7 @@ export component AppWindow inherits Window {
                     }
                     Rectangle { horizontal-stretch: 1; }
                     Rectangle {
-                        preferred-width: min(st.preferred-width + 12px, 220px);
+                        preferred-width: min(st.preferred-width + 12px, root.compact ? 120px : 220px);
                         max-width: self.preferred-width;
                         min-width: min(self.preferred-width, 24px);
                         clip: true;
@@ -354,6 +361,8 @@ export component AppWindow inherits Window {
         // チャットは常に生きている(タブを切り替えても、スクロールと入力が残る)。
         Rectangle {
             vertical-stretch: 1;
+            // The list and the panel do not push the text that is written under the keyboard.
+            min-height: 0px;
             HorizontalLayout {
                 width: parent.width;
                 height: parent.height;
@@ -363,6 +372,9 @@ export component AppWindow inherits Window {
                 }
                 Rectangle {
                     horizontal-stretch: 1;
+                    // The chat behind another tab does not make that tab wider than the window.
+                    min-width: 0px;
+                    min-height: 0px;
                     HorizontalLayout {
                         width: parent.width;
                         height: parent.height;
@@ -394,7 +406,7 @@ export component AppWindow inherits Window {
                     background: Theme.sidebar;
                     TouchArea { }
                     VerticalLayout {
-                        if PopupLimit.narrow: VerticalLayout {
+                        if root.short-bar: VerticalLayout {
                             padding: 8px;
                             padding-bottom: 0px;
                             HorizontalLayout {
@@ -474,6 +486,13 @@ export component AppWindow inherits Window {
     }
 
     PaletteOverlay {
+        x: root.safe-area-insets.left;
+        y: root.safe-top;
+        width: root.safe-width;
+        height: root.safe-height;
+    }
+
+    HostOverlay {
         x: root.safe-area-insets.left;
         y: root.safe-top;
         width: root.safe-width;

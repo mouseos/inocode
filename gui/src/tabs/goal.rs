@@ -388,3 +388,10 @@ fn show_evidence(app: &AppWindow, e: &Value) {
     gs.set_facts(lines(facts));
     gs.set_evidence_open(true);
 }
+
+/// The window works with another machine now: what the one before said is dropped.
+pub(crate) fn machine_changed(app: &AppWindow) {
+    D.with(|d| *d.borrow_mut() = Data::default());
+    clear_edit(app);
+    app.global::<GoalState>().set_evidence_open(false);
+}

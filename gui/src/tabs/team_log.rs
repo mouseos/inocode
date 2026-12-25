@@ -796,6 +796,14 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
     }
 }
 
+/// The window works with another machine now: what the one before said is dropped.
+pub(crate) fn machine_changed(app: &AppWindow) {
+    L.with(|l| *l.borrow_mut() = L::default());
+    render_advisor(app);
+    render_messages(app);
+    render_outputs(app);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

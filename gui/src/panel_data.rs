@@ -65,10 +65,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
 
 /// A thread became active: show its folder and reload the panel's lists.
 pub(crate) fn on_thread_active(app: &AppWindow, id: &str, cwd: &str) {
-    let name = std::path::Path::new(cwd)
-        .file_name()
-        .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_default();
+    let name = crate::hosts::folder_name(cwd);
     app.global::<PanelState>().set_thread_id(id.into());
     app.global::<PanelState>().set_folder_name(name.into());
     refresh(id);
@@ -243,10 +240,21 @@ pub(crate) fn menu_pick(app: &AppWindow, action: &str) -> bool {
         "copycwd" => STATE.with(|s| s.borrow().active_cwd.clone()),
         _ => return false,
     };
-    if let Err(e) = arboard::Clipboard::new().and_then(|mut c| c.set_text(text)) {
+    if let Err(e) = crate::platform::copy_text(text) {
         app.global::<AppState>()
             .set_status(crate::i18n::trf("コピーできませんでした: {}", &[&e]).into());
         app.global::<AppState>().set_status_level(2);
     }
     true
+}
+
+/// The window works with another machine now: what the one before said is dropped.
+pub(crate) fn machine_changed(app: &AppWindow) {
+    let s = app.global::<PanelState>();
+    s.set_thread_id("".into());
+    s.set_folder_name("".into());
+    s.set_mcp(ModelRc::from(Rc::new(VecModel::<McpRow>::default())));
+    s.set_mcp_summary("".into());
+    s.set_terminals(ModelRc::from(Rc::new(VecModel::<TermRow>::default())));
+    set_remote(app, "disabled");
 }

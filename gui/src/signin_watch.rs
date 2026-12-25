@@ -128,7 +128,7 @@ fn sign_in(app: &AppWindow, account: &Value, resend: bool) {
             crate::accounts_page::reauth(app, &text(account, "id"), &kind)
         }
         _ => {
-            app.global::<SettingsPageState>().set_open(true);
+            crate::settings_page::begin_dialog(app);
             crate::settings_page::show_accounts(app);
         }
     }
@@ -185,6 +185,12 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     let timer = slint::Timer::default();
     timer.start(slint::TimerMode::Repeated, CHECK, refresh);
     TIMER.with(|t| *t.borrow_mut() = Some(timer));
+}
+
+/// The window works with another machine now: what the one before said is dropped.
+pub(crate) fn machine_changed(app: &AppWindow) {
+    W.with(|w| *w.borrow_mut() = Watch::default());
+    show(app);
 }
 
 #[cfg(test)]

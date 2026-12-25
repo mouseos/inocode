@@ -1,8 +1,9 @@
 import { AboutSlint } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Chip, Field } from "controls.slint";
-import { Group, GroupTitle, Row } from "setting_rows.slint";
+import { Group, GroupTitle, Row, SettingsFit } from "setting_rows.slint";
 import { ModelField } from "model_field.slint";
+import { HostState } from "hosts.slint";
 
 // Two sections of the settings: the app (version, newer release, license, the database copy,
 // the server's log) and the screen's language (with languages the LLM makes). src/about_page.rs.
@@ -61,6 +62,7 @@ export component AboutPage inherits VerticalLayout {
             label: @tr("アップデート");
             sub: AboutState.update-note;
             clickable: false;
+            wide-control: AboutState.update-url != "";
             if AboutState.update-url != "": Chip { label: @tr("ダウンロードページを開く"); active: true; clicked => { AboutState.open-update(); } }
             Chip { label: AboutState.checking ? @tr("確認しています…") : @tr("アップデートを確認"); clicked => { AboutState.check-update(); } }
         }
@@ -68,15 +70,17 @@ export component AboutPage inherits VerticalLayout {
             label: @tr("ライセンス");
             sub: @tr("GNU AGPL-3.0 に、Anthropic を除外する条項を追加したライセンスです。Anthropic とその関係者は使用できません。それ以外の人は、Claude を含むどの AI とも組み合わせて使用できます。");
             clickable: false;
+            separator: !HostState.remote;
             Chip { label: @tr("全文を開く"); clicked => { AboutState.open-license(); } }
         }
-        Row {
+        // Both are about files of the server's machine.
+        if !HostState.remote: Row {
             label: @tr("データベースのバックアップ");
             sub: AboutState.backup-note != "" ? AboutState.backup-note : @tr("会話や使用履歴のデータベースを、指定したファイルにバックアップします。");
             clickable: false;
             Chip { label: @tr("バックアップ…"); clicked => { AboutState.backup(); } }
         }
-        Row {
+        if !HostState.remote: Row {
             label: @tr("サーバーのログ");
             sub: AboutState.log-path;
             clickable: false;
@@ -89,6 +93,11 @@ export component AboutPage inherits VerticalLayout {
         alignment: start;
         AboutSlint { }
     }
+}
+
+component NewLanguage inherits Field {
+    text <=> AboutState.new-language;
+    placeholder: @tr("言語（例: Deutsch）");
 }
 
 export component LanguagePage inherits VerticalLayout {
@@ -112,7 +121,7 @@ export component LanguagePage inherits VerticalLayout {
             }
         }
     }
-    if AboutState.pr-note != "": Text { text: AboutState.pr-note; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
+    if AboutState.pr-note != "": Text { text: AboutState.pr-note; color: Theme.fg-secondary; font-size: 12px; min-width: 0px; wrap: word-wrap; }
     GroupTitle { text: @tr("LLM で他の言語に翻訳"); }
     Text {
         text: @tr("言語名または言語コード（例: Deutsch、fr、Español）を入力し、翻訳に使用するモデルを選択します。作成した翻訳は ~/.inocode/locales に保存され、すぐに選択できます。");
@@ -120,15 +129,12 @@ export component LanguagePage inherits VerticalLayout {
         font-size: 12px;
         wrap: word-wrap;
     }
+    if SettingsFit.stacked: NewLanguage { }
     HorizontalLayout {
         spacing: 8px;
-        height: 34px;
-        Field {
-            text <=> AboutState.new-language;
-            placeholder: @tr("言語（例: Deutsch）");
-            horizontal-stretch: 1;
-        }
-        ModelField { y: 1px; field: "translate"; label: AboutState.model; }
+        height: max(34px, Theme.press-size);
+        if !SettingsFit.stacked: NewLanguage { horizontal-stretch: 1; }
+        ModelField { y: 1px; field: "translate"; from-left: SettingsFit.stacked; label: AboutState.model; }
         if !AboutState.translating: Chip {
             label: @tr("翻訳を作成");
             active: true;
@@ -139,5 +145,5 @@ export component LanguagePage inherits VerticalLayout {
             clicked => { AboutState.stop-making(); }
         }
     }
-    if AboutState.progress != "": Text { text: AboutState.progress; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
+    if AboutState.progress != "": Text { text: AboutState.progress; color: Theme.fg-secondary; font-size: 12px; min-width: 0px; wrap: word-wrap; }
 }

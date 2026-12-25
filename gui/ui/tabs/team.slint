@@ -1,4 +1,4 @@
-import { Theme } from "../theme.slint";
+import { Theme, PopupLimit } from "../theme.slint";
 import { MockData, MockMember } from "../mock_data.slint";
 import { Tag, Button, LineEdit } from "g_widgets.slint";
 import { ModelField } from "../model_field.slint";
@@ -76,6 +76,8 @@ export global TeamState {
     in property <[GraphNode]> graph-nodes;
     in property <[GraphEdge]> graph-edges;
     in property <float> graph-height: 0;
+    // The width at which the names of the graph do not lie on each other
+    in property <float> graph-width: 0;
     callback graph-tick;
     in property <[AgentRow]> agents;
     // The same agents in groups: those that wait for a decision, those at work, those that are done.
@@ -107,7 +109,7 @@ component KeyValue inherits HorizontalLayout {
     in property <string> value;
     spacing: 12px;
     height: 26px;
-    Text { text: root.label; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; width: 140px; }
+    Text { text: root.label; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; overflow: elide; width: PopupLimit.narrow ? 120px : 140px; }
     Text { text: root.value; color: Theme.fg; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
 }
 
@@ -127,10 +129,9 @@ component Cell inherits Rectangle {
 }
 
 // The relations of the agents as points and lines. Lines that carry a message now have dots running on them.
-component TeamGraph inherits Rectangle {
-    property <int> hover: -1;
+component GraphCanvas inherits Rectangle {
+    in-out property <int> hover: -1;
     property <float> phase: mod(animation-tick() / 1800ms, 1.0);
-    height: TeamState.graph-height * 1px;
     pure function px(v: float) -> length { 40px + v * (root.width - 80px) }
     pure function py(v: float, dy: float) -> length { 18px + v * (root.height - 70px) + dy * 1px }
 
@@ -172,10 +173,14 @@ component TeamGraph inherits Rectangle {
             : n.state == "blocked" ? Theme.danger
             : Theme.fg-tertiary.transparentize(0.55);
         TouchArea {
+            width: max(parent.width, Theme.press-size);
+            height: max(parent.height, Theme.press-size);
+            // By finger a tap says which agent it is; it stays until the next tap.
+            clicked => { if Theme.touch { root.hover = i; } }
             changed has-hover => {
                 if (self.has-hover) {
                     root.hover = i;
-                } else if (root.hover == i) {
+                } else if (root.hover == i && !Theme.touch) {
                     root.hover = -1;
                 }
             }
@@ -191,11 +196,24 @@ component TeamGraph inherits Rectangle {
         font-size: 10px;
         overflow: elide;
     }
+}
+
+// The graph; in a narrow window it moves sideways when the names need more room than there is.
+component TeamGraph inherits Rectangle {
+    height: TeamState.graph-height * 1px;
+    Flickable {
+        interactive: self.content-width > self.width;
+        content-width: PopupLimit.compact ? max(root.width, TeamState.graph-width * 1px) : root.width;
+        canvas := GraphCanvas {
+            width: parent.content-width;
+            height: root.height;
+        }
+    }
     Text {
         x: 12px;
         y: root.height - 16px;
         width: root.width - 24px;
-        text: root.hover >= 0 && root.hover < TeamState.graph-nodes.length ? TeamState.graph-nodes[root.hover].detail : "";
+        text: canvas.hover >= 0 && canvas.hover < TeamState.graph-nodes.length ? TeamState.graph-nodes[canvas.hover].detail : "";
         color: Theme.fg-tertiary;
         font-size: 11px;
         overflow: elide;
@@ -268,9 +286,9 @@ component MemberCard inherits Rectangle {
                 width: 6px;
                 Cell { y: 8px; state: root.busy ? "running" : root.member.state == "waiting" ? "waiting" : "idle"; pulse: root.pulse; }
             }
-            Text { text: root.member.name; color: Theme.fg; font-size: 13px; font-weight: 600; vertical-alignment: center; }
-            Text { text: root.member.model; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
-            Text { text: root.member.role; color: Theme.fg-tertiary; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+            Text { text: root.member.name; color: Theme.fg; font-size: 13px; font-weight: 600; vertical-alignment: center; overflow: elide; horizontal-stretch: PopupLimit.narrow ? 1 : 0; }
+            if !PopupLimit.narrow: Text { text: root.member.model; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; overflow: elide; }
+            if !PopupLimit.narrow: Text { text: root.member.role; color: Theme.fg-tertiary; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
             Text {
                 text: root.member.state-label;
                 color: root.member.state == "waiting" ? Theme.warning : root.busy ? Theme.fg : Theme.fg-tertiary;
@@ -278,14 +296,16 @@ component MemberCard inherits Rectangle {
                 vertical-alignment: center;
             }
         }
-        Text { text: root.member.task; color: root.busy ? Theme.fg : Theme.fg-secondary; font-size: 13px; wrap: word-wrap; }
+        // A narrow window: the model and the role under the name
+        if PopupLimit.narrow: Text { text: root.member.model + "  " + root.member.role; color: Theme.fg-secondary; font-size: 12px; overflow: elide; }
+        Text { text: root.member.task; color: root.busy ? Theme.fg : Theme.fg-secondary; font-size: 13px; min-width: 0px; wrap: word-wrap; }
         for s in root.member.steps: HorizontalLayout {
             height: 20px;
             spacing: 8px;
             padding-left: 16px;
             Text { text: s.verb; color: Theme.fg-tertiary; font-size: 12px; vertical-alignment: center; width: 36px; }
             Text { text: s.target; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; overflow: elide; }
-            Text { text: s.note; color: s.running ? Theme.fg : Theme.fg-tertiary; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
+            Text { text: s.note; color: s.running ? Theme.fg : Theme.fg-tertiary; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
         }
     }
     ma := TouchArea { mouse-cursor: pointer; }
@@ -309,6 +329,7 @@ export component TeamMetrics inherits VerticalLayout {
         text: TeamState.error;
         color: Theme.danger;
         font-size: 12px;
+        min-width: 0px;
         wrap: word-wrap;
     }
     if TeamState.has-estimate: Heading { text: @tr("チームの見積もり"); }
@@ -323,7 +344,7 @@ export component TeamMetrics inherits VerticalLayout {
             KeyValue { label: @tr("判断"); value: TeamState.decision; }
             KeyValue { label: @tr("速度向上"); value: TeamState.speedup; }
             KeyValue { label: @tr("費用"); value: TeamState.cost; }
-            Text { text: TeamState.reason; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
+            Text { text: TeamState.reason; color: Theme.fg-secondary; font-size: 12px; min-width: 0px; wrap: word-wrap; }
         }
     }
     if TeamState.tasks.length > 0: Rectangle { height: 8px; }
@@ -384,7 +405,7 @@ export component TeamMetrics inherits VerticalLayout {
             padding: 10px;
             padding-left: 14px;
             padding-right: 14px;
-            HorizontalLayout {
+            if !PopupLimit.narrow: HorizontalLayout {
                 spacing: 10px;
                 height: 22px;
                 Text { text: @tr("スレッド"); color: Theme.fg-tertiary; font-size: 11px; horizontal-stretch: 2; vertical-alignment: center; }
@@ -393,7 +414,16 @@ export component TeamMetrics inherits VerticalLayout {
                 Text { text: "wait_agent"; color: Theme.fg-tertiary; font-size: 11px; width: 70px; vertical-alignment: center; }
                 Text { text: @tr("確認の質問"); color: Theme.fg-tertiary; font-size: 11px; width: 56px; vertical-alignment: center; }
             }
-            for t in TeamState.thread-metrics: HorizontalLayout {
+            for t in TeamState.thread-metrics: VerticalLayout {
+                if PopupLimit.narrow: VerticalLayout {
+                    padding-bottom: 8px;
+                    Text { text: t.name; color: Theme.fg; font-size: 12px; font-weight: 600; height: 26px; vertical-alignment: center; overflow: elide; }
+                    KeyValue { label: @tr("経過時間"); value: t.wall; }
+                    KeyValue { label: @tr("入力 / 出力"); value: t.tokens; }
+                    KeyValue { label: "wait_agent"; value: t.waits; }
+                    KeyValue { label: @tr("確認の質問"); value: t.asks; }
+                }
+                if !PopupLimit.narrow: HorizontalLayout {
                 spacing: 10px;
                 height: 26px;
                 Text { text: t.name; color: Theme.fg; font-size: 12px; horizontal-stretch: 2; vertical-alignment: center; overflow: elide; }
@@ -401,6 +431,7 @@ export component TeamMetrics inherits VerticalLayout {
                 Text { text: t.tokens; color: Theme.fg; font-size: 12px; horizontal-stretch: 1.6; vertical-alignment: center; overflow: elide; }
                 Text { text: t.waits; color: Theme.fg; font-size: 12px; width: 70px; vertical-alignment: center; }
                 Text { text: t.asks; color: Theme.fg; font-size: 12px; width: 56px; vertical-alignment: center; }
+                }
             }
         }
     }
@@ -413,7 +444,7 @@ component Fold inherits VerticalLayout {
     in-out property <bool> open: false;
     spacing: 4px;
     Rectangle {
-        height: 30px;
+        height: max(30px, Theme.press-size);
         HorizontalLayout {
             spacing: 6px;
             Icon { width: 16px; text: root.open ? "\u{e5cf}" : "\u{e5cc}"; font-size: 16px; color: Theme.fg-tertiary; }
@@ -433,12 +464,30 @@ component Fold inherits VerticalLayout {
     }
 }
 
+// The agent of the grid that is pointed at, or how many are done.
+component GridText inherits Text {
+    in property <int> hover;
+    horizontal-stretch: 1;
+    text: root.hover >= 0 && root.hover < TeamState.agents.length
+        ? TeamState.agents[root.hover].name + "  " + TeamState.agents[root.hover].state-label + "  " + TeamState.agents[root.hover].tokens
+        : TeamState.progress;
+    color: Theme.fg-tertiary;
+    font-size: 11px;
+    horizontal-alignment: left;
+    vertical-alignment: top;
+    overflow: elide;
+}
+
 export component TeamTab inherits Rectangle {
     background: Theme.surface;
     // The running cells pulse slowly.
     property <bool> pulse: false;
     // The agent under the pointer in the grid (-1: none).
     property <int> hover: -1;
+    // Cells in a row of the grid, 8px apart (6px and a gap of 2px)
+    property <int> columns: PopupLimit.narrow ? 32 : 35;
+    property <bool> grid-under: PopupLimit.narrow && TeamState.agents.length > 16;
+    property <length> grid-height: (floor((TeamState.agents.length - 1) / root.columns) + 1) * 8px + 12px;
     Timer {
         interval: 1400ms;
         running: TeamState.agents.length > 0 || MockData.members.length > 0;
@@ -455,17 +504,17 @@ export component TeamTab inherits Rectangle {
         page := VerticalLayout {
             width: parent.width;
             alignment: start;
-            padding: 24px;
+            padding: PopupLimit.narrow ? 16px : 24px;
             padding-top: 16px;
             spacing: 6px;
 
             HorizontalLayout {
-                height: 32px;
+                height: max(32px, Theme.press-size);
                 Text { text: @tr("メンバー"); color: Theme.fg; font-size: 14px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
                 Rectangle {
                     width: al.preferred-width + 20px;
-                    height: 28px;
-                    y: 2px;
+                    height: max(28px, Theme.press-size);
+                    y: (parent.height - self.height) / 2;
                     border-radius: Theme.radius-row;
                     background: aa.has-hover ? Theme.pressed : Theme.selected;
                     al := Text { text: @tr("メンバーを追加"); color: Theme.fg; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
@@ -499,7 +548,7 @@ export component TeamTab inherits Rectangle {
                         Text { text: @tr("役割"); color: Theme.fg-secondary; font-size: 12px; width: 48px; vertical-alignment: center; }
                         LineEdit { text <=> addform.role; horizontal-stretch: 1; }
                     }
-                    if MockData.add-error != "": Text { text: MockData.add-error; color: Theme.danger; font-size: 12px; wrap: word-wrap; }
+                    if MockData.add-error != "": Text { text: MockData.add-error; color: Theme.danger; font-size: 12px; min-width: 0px; wrap: word-wrap; }
                     HorizontalLayout {
                         spacing: 8px;
                         alignment: end;
@@ -523,6 +572,7 @@ export component TeamTab inherits Rectangle {
                 text: TeamState.error;
                 color: Theme.danger;
                 font-size: 12px;
+                min-width: 0px;
                 wrap: word-wrap;
             }
 
@@ -539,39 +589,35 @@ export component TeamTab inherits Rectangle {
                 spacing: 12px;
                 padding-left: 12px;
                 padding-bottom: 6px;
-                height: (floor((TeamState.agents.length - 1) / 35) + 1) * 8px + 12px;
-                // 35 cells in a row, 8px apart (6px and a gap of 2px)
+                height: root.grid-height;
                 Rectangle {
-                    width: min(TeamState.agents.length, 35) * 8px;
-                    height: (floor((TeamState.agents.length - 1) / 35) + 1) * 8px + 12px;
+                    width: min(TeamState.agents.length, root.columns) * 8px;
+                    height: root.grid-height;
                     for a[i] in TeamState.agents: Cell {
-                        x: mod(i, 35) * 8px;
-                        y: floor(i / 35) * 8px + 3px;
+                        x: mod(i, root.columns) * 8px;
+                        y: floor(i / root.columns) * 8px + 3px;
                         state: a.state;
                         pulse: root.pulse;
                         TouchArea {
                             changed has-hover => {
                                 if (self.has-hover) {
                                     root.hover = i;
-                                } else if (root.hover == i) {
+                                } else if (root.hover == i && !Theme.touch) {
                                     root.hover = -1;
                                 }
                             }
                         }
                     }
+                    // By finger the cell under the tap is the one meant.
+                    if Theme.touch: TouchArea {
+                        clicked => {
+                            root.hover = clamp(floor((self.mouse-y - 3px) / 8px), 0, 10000) * root.columns + clamp(floor(self.mouse-x / 8px), 0, root.columns - 1);
+                        }
+                    }
                 }
-                Text {
-                    horizontal-stretch: 1;
-                    text: root.hover >= 0 && root.hover < TeamState.agents.length
-                        ? TeamState.agents[root.hover].name + "  " + TeamState.agents[root.hover].state-label + "  " + TeamState.agents[root.hover].tokens
-                        : TeamState.progress;
-                    color: Theme.fg-tertiary;
-                    font-size: 11px;
-                    horizontal-alignment: left;
-                    vertical-alignment: top;
-                    overflow: elide;
-                }
+                if !root.grid-under: GridText { hover: root.hover; }
             }
+            if TeamState.agents.length > 0 && root.grid-under: GridText { hover: root.hover; }
             for agent in TeamState.attention: AgentLine { agent: agent; pulse: root.pulse; }
             if TeamState.active.length > 0: GroupHead { group: @tr("実行中"); count: TeamState.active.length; }
             for agent in TeamState.active: AgentLine { agent: agent; pulse: root.pulse; }
@@ -582,7 +628,7 @@ export component TeamTab inherits Rectangle {
             if TeamState.messages.length > 0: Fold {
                 title: @tr("やり取り");
                 if TeamState.messages.length > 0: Flickable {
-                    height: 28px;
+                    height: max(28px, Theme.press-size);
                     content-width: agents.preferred-width;
                     agents := HorizontalLayout {
                         spacing: 6px;

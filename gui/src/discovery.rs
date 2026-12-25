@@ -11,7 +11,6 @@
 use crate::client::{self, ModelInfo};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
-use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Newest minor release known to exist: the official desktop client's feature table names
@@ -248,23 +247,10 @@ pub fn now() -> u64 {
         .unwrap_or(0)
 }
 
-fn data_dir() -> PathBuf {
-    if let Some(p) = std::env::var_os("INOCODE_DESKTOP_DATA") {
-        return PathBuf::from(p);
-    }
-    if let Some(p) = std::env::var_os("LOCALAPPDATA") {
-        return PathBuf::from(p).join("inocode-desktop");
-    }
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default();
-    home.join(".local").join("share").join("inocode-desktop")
-}
-
 pub fn load_prefs() -> Prefs {
     let read = || -> Option<Prefs> {
         let v: Value =
-            serde_json::from_str(&std::fs::read_to_string(data_dir().join("settings.json")).ok()?)
+            serde_json::from_str(&std::fs::read_to_string(crate::platform::data_dir().join("settings.json")).ok()?)
                 .ok()?;
         Some(Prefs {
             enabled: v
@@ -282,14 +268,14 @@ pub fn load_prefs() -> Prefs {
 }
 
 pub fn save_prefs(p: &Prefs) -> std::io::Result<()> {
-    let dir = data_dir();
+    let dir = crate::platform::data_dir();
     std::fs::create_dir_all(&dir)?;
     let v = json!({ "discoveryEnabled": p.enabled, "discoveryHeadroom": p.headroom });
     std::fs::write(dir.join("settings.json"), v.to_string())
 }
 
 fn save_cache(o: &Outcome) -> std::io::Result<()> {
-    let dir = data_dir();
+    let dir = crate::platform::data_dir();
     std::fs::create_dir_all(&dir)?;
     let v = json!({
         "base": o.base,
@@ -303,7 +289,7 @@ fn save_cache(o: &Outcome) -> std::io::Result<()> {
 
 pub fn load_cache() -> Option<Outcome> {
     let v: Value =
-        serde_json::from_str(&std::fs::read_to_string(data_dir().join("discovery.json")).ok()?)
+        serde_json::from_str(&std::fs::read_to_string(crate::platform::data_dir().join("discovery.json")).ok()?)
             .ok()?;
     Some(Outcome {
         base: v.get("base")?.as_str()?.to_string(),

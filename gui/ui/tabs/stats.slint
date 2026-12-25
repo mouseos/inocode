@@ -1,5 +1,6 @@
-import { Theme } from "../theme.slint";
+import { Theme, PopupLimit } from "../theme.slint";
 import { Tag, Button, LineEdit } from "g_widgets.slint";
+import { SettingsFit } from "../setting_rows.slint";
 import { TeamMetrics, TeamState } from "team.slint";
 
 // 統計の画面(設定の「InoCode」群)。値はすべてサーバーの統計 RPC(inocode/stats/*)から来る。
@@ -63,7 +64,9 @@ component Heading inherits Text {
     font-size: 13px;
     font-weight: 600;
     vertical-alignment: center;
-    height: 28px;
+    height: max(28px, self.preferred-height);
+    min-width: 0px;
+    wrap: word-wrap;
 }
 
 component Cell inherits Text {
@@ -74,11 +77,34 @@ component Cell inherits Text {
     width: 58px;
 }
 
+// A number of the table with its heading over it, where the columns have no room.
+component Figure inherits VerticalLayout {
+    in property <string> label;
+    in property <string> value;
+    horizontal-stretch: 1;
+    preferred-width: 0px;
+    min-width: 0px;
+    Text { text: root.label; color: Theme.fg-tertiary; font-size: 11px; overflow: elide; }
+    Text { text: root.value; color: Theme.fg; font-size: 12px; overflow: elide; }
+}
+
+component EstimateField inherits HorizontalLayout {
+    in property <string> label;
+    in-out property <string> text;
+    spacing: 8px;
+    Text { text: root.label; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; width: 88px; }
+    LineEdit { text <=> root.text; horizontal-stretch: 1; }
+}
+
 component Bars inherits Rectangle {
     in property <[StatsBar]> bars;
     in property <length> plot: 90px;
     height: root.plot + 54px;
+    Flickable {
+    // Narrower than this the figures over the bars are cut: the chart scrolls sideways.
+    content-width: max(root.width, SettingsFit.stacked ? root.bars.length * 30px : 0px);
     HorizontalLayout {
+        width: parent.content-width;
         spacing: 3px;
         for b in root.bars: VerticalLayout {
             Text { text: b.top; color: Theme.fg-secondary; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; height: 18px; overflow: elide; }
@@ -97,9 +123,12 @@ component Bars inherits Rectangle {
             Text { text: b.sub; color: Theme.fg-tertiary; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; height: 16px; overflow: elide; }
         }
     }
+    }
 }
 
 export component StatsPage inherits Rectangle {
+    // The columns of the table have room beside the list of settings
+    property <bool> columns: PopupLimit.window-width >= 940px;
     init => {
         StatsState.refresh();
         TeamState.refresh();
@@ -111,25 +140,26 @@ export component StatsPage inherits Rectangle {
             width: min(parent.width, 820px);
             alignment: start;
             padding: 24px;
-            padding-left: 40px;
-            padding-right: 40px;
+            padding-top: SettingsFit.stacked ? 0px : 24px;
+            padding-left: PopupLimit.compact ? 0px : 40px;
+            padding-right: self.padding-left;
             spacing: 8px;
 
             HorizontalLayout {
                 spacing: 6px;
-                height: 40px;
+                height: max(40px, Theme.press-size);
                 Rectangle { horizontal-stretch: 1; }
                 for p[i] in StatsState.periods: VerticalLayout {
                     alignment: center;
                     Tag { label: p; selected: StatsState.period == i; clicked => { StatsState.set-period(i); } }
                 }
             }
-            if StatsState.note != "": Text { text: StatsState.note; color: Theme.danger; font-size: 12px; wrap: word-wrap; }
+            if StatsState.note != "": Text { text: StatsState.note; color: Theme.danger; font-size: 12px; min-width: 0px; wrap: word-wrap; }
 
             Heading { text: @tr("モデル別"); }
             if StatsState.empty: Text { text: @tr("この期間の記録がありません"); color: Theme.fg-tertiary; font-size: 12px; }
             if !StatsState.empty: VerticalLayout {
-                HorizontalLayout {
+                if root.columns: HorizontalLayout {
                     spacing: 6px;
                     height: 22px;
                     padding-left: 8px;
@@ -151,7 +181,23 @@ export component StatsPage inherits Rectangle {
                         padding-left: 8px;
                         padding-right: 8px;
                         spacing: 2px;
-                        HorizontalLayout {
+                        if !root.columns: VerticalLayout {
+                            spacing: 6px;
+                            Text { text: m.label; color: Theme.fg; font-size: 13px; min-width: 0px; wrap: word-wrap; }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                Figure { label: @tr("入力"); value: m.uncached; }
+                                Figure { label: @tr("キャッシュ"); value: m.cached; }
+                                Figure { label: @tr("出力"); value: m.output; }
+                            }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                Figure { label: StatsState.upper-bound ? @tr("5時間枠 ≤") : @tr("5時間枠"); value: m.q5; }
+                                Figure { label: StatsState.upper-bound ? @tr("週枠 ≤") : @tr("週枠"); value: m.qw; }
+                                Figure { label: "tok/s"; value: m.speed; }
+                            }
+                        }
+                        if root.columns: HorizontalLayout {
                             spacing: 6px;
                             height: 22px;
                             Text { text: m.label; color: Theme.fg; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; min-width: 76px; overflow: elide; }
@@ -162,18 +208,18 @@ export component StatsPage inherits Rectangle {
                             Cell { text: m.qw; }
                             Cell { text: m.speed; }
                         }
-                        Text { text: m.per-million; color: Theme.fg-secondary; font-size: 11px; wrap: word-wrap; }
+                        Text { text: m.per-million; color: Theme.fg-secondary; font-size: 11px; min-width: 0px; wrap: word-wrap; }
                     }
                     ma := TouchArea { mouse-cursor: pointer; clicked => { StatsState.select-model(m.name); } }
                 }
             }
 
-            if StatsState.elsewhere != "": Text { text: StatsState.elsewhere; color: Theme.fg-tertiary; font-size: 11px; wrap: word-wrap; }
+            if StatsState.elsewhere != "": Text { text: StatsState.elsewhere; color: Theme.fg-tertiary; font-size: 11px; min-width: 0px; wrap: word-wrap; }
 
             Rectangle { height: 8px; }
             Heading { text: @tr("時間帯ごとの速度(tok/s)"); }
             Flickable {
-                height: 28px;
+                height: max(28px, Theme.press-size);
                 content-width: speed-chips.preferred-width;
                 speed-chips := HorizontalLayout {
                     spacing: 6px;
@@ -201,7 +247,7 @@ export component StatsPage inherits Rectangle {
             Rectangle { height: 8px; }
             Heading { text: @tr("見積もり"); }
             Flickable {
-                height: 28px;
+                height: max(28px, Theme.press-size);
                 content-width: est-chips.preferred-width;
                 est-chips := HorizontalLayout {
                     spacing: 6px;
@@ -213,7 +259,14 @@ export component StatsPage inherits Rectangle {
                     }
                 }
             }
-            HorizontalLayout {
+            if SettingsFit.stacked: EstimateField { label: @tr("入力"); text <=> StatsState.est-uncached; }
+            if SettingsFit.stacked: EstimateField { label: @tr("キャッシュ"); text <=> StatsState.est-cached; }
+            if SettingsFit.stacked: EstimateField { label: @tr("出力"); text <=> StatsState.est-output; }
+            if SettingsFit.stacked: HorizontalLayout {
+                alignment: end;
+                Button { label: @tr("見積もる"); primary: true; clicked => { StatsState.estimate(); } }
+            }
+            if !SettingsFit.stacked: HorizontalLayout {
                 spacing: 8px;
                 Text { text: @tr("入力"); color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
                 LineEdit { text <=> StatsState.est-uncached; horizontal-stretch: 1; }
@@ -223,14 +276,14 @@ export component StatsPage inherits Rectangle {
                 LineEdit { text <=> StatsState.est-output; horizontal-stretch: 1; }
                 Button { label: @tr("見積もる"); primary: true; clicked => { StatsState.estimate(); } }
             }
-            if StatsState.est-result != "": Text { text: StatsState.est-result; color: Theme.fg; font-size: 13px; wrap: word-wrap; }
+            if StatsState.est-result != "": Text { text: StatsState.est-result; color: Theme.fg; font-size: 13px; min-width: 0px; wrap: word-wrap; }
 
             Rectangle { height: 8px; }
             Heading { text: @tr("過去の Codex の履歴をインポート"); }
             HorizontalLayout {
                 spacing: 12px;
                 alignment: start;
-                height: 28px;
+                height: max(28px, Theme.press-size);
                 Button { label: StatsState.seeding ? @tr("インポート中…") : @tr("インポート"); clicked => { if !StatsState.seeding { StatsState.seed(); } } }
                 if StatsState.seeding: VerticalLayout {
                     alignment: center;
@@ -247,8 +300,9 @@ export component StatsPage inherits Rectangle {
                         }
                     }
                 }
-                if StatsState.seed-text != "": Text { text: StatsState.seed-text; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
+                if StatsState.seed-text != "" && !SettingsFit.stacked: Text { text: StatsState.seed-text; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
             }
+            if StatsState.seed-text != "" && SettingsFit.stacked: Text { text: StatsState.seed-text; color: Theme.fg-secondary; font-size: 12px; min-width: 0px; wrap: word-wrap; }
 
             Rectangle { height: 8px; }
             TeamMetrics { }

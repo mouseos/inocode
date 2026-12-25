@@ -138,10 +138,10 @@ msgid "5時間"
 msgstr "5 小时"
 
 msgid "5時間枠"
-msgstr "5 小时额度"
+msgstr "5 小时"
 
 msgid "5時間枠 ≤"
-msgstr "5 小时额度 ≤"
+msgstr "5 小时 ≤"
 
 msgid "5時間枠 約 {} まで、週枠 約 {} まで、{}"
 msgstr "5 小时额度约 {}，每周额度约 {}，{}"
@@ -244,6 +244,9 @@ msgstr "Claude（订阅）"
 
 msgid "DeepAI でログイン"
 msgstr "使用 DeepAI 登录"
+
+msgid "Enter で改行、送信ボタンで送信"
+msgstr "按 Enter 换行，点击发送按钮发送"
 
 msgid "Enter で送信、Shift+Enter で改行"
 msgstr "按 Enter 发送，Shift+Enter 换行"
@@ -473,6 +476,9 @@ msgstr "{} — 完成"
 msgid "{} — 実行中…"
 msgstr "{} — 运行中…"
 
+msgid "{} から応答がありません"
+msgstr "{} 没有响应"
+
 msgid "{} が入力を求めています"
 msgstr "{} 正在等待输入"
 
@@ -485,11 +491,17 @@ msgstr "{} 无法响应，已切换到 {}"
 msgid "{} が拒否したため、{} が回答しました"
 msgstr "{} 拒绝了，因此由 {} 回答"
 
+msgid "{} が見つかりません"
+msgstr "找不到 {}"
+
 msgid "{} が見つかりません。INOCODE_BIN を指定してください"
 msgstr "找不到 {}。请指定 INOCODE_BIN"
 
 msgid "{} が見つかりません（INOCODE_SERVER で場所を指定できます）"
 msgstr "找不到 {}（可通过 INOCODE_SERVER 指定位置）"
+
+msgid "{} でリモート接続が有効になっていません"
+msgstr "{} 未启用远程连接"
 
 msgid "{} でログイン"
 msgstr "使用 {} 登录"
@@ -529,6 +541,12 @@ msgstr "{} 的最后设计"
 
 msgid "{} の認証に失敗しました{}"
 msgstr "{} 认证失败{}"
+
+msgid "{} は 10 MB を超えているため添付できません"
+msgstr "{} 超过 10 MB，无法添加为附件"
+
+msgid "{} は inocode のリモート接続ではありません"
+msgstr "{} 不是 inocode 的远程连接"
 
 msgid "{} を許可しますか"
 msgstr "允许 {} 吗"
@@ -695,6 +713,9 @@ msgstr "没有符合「{}」的模型（当前：{}）"
 msgid "「{}」のこの hunk の変更を捨てます。この操作は元に戻せません。"
 msgstr "将放弃「{}」中此 hunk 的更改。此操作无法撤销。"
 
+msgid "「{}」のアドレスとパスワードを削除します。"
+msgstr "将删除“{}”的地址和密码。"
+
 msgid "「{}」の変更をすべて捨てて、HEAD の状態に戻します。この操作は元に戻せません。"
 msgstr "将放弃「{}」的所有更改，恢复到 HEAD 状态。此操作无法撤销。"
 
@@ -766,6 +787,12 @@ msgstr "此处写的内容会在下一条发言前进入讨论，两人都会将
 
 msgid "ここまで巻き戻す"
 msgstr "回退到此处"
+
+msgid "この PC"
+msgstr "此电脑"
+
+msgid "この PC の Tailscale アドレス"
+msgstr "此电脑的 Tailscale 地址"
 
 msgid "このアカウントからログアウトします。"
 msgstr "将退出此账户。"
@@ -977,8 +1004,14 @@ msgstr "无"
 msgid "はい"
 msgstr "是"
 
+msgid "ほかの PC に接続しているときは使用できません"
+msgstr "连接到其他电脑时无法使用"
+
 msgid "ほかの issue 待ち"
 msgstr "等待其他 issue"
+
+msgid "ほかのデバイスからの接続を許可"
+msgstr "允许其他设备连接"
 
 msgid "まとめる"
 msgstr "合并"
@@ -1042,6 +1075,15 @@ msgstr "顾问的建议: {}"
 
 msgid "アドバイザーの失敗: {}"
 msgstr "顾问失败: {}"
+
+msgid "アドレス"
+msgstr "地址"
+
+msgid "アドレスが正しくありません"
+msgstr "地址不正确"
+
+msgid "アドレスは「ホスト名:ポート」の形で入力してください"
+msgstr "请以“主机名:端口”的格式输入地址"
 
 msgid "アドレスを解決できません"
 msgstr "无法解析地址"
@@ -1364,6 +1406,12 @@ msgstr "沙盒"
 msgid "サーバー"
 msgstr "服务器"
 
+msgid "サーバーからの応答がありません"
+msgstr "服务器没有响应"
+
+msgid "サーバーからの応答が途中で切れました"
+msgstr "服务器的响应中途中断"
+
 msgid "サーバーから不正なフレームを受信しました"
 msgstr "从服务器收到无效帧"
 
@@ -1405,6 +1453,9 @@ msgstr "服务器认证失败：{}"
 
 msgid "サーバーの起動が時間内に終わりませんでした"
 msgstr "服务器启动未能在规定时间内完成"
+
+msgid "サーバーを再起動しますか？"
+msgstr "要重启服务器吗？"
 
 msgid "サーバーを追加する"
 msgstr "添加服务器"
@@ -1621,6 +1672,24 @@ msgstr "版本"
 
 msgid "バージョン情報"
 msgstr "版本信息"
+
+msgid "パスワード"
+msgstr "密码"
+
+msgid "パスワードが違います"
+msgstr "密码错误"
+
+msgid "パスワードの間違いが続いたため、{} 秒間は接続できません"
+msgstr "密码连续输入错误，{} 秒内无法连接"
+
+msgid "パスワードは {} バイト以内にしてください"
+msgstr "密码不能超过 {} 字节"
+
+msgid "パスワードを入力してください"
+msgstr "请输入密码"
+
+msgid "パスワードを知っている人は、このサーバーのすべての操作ができます。通信は暗号化されないため、Tailscale か自宅のネットワークで使用してください。"
+msgstr "知道密码的人可以在此服务器上执行所有操作。通信未加密，请通过 Tailscale 或在家庭网络中使用。"
 
 msgid "パーシステント"
 msgstr "持久"
@@ -1874,6 +1943,12 @@ msgstr "已在页面内搜索"
 msgid "ホストが確認した事実"
 msgstr "主机已确认的事实"
 
+msgid "ポート"
+msgstr "端口"
+
+msgid "ポートは 1〜65535 の数字で入力してください"
+msgstr "请输入 1～65535 之间的端口号"
+
 msgid "マインドマップ"
 msgstr "思维导图"
 
@@ -1909,6 +1984,9 @@ msgstr "媒体"
 
 msgid "メトリクスの記録"
 msgstr "记录指标"
+
+msgid "メニュー"
+msgstr "菜单"
 
 msgid "メモ"
 msgstr "备忘"
@@ -2033,6 +2111,9 @@ msgstr "最早重置优先"
 msgid "リダイレクトの URL またはコードを貼り付けてください。"
 msgstr "请粘贴重定向 URL 或代码。"
 
+msgid "リモート接続"
+msgstr "远程连接"
+
 msgid "リンク"
 msgstr "链接"
 
@@ -2141,6 +2222,9 @@ msgstr "没有匹配的会话"
 msgid "一般"
 msgstr "通用"
 
+msgid "一覧"
+msgstr "列表"
+
 msgid "一覧にないプロバイダーを追加"
 msgstr "添加列表中没有的提供方"
 
@@ -2155,6 +2239,9 @@ msgstr "按从上到下的顺序使用。"
 
 msgid "上のアカウントの使用量が、この値を超える前に、次のアカウントへ切り替えます。"
 msgstr "上方账户的用量超过此值前,切换到下一个账户。"
+
+msgid "上のフォルダー"
+msgstr "上级文件夹"
 
 msgid "上へ"
 msgstr "上移"
@@ -2294,6 +2381,9 @@ msgstr "工作文件夹"
 msgid "作業フォルダー: {}"
 msgstr "工作文件夹: {}"
 
+msgid "作業フォルダーが変わったので、変更を読み込み直しました"
+msgstr "工作文件夹已更改，已重新加载更改"
+
 msgid "作業フォルダーがありません"
 msgstr "没有工作文件夹"
 
@@ -2311,6 +2401,9 @@ msgstr "显示工作文件夹"
 
 msgid "作業フォルダーを選択"
 msgstr "选择工作文件夹"
+
+msgid "作業フォルダーを選択してください"
+msgstr "请选择工作文件夹"
 
 msgid "作業中"
 msgstr "工作中"
@@ -2399,8 +2492,14 @@ msgstr "保存"
 msgid "保存されているメモリを消去します。この操作は元に戻せません。"
 msgstr "将清除已保存的记忆。此操作无法撤销。"
 
+msgid "保存できませんでした"
+msgstr "无法保存"
+
 msgid "保存できませんでした: {}"
 msgstr "无法保存: {}"
+
+msgid "保存済み"
+msgstr "已保存"
 
 msgid "信頼する"
 msgstr "信任"
@@ -2539,6 +2638,9 @@ msgstr "重试"
 
 msgid "再読み込み"
 msgstr "重新加载"
+
+msgid "再起動"
+msgstr "重启"
 
 msgid "再開する"
 msgstr "恢复"
@@ -2702,6 +2804,9 @@ msgstr "收件箱"
 msgid "受信トレイ  {}"
 msgstr "收件箱  {}"
 
+msgid "右パネル"
+msgstr "右侧面板"
+
 msgid "右パネルに表示できるプラグインがインストールされていないか、無効になっています"
 msgstr "未安装可在右侧面板显示的插件，或插件已禁用"
 
@@ -2813,6 +2918,9 @@ msgstr "无法更改: {}"
 msgid "変更はありません"
 msgstr "没有更改"
 
+msgid "変更はサーバーの再起動後に反映されます"
+msgstr "更改将在服务器重启后生效"
+
 msgid "変更をレビューして問題を見つける(続けて指示も書ける)"
 msgstr "审阅更改并发现问题（也可以继续输入指示）"
 
@@ -2890,6 +2998,9 @@ msgstr "没有正在执行的代理"
 
 msgid "実行中のターンがありません"
 msgstr "没有正在执行的轮次"
+
+msgid "実行中の作業はすべて中断されます。"
+msgstr "所有正在运行的任务都将中断。"
 
 msgid "実行中は使えません"
 msgstr "执行期间无法使用"
@@ -3089,11 +3200,26 @@ msgstr "探索上限"
 msgid "探索中…"
 msgstr "探索中…"
 
+msgid "接続"
+msgstr "连接"
+
+msgid "接続が切れたため、このメッセージが届いたか確認できませんでした"
+msgstr "连接已断开，无法确认此消息是否送达"
+
+msgid "接続が切れたため、このメッセージは送信されませんでした"
+msgstr "连接已断开，此消息未发送"
+
+msgid "接続が切れたため、結果を確認できません"
+msgstr "连接已断开，无法确认结果"
+
 msgid "接続が閉じられました"
 msgstr "连接已关闭"
 
 msgid "接続されたコネクターはありません"
 msgstr "没有已连接的连接器"
+
+msgid "接続を許可するには、パスワードを設定してください。"
+msgstr "要允许连接，请设置密码。"
 
 msgid "接続中…"
 msgstr "连接中…"
@@ -3103,6 +3229,24 @@ msgstr "没有已连接的 MCP 服务器"
 
 msgid "接続先"
 msgstr "连接到"
+
+msgid "接続先がありません"
+msgstr "没有连接目标"
+
+msgid "接続先なし"
+msgstr "无连接目标"
+
+msgid "接続先の PC にあるファイルです: {}"
+msgstr "此文件位于所连接的电脑上：{}"
+
+msgid "接続先を削除しますか？"
+msgstr "要删除此连接目标吗？"
+
+msgid "接続先を編集"
+msgstr "编辑连接目标"
+
+msgid "接続先を追加"
+msgstr "添加连接目标"
 
 msgid "接続済み"
 msgstr "已连接"
@@ -3424,6 +3568,12 @@ msgstr "比较: {}"
 
 msgid "混在"
 msgstr "混合"
+
+msgid "添付できるファイルは {} 個までです"
+msgstr "最多可添加 {} 个附件"
+
+msgid "添付ファイルの合計が大きすぎます"
+msgstr "附件总大小过大"
 
 msgid "済"
 msgstr "已完成"

@@ -2,16 +2,22 @@
 //! stage and unstage, commit, branches, the comparison with a branch or a commit, reverting a file
 //! or a hunk (asked first), line comments, push and a pull request (git and gh, with the
 //! credentials the user has set up), worktrees, and the review of the changes.
-//! The git commands run in the working folder of the active thread.
+//! The git commands run in the working folder of the active thread, on the machine it is on.
 
 use crate::state::STATE;
 use crate::*;
-use std::cell::RefCell;
+use serde_json::{json, Value};
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::process::{Command as Proc, Stdio};
+use std::sync::mpsc::{channel, Sender};
+
+mod far;
+pub(crate) use far::windows_path;
 
 /// The file on the screen: its diff text and what is needed to revert it.
+#[derive(Clone)]
 struct Cur {
     path: String,
     raw: String,
@@ -19,11 +25,12 @@ struct Cur {
     x: char,
 }
 
-/// What the confirmation question is about.
+/// What the confirmation question is about. It keeps the file it names: another one can be on the
+/// screen by the time of the answer.
 #[derive(Clone)]
 enum Pending {
-    RevertFile,
-    RevertHunk(usize),
+    RevertFile(Cur),
+    RevertHunk(Cur, usize),
     RemoveWorktree(String),
 }
 
@@ -37,22 +44,33 @@ struct Comment {
 #[derive(Default)]
 struct Data {
     cur: Option<Cur>,
+    /// The folder the lists on the screen are of.
+    shown: Option<Repo>,
     /// What to compare with: empty is the uncommitted changes (HEAD).
     base: String,
     /// The rows of the comparison list: (label, ref); the first is the uncommitted changes.
     bases: Vec<(String, String)>,
-    pending: Option<Pending>,
+    /// The question, and the folder it was asked in.
+    pending: Option<(Pending, Repo)>,
     comments: Vec<Comment>,
     selected_line: Option<usize>,
     /// (path, branch) of the worktrees on the list.
     worktrees: Vec<(String, String)>,
 }
 
+type Task = Box<dyn FnOnce() + Send>;
+
 thread_local! {
     static HANDLE: RefCell<Option<Rc<client::Handle>>> = const { RefCell::new(None) };
     static ENTRIES: RefCell<Vec<Entry>> = const { RefCell::new(Vec::new()) };
     static DATA: RefCell<Data> = RefCell::new(Data::default());
     static TIMERS: RefCell<Vec<slint::Timer>> = const { RefCell::new(Vec::new()) };
+    /// The work on another machine, done one after the other.
+    static QUEUE: RefCell<Option<Sender<Task>>> = const { RefCell::new(None) };
+    /// Counts the machines the window has worked with.
+    static MACHINE: Cell<u64> = const { Cell::new(0) };
+    /// Jobs of `work` that have not ended yet.
+    static JOBS: Cell<usize> = const { Cell::new(0) };
 }
 
 /// A diff or a file is read up to this size.
@@ -316,11 +334,7 @@ fn finish(out: std::process::Output) -> Result<String, String> {
         } else {
             err
         };
-        Err(msg
-            .lines()
-            .next()
-            .unwrap_or(&crate::i18n::tr("コマンドが失敗しました"))
-            .to_string())
+        Err(first_line(&msg))
     }
 }
 
@@ -371,8 +385,165 @@ fn gh(cwd: &str, args: &[&str]) -> Result<String, String> {
     )
 }
 
-fn cwd() -> String {
-    STATE.with(|s| s.borrow().active_cwd.clone())
+/// The working folder, and whether it is on another machine: nothing is run or deleted here then.
+#[derive(Clone)]
+struct Repo {
+    cwd: String,
+    far: bool,
+    machine: u64,
+    connection: u64,
+}
+
+impl Repo {
+    fn current() -> Repo {
+        Repo {
+            cwd: STATE.with(|s| s.borrow().active_cwd.clone()),
+            far: crate::hosts::remote(),
+            machine: MACHINE.with(Cell::get),
+            connection: far::connection(),
+        }
+    }
+
+    /// Whether this is the same folder of the same machine, over whichever connection.
+    fn same_folder(&self, other: &Repo) -> bool {
+        (&self.cwd, self.far, self.machine) == (&other.cwd, other.far, other.machine)
+    }
+
+    /// Several git commands; each gives what it printed.
+    fn git_all(&self, commands: &[&[&str]]) -> Vec<Result<String, String>> {
+        self.git_with_spares(commands, &[])
+    }
+
+    /// `git_all`, where the commands at `spares` are wanted only when the one before them failed.
+    /// Another machine runs them all in one go; here they are left out when not needed.
+    fn git_with_spares(&self, commands: &[&[&str]], spares: &[usize]) -> Vec<Result<String, String>> {
+        if self.far {
+            return self.far_run("git", commands);
+        }
+        let mut results: Vec<Result<String, String>> = Vec::new();
+        for (i, args) in commands.iter().enumerate() {
+            let needed = !spares.contains(&i) || results.last().is_some_and(|r| r.is_err());
+            results.push(if needed { git(&self.cwd, args) } else { Err(String::new()) });
+        }
+        results
+    }
+
+    fn git(&self, args: &[&str]) -> Result<String, String> {
+        self.git_all(&[args]).remove(0)
+    }
+
+    fn gh(&self, args: &[&str]) -> Result<String, String> {
+        if !self.far {
+            return gh(&self.cwd, args);
+        }
+        self.far_run("gh", &[args]).remove(0)
+    }
+
+    fn far_run(&self, program: &str, commands: &[&[&str]]) -> Vec<Result<String, String>> {
+        let words: Vec<Vec<String>> = commands
+            .iter()
+            .map(|args| {
+                std::iter::once(program)
+                    .chain(args.iter().copied())
+                    .map(str::to_string)
+                    .collect()
+            })
+            .collect();
+        match far::run(self.connection, &self.cwd, &words, MAX_BYTES) {
+            Ok(results) => results
+                .into_iter()
+                .map(|r| r.map(text_of).map_err(|e| first_line(&e)))
+                .collect(),
+            Err(e) => vec![Err(e); commands.len()],
+        }
+    }
+
+    /// The path of a file of the folder, as its machine writes it.
+    fn far_path(&self, path: &str) -> String {
+        format!("{}/{path}", self.cwd.trim_end_matches(['/', '\\']))
+    }
+
+    fn read(&self, path: &str) -> Result<Vec<u8>, String> {
+        let mut bytes = if self.far {
+            let v = far::rpc(self.connection, "fs/readFile", json!({ "path": self.far_path(path) }))?;
+            crate::side_panel::b64::decode(v.get("dataBase64").and_then(Value::as_str).unwrap_or(""))
+        } else {
+            std::fs::read(std::path::Path::new(&self.cwd).join(path)).map_err(|e| e.to_string())?
+        };
+        bytes.truncate(MAX_BYTES);
+        Ok(bytes)
+    }
+
+    fn remove_file(&self, path: &str) -> Result<(), String> {
+        if self.far {
+            return far::rpc(self.connection, "fs/remove", json!({ "path": self.far_path(path) })).map(|_| ());
+        }
+        std::fs::remove_file(std::path::Path::new(&self.cwd).join(path)).map_err(|e| e.to_string())
+    }
+
+    fn revert_patch(&self, patch: &str) -> Result<(), String> {
+        let args = ["apply", "-R", "--recount"];
+        if !self.far {
+            return git_in(&self.cwd, &[args[0], args[1], args[2], "-"], patch).map(|_| ());
+        }
+        // The patch goes through a file beside the repository's own.
+        let folder = self.git(&["rev-parse", "--absolute-git-dir"])?;
+        let file = format!("{}/inocode-revert.patch", folder.trim());
+        far::rpc(self.connection, "fs/writeFile", json!({ "path": file, "text": patch }))?;
+        let result = self.git(&[args[0], args[1], args[2], &file]).map(|_| ());
+        let _ = far::rpc(self.connection, "fs/remove", json!({ "path": file }));
+        result
+    }
+}
+
+/// Does `job` and shows its result with `done`: at once for a folder of this machine, off the UI
+/// thread for another machine's. The result of a folder that is no longer open is dropped.
+fn work<T: Send + 'static>(
+    app: &AppWindow,
+    job: impl FnOnce(&Repo) -> T + Send + 'static,
+    done: impl FnOnce(&AppWindow, T) + Send + 'static,
+) {
+    let repo = Repo::current();
+    if !repo.far {
+        done(app, job(&repo));
+        return;
+    }
+    app.global::<GitState>().set_loading(true);
+    JOBS.with(|j| j.set(j.get() + 1));
+    let weak = app.as_weak();
+    let task: Task = Box::new(move || {
+        let result = job(&repo);
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(app) = weak.upgrade() else { return };
+            // Only the last of the waiting jobs ends the notice.
+            let left = JOBS.with(|j| {
+                j.set(j.get() - 1);
+                j.get()
+            });
+            app.global::<GitState>().set_loading(left > 0);
+            // A job cut off by a lost connection still says so.
+            if repo.same_folder(&Repo::current()) {
+                done(&app, result);
+            }
+        });
+    });
+    QUEUE.with(|q| {
+        let _ = q
+            .borrow_mut()
+            .get_or_insert_with(|| {
+                let (tx, rx) = channel::<Task>();
+                std::thread::spawn(move || rx.into_iter().for_each(|task| task()));
+                tx
+            })
+            .send(task);
+    });
+}
+
+fn first_line(text: &str) -> String {
+    match text.lines().next() {
+        Some(line) => line.to_string(),
+        None => crate::i18n::tr("コマンドが失敗しました"),
+    }
 }
 
 // ------------------------------------------------------------------ screen
@@ -475,73 +646,161 @@ fn base() -> String {
     DATA.with(|d| d.borrow().base.clone())
 }
 
-/// The numbers of the list: against HEAD, or against what is compared with.
-fn numstat(cwd: &str) -> HashMap<String, (i64, i64)> {
-    let base = base();
-    let against = if base.is_empty() {
-        "HEAD"
+/// The two commands of the numbers of the list, against HEAD or what is compared with; the second
+/// is for a repository without a commit.
+fn numstat_args(base: &str) -> [Vec<&str>; 2] {
+    let against = if base.is_empty() { "HEAD" } else { base };
+    [
+        vec!["diff", against, "--numstat"],
+        vec!["diff", "--numstat"],
+    ]
+}
+
+fn first_ok(results: [Result<String, String>; 2]) -> Result<String, String> {
+    let [a, b] = results;
+    a.or(b)
+}
+
+type Stats = HashMap<String, (i64, i64)>;
+
+struct Status {
+    branch: Result<String, String>,
+    entries: Vec<Entry>,
+    stats: Stats,
+    branches: Vec<String>,
+}
+
+fn read_status(repo: &Repo, base: &str) -> Status {
+    let list: &[&str] = if base.is_empty() {
+        &["status", "--porcelain=v1", "-z"]
     } else {
-        base.as_str()
+        &["diff", "--name-status", base]
     };
-    git(cwd, &["diff", against, "--numstat"])
-        .or_else(|_| git(cwd, &["diff", "--numstat"]))
-        .map(|o| parse_numstat(&o))
-        .unwrap_or_default()
+    let [stat, stat_without_head] = numstat_args(base);
+    let mut results = repo
+        .git_with_spares(
+            &[
+                &["rev-parse", "--abbrev-ref", "HEAD"],
+                list,
+                &stat,
+                &stat_without_head,
+                &["branch", "--format=%(refname:short)"],
+            ],
+            &[3],
+        )
+        .into_iter();
+    let mut next = || results.next().unwrap_or_else(|| Err(String::new()));
+    Status {
+        branch: next().map(|b| b.trim().to_string()),
+        entries: next()
+            .map(|o| {
+                if base.is_empty() {
+                    parse_status(&o)
+                } else {
+                    parse_name_status(&o)
+                }
+            })
+            .unwrap_or_default(),
+        stats: first_ok([next(), next()])
+            .map(|o| parse_numstat(&o))
+            .unwrap_or_default(),
+        branches: next().map(|o| branch_names(&o)).unwrap_or_default(),
+    }
+}
+
+/// The session on the screen is one of another folder than the lists of the panel.
+fn moved() -> bool {
+    DATA.with(|d| {
+        d.borrow()
+            .shown
+            .as_ref()
+            .is_some_and(|shown| !shown.same_folder(&Repo::current()))
+    })
+}
+
+/// What is chosen on the lists must not be done in another folder: that folder is read instead.
+fn refused(app: &AppWindow) -> bool {
+    if !moved() {
+        return false;
+    }
+    refresh(app);
+    set_note(app, &crate::i18n::tr("作業フォルダーが変わったので、変更を読み込み直しました"));
+    true
 }
 
 /// Read the state of the folder again.
 fn refresh(app: &AppWindow) {
-    let cwd = cwd();
-    let g = app.global::<GitState>();
-    if cwd.is_empty() {
+    let repo = Repo::current();
+    if repo.cwd.is_empty() {
         set_note(app, &crate::i18n::tr("作業フォルダーがありません"));
         return;
     }
-    match git(&cwd, &["rev-parse", "--abbrev-ref", "HEAD"]) {
+    if moved() {
+        ENTRIES.with(|x| x.borrow_mut().clear());
+        DATA.with(|d| {
+            let mut d = d.borrow_mut();
+            let comments = std::mem::take(&mut d.comments);
+            *d = Data { comments, ..Data::default() };
+        });
+        let g = app.global::<GitState>();
+        g.set_mode(0);
+        g.set_detail(false);
+        g.set_confirm_text("".into());
+        render_files(app, None, &HashMap::new());
+        render_diff(app);
+    }
+    DATA.with(|d| d.borrow_mut().shown = Some(repo));
+    let base = base();
+    let of = base.clone();
+    work(
+        app,
+        move |repo| read_status(repo, &of),
+        move |app, status| show_status(app, status, &base),
+    );
+}
+
+fn show_status(app: &AppWindow, status: Status, base: &str) {
+    let g = app.global::<GitState>();
+    let e = match status.branch {
         Ok(b) => {
-            let b = b.trim().to_string();
             set_branch(app, &b);
             STATE.with(|s| s.borrow_mut().branch = b);
+            None
         }
         Err(e) => {
             set_branch(app, "");
-            ENTRIES.with(|x| x.borrow_mut().clear());
-            render_files(app, None, &HashMap::new());
-            DATA.with(|d| d.borrow_mut().cur = None);
-            render_diff(app);
-            set_note(app, &crate::i18n::trf("Git リポジトリではありません: {}", &[&e]));
-            return;
+            Some(e)
         }
-    }
-    let base = base();
-    let entries = if base.is_empty() {
-        git(&cwd, &["status", "--porcelain=v1", "-z"])
-            .map(|o| parse_status(&o))
-            .unwrap_or_default()
-    } else {
-        git(&cwd, &["diff", "--name-status", &base])
-            .map(|o| parse_name_status(&o))
-            .unwrap_or_default()
     };
-    ENTRIES.with(|x| *x.borrow_mut() = entries);
-    render_files(app, None, &numstat(&cwd));
+    let failed = e.is_some();
+    ENTRIES.with(|x| {
+        *x.borrow_mut() = if failed { Vec::new() } else { status.entries };
+    });
+    render_files(app, None, &status.stats);
     DATA.with(|d| {
         let mut d = d.borrow_mut();
         d.cur = None;
         d.selected_line = None;
     });
     render_diff(app);
+    g.set_detail(false);
+    if let Some(e) = e {
+        let note = match far::unreached(&e) {
+            true => e,
+            false => crate::i18n::trf("Git リポジトリではありません: {}", &[&e]),
+        };
+        set_note(app, &note);
+        return;
+    }
     g.set_comparing(!base.is_empty());
     g.set_base_label(if base.is_empty() {
         "HEAD".into()
     } else {
-        base.as_str().into()
+        base.into()
     });
-    let branches = git(&cwd, &["branch", "--format=%(refname:short)"])
-        .map(|o| branch_names(&o))
-        .unwrap_or_default();
     g.set_branches(ModelRc::from(Rc::new(VecModel::from(
-        branches
+        status
+            .branches
             .into_iter()
             .map(SharedString::from)
             .collect::<Vec<_>>(),
@@ -549,108 +808,154 @@ fn refresh(app: &AppWindow) {
 }
 
 fn select(app: &AppWindow, i: usize) {
+    if refused(app) {
+        return;
+    }
     let Some(entry) = ENTRIES.with(|e| e.borrow().get(i).cloned()) else {
         return;
     };
-    let cwd = cwd();
     let base = base();
+    let of = entry.clone();
+    work(
+        app,
+        move |repo| read_diff(repo, &of, &base),
+        move |app, (raw, stats)| {
+            DATA.with(|d| {
+                let mut d = d.borrow_mut();
+                d.cur = Some(Cur {
+                    path: entry.path.clone(),
+                    raw,
+                    untracked: entry.x == '?',
+                    x: entry.x,
+                });
+                d.selected_line = None;
+            });
+            render_files(app, Some(i), &stats);
+            render_diff(app);
+            app.global::<GitState>().set_detail(true);
+        },
+    );
+}
+
+/// The diff of a file (the text of a new one), and the numbers of the list.
+fn read_diff(repo: &Repo, entry: &Entry, base: &str) -> (String, Stats) {
+    let path = entry.path.as_str();
+    let [stat, stat_without_head] = numstat_args(base);
+    let against = if base.is_empty() { "HEAD" } else { base };
+    let mut commands: Vec<&[&str]> = vec![&stat, &stat_without_head];
+    let diff = ["diff", against, "--", path];
+    let diff_without_head = ["diff", "--", path];
     let untracked = entry.x == '?';
+    if !untracked {
+        commands.push(&diff);
+        if base.is_empty() {
+            commands.push(&diff_without_head);
+        }
+    }
+    let mut results = repo.git_with_spares(&commands, &[1, 3]).into_iter();
+    let mut next = || results.next().unwrap_or_else(|| Err(String::new()));
+    let stats = first_ok([next(), next()])
+        .map(|o| parse_numstat(&o))
+        .unwrap_or_default();
     let raw = if untracked {
-        let path = std::path::Path::new(&cwd).join(&entry.path);
-        match std::fs::read(&path) {
-            Ok(mut bytes) => {
-                bytes.truncate(MAX_BYTES);
-                text_of(bytes)
-            }
+        match repo.read(path) {
+            Ok(bytes) => text_of(bytes),
             Err(e) => crate::i18n::trf("読めません: {}", &[&e]),
         }
     } else if base.is_empty() {
-        git(&cwd, &["diff", "HEAD", "--", &entry.path])
-            .or_else(|_| git(&cwd, &["diff", "--", &entry.path]))
-            .unwrap_or_else(|e| e)
+        let (with_head, without) = (next(), next());
+        with_head.or(without).unwrap_or_else(|e| e)
     } else {
-        git(&cwd, &["diff", &base, "--", &entry.path]).unwrap_or_else(|e| e)
+        next().unwrap_or_else(|e| e)
     };
-    DATA.with(|d| {
-        let mut d = d.borrow_mut();
-        d.cur = Some(Cur {
-            path: entry.path.clone(),
-            raw,
-            untracked,
-            x: entry.x,
-        });
-        d.selected_line = None;
-    });
-    render_files(app, Some(i), &numstat(&cwd));
-    render_diff(app);
+    (raw, stats)
 }
 
-/// Run a git command that changes something, then show the new state.
-fn change(app: &AppWindow, args: &[&str], done: &str) -> bool {
-    let cwd = cwd();
-    match git(&cwd, args) {
-        Ok(out) => {
-            refresh(app);
-            let first = out
-                .lines()
-                .find(|l| !l.trim().is_empty())
-                .unwrap_or("")
-                .trim()
-                .to_string();
-            set_note(
-                app,
-                &if first.is_empty() {
-                    done.to_string()
-                } else {
-                    format!("{done}: {first}")
-                },
-            );
-            true
-        }
-        Err(e) => {
-            set_note(app, &e);
-            false
-        }
+/// Run a git command that changes something, then show the new state; `then` is done when it
+/// worked.
+fn change(app: &AppWindow, args: &[&str], done: &str, then: impl FnOnce(&AppWindow) + Send + 'static) {
+    if refused(app) {
+        return;
     }
+    let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+    let done = done.to_string();
+    work(
+        app,
+        move |repo| repo.git(&args.iter().map(String::as_str).collect::<Vec<_>>()),
+        move |app, result| match result {
+            Ok(out) => {
+                refresh(app);
+                let first = out
+                    .lines()
+                    .find(|l| !l.trim().is_empty())
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                set_note(
+                    app,
+                    &if first.is_empty() {
+                        done
+                    } else {
+                        format!("{done}: {first}")
+                    },
+                );
+                then(app);
+            }
+            Err(e) => set_note(app, &e),
+        },
+    );
 }
 
 fn set_mode(app: &AppWindow, mode: i32) {
     let g = app.global::<GitState>();
     g.set_mode(mode);
-    let cwd = cwd();
     match mode {
-        2 => {
-            let current = g.get_branch().to_string();
-            let mut bases = vec![(crate::i18n::tr("未コミットの変更 (HEAD)"), String::new())];
-            for b in git(&cwd, &["branch", "--format=%(refname:short)"])
-                .map(|o| branch_names(&o))
-                .unwrap_or_default()
-            {
-                if b != current {
-                    bases.push((b.clone(), b));
+        2 => work(
+            app,
+            |repo| {
+                repo.git_all(&[
+                    &["branch", "--format=%(refname:short)"],
+                    &["log", "-n", "30", "--format=%h\t%s"],
+                ])
+            },
+            |app, results| {
+                let g = app.global::<GitState>();
+                let current = g.get_branch().to_string();
+                let mut bases = vec![(crate::i18n::tr("未コミットの変更 (HEAD)"), String::new())];
+                let mut results = results.into_iter().map(Result::unwrap_or_default);
+                for b in branch_names(&results.next().unwrap_or_default()) {
+                    if b != current {
+                        bases.push((b.clone(), b));
+                    }
                 }
-            }
-            for l in git(&cwd, &["log", "-n", "30", "--format=%h\t%s"])
-                .unwrap_or_default()
-                .lines()
-            {
-                if let Some((h, s)) = l.split_once('\t') {
-                    bases.push((format!("{h}  {s}"), h.to_string()));
+                for l in results.next().unwrap_or_default().lines() {
+                    if let Some((h, s)) = l.split_once('\t') {
+                        bases.push((format!("{h}  {s}"), h.to_string()));
+                    }
                 }
-            }
-            let labels: Vec<SharedString> = bases.iter().map(|b| b.0.as_str().into()).collect();
-            DATA.with(|d| d.borrow_mut().bases = bases);
-            g.set_bases(ModelRc::from(Rc::new(VecModel::from(labels))));
-        }
+                let labels: Vec<SharedString> = bases.iter().map(|b| b.0.as_str().into()).collect();
+                DATA.with(|d| d.borrow_mut().bases = bases);
+                g.set_bases(ModelRc::from(Rc::new(VecModel::from(labels))));
+            },
+        ),
         3 => refresh_worktrees(app),
         _ => {}
     }
 }
 
 fn refresh_worktrees(app: &AppWindow) {
-    let list = git(&cwd(), &["worktree", "list", "--porcelain"])
-        .map(|o| parse_worktrees(&o))
-        .unwrap_or_default();
+    work(
+        app,
+        |repo| {
+            repo.git(&["worktree", "list", "--porcelain"])
+                .map(|o| parse_worktrees(&o))
+                .unwrap_or_default()
+        },
+        show_worktrees,
+    );
+}
+
+fn show_worktrees(app: &AppWindow, list: Vec<(String, String)>) {
     let labels: Vec<SharedString> = list
         .iter()
         .map(|(p, b)| format!("{b}  —  {p}").into())
@@ -660,16 +965,43 @@ fn refresh_worktrees(app: &AppWindow) {
         .set_worktrees(ModelRc::from(Rc::new(VecModel::from(labels))));
 }
 
+/// Makes the worktree of the branch `name` and gives its folder.
+fn add_worktree(repo: &Repo, name: &str) -> Result<String, String> {
+    let branch = format!("refs/heads/{name}");
+    let mut results = repo.git_all(&[
+        &["rev-parse", "--show-toplevel"],
+        &["rev-parse", "--verify", "--quiet", &branch],
+    ]);
+    let exists = results.pop().is_some_and(|r| r.is_ok());
+    let top = results.remove(0)?.trim().to_string();
+    let dir = worktree_dir(&top, name);
+    if !repo.far {
+        if let Some(parent) = std::path::Path::new(&dir).parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+    }
+    if exists {
+        repo.git(&["worktree", "add", &dir, name])?;
+    } else {
+        repo.git(&["worktree", "add", "-b", name, &dir])?;
+    }
+    Ok(dir)
+}
+
 pub(crate) fn open(app: &AppWindow) {
     let g = app.global::<GitState>();
     g.set_open(true);
     g.set_mode(0);
+    g.set_detail(false);
     set_note(app, "");
     refresh(app);
 }
 
 fn ask(app: &AppWindow, text: &str, label: &str, p: Pending) {
-    DATA.with(|d| d.borrow_mut().pending = Some(p));
+    if refused(app) {
+        return;
+    }
+    DATA.with(|d| d.borrow_mut().pending = Some((p, Repo::current())));
     let g = app.global::<GitState>();
     g.set_confirm_label(label.into());
     g.set_confirm_text(text.into());
@@ -678,74 +1010,73 @@ fn ask(app: &AppWindow, text: &str, label: &str, p: Pending) {
 fn confirmed(app: &AppWindow) {
     let g = app.global::<GitState>();
     g.set_confirm_text("".into());
-    let Some(p) = DATA.with(|d| d.borrow_mut().pending.take()) else {
+    let Some((p, repo)) = DATA.with(|d| d.borrow_mut().pending.take()) else {
         return;
     };
-    let cwd = cwd();
+    if !repo.same_folder(&Repo::current()) {
+        return;
+    }
     match p {
-        Pending::RevertFile => {
-            let Some((path, untracked, x)) = DATA.with(|d| {
-                d.borrow()
-                    .cur
-                    .as_ref()
-                    .map(|c| (c.path.clone(), c.untracked, c.x))
-            }) else {
-                return;
-            };
-            let result = if untracked {
-                std::fs::remove_file(std::path::Path::new(&cwd).join(&path))
-                    .map_err(|e| e.to_string())
-            } else if x == 'A' {
-                git(&cwd, &["rm", "-f", "--", &path]).map(|_| ())
-            } else {
-                git(
-                    &cwd,
-                    &[
-                        "restore",
-                        "--source=HEAD",
-                        "--staged",
-                        "--worktree",
-                        "--",
-                        &path,
-                    ],
-                )
-                .map(|_| ())
-            };
-            match result {
-                Ok(()) => {
-                    refresh(app);
-                    set_note(app, &crate::i18n::trf("元に戻しました: {}", &[&path]));
-                }
-                Err(e) => set_note(app, &e),
-            }
+        Pending::RevertFile(Cur { path, untracked, x, .. }) => {
+            let of = path.clone();
+            work(
+                app,
+                move |repo| {
+                    if untracked {
+                        repo.remove_file(&of)
+                    } else if x == 'A' {
+                        repo.git(&["rm", "-f", "--", &of]).map(|_| ())
+                    } else {
+                        repo.git(&[
+                            "restore",
+                            "--source=HEAD",
+                            "--staged",
+                            "--worktree",
+                            "--",
+                            &of,
+                        ])
+                        .map(|_| ())
+                    }
+                },
+                move |app, result| match result {
+                    Ok(()) => {
+                        refresh(app);
+                        set_note(app, &crate::i18n::trf("元に戻しました: {}", &[&path]));
+                    }
+                    Err(e) => set_note(app, &e),
+                },
+            );
         }
-        Pending::RevertHunk(h) => {
-            let Some((path, raw)) = DATA.with(|d| {
-                d.borrow()
-                    .cur
-                    .as_ref()
-                    .map(|c| (c.path.clone(), c.raw.clone()))
-            }) else {
-                return;
-            };
+        Pending::RevertHunk(Cur { path, raw, .. }, h) => {
             let Some(patch) = hunk_patch(&raw, h) else {
                 return;
             };
-            match git_in(&cwd, &["apply", "-R", "--recount", "-"], &patch) {
-                Ok(_) => {
-                    refresh(app);
-                    set_note(app, &crate::i18n::trf("hunk を元に戻しました: {}", &[&path]));
-                }
-                Err(e) => set_note(app, &e),
-            }
+            work(
+                app,
+                move |repo| repo.revert_patch(&patch),
+                move |app, result| match result {
+                    Ok(()) => {
+                        refresh(app);
+                        set_note(app, &crate::i18n::trf("hunk を元に戻しました: {}", &[&path]));
+                    }
+                    Err(e) => set_note(app, &e),
+                },
+            );
         }
-        Pending::RemoveWorktree(path) => match git(&cwd, &["worktree", "remove", &path]) {
-            Ok(_) => {
-                refresh_worktrees(app);
-                set_note(app, &crate::i18n::trf("ワークツリーを削除しました: {}", &[&path]));
-            }
-            Err(e) => set_note(app, &e),
-        },
+        Pending::RemoveWorktree(path) => {
+            let of = path.clone();
+            work(
+                app,
+                move |repo| repo.git(&["worktree", "remove", &of]),
+                move |app, result| match result {
+                    Ok(_) => {
+                        refresh_worktrees(app);
+                        set_note(app, &crate::i18n::trf("ワークツリーを削除しました: {}", &[&path]));
+                    }
+                    Err(e) => set_note(app, &e),
+                },
+            );
+        }
     }
 }
 
@@ -753,28 +1084,79 @@ fn confirmed(app: &AppWindow) {
 fn background(
     app: &AppWindow,
     label: &str,
-    job: impl FnOnce(String) -> Result<String, String> + Send + 'static,
+    job: impl FnOnce(&Repo) -> Result<String, String> + Send + 'static,
 ) {
     let g = app.global::<GitState>();
-    if g.get_busy() {
+    if g.get_busy() || refused(app) {
         return;
     }
     g.set_busy(true);
     set_note(app, &format!("{label}…"));
     let weak = app.as_weak();
-    let cwd = cwd();
+    let repo = Repo::current();
+    let machine = MACHINE.with(Cell::get);
     std::thread::spawn(move || {
-        let result = job(cwd);
+        let result = job(&repo);
         let _ = slint::invoke_from_event_loop(move || {
             let Some(app) = weak.upgrade() else { return };
+            if MACHINE.with(Cell::get) != machine {
+                return;
+            }
             app.global::<GitState>().set_busy(false);
-            match result {
-                Ok(text) => set_note(&app, &text),
-                Err(e) => set_note(&app, &e),
+            if Repo::current().cwd == repo.cwd {
+                match result {
+                    Ok(text) => set_note(&app, &text),
+                    Err(e) => set_note(&app, &e),
+                }
             }
             refresh(&app);
         });
     });
+}
+
+pub(crate) fn event(app: &AppWindow, event: &client::Event) {
+    far::event(event);
+    if matches!(event, client::Event::Status(_, client::Level::Error)) && crate::hosts::remote() {
+        // The connection ended: what runs over it gets no answer any more.
+        far::lost();
+        app.global::<GitState>().set_loading(false);
+    }
+    if matches!(event, client::Event::Transport(_)) {
+        // A new connection: nothing asked over the one before is answered.
+        far::lost();
+    }
+}
+
+/// Asks the other machine for the branch of the folder that was just opened there.
+pub(crate) fn far_branch(app: &AppWindow) {
+    if !crate::hosts::remote() || Repo::current().cwd.is_empty() {
+        return;
+    }
+    work(
+        app,
+        |repo| repo.git(&["rev-parse", "--abbrev-ref", "HEAD"]),
+        |app, branch| {
+            let branch = branch.map(|b| b.trim().to_string()).unwrap_or_default();
+            set_branch(app, &branch);
+            STATE.with(|s| s.borrow_mut().branch = branch);
+        },
+    );
+}
+
+/// The window works with another machine now: what is shown is the one before's.
+pub(crate) fn machine_changed(app: &AppWindow) {
+    far::lost();
+    MACHINE.with(|m| m.set(m.get() + 1));
+    ENTRIES.with(|x| x.borrow_mut().clear());
+    DATA.with(|d| *d.borrow_mut() = Data::default());
+    let g = app.global::<GitState>();
+    g.set_open(false);
+    g.set_loading(false);
+    g.set_busy(false);
+    g.set_confirm_text("".into());
+    render_files(app, None, &HashMap::new());
+    render_diff(app);
+    render_comments(app);
 }
 
 pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
@@ -815,19 +1197,20 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             return;
         };
         if can_stage(&e) {
-            change(&app, &["add", "--", &e.path], &crate::i18n::tr("ステージしました"));
+            change(&app, &["add", "--", &e.path], &crate::i18n::tr("ステージしました"), |_| {});
         } else {
             change(
                 &app,
                 &["restore", "--staged", "--", &e.path],
                 &crate::i18n::tr("ステージングを解除しました"),
+                |_| {},
             );
         }
     });
     let weak = app.as_weak();
     g.on_stage_all(move || {
         if let Some(app) = weak.upgrade() {
-            change(&app, &["add", "-A"], &crate::i18n::tr("すべてステージしました"));
+            change(&app, &["add", "-A"], &crate::i18n::tr("すべてステージしました"), |_| {});
         }
     });
     let weak = app.as_weak();
@@ -843,9 +1226,9 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             set_note(&app, &crate::i18n::tr("ステージした変更がありません"));
             return;
         }
-        if change(&app, &["commit", "-m", &message], &crate::i18n::tr("コミットしました")) {
-            g.set_commit_message("".into());
-        }
+        change(&app, &["commit", "-m", &message], &crate::i18n::tr("コミットしました"), |app| {
+            app.global::<GitState>().set_commit_message("".into());
+        });
     });
     let weak = app.as_weak();
     g.on_switch_branch(move |name| {
@@ -853,9 +1236,9 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         if name.as_str() == app.global::<GitState>().get_branch().as_str() {
             return;
         }
-        if change(&app, &["switch", &name], &crate::i18n::tr("ブランチを切り替えました")) {
+        change(&app, &["switch", &name], &crate::i18n::tr("ブランチを切り替えました"), |app| {
             app.global::<GitState>().set_mode(0);
-        }
+        });
     });
     let weak = app.as_weak();
     g.on_create_branch(move || {
@@ -866,10 +1249,11 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             set_note(&app, &crate::i18n::tr("ブランチの名前に使えない文字があります"));
             return;
         }
-        if change(&app, &["switch", "-c", &name], &crate::i18n::tr("ブランチを作成しました")) {
+        change(&app, &["switch", "-c", &name], &crate::i18n::tr("ブランチを作成しました"), |app| {
+            let g = app.global::<GitState>();
             g.set_new_branch("".into());
             g.set_mode(0);
-        }
+        });
     });
     let weak = app.as_weak();
     g.on_review(move || {
@@ -901,23 +1285,23 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     let weak = app.as_weak();
     g.on_revert_file(move || {
         let Some(app) = weak.upgrade() else { return };
-        let Some(path) = DATA.with(|d| d.borrow().cur.as_ref().map(|c| c.path.clone())) else {
+        let Some(cur) = DATA.with(|d| d.borrow().cur.clone()) else {
             return;
         };
         ask(
             &app,
             &crate::i18n::trf(
                 "「{}」の変更をすべて捨てて、HEAD の状態に戻します。この操作は元に戻せません。",
-                &[&path],
+                &[&cur.path],
             ),
             &crate::i18n::tr("元に戻す"),
-            Pending::RevertFile,
+            Pending::RevertFile(cur),
         );
     });
     let weak = app.as_weak();
     g.on_revert_hunk(move |h| {
         let Some(app) = weak.upgrade() else { return };
-        let Some(path) = DATA.with(|d| d.borrow().cur.as_ref().map(|c| c.path.clone())) else {
+        let Some(cur) = DATA.with(|d| d.borrow().cur.clone()) else {
             return;
         };
         if h < 0 {
@@ -925,9 +1309,9 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         }
         ask(
             &app,
-            &crate::i18n::trf("「{}」のこの hunk の変更を捨てます。この操作は元に戻せません。", &[&path]),
+            &crate::i18n::trf("「{}」のこの hunk の変更を捨てます。この操作は元に戻せません。", &[&cur.path]),
             &crate::i18n::tr("元に戻す"),
-            Pending::RevertHunk(h as usize),
+            Pending::RevertHunk(cur, h as usize),
         );
     });
     let weak = app.as_weak();
@@ -1030,16 +1414,14 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             set_note(&app, &crate::i18n::tr("ブランチがありません"));
             return;
         }
-        background(&app, &crate::i18n::tr("プッシュしています"), move |cwd| {
-            let has_upstream = git(
-                &cwd,
-                &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
-            )
-            .is_ok();
+        background(&app, &crate::i18n::tr("プッシュしています"), move |repo| {
+            let has_upstream = repo
+                .git(&["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"])
+                .is_ok();
             if has_upstream {
-                git(&cwd, &["push"])?;
+                repo.git(&["push"])?;
             } else {
-                git(&cwd, &["push", "-u", "origin", &branch])?;
+                repo.git(&["push", "-u", "origin", &branch])?;
             }
             Ok(crate::i18n::trf("プッシュしました: {}", &[&branch]))
         });
@@ -1047,12 +1429,12 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     let weak = app.as_weak();
     g.on_create_pr(move |draft| {
         let Some(app) = weak.upgrade() else { return };
-        background(&app, &crate::i18n::tr("PR を作成しています"), move |cwd| {
+        background(&app, &crate::i18n::tr("PR を作成しています"), move |repo| {
             let mut args = vec!["pr", "create", "--fill"];
             if draft {
                 args.push("--draft");
             }
-            let out = gh(&cwd, &args)?;
+            let out = repo.gh(&args)?;
             let url = out
                 .lines()
                 .rev()
@@ -1078,41 +1460,21 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             set_note(&app, &crate::i18n::tr("ブランチの名前に使えない文字があります"));
             return;
         }
-        let cwd = cwd();
-        let top = match git(&cwd, &["rev-parse", "--show-toplevel"]) {
-            Ok(t) => t.trim().to_string(),
-            Err(e) => {
-                set_note(&app, &e);
-                return;
-            }
-        };
-        let dir = worktree_dir(&top, &name);
-        if let Some(parent) = std::path::Path::new(&dir).parent() {
-            let _ = std::fs::create_dir_all(parent);
+        if refused(&app) {
+            return;
         }
-        let exists = git(
-            &cwd,
-            &[
-                "rev-parse",
-                "--verify",
-                "--quiet",
-                &format!("refs/heads/{name}"),
-            ],
-        )
-        .is_ok();
-        let result = if exists {
-            git(&cwd, &["worktree", "add", &dir, &name])
-        } else {
-            git(&cwd, &["worktree", "add", "-b", &name, &dir])
-        };
-        match result {
-            Ok(_) => {
-                g.set_new_worktree_name("".into());
-                refresh_worktrees(&app);
-                set_note(&app, &crate::i18n::trf("ワークツリーを作成しました: {}", &[&dir]));
-            }
-            Err(e) => set_note(&app, &e),
-        }
+        work(
+            &app,
+            move |repo| add_worktree(repo, &name),
+            |app, result| match result {
+                Ok(dir) => {
+                    app.global::<GitState>().set_new_worktree_name("".into());
+                    refresh_worktrees(app);
+                    set_note(app, &crate::i18n::trf("ワークツリーを作成しました: {}", &[&dir]));
+                }
+                Err(e) => set_note(app, &e),
+            },
+        );
     });
     let weak = app.as_weak();
     g.on_thread_in_worktree(move |i| {
@@ -1158,6 +1520,8 @@ fn demo(app: &AppWindow) {
                 let (name, arg) = step.split_once(':').unwrap_or((step.as_str(), ""));
                 let n = arg.parse::<i32>().unwrap_or(0);
                 match name {
+                    // Another folder than the thread's
+                    "cwd" => STATE.with(|s| s.borrow_mut().active_cwd = arg.into()),
                     "open" => g.invoke_show(),
                     "select" => g.invoke_select(n),
                     "mode" => g.invoke_set_mode(n),

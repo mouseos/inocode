@@ -24,6 +24,10 @@ enum Confirm {
     Logout,
     /// Write the folder's trust (config.toml projects.<path>.trust_level).
     Trust(String),
+    /// Take the machine with this id from the list of machines.
+    RemoveHost(String),
+    /// Stop the server this window started, and start it again.
+    RestartServer,
 }
 
 struct Data {
@@ -344,7 +348,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     let h = handle.clone();
     app.global::<SidebarState>().on_menu_pick(move |action| {
         let Some(app) = weak.upgrade() else { return };
-        if crate::attach::menu_pick(&app, &action) || crate::panel_data::menu_pick(&app, &action) || crate::nav::menu_pick(&app, &action) || crate::reply::menu_pick(&app, &action) {
+        if crate::attach::menu_pick(&app, &action) || crate::panel_data::menu_pick(&app, &action) || crate::nav::menu_pick(&app, &action) || crate::hosts::menu_pick(&app, &action) || crate::reply::menu_pick(&app, &action) {
             return;
         }
         let id = MENU_FOR.with(|m| m.borrow().clone());
@@ -457,6 +461,8 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             }
             Some(Confirm::Delete(id)) => rpc(&h, format!("chat.delete|{id}"), "thread/delete", json!({ "threadId": id })),
             Some(Confirm::Info) => {}
+            Some(Confirm::RestartServer) => crate::settings_page::send(Command::RestartServer),
+            Some(Confirm::RemoveHost(id)) => crate::hosts::remove(&app, &id),
             Some(Confirm::Request(tag, method)) => rpc(&h, tag.to_string(), method, json!({})),
             Some(Confirm::Logout) => rpc(&h, "chat.logout".into(), "account/logout", Value::Null),
             Some(Confirm::Trust(path)) => rpc(
@@ -713,7 +719,47 @@ pub(crate) fn ask_trust(app: &AppWindow, path: &str) {
     );
 }
 
+/// Asks before the server is stopped and started again.
+pub(crate) fn ask_restart(app: &AppWindow) {
+    confirm(
+        app,
+        Confirm::RestartServer,
+        &crate::i18n::tr("サーバーを再起動しますか？"),
+        &crate::i18n::tr("実行中の作業はすべて中断されます。"),
+        &crate::i18n::tr("再起動"),
+        true,
+    );
+}
+
+/// Asks before the machine `id` goes from the list of machines (its password cannot be read back).
+pub(crate) fn ask_remove_host(app: &AppWindow, id: &str, name: &str) {
+    confirm(
+        app,
+        Confirm::RemoveHost(id.to_string()),
+        &crate::i18n::tr("接続先を削除しますか？"),
+        &crate::i18n::trf("「{}」のアドレスとパスワードを削除します。", &[&name]),
+        &crate::i18n::tr("削除"),
+        true,
+    );
+}
+
 /// A message with one button (the version dialog).
 pub(crate) fn show_info(app: &AppWindow, title: &str, body: &str) {
     confirm(app, Confirm::Info, title, body, &crate::i18n::tr("閉じる"), false);
+}
+
+/// The window works with another machine now: what the one before said is dropped.
+pub(crate) fn machine_changed(app: &AppWindow) {
+    DATA.with(|d| {
+        let mut d = d.borrow_mut();
+        d.pinned_section = None;
+        d.cursor = None;
+        d.confirm = None;
+    });
+    MENU_FOR.with(|m| m.borrow_mut().clear());
+    let s = app.global::<SidebarState>();
+    s.set_has_more(false);
+    s.set_menu_open(false);
+    s.set_confirm_open(false);
+    s.set_rename_id("".into());
 }

@@ -4,6 +4,7 @@
 //! with Recents / Actions / Search results (cbd6c85c8, c518a31cc).
 
 use crate::state::*;
+use crate::hosts::folder_name;
 use crate::*;
 use serde_json::{json, Value};
 
@@ -18,13 +19,6 @@ fn row(id: &str, title: &str, sub: &str, kind: i32) -> PaletteRow {
         sub: sub.into(),
         kind,
     }
-}
-
-fn folder_name(cwd: &str) -> String {
-    std::path::Path::new(cwd)
-        .file_name()
-        .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_default()
 }
 
 fn set_rows(app: &AppWindow, rows: Vec<PaletteRow>) {

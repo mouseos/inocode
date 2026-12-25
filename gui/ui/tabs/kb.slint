@@ -191,7 +191,7 @@ component RowItem inherits Rectangle {
 }
 
 component Search inherits Rectangle {
-    height: 30px;
+    height: max(30px, Theme.press-size);
     border-radius: 6px;
     background: Theme.selected;
     horizontal-stretch: 1;
@@ -228,6 +228,7 @@ component Heading2 inherits Text {
 component Para inherits Text {
     color: Theme.fg;
     font-size: 13px;
+    min-width: 0px;
     wrap: word-wrap;
 }
 
@@ -246,6 +247,7 @@ component Detail inherits Flickable {
             font-size: 22px;
             font-family: Theme.font-serif;
             font-weight: 500;
+            min-width: 0px;
             wrap: word-wrap;
         }
         HorizontalLayout {
@@ -260,7 +262,7 @@ component Detail inherits Flickable {
         for kv in KbState.d-kv: HorizontalLayout {
             spacing: 12px;
             Text { width: 92px; text: kv.k; color: Theme.fg-tertiary; font-size: 13px; vertical-alignment: top; }
-            Text { text: kv.v; color: Theme.fg; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; }
+            Text { text: kv.v; color: Theme.fg; font-size: 13px; min-width: 0px; wrap: word-wrap; horizontal-stretch: 1; }
         }
         for q in KbState.d-quotes: Rectangle {
             height: qc.preferred-height + 4px;
@@ -270,8 +272,8 @@ component Detail inherits Flickable {
                 y: 2px;
                 width: parent.width - 14px;
                 spacing: 2px;
-                Text { text: q.text; color: Theme.fg; font-size: 13px; wrap: word-wrap; }
-                Text { text: q.source; color: q.broken ? Theme.danger : Theme.fg-tertiary; font-size: 12px; wrap: word-wrap; }
+                Text { text: q.text; color: Theme.fg; font-size: 13px; min-width: 0px; wrap: word-wrap; }
+                Text { text: q.source; color: q.broken ? Theme.danger : Theme.fg-tertiary; font-size: 12px; min-width: 0px; wrap: word-wrap; }
             }
         }
         if KbState.d-hist.length > 0: Heading2 { text: KbState.d-hist-heading; }
@@ -287,8 +289,8 @@ component Detail inherits Flickable {
                 VerticalLayout {
                     horizontal-stretch: 1;
                     spacing: 2px;
-                    Text { text: h.text; color: Theme.fg; font-size: 13px; wrap: word-wrap; }
-                    Text { text: h.meta; color: Theme.fg-tertiary; font-size: 12px; wrap: word-wrap; }
+                    Text { text: h.text; color: Theme.fg; font-size: 13px; min-width: 0px; wrap: word-wrap; }
+                    Text { text: h.meta; color: Theme.fg-tertiary; font-size: 12px; min-width: 0px; wrap: word-wrap; }
                 }
                 if h.can-revoke: VerticalLayout {
                     alignment: center;
@@ -308,7 +310,7 @@ component Detail inherits Flickable {
             alignment: start;
             for l in KbState.d-backlinks: Tag { label: l; clicked => { KbState.pick-link(l); } }
         }
-        if KbState.note != "": Text { text: KbState.note; color: Theme.danger; font-size: 12px; wrap: word-wrap; }
+        if KbState.note != "": Text { text: KbState.note; color: Theme.danger; font-size: 12px; min-width: 0px; wrap: word-wrap; }
         Rectangle { height: 8px; }
         HorizontalLayout {
             spacing: 8px;
@@ -320,10 +322,10 @@ component Detail inherits Flickable {
         }
         if KbState.rejecting: HorizontalLayout {
             spacing: 6px;
-            why := Field { horizontal-stretch: 1; height: 28px; placeholder: @tr("理由（任意）"); text <=> KbState.reject-reason; accepted(t) => { KbState.reject(t); } }
+            why := Field { horizontal-stretch: 1; height: max(28px, Theme.press-size); placeholder: @tr("理由（任意）"); text <=> KbState.reject-reason; accepted(t) => { KbState.reject(t); } }
             Rectangle {
                 width: dt.preferred-width + 24px;
-                height: 28px;
+                height: max(28px, Theme.press-size);
                 border-radius: 6px;
                 background: Theme.danger.with-alpha(da.has-hover ? 0.32 : 0.22);
                 dt := Text { text: @tr("却下する"); color: Theme.danger; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
@@ -355,7 +357,7 @@ component Editor inherits Flickable {
             Tag { label: @tr("警告"); selected: KbState.edit-strength == 1; clicked => { KbState.edit-strength = 1; } }
         }
         if KbState.edit-kind != 3: AreaEdit { text <=> KbState.edit-body; lines-height: 320px; }
-        if KbState.note != "": Text { text: KbState.note; color: Theme.danger; font-size: 12px; wrap: word-wrap; }
+        if KbState.note != "": Text { text: KbState.note; color: Theme.danger; font-size: 12px; min-width: 0px; wrap: word-wrap; }
         HorizontalLayout {
             spacing: 8px;
             alignment: start;
@@ -445,6 +447,7 @@ component Overview inherits Flickable {
             font-size: 22px;
             font-family: Theme.font-serif;
             font-weight: 500;
+            min-width: 0px;
             wrap: word-wrap;
         }
         if KbState.edit-kind != 1: Rectangle { height: 4px; }
@@ -456,7 +459,7 @@ component Overview inherits Flickable {
             alignment: start;
             Button { label: @tr("編集"); clicked => { KbState.act("overview-edit"); } }
         }
-        if KbState.note != "" && KbState.edit-kind == 1: Text { text: KbState.note; color: Theme.danger; font-size: 12px; wrap: word-wrap; }
+        if KbState.note != "" && KbState.edit-kind == 1: Text { text: KbState.note; color: Theme.danger; font-size: 12px; min-width: 0px; wrap: word-wrap; }
         for s[si] in KbState.o-sections: VerticalLayout {
             spacing: 2px;
             Rectangle { height: 14px; }
@@ -527,13 +530,14 @@ export component ChecklistPanel inherits Rectangle {
                         color: p.status == 2 ? Theme.fg-secondary : Theme.fg;
                         font-size: 12px;
                         font-weight: p.status == 1 ? 600 : 400;
+                        min-width: 0px;
                         wrap: word-wrap;
                     }
                 }
             }
             if KbState.plan.length > 0 && (KbState.roles.length > 0 || KbState.checks.length > 0): Rectangle { height: 12px; }
             if KbState.roles.length > 0: Flickable {
-                height: 32px;
+                height: max(24px, Theme.press-size) + 8px;
                 content-width: rc.preferred-width;
                 rc := HorizontalLayout {
                     spacing: 6px;
@@ -544,7 +548,7 @@ export component ChecklistPanel inherits Rectangle {
                 }
             }
             for c[i] in KbState.checks: Rectangle {
-                height: cr.preferred-height + 10px;
+                height: max(cr.preferred-height + 10px, Theme.press-size);
                 cr := HorizontalLayout {
                     y: 5px;
                     spacing: 8px;
@@ -557,18 +561,18 @@ export component ChecklistPanel inherits Rectangle {
                         border-color: c.done ? #3fb06d : Theme.fg-tertiary;
                         background: c.done ? #3fb06d : transparent;
                         Text { text: c.done ? "✓" : ""; color: white; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; }
-                        TouchArea { enabled: c.can-toggle; mouse-cursor: c.can-toggle ? MouseCursor.pointer : MouseCursor.default; clicked => { KbState.toggle-check(i); } }
+                        TouchArea { width: max(parent.width, Theme.press-size); height: max(parent.height, Theme.press-size); enabled: c.can-toggle; mouse-cursor: c.can-toggle ? MouseCursor.pointer : MouseCursor.default; clicked => { KbState.toggle-check(i); } }
                     }
                     VerticalLayout {
                         horizontal-stretch: 1;
-                        Text { text: c.text; color: c.done ? Theme.fg-secondary : Theme.fg; font-size: 12px; wrap: word-wrap; }
-                        if c.detail != "": Text { text: c.detail; color: Theme.fg-secondary; font-size: 11px; wrap: word-wrap; }
+                        Text { text: c.text; color: c.done ? Theme.fg-secondary : Theme.fg; font-size: 12px; min-width: 0px; wrap: word-wrap; }
+                        if c.detail != "": Text { text: c.detail; color: Theme.fg-secondary; font-size: 11px; min-width: 0px; wrap: word-wrap; }
                     }
                     Text { text: c.done ? @tr("済") : @tr("未"); color: Theme.fg-tertiary; font-size: 11px; vertical-alignment: top; }
                     Rectangle {
-                        width: 16px;
+                        width: Theme.touch ? 32px : 16px;
                         Text { text: "×"; color: Theme.fg-tertiary; font-size: 12px; horizontal-alignment: center; vertical-alignment: top; }
-                        TouchArea { mouse-cursor: pointer; clicked => { KbState.remove-check(i); } }
+                        TouchArea { width: max(parent.width, Theme.press-size); height: max(parent.height, Theme.press-size); mouse-cursor: pointer; clicked => { KbState.remove-check(i); } }
                     }
                 }
             }
@@ -591,8 +595,8 @@ export component ChecklistPanel inherits Rectangle {
                     }
                     VerticalLayout {
                         horizontal-stretch: 1;
-                        Text { text: p.title; color: p.done ? Theme.fg-secondary : Theme.fg; font-size: 12px; wrap: word-wrap; }
-                        if p.detail != "": Text { text: p.detail; color: Theme.fg-secondary; font-size: 11px; wrap: word-wrap; }
+                        Text { text: p.title; color: p.done ? Theme.fg-secondary : Theme.fg; font-size: 12px; min-width: 0px; wrap: word-wrap; }
+                        if p.detail != "": Text { text: p.detail; color: Theme.fg-secondary; font-size: 11px; min-width: 0px; wrap: word-wrap; }
                     }
                     Text { text: p.done ? @tr("遵守") : @tr("未"); color: Theme.fg-tertiary; font-size: 11px; vertical-alignment: top; }
                 }

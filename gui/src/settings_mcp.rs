@@ -647,3 +647,8 @@ pub fn on_notify(app: &AppWindow, method: &str, params: &Value) {
 pub fn clear_form() {
     D.with(|d| d.borrow_mut().form = Form::default());
 }
+
+/// The window works with another machine now: what the one before said is dropped.
+pub(crate) fn machine_changed() {
+    D.with(|d| *d.borrow_mut() = Data::default());
+}

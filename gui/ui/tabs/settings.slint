@@ -1,6 +1,7 @@
-import { Theme } from "../theme.slint";
+import { Theme, PopupLimit } from "../theme.slint";
 import { Icon, Glyph } from "../icons.slint";
 import { IconButton, Switch } from "../widgets.slint";
+import { SettingsFit } from "../setting_rows.slint";
 import { AppState } from "../state.slint";
 import { Tag, Button, LineEdit } from "g_widgets.slint";
 
@@ -105,7 +106,7 @@ component SwitchRow inherits Rectangle {
     in property <string> label;
     in property <bool> on;
     callback toggled(bool);
-    height: 32px;
+    height: max(32px, Theme.press-size);
     HorizontalLayout {
         spacing: 12px;
         Text { text: root.label; color: Theme.fg; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
@@ -126,7 +127,7 @@ component Line inherits HorizontalLayout {
     in property <string> value;
     spacing: 12px;
     height: 28px;
-    Text { text: root.label; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; width: 140px; }
+    Text { text: root.label; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; width: SettingsFit.stacked ? 120px : 140px; }
     Text { text: root.value; color: Theme.fg; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
 }
 
@@ -144,19 +145,36 @@ component Card inherits Rectangle {
 
 component ParamLines inherits VerticalLayout {
     in property <[ParamRow]> rows;
-    for p in root.rows: HorizontalLayout {
+    for p in root.rows: VerticalLayout {
+      padding-top: SettingsFit.stacked ? 6px : 0px;
+      padding-bottom: self.padding-top;
+      if SettingsFit.stacked: Text { text: p.label; color: Theme.fg; font-size: 13px; min-width: 0px; wrap: word-wrap; }
+      if SettingsFit.stacked && p.kind == 3: FlexboxLayout {
+          padding-top: 6px;
+          spacing: 6px;
+          alignment: start;
+          for o[i] in p.options: Tag {
+              label: p.option-labels[i];
+              selected: p.current == o;
+              clicked => { SettingsTabState.param-choose(p.key, o); }
+          }
+      }
+      if !SettingsFit.stacked || p.kind != 3 || p.dirty || !p.at-default: HorizontalLayout {
         spacing: 8px;
-        height: 34px;
-        Text { text: p.label; color: Theme.fg; font-size: 13px; vertical-alignment: center; width: 240px; overflow: elide; }
+        height: Theme.touch ? 54px : 34px;
+        if !SettingsFit.stacked: Text { text: p.label; color: Theme.fg; font-size: 13px; vertical-alignment: center; width: 240px; overflow: elide; }
         if p.kind != 3: Rectangle {
-            width: 200px;
+            min-width: SettingsFit.stacked ? 60px : 200px;
+            preferred-width: 200px;
+            max-width: SettingsFit.stacked ? 100000px : 200px;
+            horizontal-stretch: SettingsFit.stacked ? 1 : 0;
             LineEdit {
                 y: 3px;
                 text: p.text;
                 edited(t) => { SettingsTabState.param-edited(p.key, t); }
             }
         }
-        if p.kind == 3: HorizontalLayout {
+        if p.kind == 3 && !SettingsFit.stacked: HorizontalLayout {
             spacing: 6px;
             alignment: start;
             for o[i] in p.options: Rectangle {
@@ -177,13 +195,14 @@ component ParamLines inherits VerticalLayout {
             width: reset.width;
             reset := Button { y: 3px; label: @tr("既定値に戻す"); clicked => { SettingsTabState.param-reset(p.key); } }
         }
-        Rectangle { horizontal-stretch: 1; }
+        if !SettingsFit.stacked || p.kind == 3: Rectangle { horizontal-stretch: 1; }
+      }
     }
 }
 
 component SecretEdit inherits Rectangle {
     in-out property <string> text;
-    height: 28px;
+    height: max(28px, Theme.press-size);
     border-radius: 6px;
     background: Theme.hover;
     ti := TextInput {
@@ -255,7 +274,7 @@ component AccountCard inherits Rectangle {
         if root.a.has-usage: UsageBar { caption: @tr("週"); pct: root.a.weekly-pct; label: root.a.weekly-label; }
         HorizontalLayout {
             spacing: 6px;
-            height: 28px;
+            height: max(28px, Theme.press-size);
             Text { text: @tr("優先度"); color: Theme.fg-tertiary; font-size: 12px; vertical-alignment: center; }
             IconButton { glyph: "\u{e15b}"; clicked => { SettingsTabState.acc-priority(root.a.id, -1); } }
             Text { text: root.a.priority; color: Theme.fg; font-size: 12px; vertical-alignment: center; }
@@ -278,7 +297,7 @@ export component AccountsPage inherits Rectangle {
             padding: 24px;
             padding-top: 16px;
             spacing: 6px;
-            if SettingsTabState.acc-note != "": Text { text: SettingsTabState.acc-note; color: Theme.danger; font-size: 12px; wrap: word-wrap; }
+            if SettingsTabState.acc-note != "": Text { text: SettingsTabState.acc-note; color: Theme.danger; font-size: 12px; min-width: 0px; wrap: word-wrap; }
 
             Heading { text: @tr("アカウント"); }
             for a in SettingsTabState.accounts: AccountCard { a: a; }
@@ -313,7 +332,7 @@ export component AccountsPage inherits Rectangle {
                 LineEdit { text <=> SettingsTabState.new-alias; }
                 Text { text: @tr("API キー(保存後は表示しません)"); color: Theme.fg-tertiary; font-size: 11px; height: 24px; vertical-alignment: bottom; }
                 SecretEdit { text <=> SettingsTabState.new-key; }
-                if SettingsTabState.login-note != "": Text { text: SettingsTabState.login-note; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; height: 26px; vertical-alignment: center; }
+                if SettingsTabState.login-note != "": Text { text: SettingsTabState.login-note; color: Theme.fg-secondary; font-size: 12px; min-width: 0px; wrap: word-wrap; height: 26px; vertical-alignment: center; }
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: end;
@@ -364,9 +383,10 @@ export component InocodePage inherits Rectangle {
     Flickable {
         content-height: page.preferred-height;
         page := VerticalLayout {
+            x: 0px;
             width: min(parent.width, 760px);
             alignment: start;
-            padding: 24px;
+            padding: PopupLimit.compact ? 0px : 24px;
             padding-top: 16px;
             spacing: 6px;
 
@@ -374,6 +394,7 @@ export component InocodePage inherits Rectangle {
                 text: SettingsTabState.error;
                 color: Theme.danger;
                 font-size: 12px;
+                min-width: 0px;
                 wrap: word-wrap;
             }
 
@@ -412,9 +433,9 @@ export component InocodePage inherits Rectangle {
             Card {
                 Line { label: @tr("基準のバージョン"); value: AppState.discovery.base == "" ? "—" : AppState.discovery.base; }
                 HorizontalLayout {
-                    spacing: 12px;
-                    height: 28px;
-                    Text { text: @tr("探索の上限"); color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; width: 140px; }
+                    spacing: SettingsFit.stacked ? 4px : 12px;
+                    height: max(28px, Theme.press-size);
+                    Text { text: @tr("探索の上限"); color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; width: SettingsFit.stacked ? 120px : 140px; }
                     IconButton { glyph: "\u{e15b}"; enabled: AppState.discovery.headroom > 0; clicked => { AppState.headroom-down(); } }
                     Text { text: AppState.discovery.limit; color: Theme.fg; font-size: 12px; vertical-alignment: center; }
                     IconButton { glyph: Glyph.add; enabled: AppState.discovery.headroom < 10; clicked => { AppState.headroom-up(); } }
@@ -431,7 +452,7 @@ export component InocodePage inherits Rectangle {
                     padding-top: 4px;
                     Rectangle {
                         width: rt.preferred-width + 28px;
-                        height: 30px;
+                        height: max(30px, Theme.press-size);
                         border-radius: Theme.radius-row;
                         opacity: AppState.discovery.running ? 0.5 : 1.0;
                         background: ra.has-hover ? Theme.pressed : Theme.selected;

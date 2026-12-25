@@ -645,6 +645,14 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
     }
 }
 
+/// The window works with another machine now: what the one before said is dropped.
+pub(crate) fn machine_changed(app: &AppWindow) {
+    S.with(|s| *s.borrow_mut() = S::default());
+    render_turns(app);
+    render_charts(app);
+    render_models(app);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

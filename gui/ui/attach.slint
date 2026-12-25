@@ -1,6 +1,6 @@
-import { Theme } from "theme.slint";
+import { Theme, PopupLimit } from "theme.slint";
 import { Icon, Glyph } from "icons.slint";
-import { IconButton } from "widgets.slint";
+import { IconButton, WrapRow } from "widgets.slint";
 
 export struct AttachItem {
     id: string,
@@ -49,8 +49,9 @@ export global AttachState {
 // A picture attached: its thumbnail, with an x at the corner; a click shows it large.
 component AttachThumb inherits Rectangle {
     in property <AttachItem> a;
-    width: 56px;
-    height: 56px;
+    // By finger there is room for the x and for the picture beside it
+    width: Theme.touch ? 80px : 56px;
+    height: self.width;
     border-radius: 10px;
     background: Theme.hover;
     clip: true;
@@ -72,15 +73,22 @@ component AttachThumb inherits Rectangle {
         border-radius: 9px;
         background: #000000a0;
         Icon { text: Glyph.close; font-size: 12px; color: #ffffff; }
-        TouchArea { mouse-cursor: pointer; clicked => { AttachState.remove(root.a.id); } }
+    }
+    TouchArea {
+        width: max(18px, Theme.press-size);
+        height: max(18px, Theme.press-size);
+        x: Theme.touch ? parent.width - self.width : parent.width - 22px;
+        y: Theme.touch ? 0px : 3px;
+        mouse-cursor: pointer;
+        clicked => { AttachState.remove(root.a.id); }
     }
 }
 
 // A file or a skill attached: its name with an x.
 component AttachPill inherits Rectangle {
     in property <AttachItem> a;
-    height: 24px;
-    width: lbl.preferred-width + 62px;
+    height: max(24px, Theme.press-size);
+    width: lbl.preferred-width + 42px + max(20px, Theme.press-size);
     border-radius: 12px;
     background: Theme.hover;
     HorizontalLayout {
@@ -101,7 +109,7 @@ component AttachPill inherits Rectangle {
             overflow: elide;
             max-width: 180px;
         }
-        IconButton { glyph: Glyph.close; box-size: 20px; icon-size: 12px; y: 2px; clicked => { AttachState.remove(root.a.id); } }
+        IconButton { glyph: Glyph.close; box-size: 20px; icon-size: 12px; y: (parent.height - self.height) / 2; clicked => { AttachState.remove(root.a.id); } }
     }
 }
 
@@ -121,9 +129,7 @@ export component SentPill inherits Rectangle {
     }
 }
 
-export component AttachChips inherits HorizontalLayout {
-    spacing: 6px;
-    alignment: start;
+export component AttachChips inherits WrapRow {
     for a in AttachState.items: HorizontalLayout {
         if a.has-thumb: AttachThumb { a: a; }
         if !a.has-thumb: VerticalLayout {
@@ -138,19 +144,19 @@ export component ImagePreview inherits Rectangle {
     background: #000000cc;
     TouchArea { clicked => { AttachState.preview-open = false; } }
     Image {
-        x: 48px;
-        y: 48px;
-        width: parent.width - 96px;
-        height: parent.height - 96px;
+        x: PopupLimit.narrow ? 8px : 48px;
+        y: max(48px, Theme.press-size + 12px);
+        width: parent.width - 2 * self.x;
+        height: parent.height - 2 * self.y;
         source: AttachState.preview-image;
         image-fit: ImageFit.contain;
     }
     Rectangle {
-        x: parent.width - 52px;
-        y: 12px;
-        width: 32px;
-        height: 32px;
-        border-radius: 16px;
+        x: parent.width - self.width - (PopupLimit.narrow ? 8px : 20px);
+        y: Theme.touch ? 6px : 12px;
+        width: max(32px, Theme.press-size);
+        height: self.width;
+        border-radius: self.width / 2;
         background: #ffffff26;
         Icon { text: Glyph.close; font-size: 18px; color: #ffffff; }
         TouchArea { mouse-cursor: pointer; clicked => { AttachState.preview-open = false; } }
@@ -161,7 +167,8 @@ export component SuggestList inherits Rectangle {
     // At most 8 rows, then it scrolls; the list opens upward over the chat and does not push the
     // composer.
     property <int> idx: AttachState.suggest-index;
-    height: min(col.preferred-height + 8px, 8 * 28px + 8px);
+    property <length> pitch: max(28px, Theme.press-size);
+    height: min(col.preferred-height + 8px, (Theme.touch ? 5 : 8) * root.pitch + 8px);
     border-radius: 10px;
     background: Theme.composer;
     border-width: 1px;
@@ -169,10 +176,10 @@ export component SuggestList inherits Rectangle {
     clip: true;
     changed idx => {
         // keep the row in view
-        if (root.idx * 28px + flick.viewport-y < 0px) {
-            flick.viewport-y = -(root.idx * 28px);
-        } else if ((root.idx + 1) * 28px + flick.viewport-y > root.height - 8px) {
-            flick.viewport-y = -((root.idx + 1) * 28px - (root.height - 8px));
+        if (root.idx * root.pitch + flick.viewport-y < 0px) {
+            flick.viewport-y = -(root.idx * root.pitch);
+        } else if ((root.idx + 1) * root.pitch + flick.viewport-y > root.height - 8px) {
+            flick.viewport-y = -((root.idx + 1) * root.pitch - (root.height - 8px));
         }
     }
     flick := Flickable {
@@ -180,7 +187,7 @@ export component SuggestList inherits Rectangle {
       col := VerticalLayout {
         padding: 4px;
         for s[i] in AttachState.suggestions: Rectangle {
-            height: 28px;
+            height: root.pitch;
             border-radius: 6px;
             background: (sa.has-hover || i == AttachState.suggest-index) ? Theme.hover : transparent;
             HorizontalLayout {

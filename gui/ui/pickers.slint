@@ -119,7 +119,7 @@ component MenuItem inherits Rectangle {
     in property <bool> indent: false;
     callback picked;
 
-    height: root.item.desc == "" ? 28px : 44px;
+    height: max(root.item.desc == "" ? 28px : 44px, Theme.press-size);
     border-radius: 6px;
     background: ta.has-hover && !root.item.disabled ? Theme.hover : transparent;
 
@@ -197,8 +197,9 @@ export component TriggerChip inherits Rectangle {
     in property <string> glyph;
     in property <length> widest: 100000px;
     callback clicked;
-    height: 28px;
-    width: min(row.preferred-width + 8px, root.widest);
+    height: max(28px, Theme.press-size);
+    out property <length> natural: min(row.preferred-width + 8px, root.widest);
+    width: root.natural;
     border-radius: Theme.radius-row;
     background: ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
     row := HorizontalLayout {
@@ -236,6 +237,9 @@ export global PickerDemo {
     in-out property <bool> refused-open: false;
     // INOCODE_GUI_OPEN=project: the folder (project) popup under a new chat's composer
     in-out property <bool> project-open: false;
+    // INOCODE_GUI_OPEN=effort: the reasoning step of a narrow window; =perm: the permission popup
+    in-out property <bool> effort-open: false;
+    in-out property <bool> perm-open: false;
 }
 
 // A provider's mark (the rail at 22px, the rows at 16px): its logo from T3 Code, or else its first
@@ -280,9 +284,11 @@ component ModelListRow inherits Rectangle {
     in property <bool> highlighted;
     // The columns keep one width on every row, so the badges, prices and ranks line up.
     in property <bool> badge-column;
+    // Too narrow for the columns: the price and the rank are a second line under the name
+    in property <bool> stacked;
     callback picked;
     callback star;
-    height: 28px;
+    height: max(root.stacked ? 44px : 28px, Theme.press-size);
     border-radius: 6px;
     background: root.highlighted || ta.has-hover ? Theme.hover : transparent;
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.picked(); } }
@@ -307,7 +313,29 @@ component ModelListRow inherits Rectangle {
                 logo: root.item.logo;
             }
         }
-        HorizontalLayout {
+        if root.stacked: VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            HorizontalLayout {
+                spacing: 6px;
+                Text {
+                    text: root.item.label;
+                    color: Theme.fg;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                if root.item.badge != "": BadgePill { text: root.item.badge; }
+                if root.item.selected: Icon { width: 14px; text: "\u{e5ca}"; font-size: 14px; color: Theme.fg; }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { text: root.item.price; color: Theme.fg-secondary; font-size: 11px; overflow: elide; }
+                Text { text: root.item.rank; color: Theme.fg-tertiary; font-size: 11px; overflow: elide; horizontal-stretch: 1; }
+            }
+        }
+        if !root.stacked: HorizontalLayout {
             horizontal-stretch: 1;
             spacing: 6px;
             Text {
@@ -320,12 +348,12 @@ component ModelListRow inherits Rectangle {
             }
             Icon { width: 14px; text: "\u{e5ca}"; font-size: 14px; color: Theme.fg; opacity: root.item.selected ? 1 : 0; }
         }
-        if root.badge-column: HorizontalLayout {
+        if root.badge-column && !root.stacked: HorizontalLayout {
             width: 64px;
             alignment: start;
             if root.item.badge != "": VerticalLayout { alignment: center; BadgePill { text: root.item.badge; } }
         }
-        Text {
+        if !root.stacked: Text {
             width: 76px;
             text: root.item.price;
             color: Theme.fg-secondary;
@@ -333,7 +361,7 @@ component ModelListRow inherits Rectangle {
             vertical-alignment: center;
             overflow: elide;
         }
-        Text {
+        if !root.stacked: Text {
             width: 84px;
             text: root.item.rank;
             color: Theme.fg-tertiary;
@@ -343,12 +371,12 @@ component ModelListRow inherits Rectangle {
             overflow: elide;
         }
         Rectangle {
-            width: 18px;
+            width: max(18px, Theme.press-size);
             Icon {
                 text: root.item.favorite ? "\u{e838}" : "\u{e83a}";
                 font-size: 14px;
                 color: root.item.favorite ? Theme.warning : sa.has-hover ? Theme.fg : Theme.fg-tertiary;
-                opacity: root.item.favorite || ta.has-hover || sa.has-hover || root.highlighted ? 1 : 0;
+                opacity: root.item.favorite || ta.has-hover || sa.has-hover || root.highlighted || Theme.touch ? 1 : 0;
             }
             sa := TouchArea {
                 mouse-cursor: pointer;
@@ -375,6 +403,8 @@ export component IntelligenceMenu inherits Rectangle {
     // The list starts at the button's left edge and moves left only as far as the window needs
     // (else it ends at the button's right edge)
     in property <bool> from-left: false;
+    // The widest the button may be
+    in property <length> widest: root.model-only ? 260px : 100000px;
     property <bool> none-shown: root.none-label != "" && !root.state.searching;
     callback opened;
     callback search(string);
@@ -392,6 +422,7 @@ export component IntelligenceMenu inherits Rectangle {
         root.hi = root.none-chosen ? -1 : max(0, root.state.selected-row);
         root.sort-open = false;
         root.refused-open = false;
+        root.effort-step = false;
         pop.show();
     }
     function choose(i: int) {
@@ -407,6 +438,7 @@ export component IntelligenceMenu inherits Rectangle {
             root.open();
             root.sort-open = PickerDemo.sort-open;
             root.refused-open = PickerDemo.refused-open;
+            root.effort-step = root.steps && PickerDemo.effort-open;
         }
     }
 
@@ -415,17 +447,30 @@ export component IntelligenceMenu inherits Rectangle {
     property <bool> sort-open: false;
     // Whether the list of the models for refused turns is open
     property <bool> refused-open: false;
-    property <length> pitch: 30px;
-    property <length> body-height: 346px;
-    property <length> footer-height: 37px;
+    property <length> full-width: root.model-only ? 528px : 720px;
+    property <bool> stacked: PopupLimit.window-width < root.full-width + 16px;
+    // Below 600px the reasoning levels are a second step in the place of the list
+    property <bool> steps: PopupLimit.narrow && !root.model-only;
+    property <bool> effort-step: false;
+    property <length> line-height: max(28px, Theme.press-size);
+    property <length> pitch: max(root.stacked ? 44px : 28px, Theme.press-size) + 2px;
+    property <length> head-height: max(43px, Theme.press-size + 1px);
+    property <length> body-height: root.steps || Theme.touch ? 560px : 346px;
+    property <length> buttons-height: max(36px, Theme.press-size);
+    property <length> credit-height: root.stacked && root.state.credit != "" ? 32px : 0px;
+    property <length> footer-height: root.buttons-height + 1px + root.credit-height;
 
-    height: 28px;
-    width: chip.width;
+    height: chip.height;
+    // Next to open panels the row can be shorter than a long model name: the name is cut then
+    min-width: min(chip.natural, 64px);
+    preferred-width: chip.natural;
+    max-width: chip.natural;
     chip := TriggerChip {
+        width: root.width;
         label: root.model-only ? root.model-label : root.state.loading ? @tr("モデルを読み込み中…") : root.state.trigger;
         badge: root.model-only || root.state.loading ? "" : root.state.badge;
         tint: (root.model-only ? root.model-missing : root.state.missing) ? Theme.warning : Theme.fg;
-        widest: root.model-only ? 260px : 100000px;
+        widest: root.widest;
         clicked => { root.open(); }
     }
     pop := PopupWindow {
@@ -439,7 +484,7 @@ export component IntelligenceMenu inherits Rectangle {
             ? min(0px, PopupLimit.window-width - 8px - self.width - root.absolute-position.x)
             : root.width - self.width);
         y: self.under ? root.height + 6px : -(self.height + 12px);
-        width: min(root.model-only ? 528px : 720px, PopupLimit.window-width - 16px);
+        width: min(root.full-width, PopupLimit.window-width - 16px);
         height: min(self.wanted, max(160px, self.under ? self.below : self.above));
 
         function bring-into-view() {
@@ -463,8 +508,8 @@ export component IntelligenceMenu inherits Rectangle {
                     vertical-stretch: 1;
                     // The rail (hidden while a search is typed: the search covers every provider)
                     Rectangle {
-                        width: root.state.searching ? 0px : 44px;
-                        visible: !root.state.searching;
+                        width: root.state.searching || root.effort-step ? 0px : max(44px, Theme.press-size + 8px);
+                        visible: !root.state.searching && !root.effort-step;
                         background: Theme.hover;
                         railfs := FocusScope {
                             key-pressed(e) => {
@@ -497,7 +542,7 @@ export component IntelligenceMenu inherits Rectangle {
                                 for r[i] in root.state.rail: VerticalLayout {
                                     spacing: 4px;
                                     Rectangle {
-                                        height: 36px;
+                                        height: max(36px, Theme.press-size);
                                         border-radius: 6px;
                                         background: rta.has-hover ? Theme.pressed : r.selected ? Theme.surface : transparent;
                                         border-width: r.selected && railfs.has-focus ? 1px : 0px;
@@ -538,16 +583,19 @@ export component IntelligenceMenu inherits Rectangle {
                     }
                     listcol := Rectangle {
                         horizontal-stretch: 1;
+                        min-width: 0px;
+                        visible: !root.effort-step;
+                        clip: root.effort-step;
                         if !root.state.searching: Rectangle { x: 0px; width: 1px; background: Theme.border; }
                         VerticalLayout {
                             // The search box: the rule under it runs on into the reasoning column
                             Rectangle {
-                                height: 43px;
+                                height: root.head-height;
                                 Rectangle {
                                     x: 12px;
-                                    y: 10px;
+                                    y: Theme.touch ? 0px : 10px;
                                     width: parent.width - 24px;
-                                    height: 26px;
+                                    height: max(26px, Theme.press-size);
                                     Icon { x: 0px; width: 16px; text: Glyph.search; font-size: 15px; color: Theme.fg-tertiary; }
                                     TouchArea { mouse-cursor: MouseCursor.text; clicked => { si.focus(); } }
                                     si := TextInput {
@@ -560,7 +608,8 @@ export component IntelligenceMenu inherits Rectangle {
                                         font-size: 13px;
                                         color: Theme.fg;
                                         single-line: true;
-                                        init => { self.focus(); }
+                                        // By finger the keyboard would cover the list at once
+                                        init => { if (!Theme.touch) { self.focus(); } }
                                         edited => {
                                             root.search(self.text);
                                             root.hi = 0;
@@ -603,7 +652,9 @@ export component IntelligenceMenu inherits Rectangle {
                                     }
                                     if si.text == "" && si.preedit-text == "": Text {
                                         x: 20px;
+                                        width: si.width;
                                         height: parent.height;
+                                        overflow: elide;
                                         text: @tr("モデルを検索");
                                         color: Theme.fg-tertiary;
                                         font-size: 13px;
@@ -611,12 +662,13 @@ export component IntelligenceMenu inherits Rectangle {
                                     }
                                     sortbtn := Rectangle {
                                         x: parent.width - self.width;
-                                        y: 1px;
-                                        height: 24px;
-                                        width: sl.preferred-width;
+                                        y: Theme.touch ? 0px : 1px;
+                                        height: max(24px, Theme.press-size);
+                                        width: min(sl.preferred-width, parent.width * 0.6);
                                         border-radius: 6px;
                                         background: sta.has-hover || root.sort-open ? Theme.pressed : transparent;
                                         sl := HorizontalLayout {
+                                            width: parent.width;
                                             padding-left: 8px;
                                             padding-right: 4px;
                                             spacing: 2px;
@@ -625,21 +677,22 @@ export component IntelligenceMenu inherits Rectangle {
                                                 color: Theme.fg-secondary;
                                                 font-size: 12px;
                                                 vertical-alignment: center;
+                                                overflow: elide;
                                             }
                                             Icon { width: 14px; text: Glyph.expand-more; font-size: 14px; color: Theme.fg-tertiary; }
                                         }
                                         sta := TouchArea { mouse-cursor: pointer; clicked => { root.sort-open = !root.sort-open; } }
                                     }
                                 }
-                                Rectangle { x: 12px; y: 42px; width: parent.width - 12px; height: 1px; background: Theme.border; }
+                                Rectangle { x: 12px; y: root.head-height - 1px; width: parent.width - 12px; height: 1px; background: Theme.border; }
                             }
                             if root.none-shown: Rectangle {
-                                height: 36px;
+                                height: root.line-height + 8px;
                                 Rectangle {
                                     x: 8px;
                                     y: 4px;
                                     width: parent.width - 14px;
-                                    height: 28px;
+                                    height: root.line-height;
                                     border-radius: 6px;
                                     background: root.hi == -1 || nta.has-hover ? Theme.hover : transparent;
                                     HorizontalLayout {
@@ -651,7 +704,7 @@ export component IntelligenceMenu inherits Rectangle {
                                     }
                                     nta := TouchArea { mouse-cursor: pointer; clicked => { root.choose(-1); } }
                                 }
-                                Rectangle { x: 12px; y: 35px; width: parent.width - 12px; height: 1px; background: Theme.border; }
+                                Rectangle { x: 12px; y: root.line-height + 7px; width: parent.width - 12px; height: 1px; background: Theme.border; }
                             }
                             if root.state.loading: Text {
                                 height: 36px;
@@ -684,6 +737,7 @@ export component IntelligenceMenu inherits Rectangle {
                                         item: r;
                                         highlighted: i == root.hi;
                                         badge-column: root.state.badge-column;
+                                        stacked: root.stacked;
                                         picked => {
                                             root.hi = i;
                                             root.choose(i);
@@ -696,8 +750,8 @@ export component IntelligenceMenu inherits Rectangle {
                     }
                     // The reasoning levels of the chosen model
                     Rectangle {
-                        width: root.model-only ? 0px : 192px;
-                        visible: !root.model-only;
+                        width: root.model-only ? 0px : root.steps ? (root.effort-step ? pop.width : 0px) : 192px;
+                        visible: !root.model-only && (!root.steps || root.effort-step);
                         background: Theme.hover;
                         Rectangle { x: 0px; width: 1px; background: Theme.border; }
                         efs := FocusScope {
@@ -723,13 +777,14 @@ export component IntelligenceMenu inherits Rectangle {
                         }
                         VerticalLayout {
                             Rectangle {
-                                height: 43px;
+                                height: root.head-height;
                                 HorizontalLayout {
                                     x: 12px;
-                                    y: 10px;
+                                    y: Theme.touch ? 0px : 10px;
                                     width: parent.width - 24px;
-                                    height: 26px;
+                                    height: max(26px, Theme.press-size);
                                     spacing: 6px;
+                                    if root.steps: IconButton { glyph: Glyph.arrow-back; clicked => { root.effort-step = false; } }
                                     Text { text: @tr("推論の強さ"); color: Theme.fg-secondary; font-size: 13px; vertical-alignment: center; }
                                     Text {
                                         text: root.state.model-name;
@@ -741,14 +796,14 @@ export component IntelligenceMenu inherits Rectangle {
                                         horizontal-stretch: 1;
                                     }
                                     if root.state.can-reset: IconButton {
-                                        y: 2px;
+                                        y: (parent.height - self.height) / 2;
                                         box-size: 22px;
                                         icon-size: 14px;
                                         glyph: "\u{e166}";
                                         clicked => { root.reset(); }
                                     }
                                 }
-                                Rectangle { y: 42px; width: parent.width - 12px; height: 1px; background: Theme.border; }
+                                Rectangle { y: root.head-height - 1px; width: parent.width - 12px; height: 1px; background: Theme.border; }
                             }
                             Flickable {
                                 vertical-stretch: 1;
@@ -761,14 +816,14 @@ export component IntelligenceMenu inherits Rectangle {
                                     spacing: 2px;
                                     alignment: start;
                                     if !root.state.effort-enabled: Text {
-                                        height: 28px;
+                                        height: root.line-height;
                                         text: @tr("推論の強さの段階はありません");
                                         color: Theme.fg-tertiary;
                                         font-size: 12px;
                                         vertical-alignment: center;
                                     }
                                     for e[i] in root.state.efforts: Rectangle {
-                                        height: 28px;
+                                        height: root.line-height;
                                         border-radius: 6px;
                                         background: eta.has-hover ? Theme.pressed : e.selected ? Theme.selected : transparent;
                                         border-width: e.selected && efs.has-focus ? 1px : 0px;
@@ -799,29 +854,30 @@ export component IntelligenceMenu inherits Rectangle {
                                     }
                                     if root.state.fast-shown || root.state.daybreak-shown: Rectangle { height: 1px; background: Theme.border; }
                                     if root.state.fast-shown: Rectangle {
-                                        height: 28px;
+                                        height: root.line-height;
                                         HorizontalLayout {
                                             padding-left: 8px;
                                             padding-right: 8px;
                                             spacing: 6px;
                                             Text { text: "Fast"; color: Theme.fg; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; }
-                                            Switch { y: 6px; on: root.state.fast-on; toggled(on) => { root.toggle-fast(on); } }
+                                            Switch { y: (parent.height - self.height) / 2; on: root.state.fast-on; toggled(on) => { root.toggle-fast(on); } }
                                         }
                                     }
                                     if root.state.fast-shown && root.state.fast-on: Text {
                                         text: root.state.fast-note;
                                         color: Theme.warning;
                                         font-size: 11px;
+                                        min-width: 0px;
                                         wrap: word-wrap;
                                     }
                                     if root.state.daybreak-shown: Rectangle {
-                                        height: 28px;
+                                        height: root.line-height;
                                         HorizontalLayout {
                                             padding-left: 8px;
                                             padding-right: 8px;
                                             spacing: 6px;
                                             Text { text: "Daybreak"; color: Theme.fg; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; }
-                                            Switch { y: 6px; on: root.state.daybreak-on; toggled(on) => { root.toggle-daybreak(on); } }
+                                            Switch { y: (parent.height - self.height) / 2; on: root.state.daybreak-on; toggled(on) => { root.toggle-daybreak(on); } }
                                         }
                                     }
                                 }
@@ -829,13 +885,36 @@ export component IntelligenceMenu inherits Rectangle {
                         }
                     }
                 }
+                // The way to the second step: the reasoning levels of the chosen model
+                if root.steps && !root.effort-step: Rectangle {
+                    height: root.buttons-height + 1px;
+                    background: esta.has-hover ? Theme.hover : transparent;
+                    Rectangle { y: 0px; height: 1px; background: Theme.border; }
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 12px;
+                        spacing: 6px;
+                        Text { text: @tr("推論の強さ"); color: Theme.fg-secondary; font-size: 13px; vertical-alignment: center; }
+                        Text {
+                            text: root.state.effort-label;
+                            color: Theme.fg;
+                            font-size: 13px;
+                            vertical-alignment: center;
+                            horizontal-alignment: right;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+                        Icon { width: 16px; text: Glyph.chevron-right; font-size: 16px; color: Theme.fg-tertiary; }
+                    }
+                    esta := TouchArea { mouse-cursor: pointer; clicked => { root.effort-step = true; } }
+                }
                 // Footer: the table of the models, and the attribution of the ranks
                 Rectangle {
                     height: root.footer-height;
                     Rectangle { y: 0px; height: 1px; background: Theme.border; }
                     HorizontalLayout {
                         y: 1px;
-                        height: parent.height - 1px;
+                        height: root.buttons-height;
                         padding-left: 8px;
                         padding-right: 12px;
                         spacing: 10px;
@@ -861,7 +940,7 @@ export component IntelligenceMenu inherits Rectangle {
                             }
                         }
                         if RefusedState.ready && !root.model-only: refusedbtn := Rectangle {
-                            width: min(rl.preferred-width, 330px);
+                            width: min(rl.preferred-width, root.stacked ? pop.width - cmpbtn.width - 30px : 330px);
                             border-radius: 6px;
                             background: rfta.has-hover || root.refused-open ? Theme.hover : transparent;
                             rl := HorizontalLayout {
@@ -880,7 +959,8 @@ export component IntelligenceMenu inherits Rectangle {
                             }
                             rfta := TouchArea { mouse-cursor: pointer; clicked => { root.refused-open = !root.refused-open; } }
                         }
-                        Text {
+                        if root.stacked: Rectangle { horizontal-stretch: 1; }
+                        if !root.stacked: Text {
                             text: root.state.credit;
                             color: Theme.fg-tertiary;
                             font-size: 10px;
@@ -890,16 +970,28 @@ export component IntelligenceMenu inherits Rectangle {
                             horizontal-stretch: 1;
                         }
                     }
+                    if root.credit-height > 0px: Text {
+                        x: 14px;
+                        y: root.buttons-height;
+                        width: parent.width - 28px;
+                        text: root.state.credit;
+                        color: Theme.fg-tertiary;
+                        font-size: 10px;
+                        height: 28px;
+                        wrap: word-wrap;
+                        overflow: elide;
+                    }
                 }
             }
             // The models for refused turns, over the list above their button
             if root.refused-open && RefusedState.ready: TouchArea {
                 clicked => { root.refused-open = false; }
             }
-            if root.refused-open && RefusedState.ready: Rectangle {
-                x: cmpbtn.x + cmpbtn.width + 10px;
+            if root.refused-open && RefusedState.ready: rfpop := Rectangle {
+                x: root.stacked ? parent.width - self.width - 8px : cmpbtn.x + cmpbtn.width + 10px;
                 y: parent.height - root.footer-height - self.height + 2px;
-                width: 330px;
+                width: min(330px, parent.width - 16px);
+                property <length> option-height: max(26px, Theme.press-size);
                 height: min(min(parent.height - root.footer-height - 8px, 290px), 32px + rfrows.preferred-height);
                 border-radius: 8px;
                 background: Theme.composer;
@@ -927,7 +1019,7 @@ export component IntelligenceMenu inherits Rectangle {
                     content-height: rfrows.preferred-height;
                     init => {
                         // The chosen one is in sight
-                        self.content-y = -max(0px, min(rfrows.preferred-height - self.height, RefusedState.index * 27px - self.height / 2));
+                        self.content-y = -max(0px, min(rfrows.preferred-height - self.height, RefusedState.index * (rfpop.option-height + 1px) - self.height / 2));
                     }
                     rfrows := VerticalLayout {
                         width: parent.width;
@@ -936,7 +1028,7 @@ export component IntelligenceMenu inherits Rectangle {
                         spacing: 1px;
                         alignment: start;
                         for o[i] in RefusedState.options: Rectangle {
-                            height: 26px;
+                            height: rfpop.option-height;
                             border-radius: 6px;
                             background: rota.has-hover ? Theme.hover : transparent;
                             HorizontalLayout {
@@ -962,7 +1054,7 @@ export component IntelligenceMenu inherits Rectangle {
             }
             if root.sort-open: Rectangle {
                 x: listcol.x + listcol.width - self.width - 12px;
-                y: 38px;
+                y: root.head-height - 5px;
                 width: 150px;
                 height: sorts.preferred-height;
                 border-radius: 8px;
@@ -975,7 +1067,7 @@ export component IntelligenceMenu inherits Rectangle {
                     padding: 4px;
                     spacing: 1px;
                     for o[i] in root.state.sorts: Rectangle {
-                        height: 26px;
+                        height: max(26px, Theme.press-size);
                         border-radius: 6px;
                         background: ota.has-hover ? Theme.hover : transparent;
                         HorizontalLayout {
@@ -1003,20 +1095,25 @@ export component IntelligenceMenu inherits Rectangle {
 // Permission dropdown: Ask for approval / Approve for me / Full access / Custom / Managed.
 export component PermMenu inherits Rectangle {
     in property <PermState> state;
+    // The widest the button may be
+    in property <length> widest: 100000px;
     callback pick(int);
 
-    height: 28px;
+    height: chip.height;
     width: chip.width;
     chip := TriggerChip {
         label: root.state.trigger;
         glyph: root.state.danger ? Glyph.shield : "";
         tint: root.state.danger ? Theme.warning : Theme.fg-secondary;
+        widest: root.widest;
         clicked => { pop.show(); }
     }
+    property <bool> demo: PickerDemo.perm-open;
+    changed demo => { if (self.demo) { pop.show(); } }
     pop := PopupWindow {
-        x: 0px;
+        x: max(8px - root.absolute-position.x, min(0px, PopupLimit.window-width - 8px - self.width - root.absolute-position.x));
         y: -(self.height + 12px);
-        width: 300px;
+        width: min(300px, PopupLimit.window-width - 16px);
         height: min(lay.preferred-height + 8px, max(120px, root.absolute-position.y - 16px));
         PopupSurface {
           Flickable {
@@ -1043,15 +1140,20 @@ export component FullAccessDialog inherits Rectangle {
     background: #00000066;
     TouchArea { }
     Rectangle {
-        width: 420px;
-        height: col.preferred-height + 8px;
+        width: min(420px, PopupLimit.window-width - 32px);
+        height: min(col.preferred-height + 8px, parent.height - 32px);
+        clip: true;
         border-radius: 14px;
         background: Theme.composer;
         border-width: 1px;
         border-color: Theme.border;
         drop-shadow-blur: 30px;
         drop-shadow-color: #00000066;
-        col := VerticalLayout {
+        // Scrolls in a window that is not high enough
+        Flickable {
+          content-height: col.preferred-height + 8px;
+          col := VerticalLayout {
+            width: parent.width;
             padding: 20px;
             spacing: 12px;
             Text { text: @tr("フルアクセスをオンにしますか？"); color: Theme.fg; font-size: 16px; font-weight: 600; }
@@ -1067,14 +1169,14 @@ export component FullAccessDialog inherits Rectangle {
                 { label: @tr("インターネットと連携アプリ"), desc: @tr("ウェブサイトにアクセスし、データを送信し、有効なプラグインを使用する") },
             ]: VerticalLayout {
                 Text { text: item.label; color: Theme.fg; font-size: 13px; font-weight: 600; }
-                Text { text: item.desc; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
+                Text { width: col.width - 40px; text: item.desc; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
             }
             HorizontalLayout {
                 alignment: end;
                 spacing: 8px;
                 Rectangle {
                     width: ct.preferred-width + 28px;
-                    height: 30px;
+                    height: max(30px, Theme.press-size);
                     border-radius: Theme.radius-row;
                     background: ca.has-hover ? Theme.pressed : Theme.selected;
                     ct := Text { text: @tr("キャンセルする"); color: Theme.fg; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
@@ -1082,13 +1184,14 @@ export component FullAccessDialog inherits Rectangle {
                 }
                 Rectangle {
                     width: ot.preferred-width + 28px;
-                    height: 30px;
+                    height: max(30px, Theme.press-size);
                     border-radius: Theme.radius-row;
                     background: oa.has-hover ? Theme.fg-secondary : Theme.fg;
                     ot := Text { text: @tr("確認"); color: Theme.surface; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
                     oa := TouchArea { mouse-cursor: pointer; clicked => { root.confirm(); } }
                 }
             }
+          }
         }
     }
 }
@@ -1103,20 +1206,21 @@ export component LocationRow inherits HorizontalLayout {
     alignment: start;
 
     Rectangle {
-        height: 28px;
+        height: pc.height;
         width: pc.width;
         pc := TriggerChip {
             glyph: Glyph.folder;
             label: root.state.project;
             tint: Theme.fg-secondary;
+            widest: PopupLimit.narrow ? PopupLimit.window-width - 48px : 100000px;
             clicked => { ppop.show(); }
         }
         property <bool> demo: PickerDemo.project-open;
         changed demo => { if (self.demo) { ppop.show(); } }
         ppop := PopupWindow {
-            x: 0px;
+            x: max(8px - pc.absolute-position.x, min(0px, PopupLimit.window-width - 8px - self.width - pc.absolute-position.x));
             y: -(self.height + 4px);
-            width: 460px;
+            width: min(460px, PopupLimit.window-width - 32px);
             height: min(pl.preferred-height + 8px, max(120px, pc.absolute-position.y - 16px));
             PopupSurface {
               Flickable {

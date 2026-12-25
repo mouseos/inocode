@@ -29,5 +29,9 @@ strip = true
 # Slint's winit backend 1.18.1 with one change (gui/vendor/i-slint-backend-winit/renderer/sw.rs): the
 # software renderer repaints the whole window every frame, because repainting only the dirty regions
 # left old text drawn under new text.
+#
+# Slint's Android backend 1.18.1 with the changes listed in docs/evidence/mobile-client.md (mouse wheel,
+# back button, keyboard, clipboard, status bar).
 [patch.crates-io]
 i-slint-backend-winit = { path = "gui/vendor/i-slint-backend-winit" }
+i-slint-backend-android-activity = { path = "gui/vendor/i-slint-backend-android-activity" }

@@ -272,6 +272,7 @@ pub fn render(app: &AppWindow) {
             Vec::<GraphEdge>::new(),
         ))));
         ts.set_graph_height(0.0);
+        ts.set_graph_width(0.0);
         return;
     }
     let nodes: Vec<GraphNode> = g
@@ -306,5 +307,8 @@ pub fn render(app: &AppWindow) {
         .collect();
     ts.set_graph_nodes(ModelRc::from(Rc::new(VecModel::from(nodes))));
     ts.set_graph_edges(ModelRc::from(Rc::new(VecModel::from(edges))));
+    // 64px for the name of the narrowest place, inside the 40px at each side.
+    let narrowest = g.nodes.iter().map(|n| n.span).fold(1.0f32, f32::min);
+    ts.set_graph_width(80.0 + 64.0 / narrowest);
     ts.set_graph_height((g.levels as f32 * 64.0 + 56.0).clamp(120.0, 12000.0));
 }

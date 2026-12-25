@@ -219,3 +219,8 @@ fn apply(app: &AppWindow) {
 pub(crate) fn provider_changed(st: &State, provider: &str) -> bool {
     st.thread_provider.as_deref().unwrap_or("openai") != provider
 }
+
+/// The window works with another machine now: what the one before said is dropped.
+pub(crate) fn machine_changed() {
+    CUSTOM.with(|c| c.borrow_mut().clear());
+}

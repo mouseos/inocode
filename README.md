@@ -345,6 +345,34 @@ cargo run --release -p inocode-server -- backup copy.db       # スレッドの�
 
 `v*` のタグを push すると、GitHub Actions（`.github/workflows/release.yml`）が MSI を作り、そのリリースに置く。コード署名の証明書はまだ無いので、MSI は署名されていない（Windows が警告を出す）。リポジトリに `WINDOWS_CERT_PFX`（.pfx を base64 にしたもの）と `WINDOWS_CERT_PASSWORD` の secrets を置くと、署名して作る。
 
+### ほかの機械の inocode を操作する
+
+操作される側の GUI の 設定 › リモート接続 で受け口を有効にし、パスワードを決めて、サーバーを再起動する。通信は暗号化しないので、Tailscale などの中で使う。
+
+- GUI：ステータス行の接続の表示（狭い画面では一覧の上）から接続先を追加し、切り替える。
+- CUI：パスワードは環境変数 `INOCODE_REMOTE_PASSWORD`、無ければ端末で入力する。
+
+```bash
+cargo run --release -p inocode-server -- run --host 100.64.0.1:8788 "テストを実行して"
+```
+
+根拠：[docs/evidence/remote-client.md](docs/evidence/remote-client.md)、[docs/evidence/remote-access.md](docs/evidence/remote-access.md)。
+
+### Android のアプリ
+
+同じ画面の、リモート操作専用のアプリ（サーバーは入っていない）。Windows の PowerShell で作る：
+
+```powershell
+rustup target add aarch64-linux-android
+$env:ANDROID_HOME = "<Android SDK>"   # build-tools・platforms\android-35・ndk があること
+$env:JAVA_HOME = "<JDK>"              # Android Studio の jbr でもよい
+gui\android\build.ps1                 # target\android\inocode-arm64-v8a.apk（エミュレーターは -Abi x86_64）
+```
+
+- `-Keystore <ファイル>` と環境変数 `INOCODE_KEYSTORE_PASSWORD` で、自分のキーで署名する。指定しなければ、この PC のデバッグ用のキーを使う。違うキーで署名した APK では上書きのアップデートができない。
+- GitHub のリリースには置いていない。署名用のキーがまだ無いため。
+- 根拠：[docs/evidence/mobile-client.md](docs/evidence/mobile-client.md)。
+
 ## ビルドとテスト
 
 ```bash

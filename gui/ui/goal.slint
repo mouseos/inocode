@@ -1,4 +1,4 @@
-import { Theme } from "theme.slint";
+import { Theme, PopupLimit } from "theme.slint";
 import { Icon, Glyph } from "icons.slint";
 import { Button } from "tabs/g_widgets.slint";
 import { DiffRow } from "state.slint";
@@ -69,9 +69,9 @@ export component GoalEditCard inherits Rectangle {
             Icon { width: 18px; text: Glyph.shield; font-size: 16px; color: Theme.warning; }
             Text { text: @tr("目標の変更リクエスト"); color: Theme.fg; font-size: 13px; font-weight: 600; vertical-alignment: center; }
         }
-        Text { text: GoalState.edit-reason; font-size: 12px; color: Theme.fg-secondary; wrap: word-wrap; }
+        Text { text: GoalState.edit-reason; font-size: 12px; color: Theme.fg-secondary; min-width: 0px; wrap: word-wrap; }
         DiffView { diff: GoalState.edit-diff; }
-        Text { text: GoalState.edit-meta; font-size: 11px; color: Theme.fg-tertiary; wrap: word-wrap; }
+        Text { text: GoalState.edit-meta; font-size: 11px; color: Theme.fg-tertiary; min-width: 0px; wrap: word-wrap; }
         HorizontalLayout {
             spacing: 6px;
             alignment: end;
@@ -81,7 +81,21 @@ export component GoalEditCard inherits Rectangle {
     }
 }
 
-// The completion record: the model's claims at the left, what the host saw at the right, side by side.
+component EvidenceColumn inherits VerticalLayout {
+    in property <string> title;
+    in property <[GoalLine]> lines;
+    in property <length> text-width;
+    spacing: 6px;
+    Text { text: root.title; color: Theme.fg-tertiary; font-size: 11px; }
+    Flickable {
+        height: min(body.preferred-height, 240px);
+        content-height: body.preferred-height;
+        content-width: self.width;
+        body := Lines { lines: root.lines; text-width: root.text-width; }
+    }
+}
+
+// The completion record: the model's claims at the left, what the host saw at the right, side by side (one over the other in a narrow window).
 export component GoalEvidenceCard inherits Rectangle {
     border-radius: Theme.radius-composer;
     background: Theme.composer;
@@ -97,7 +111,7 @@ export component GoalEvidenceCard inherits Rectangle {
             spacing: 6px;
             Rectangle {
                 horizontal-stretch: 1;
-                height: 28px;
+                height: max(28px, Theme.press-size);
                 HorizontalLayout {
                     spacing: 6px;
                     Icon { width: 18px; text: "\u{e5ca}"; font-size: 16px; color: Theme.fg-secondary; }
@@ -109,34 +123,21 @@ export component GoalEvidenceCard inherits Rectangle {
             }
             Button { label: @tr("閉じる"); clicked => { GoalState.evidence-close(); } }
         }
-        if GoalState.evidence-expanded: Text { text: GoalState.evidence-objective; font-size: 12px; color: Theme.fg-secondary; wrap: word-wrap; }
+        if GoalState.evidence-expanded: Text { text: GoalState.evidence-objective; font-size: 12px; color: Theme.fg-secondary; min-width: 0px; wrap: word-wrap; }
         if GoalState.evidence-expanded: Rectangle {
             border-radius: 8px;
             background: Theme.hover;
-            height: body.preferred-height;
-            body := HorizontalLayout {
+            height: columns.preferred-height;
+            columns := VerticalLayout {
                 padding: 8px;
-                spacing: 16px;
-                VerticalLayout {
-                    spacing: 6px;
-                    Text { text: @tr("モデルの報告"); color: Theme.fg-tertiary; font-size: 11px; }
-                    Flickable {
-                        height: min(claims.preferred-height, 240px);
-                        content-height: claims.preferred-height;
-                        content-width: self.width;
-                        claims := Lines { lines: GoalState.claims; text-width: (root.width - 84px) / 2; }
-                    }
+                spacing: 12px;
+                if !PopupLimit.narrow: HorizontalLayout {
+                    spacing: 16px;
+                    EvidenceColumn { title: @tr("モデルの報告"); lines: GoalState.claims; text-width: (root.width - 84px) / 2; }
+                    EvidenceColumn { title: @tr("ホストが確認した事実"); lines: GoalState.facts; text-width: (root.width - 84px) / 2; }
                 }
-                VerticalLayout {
-                    spacing: 6px;
-                    Text { text: @tr("ホストが確認した事実"); color: Theme.fg-tertiary; font-size: 11px; }
-                    Flickable {
-                        height: min(facts.preferred-height, 240px);
-                        content-height: facts.preferred-height;
-                        content-width: self.width;
-                        facts := Lines { lines: GoalState.facts; text-width: (root.width - 84px) / 2; }
-                    }
-                }
+                if PopupLimit.narrow: EvidenceColumn { title: @tr("モデルの報告"); lines: GoalState.claims; text-width: root.width - 44px; }
+                if PopupLimit.narrow: EvidenceColumn { title: @tr("ホストが確認した事実"); lines: GoalState.facts; text-width: root.width - 44px; }
             }
         }
     }

@@ -1,4 +1,4 @@
-import { Theme } from "theme.slint";
+import { Theme, PopupLimit } from "theme.slint";
 
 // The blocks of an assistant answer (src/markdown.rs makes the rows, src/chat_md.rs fills them).
 // Slint's StyledText draws the inline text of a block; the blocks themselves are drawn here.
@@ -48,7 +48,7 @@ component CodeBlock inherits Rectangle {
     }
     col := VerticalLayout {
         HorizontalLayout {
-            height: 26px;
+            height: max(26px, Theme.press-size);
             padding-left: 12px;
             padding-right: 12px;
             Text { text: root.item.lang; color: Theme.fg-tertiary; font-size: 11px; vertical-alignment: center; horizontal-stretch: 1; }
@@ -90,6 +90,8 @@ component CodeBlock inherits Rectangle {
 // over it.
 component Block inherits Rectangle {
     in property <MdRow> item;
+    // How far the tables are moved sideways (0 or negative), one for all the rows of the answer
+    in-out property <length> table-x;
     property <length> indent: max(root.item.depth - 1, 0) * 20px + (root.item.kind == 2 ? 26px : 0px) + (root.item.quote > 0 ? 12px : 0px);
     height: col.preferred-height;
     if root.item.quote > 0: Rectangle { x: 0px; width: 3px; border-radius: 2px; background: Theme.pressed; }
@@ -124,11 +126,22 @@ component Block inherits Rectangle {
         // the length of the text let a long cell run into the next row).
         if root.item.kind == 4: trow := Rectangle {
             property <int> n: max(root.item.cells.length, 1);
-            property <length> cell-w: (self.width - 12px * (self.n + 1)) / self.n;
+            // Many columns in a narrow window keep a readable width and the table scrolls sideways.
+            property <length> cell-w: max((self.width - 12px * (self.n + 1)) / self.n, PopupLimit.compact ? 88px : 0px);
+            property <length> table-w: max(self.width, self.cell-w * self.n + 12px * (self.n + 1));
             background: root.item.level == 1 ? Theme.hover : transparent;
             height: cells.preferred-height + 1px;
-            cells := HorizontalLayout {
+            Flickable {
+              x: 0px;
+              y: 0px;
+              content-width: trow.table-w;
+              content-height: self.height;
+              content-x <=> root.table-x;
+              cells := HorizontalLayout {
+                // A table that has no such room to move stays at its own end
+                x: max(0px, trow.width - trow.table-w - root.table-x);
                 y: 0px;
+                width: trow.table-w;
                 height: self.preferred-height;
                 padding-left: 12px;
                 padding-right: 12px;
@@ -148,6 +161,7 @@ component Block inherits Rectangle {
                         link-clicked(l) => { MdState.link(l); }
                     }
                 }
+              }
             }
             Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
         }
@@ -157,6 +171,7 @@ component Block inherits Rectangle {
 
 export component MarkdownView inherits VerticalLayout {
     in property <[MdRow]> rows;
+    property <length> table-x: 0px;
     spacing: 6px;
-    for r in root.rows: Block { item: r; }
+    for r in root.rows: Block { item: r; table-x <=> root.table-x; }
 }

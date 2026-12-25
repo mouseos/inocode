@@ -1,4 +1,4 @@
-import { Theme } from "theme.slint";
+import { Theme, PopupLimit } from "theme.slint";
 import { PromptState } from "prompts.slint";
 import { Icon, Glyph } from "icons.slint";
 import { IconButton, Switch } from "widgets.slint";
@@ -9,7 +9,7 @@ component SectionTitle inherits Rectangle {
     in property <string> label;
     in property <string> trailing;
     in-out property <bool> open: true;
-    height: 26px;
+    height: max(26px, Theme.press-size);
     HorizontalLayout {
         spacing: 2px;
         Text { text: root.label; color: Theme.fg; font-size: 12px; font-weight: 600; vertical-alignment: center; }
@@ -57,12 +57,15 @@ export component TaskPanel inherits Rectangle {
     background: Theme.surface;
     preferred-width: Theme.panel-width;
     min-width: 240px;
-    max-width: 360px;
+    max-width: PopupLimit.compact ? 100000px : 360px;
     horizontal-stretch: 0;
 
     Rectangle { x: 0px; width: 1px; background: Theme.border; }
 
-    VerticalLayout {
+    Flickable {
+    content-height: page.preferred-height;
+    page := VerticalLayout {
+        width: parent.width;
         padding: 12px;
         padding-top: 8px;
         spacing: 2px;
@@ -73,10 +76,10 @@ export component TaskPanel inherits Rectangle {
 
         Rectangle { height: 10px; }
         Rectangle {
-            height: 24px;
+            height: max(24px, Theme.press-size);
             TouchArea { mouse-cursor: pointer; clicked => { root.context-open = !root.context-open; } }
             HorizontalLayout {
-                height: 24px;
+                height: parent.height;
                 spacing: 6px;
                 Text { text: @tr("コンテキスト"); color: Theme.fg; font-size: 12px; font-weight: 600; vertical-alignment: center; }
                 Icon { width: 14px; text: root.context-open ? Glyph.expand-more : Glyph.chevron-right; font-size: 14px; color: Theme.fg-tertiary; }
@@ -85,16 +88,16 @@ export component TaskPanel inherits Rectangle {
                 Rectangle {
                     width: 26px;
                     height: 6px;
-                    y: 9px;
+                    y: (parent.height - self.height) / 2;
                     border-radius: 3px;
                     background: Theme.pressed;
                     Rectangle { width: parent.width * root.context-percent / 100; border-radius: 3px; background: Theme.accent; x: 0px; }
                 }
             }
         }
-        if root.usage-text != "": Text { text: root.usage-text; color: Theme.fg-secondary; font-size: 11px; wrap: word-wrap; }
+        if root.usage-text != "": Text { text: root.usage-text; color: Theme.fg-secondary; font-size: 11px; min-width: 0px; wrap: word-wrap; }
         if root.context-open: Rectangle {
-            height: 28px;
+            height: max(28px, Theme.press-size);
             border-radius: Theme.radius-row;
             background: ca.has-hover ? Theme.selected : Theme.hover;
             Text {
@@ -112,7 +115,7 @@ export component TaskPanel inherits Rectangle {
             for m in PanelState.mcp: PanelRow { glyph: Glyph.extension; label: m.name; detail: m.status; }
             if PanelState.mcp.length == 0: PanelRow { glyph: Glyph.extension; label: @tr("接続されたコネクターはありません"); }
             Rectangle {
-                height: 26px;
+                height: max(26px, Theme.press-size);
                 border-radius: Theme.radius-row;
                 background: ra.has-hover ? Theme.hover : transparent;
                 Text { text: @tr("再読み込み"); color: Theme.fg-secondary; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
@@ -138,20 +141,21 @@ export component TaskPanel inherits Rectangle {
         bg := SectionTitle { label: @tr("バックグラウンドタスク"); trailing: PanelState.terminals.length > 0 ? @tr("{} 件", PanelState.terminals.length) : ""; }
         if bg.open: VerticalLayout {
             for t in PanelState.terminals: HorizontalLayout {
-                height: 26px;
+                height: max(26px, Theme.press-size);
                 spacing: 4px;
                 Icon { width: 16px; text: Glyph.terminal; font-size: 15px; color: Theme.fg-secondary; }
                 Text { text: t.text; color: Theme.fg; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
-                IconButton { glyph: Glyph.stop; box-size: 22px; icon-size: 14px; y: 2px; clicked => { PanelState.stop-terminal(t.id); } }
+                IconButton { glyph: Glyph.stop; box-size: 22px; icon-size: 14px; y: (parent.height - self.height) / 2; clicked => { PanelState.stop-terminal(t.id); } }
             }
             if PanelState.terminals.length == 0: PanelRow { glyph: Glyph.terminal; label: @tr("起動中のコマンドはありません"); }
             if PanelState.terminals.length > 1: Rectangle {
-                height: 26px;
+                height: max(26px, Theme.press-size);
                 border-radius: Theme.radius-row;
                 background: sa.has-hover ? Theme.hover : transparent;
                 Text { text: @tr("すべて停止"); color: Theme.fg-secondary; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
                 sa := TouchArea { mouse-cursor: pointer; clicked => { PanelState.stop-all-terminals(); } }
             }
         }
+    }
     }
 }

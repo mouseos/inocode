@@ -181,21 +181,6 @@ fn build_policy(
     Ok(p)
 }
 
-fn open_url(url: &str) {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        let _ = std::process::Command::new("rundll32")
-            .args(["url.dll,FileProtocolHandler", url])
-            .creation_flags(0x0800_0000)
-            .spawn();
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = std::process::Command::new("xdg-open").arg(url).spawn();
-    }
-}
-
 // ------------------------------------------------------------------ rendering
 
 fn render(app: &AppWindow) {
@@ -457,7 +442,7 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
                 let p = payload(v);
                 A.with(|a| a.borrow_mut().login_id = Some(s(p, "loginId").to_string()));
                 if !s(p, "authUrl").is_empty() {
-                    open_url(s(p, "authUrl"));
+                    crate::platform::open(s(p, "authUrl"));
                     st.set_login_note(crate::i18n::tr("ブラウザーでログインしてください").into());
                 } else if !s(p, "verificationUrl").is_empty() {
                     st.set_login_note(
@@ -526,6 +511,12 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
         },
         _ => {}
     }
+}
+
+/// The window works with another machine now: what the one before said is dropped.
+pub(crate) fn machine_changed(app: &AppWindow) {
+    A.with(|a| *a.borrow_mut() = A::default());
+    render(app);
 }
 
 #[cfg(test)]

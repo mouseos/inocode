@@ -961,8 +961,7 @@ pub(crate) fn act(app: &AppWindow, kind: &str, index: usize) -> bool {
             let thread = STATE.with(|s| s.borrow().active.clone());
             match model.row_data(index) {
                 Some(m) if !thread.is_empty() && !m.ref_id.is_empty() => {
-                    if let Err(e) = arboard::Clipboard::new()
-                        .and_then(|mut c| c.set_text(link_of(&thread, m.ref_id.as_str())))
+                    if let Err(e) = crate::platform::copy_text(link_of(&thread, m.ref_id.as_str()))
                     {
                         status(app, &crate::i18n::trf("コピーできませんでした: {}", &[&e]));
                     }
@@ -979,9 +978,7 @@ pub(crate) fn act(app: &AppWindow, kind: &str, index: usize) -> bool {
         "copy-id" => {
             let model = app.global::<AppState>().get_messages();
             if let Some(m) = model.row_data(index) {
-                if let Err(e) =
-                    arboard::Clipboard::new().and_then(|mut c| c.set_text(m.ref_id.to_string()))
-                {
+                if let Err(e) = crate::platform::copy_text(m.ref_id) {
                     status(app, &crate::i18n::trf("コピーできませんでした: {}", &[&e]));
                 }
             }
@@ -1144,4 +1141,16 @@ mod tests {
         );
         assert_eq!(number_of(&json!({})), None);
     }
+}
+
+/// The window works with another machine now: what the one before said is dropped.
+pub(crate) fn machine_changed(app: &AppWindow) {
+    CHIPS.with(|c| c.borrow_mut().clear());
+    RESOLVED.with(|r| r.borrow_mut().clear());
+    ASKED_KEYS.with(|a| a.borrow_mut().clear());
+    PENDING_ACT.with(|p| *p.borrow_mut() = None);
+    PENDING_JUMP.with(|p| *p.borrow_mut() = None);
+    QUEUE.with(|q| q.borrow_mut().clear());
+    ASKED.with(|a| *a.borrow_mut() = 0);
+    render_chips(app);
 }

@@ -31,7 +31,7 @@ component GroupHeader inherits Rectangle {
     in property <bool> current: false;
     in-out property <bool> open: true;
     callback add;
-    height: 28px;
+    height: max(28px, Theme.press-size);
     border-radius: Theme.radius-row;
     background: root.current ? Theme.selected : transparent;
     TouchArea {
@@ -60,10 +60,10 @@ component GroupHeader inherits Rectangle {
         if !root.pinned: sortbtn := IconButton {
             glyph: Glyph.swap-vert;
             icon-size: 15px;
-            y: 2px;
+            y: Theme.touch ? 0px : 2px;
             clicked => { SidebarState.open-menu("sort", "", self.absolute-position.x, self.absolute-position.y + self.height); }
         }
-        if !root.pinned: IconButton { glyph: Glyph.add; icon-size: 17px; y: 2px; clicked => { root.add(); } }
+        if !root.pinned: IconButton { glyph: Glyph.add; icon-size: 17px; y: Theme.touch ? 0px : 2px; clicked => { root.add(); } }
     }
 }
 

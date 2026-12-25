@@ -128,6 +128,12 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     });
 }
 
+/// The window works with another machine now: what the one before said is dropped.
+pub(crate) fn machine_changed(app: &AppWindow) {
+    W.with(|w| *w.borrow_mut() = Waiting::default());
+    show(app);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

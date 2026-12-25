@@ -25,6 +25,10 @@ struct Term {
     /// Whether the size was sent once the terminal ran. A resize sent while the spawn is still
     /// under way finds no terminal, and the shell would go on at the spawn's size.
     sized: bool,
+    /// What still has to be written, while the server has not answered the write before: it works
+    /// on requests side by side, so two on their way may be done in the other order.
+    unwritten: Vec<u8>,
+    writing: bool,
 }
 
 struct Terminals {
@@ -233,6 +237,17 @@ pub fn install(app: &AppWindow, host: &Host) {
     });
 }
 
+/// The window works with another machine now: the terminals of the one before are no longer
+/// reached.
+pub fn machine_changed(app: &AppWindow) {
+    TERMS.with(|t| {
+        let mut t = t.borrow_mut();
+        t.list.clear();
+        t.current = 0;
+    });
+    render(app);
+}
+
 /// The terminal tab was shown: start the first terminal.
 pub fn opened(app: &AppWindow, host: &Host) {
     if TERMS.with(|t| t.borrow().list.is_empty()) {
@@ -240,7 +255,16 @@ pub fn opened(app: &AppWindow, host: &Host) {
     }
 }
 
-fn shell() -> Vec<String> {
+/// The shell of the machine the folder `cwd` is on.
+fn shell(cwd: &str) -> Vec<String> {
+    if crate::hosts::remote() {
+        return if crate::git_panel::windows_path(cwd) {
+            vec!["powershell.exe".into(), "-NoLogo".into()]
+        } else {
+            let own = r#"exec "${SHELL:-sh}""#;
+            vec!["sh".into(), "-c".into(), own.into()]
+        };
+    }
     if let Ok(s) = std::env::var("INOCODE_TERM_SHELL") {
         let parts: Vec<String> = s.split_whitespace().map(str::to_string).collect();
         if !parts.is_empty() {
@@ -256,7 +280,8 @@ fn shell() -> Vec<String> {
 
 fn spawn(app: &AppWindow, host: &Host) {
     let cwd = crate::state::STATE.with(|s| s.borrow().active_cwd.clone());
-    let cwd = if cwd.is_empty() {
+    let remote = crate::hosts::remote();
+    let cwd = if cwd.is_empty() && !remote {
         std::env::current_dir()
             .map(|p| p.display().to_string())
             .unwrap_or_default()
@@ -269,22 +294,28 @@ fn spawn(app: &AppWindow, host: &Host) {
         t.next += 1;
         let (cols, rows) = (t.cols, t.rows);
         t.list.push(Term {
-            handle: format!("inocode-term-{n}"),
+            handle: format!("inocode-term-{}-{n}", own_name()),
             title: crate::i18n::trf("ターミナル {}", &[&n]),
             screen: Screen::new(cols, rows),
             exited: false,
             offset: 0,
             sel: None,
             sized: false,
+            unwritten: Vec::new(),
+            writing: false,
         });
         t.current = t.list.len() - 1;
         (t.list[t.current].handle.clone(), cols, rows)
     });
+    if cwd.is_empty() {
+        fail(app, &handle, &crate::i18n::tr("作業フォルダーがありません"));
+        return;
+    }
     host.rpc(
         &format!("term.spawn:{handle}"),
         "process/spawn",
         json!({
-            "command": shell(),
+            "command": shell(&cwd),
             "processHandle": handle,
             "cwd": cwd,
             "tty": true,
@@ -299,6 +330,31 @@ fn spawn(app: &AppWindow, host: &Host) {
     render(app);
 }
 
+/// This window among all that work with the same server, whose terminals share one list.
+fn own_name() -> String {
+    thread_local! {
+        static NAME: String = {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_millis());
+            format!("{}-{now}", std::process::id())
+        };
+    }
+    NAME.with(String::clone)
+}
+
+/// A terminal that could not start says why.
+fn fail(app: &AppWindow, handle: &str, why: &str) {
+    TERMS.with(|t| {
+        if let Some(term) = t.borrow_mut().list.iter_mut().find(|x| x.handle == handle) {
+            term.screen
+                .feed(format!("\x1b[31m{}\x1b[0m\r\n", why.replace('\n', " ")).as_bytes());
+            term.exited = true;
+        }
+    });
+    render(app);
+}
+
 fn write(host: &Host, bytes: &[u8]) {
     let handle = TERMS.with(|t| {
         let t = t.borrow();
@@ -308,10 +364,26 @@ fn write(host: &Host, bytes: &[u8]) {
             .map(|x| x.handle.clone())
     });
     if let Some(handle) = handle {
+        write_to(host, &handle, bytes);
+    }
+}
+
+fn write_to(host: &Host, handle: &str, bytes: &[u8]) {
+    let ready = TERMS.with(|t| {
+        let mut t = t.borrow_mut();
+        let term = t.list.iter_mut().find(|x| x.handle == handle)?;
+        term.unwritten.extend_from_slice(bytes);
+        if term.writing || term.unwritten.is_empty() {
+            return None;
+        }
+        term.writing = true;
+        Some(std::mem::take(&mut term.unwritten))
+    });
+    if let Some(bytes) = ready {
         host.rpc(
-            "term.write",
+            &format!("term.write:{handle}"),
             "process/writeStdin",
-            json!({ "processHandle": handle, "deltaBase64": b64::encode(bytes) }),
+            json!({ "processHandle": handle, "deltaBase64": b64::encode(&bytes) }),
         );
     }
 }
@@ -336,17 +408,12 @@ fn copy_selection(app: &AppWindow) {
     });
     let Some(text) = text else { return };
     let _ = app;
-    if let Ok(mut clipboard) = arboard::Clipboard::new() {
-        let _ = clipboard.set_text(text);
-    }
+    let _ = crate::platform::copy_text(text);
 }
 
 /// The clipboard text is typed into the terminal (line breaks as Enter).
 fn paste(host: &Host) {
-    let Ok(mut clipboard) = arboard::Clipboard::new() else {
-        return;
-    };
-    let Ok(text) = clipboard.get_text() else {
+    let Some(text) = crate::platform::clipboard_text() else {
         return;
     };
     let text = text.replace("\r\n", "\r").replace('\n', "\r");
@@ -413,15 +480,16 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
             tag,
             result: Err(e),
         } if tag.starts_with("term.spawn:") => {
-            let handle = &tag["term.spawn:".len()..];
+            fail(app, &tag["term.spawn:".len()..], e);
+        }
+        Event::Rpc { tag, .. } if tag.starts_with("term.write:") => {
+            let handle = &tag["term.write:".len()..];
             TERMS.with(|t| {
                 if let Some(term) = t.borrow_mut().list.iter_mut().find(|x| x.handle == handle) {
-                    term.screen
-                        .feed(format!("\x1b[31m{}\x1b[0m\r\n", e.replace('\n', " ")).as_bytes());
-                    term.exited = true;
+                    term.writing = false;
                 }
             });
-            render(app);
+            write_to(host, handle, &[]);
         }
         Event::Notify { method, params } if method == "process/outputDelta" => {
             let handle = params
@@ -460,11 +528,7 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
                     );
                 }
                 if !reply.is_empty() {
-                    host.rpc(
-                        "term.write",
-                        "process/writeStdin",
-                        json!({ "processHandle": handle, "deltaBase64": b64::encode(&reply) }),
-                    );
+                    write_to(host, handle, &reply);
                 }
                 render(app);
             }

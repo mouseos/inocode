@@ -1,5 +1,6 @@
 import { Theme } from "theme.slint";
 import { ModelField } from "model_field.slint";
+import { SettingsFit } from "setting_rows.slint";
 
 // 履歴の取り込み(設定ページの 1 項目)と、取り込んだセッションを初めて開いたときの問い合わせ。
 // このファイルと src/import_page.rs。
@@ -59,7 +60,7 @@ component SmallButton inherits Rectangle {
     in property <bool> primary;
     in property <bool> enabled: true;
     callback clicked;
-    height: 28px;
+    height: max(28px, Theme.press-size);
     width: t.preferred-width + 24px;
     border-radius: Theme.radius-row;
     background: !root.enabled ? Theme.hover
@@ -89,7 +90,15 @@ component Check inherits Rectangle {
     border-color: root.on ? Theme.fg : Theme.fg-tertiary;
     background: root.on ? Theme.fg : transparent;
     if root.on: Text { text: "✓"; color: Theme.surface; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
-    TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.toggled(); } }
+    TouchArea {
+        // Pressed around the box too, by finger
+        width: max(parent.width, Theme.press-size);
+        height: max(parent.height, Theme.press-size);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.toggled(); }
+    }
 }
 
 component Cell inherits Text {
@@ -107,23 +116,58 @@ component GroupHead inherits Text {
     vertical-alignment: bottom;
 }
 
-export component ImportPage inherits VerticalLayout {
-    spacing: 8px;
+component DetectButton inherits SmallButton {
+    label: @tr("検出");
+    enabled: !ImportState.running;
+    clicked => { ImportState.detect(); }
+}
+
+component RunButton inherits SmallButton {
+    label: ImportState.checked-count > 0 ? @tr("選択した {} 件をインポート", ImportState.checked-count) : @tr("インポート");
+    primary: true;
+    enabled: ImportState.checked-count > 0 && !ImportState.running;
+    clicked => { ImportState.run(); }
+}
+
+component AnalyseButton inherits SmallButton {
+    label: ImportState.checked-count > 0 ? @tr("選択した {} 件を分析", ImportState.checked-count) : @tr("分析");
+    enabled: ImportState.checked-count > 0 && !ImportState.running;
+    clicked => { ImportState.analyse(); }
+}
+
+// Where the columns have no room: the title, and what the columns say under it.
+component TwoLines inherits VerticalLayout {
+    in property <string> title;
+    in property <string> detail;
+    in property <string> status;
+    in property <color> status-color;
+    horizontal-stretch: 1;
+    alignment: center;
+    spacing: 2px;
+    Cell { text: root.title; color: Theme.fg; font-size: 13px; }
     HorizontalLayout {
         spacing: 8px;
-        height: 28px;
-        SmallButton { label: @tr("検出"); enabled: !ImportState.running; clicked => { ImportState.detect(); } }
-        SmallButton {
-            label: ImportState.checked-count > 0 ? @tr("選択した {} 件をインポート", ImportState.checked-count) : @tr("インポート");
-            primary: true;
-            enabled: ImportState.checked-count > 0 && !ImportState.running;
-            clicked => { ImportState.run(); }
-        }
-        SmallButton {
-            label: ImportState.checked-count > 0 ? @tr("選択した {} 件を分析", ImportState.checked-count) : @tr("分析");
-            enabled: ImportState.checked-count > 0 && !ImportState.running;
-            clicked => { ImportState.analyse(); }
-        }
+        Cell { text: root.detail; horizontal-stretch: 1; min-width: 0px; }
+        if root.status != "": Cell { text: root.status; color: root.status-color; }
+    }
+}
+
+export component ImportPage inherits VerticalLayout {
+    spacing: 8px;
+    if SettingsFit.stacked: FlexboxLayout {
+        spacing: 8px;
+        alignment: start;
+        DetectButton { }
+        RunButton { }
+        AnalyseButton { }
+    }
+    if SettingsFit.stacked && ImportState.progress != "": Text { text: ImportState.progress; color: Theme.fg-secondary; font-size: 12px; min-width: 0px; wrap: word-wrap; }
+    if !SettingsFit.stacked: HorizontalLayout {
+        spacing: 8px;
+        height: max(28px, Theme.press-size);
+        DetectButton { }
+        RunButton { }
+        AnalyseButton { }
         Text { text: ImportState.progress; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
     }
     if ImportState.loading: Text { text: @tr("読み込み中…"); color: Theme.fg-tertiary; font-size: 13px; }
@@ -143,7 +187,7 @@ export component ImportPage inherits VerticalLayout {
                 }
             }
             for row[i] in ImportState.sessions: Rectangle {
-                height: 32px;
+                height: SettingsFit.stacked ? 56px : max(32px, Theme.press-size);
                 border-radius: Theme.radius-row;
                 background: rta.has-hover ? Theme.hover : transparent;
                 rta := TouchArea { }
@@ -155,12 +199,18 @@ export component ImportPage inherits VerticalLayout {
                         alignment: center;
                         Check { on: row.checked; toggled => { ImportState.toggle(i); } }
                     }
-                    Cell { text: row.source; width: 76px; }
-                    Cell { text: row.project; width: 120px; }
-                    Cell { text: row.title; color: Theme.fg; horizontal-stretch: 1; }
-                    Cell { text: row.date; width: 76px; }
-                    Cell { text: row.size; width: 64px; horizontal-alignment: right; }
-                    Cell { text: row.status; width: 96px; color: row.imported ? Theme.fg-secondary : Theme.danger; }
+                    if !SettingsFit.stacked: Cell { text: row.source; width: 76px; }
+                    if !SettingsFit.stacked: Cell { text: row.project; width: 120px; }
+                    if !SettingsFit.stacked: Cell { text: row.title; color: Theme.fg; horizontal-stretch: 1; }
+                    if !SettingsFit.stacked: Cell { text: row.date; width: 76px; }
+                    if !SettingsFit.stacked: Cell { text: row.size; width: 64px; horizontal-alignment: right; }
+                    if SettingsFit.stacked: TwoLines {
+                        title: row.title;
+                        detail: row.source + " · " + row.project + " · " + row.date + " · " + row.size;
+                        status: row.status;
+                        status-color: row.imported ? Theme.fg-secondary : Theme.danger;
+                    }
+                    if !SettingsFit.stacked: Cell { text: row.status; width: 96px; color: row.imported ? Theme.fg-secondary : Theme.danger; }
                     if row.imported: VerticalLayout {
                         alignment: center;
                         SmallButton { label: @tr("開く"); clicked => { ImportState.open(i); } }
@@ -169,7 +219,7 @@ export component ImportPage inherits VerticalLayout {
             }
             if ImportState.memories.length > 0: GroupHead { text: @tr("メモリと指示"); }
             for m[i] in ImportState.memories: Rectangle {
-                height: 32px;
+                height: SettingsFit.stacked ? 56px : max(32px, Theme.press-size);
                 border-radius: Theme.radius-row;
                 background: mta.has-hover ? Theme.hover : transparent;
                 mta := TouchArea { }
@@ -177,11 +227,15 @@ export component ImportPage inherits VerticalLayout {
                     padding-left: 6px;
                     padding-right: 6px;
                     spacing: 10px;
-                    Cell { text: m.source; width: 76px; }
-                    Cell { text: m.project; width: 120px; }
-                    Cell { text: m.name; color: Theme.fg; horizontal-stretch: 1; }
-                    Cell { text: m.date; width: 76px; }
-                    Cell { text: m.size; width: 64px; horizontal-alignment: right; }
+                    if !SettingsFit.stacked: Cell { text: m.source; width: 76px; }
+                    if !SettingsFit.stacked: Cell { text: m.project; width: 120px; }
+                    if !SettingsFit.stacked: Cell { text: m.name; color: Theme.fg; horizontal-stretch: 1; }
+                    if !SettingsFit.stacked: Cell { text: m.date; width: 76px; }
+                    if !SettingsFit.stacked: Cell { text: m.size; width: 64px; horizontal-alignment: right; }
+                    if SettingsFit.stacked: TwoLines {
+                        title: m.name;
+                        detail: m.source + " · " + m.project + " · " + m.date + " · " + m.size;
+                    }
                     VerticalLayout {
                         alignment: center;
                         SmallButton { label: @tr("抽出"); enabled: !ImportState.running; clicked => { ImportState.extract-memory(i); } }
@@ -204,14 +258,14 @@ export component ImportBar inherits Rectangle {
         padding-left: 14px;
         padding-right: 14px;
         spacing: 8px;
-        Text { text: ImportState.ask-text; color: Theme.fg; font-size: 12px; wrap: word-wrap; }
+        Text { text: ImportState.ask-text; color: Theme.fg; font-size: 12px; min-width: 0px; wrap: word-wrap; }
         if !ImportState.ask-busy && !ImportState.ask-done: HorizontalLayout {
             spacing: 8px;
             alignment: start;
             Text { text: @tr("モデル: "); color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
             ModelField { field: "import"; from-left: true; label: ImportState.ask-model; }
         }
-        HorizontalLayout {
+        FlexboxLayout {
             spacing: 8px;
             alignment: end;
             if !ImportState.ask-busy && !ImportState.ask-done: SmallButton { label: @tr("抽出する"); primary: true; enabled: ImportState.ask-model != ""; clicked => { ImportState.extract(); } }

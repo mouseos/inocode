@@ -324,21 +324,6 @@ pub(crate) fn link_target(link: &str, cwd: &str) -> Option<Target> {
     Some(Target::File(full))
 }
 
-fn open_with_default_app(target: &str) {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        let _ = std::process::Command::new("rundll32")
-            .args(["url.dll,FileProtocolHandler", target])
-            .creation_flags(0x0800_0000)
-            .spawn();
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = std::process::Command::new("xdg-open").arg(target).spawn();
-    }
-}
-
 fn status(app: &AppWindow, text: &str) {
     app.global::<AppState>().set_status(text.into());
     app.global::<AppState>().set_status_level(2);
@@ -461,10 +446,14 @@ pub(crate) fn register(app: &AppWindow) {
         let Some(app) = weak.upgrade() else { return };
         let cwd = STATE.with(|s| s.borrow().active_cwd.clone());
         match link_target(&link, &cwd) {
-            Some(Target::Web(url)) => open_with_default_app(&url),
+            Some(Target::Web(url)) => crate::platform::open(&url),
+            // The programs that open files are here, the file is there.
+            Some(Target::File(path)) if crate::hosts::remote() => {
+                status(&app, &crate::i18n::trf("接続先の PC にあるファイルです: {}", &[&path]));
+            }
             Some(Target::File(path)) => {
                 if std::path::Path::new(&path).exists() {
-                    open_with_default_app(&path);
+                    crate::platform::open(&path);
                 } else {
                     status(&app, &crate::i18n::trf("ファイルが見つかりません: {}", &[&path]));
                 }
@@ -475,7 +464,7 @@ pub(crate) fn register(app: &AppWindow) {
     let weak = app.as_weak();
     app.global::<MdState>().on_copy_code(move |code| {
         let Some(app) = weak.upgrade() else { return };
-        if let Err(e) = arboard::Clipboard::new().and_then(|mut c| c.set_text(code.to_string())) {
+        if let Err(e) = crate::platform::copy_text(code) {
             status(&app, &crate::i18n::trf("コピーできませんでした: {}", &[&e]));
         }
     });

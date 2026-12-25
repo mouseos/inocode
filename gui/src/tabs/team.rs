@@ -812,3 +812,9 @@ mod tests {
         assert_eq!(r.value, "約 10 分 0 秒 · a/、b/");
     }
 }
+
+/// The window works with another machine now: what the one before said is dropped.
+pub(crate) fn machine_changed(app: &AppWindow) {
+    DATA.with(|d| *d.borrow_mut() = Data::default());
+    render(app);
+}

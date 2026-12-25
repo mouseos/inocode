@@ -22,12 +22,13 @@ export component ModelField inherits Rectangle {
     in property <bool> none-chosen;
     in property <bool> from-left <=> menu.from-left;
     width: menu.width + 8px;
-    height: 32px;
+    height: max(32px, Theme.press-size);
     border-radius: Theme.radius-row;
     background: Theme.selected;
     menu := IntelligenceMenu {
         x: 4px;
-        y: 2px;
+        y: (parent.height - self.height) / 2;
+        width: self.preferred-width;
         model-only: true;
         model-label: root.label != "" ? root.label : @tr("モデルを選んでください");
         model-missing: root.label == "";

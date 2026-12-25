@@ -25,9 +25,7 @@ pub(crate) fn request_list() {
 
 /// Make the folder a project (the same key for the same folder gives the same project).
 pub(crate) fn create(dir: &str) {
-    let name = std::path::Path::new(dir)
-        .file_name()
-        .map(|n| n.to_string_lossy().to_string())
+    let name = Some(crate::hosts::folder_name(dir))
         .filter(|n| !n.is_empty())
         .unwrap_or_else(|| dir.to_string());
     if let Some(h) = HANDLE.with(|c| c.borrow().clone()) {

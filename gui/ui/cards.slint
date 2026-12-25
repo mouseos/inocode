@@ -1,5 +1,6 @@
-import { Theme } from "theme.slint";
+import { Theme, PopupLimit } from "theme.slint";
 import { Icon, Glyph } from "icons.slint";
+import { WrapRow } from "widgets.slint";
 import { Field } from "controls.slint";
 
 // The cards of the chat that are not a message: a guard that stopped an operation (a shield, a warm
@@ -53,7 +54,7 @@ export global CardActions {
 component CardButtonView inherits Rectangle {
     in property <CardButton> item;
     in property <int> index;
-    height: 26px;
+    height: max(26px, Theme.press-size);
     width: t.preferred-width + 24px;
     border-radius: Theme.radius-row;
     opacity: root.item.enabled ? 1 : 0.4;
@@ -62,9 +63,22 @@ component CardButtonView inherits Rectangle {
     ta := TouchArea { enabled: root.item.enabled; mouse-cursor: pointer; clicked => { CardActions.act(root.index, root.item.id); } }
 }
 
+component AskButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> danger;
+    callback clicked;
+    width: t.preferred-width + 24px;
+    height: max(28px, Theme.press-size);
+    border-radius: 6px;
+    background: root.danger ? Theme.danger.with-alpha(ta.has-hover ? 0.32 : 0.22) : ta.has-hover ? Theme.pressed : Theme.selected;
+    t := Text { text: root.label; color: root.danger ? Theme.danger : Theme.fg; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
 export component CardView inherits Rectangle {
     in property <ChatCard> card;
     in property <int> index;
+    property <string> why-text;
     height: col.preferred-height + 20px;
     border-radius: 8px;
     background: root.card.tone == 1 ? Theme.warning.with-alpha(0.14)
@@ -107,7 +121,14 @@ export component CardView inherits Rectangle {
                     border-radius: 5px;
                     background: rja.has-hover ? Theme.hover : transparent;
                     rj := Text { text: @tr("却下"); color: rja.has-hover ? Theme.danger : Theme.fg-secondary; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
-                    rja := TouchArea { mouse-cursor: pointer; clicked => { CardActions.act(root.index, "ask-reject"); } }
+                    rja := TouchArea {
+                        // The title line stays as low as it is; by finger the place around the word is pressed too
+                        width: max(parent.width, Theme.press-size);
+                        height: max(parent.height, Theme.press-size);
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        mouse-cursor: pointer; clicked => { CardActions.act(root.index, "ask-reject"); }
+                    }
                 }
             }
             if root.card.sub != "": Text {
@@ -127,31 +148,21 @@ export component CardView inherits Rectangle {
                     for l in root.card.quote-lines: Text { text: l; color: root.card.quote-dim ? Theme.fg-tertiary : Theme.fg; font-size: 12px; overflow: elide; }
                 }
             }
-            if root.card.rejected && root.card.reason != "": Text { text: root.card.reason; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
+            if root.card.rejected && root.card.reason != "": Text { text: root.card.reason; color: Theme.fg-secondary; font-size: 12px; min-width: 0px; wrap: word-wrap; }
             if root.card.asking: HorizontalLayout {
                 spacing: 6px;
                 padding-top: 2px;
-                why := Field { horizontal-stretch: 1; height: 28px; placeholder: @tr("理由（任意）"); accepted(t) => { CardActions.reject(root.index, t); } }
-                Rectangle {
-                    width: dt.preferred-width + 24px;
-                    height: 28px;
-                    border-radius: 6px;
-                    background: Theme.danger.with-alpha(da.has-hover ? 0.32 : 0.22);
-                    dt := Text { text: @tr("却下する"); color: Theme.danger; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
-                    da := TouchArea { mouse-cursor: pointer; clicked => { CardActions.reject(root.index, why.text); } }
-                }
-                Rectangle {
-                    width: ct.preferred-width + 24px;
-                    height: 28px;
-                    border-radius: 6px;
-                    background: ca.has-hover ? Theme.pressed : Theme.selected;
-                    ct := Text { text: @tr("キャンセル"); color: Theme.fg; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
-                    ca := TouchArea { mouse-cursor: pointer; clicked => { CardActions.act(root.index, "cancel-reject"); } }
-                }
+                Field { horizontal-stretch: 1; height: max(28px, Theme.press-size); text <=> root.why-text; placeholder: @tr("理由（任意）"); accepted(t) => { CardActions.reject(root.index, t); } }
+                if !PopupLimit.narrow: AskButton { label: @tr("却下する"); danger: true; clicked => { CardActions.reject(root.index, root.why-text); } }
+                if !PopupLimit.narrow: AskButton { label: @tr("キャンセル"); clicked => { root.why-text = ""; CardActions.act(root.index, "cancel-reject"); } }
             }
-            if root.card.buttons.length > 0: HorizontalLayout {
+            if root.card.asking && PopupLimit.narrow: HorizontalLayout {
                 spacing: 6px;
-                alignment: start;
+                AskButton { label: @tr("却下する"); danger: true; clicked => { CardActions.reject(root.index, root.why-text); } }
+                AskButton { label: @tr("キャンセル"); clicked => { root.why-text = ""; CardActions.act(root.index, "cancel-reject"); } }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            if root.card.buttons.length > 0: WrapRow {
                 for b in root.card.buttons: CardButtonView { item: b; index: root.index; }
             }
         }

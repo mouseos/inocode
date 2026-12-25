@@ -1,6 +1,6 @@
-import { Theme } from "theme.slint";
+import { Theme, PopupLimit } from "theme.slint";
 import { Icon, Glyph } from "icons.slint";
-import { IconButton } from "widgets.slint";
+import { IconButton, WrapRow } from "widgets.slint";
 import { Dropdown } from "setting_rows.slint";
 import { ListView } from "std-widgets.slint";
 
@@ -61,11 +61,12 @@ component HeadCell inherits Rectangle {
     in property <string> title;
     in property <string> unit;
     in property <bool> align-right: false;
-    height: 44px;
+    height: max(44px, Theme.press-size);
     background: Theme.surface;
+    clip: PopupLimit.narrow;
     HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
+        padding-left: PopupLimit.narrow ? 8px : 12px;
+        padding-right: self.padding-left;
         spacing: 2px;
         alignment: root.align-right ? LayoutAlignment.end : LayoutAlignment.start;
         VerticalLayout {
@@ -102,15 +103,17 @@ component Cell inherits Rectangle {
     in property <bool> align-right: false;
     in property <int> weight: 400;
     in property <bool> muted: false;
+    in property <bool> wrapped: false;
     Text {
-        x: 12px;
-        width: parent.width - 24px;
-        height: parent.height;
+        wrap: root.wrapped ? TextWrap.word-wrap : TextWrap.no-wrap;
+        x: PopupLimit.narrow ? 8px : 12px;
+        width: parent.width - 2 * self.x;
+        height: root.wrapped ? min(self.preferred-height, root.height - 8px) : parent.height;
         text: root.text;
         color: root.text == "—" ? Theme.fg-tertiary : root.muted ? Theme.fg-secondary : Theme.fg;
         font-size: 13px;
         font-weight: root.weight;
-        vertical-alignment: center;
+        vertical-alignment: root.wrapped ? TextVerticalAlignment.top : TextVerticalAlignment.center;
         horizontal-alignment: root.align-right ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
         overflow: elide;
     }
@@ -157,12 +160,16 @@ component FilterChip inherits Rectangle {
     in property <string> label;
     in property <bool> on;
     callback clicked;
-    height: 24px;
-    width: t.preferred-width + 20px;
-    border-radius: 12px;
-    border-width: 1px;
-    border-color: root.on ? transparent : Theme.border;
-    background: root.on ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
+    height: max(24px, Theme.press-size);
+    width: max(t.preferred-width + 20px, Theme.press-size);
+    // The pill; by finger the place around it is pressed too
+    Rectangle {
+        height: Theme.touch ? 32px : 24px;
+        border-radius: self.height / 2;
+        border-width: 1px;
+        border-color: root.on ? transparent : Theme.border;
+        background: root.on ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
+    }
     t := Text { text: root.label; color: root.on ? Theme.fg : Theme.fg-secondary; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
@@ -172,13 +179,69 @@ component Button inherits Rectangle {
     in property <bool> primary: false;
     in property <bool> enabled: true;
     callback clicked;
-    height: 28px;
+    height: max(28px, Theme.press-size);
     width: t.preferred-width + 24px;
     border-radius: Theme.radius-row;
     opacity: root.enabled ? 1 : 0.4;
     background: root.primary ? (ta.has-hover && root.enabled ? Theme.fg-secondary : Theme.fg) : (ta.has-hover && root.enabled ? Theme.pressed : Theme.selected);
     t := Text { text: root.label; color: root.primary ? Theme.surface : Theme.fg; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
     ta := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component SearchBox inherits Rectangle {
+    height: max(30px, Theme.press-size);
+    border-radius: 6px;
+    background: Theme.selected;
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 6px;
+        Icon { width: 16px; text: Glyph.search; font-size: 14px; color: Theme.fg-tertiary; }
+        Rectangle {
+            horizontal-stretch: 1;
+            fq := TextInput {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                vertical-alignment: center;
+                font-size: 12px;
+                color: Theme.fg;
+                selection-foreground-color: Theme.fg;
+                selection-background-color: #4d8ff566;
+                single-line: true;
+                edited => { CompareState.search(self.text); }
+            }
+            if fq.text == "" && fq.preedit-text == "": Text {
+                x: 0px;
+                width: parent.width;
+                horizontal-alignment: left;
+                height: parent.height;
+                text: @tr("モデルを検索");
+                color: Theme.fg-tertiary;
+                font-size: 12px;
+                vertical-alignment: center;
+            }
+        }
+    }
+    TouchArea { mouse-cursor: MouseCursor.text; clicked => { fq.focus(); } }
+}
+
+component FilterChoice inherits VerticalLayout {
+    in property <string> label;
+    in property <[string]> options;
+    in property <string> current;
+    callback selected(int);
+    horizontal-stretch: 1;
+    spacing: 2px;
+    alignment: start;
+    Text { text: root.label; color: Theme.fg-secondary; font-size: 11px; overflow: elide; }
+    Dropdown {
+        width: root.width;
+        options: root.options;
+        current: root.current;
+        selected(i) => { root.selected(i); }
+    }
 }
 
 // A bar that is always visible and scrolls the table: sideways under it, or up and down beside it.
@@ -217,9 +280,19 @@ component TableBar inherits Rectangle {
     }
 }
 
+// Where the speeds and the ranks are from.
+component Notes inherits VerticalLayout {
+    in property <bool> wrapped: false;
+    horizontal-stretch: 1;
+    alignment: center;
+    spacing: 2px;
+    Text { text: @tr("速度の「実測」は、あなたが inocode でそのモデルを使ったときの中央値です。「公開」は OpenRouter で測られた値 (LLMBenchmark) で、実際の速度とずれることがあります。"); color: Theme.fg-secondary; font-size: 11px; overflow: elide; wrap: root.wrapped ? TextWrap.word-wrap : TextWrap.no-wrap; }
+    Text { text: CompareState.credit; color: Theme.fg-tertiary; font-size: 10px; overflow: elide; wrap: root.wrapped ? TextWrap.word-wrap : TextWrap.no-wrap; }
+}
+
 export component CompareModal inherits Rectangle {
     // The widths of the columns: provider and model are fixed at the left, the rest scrolls.
-    property <length> w-price: 150px;
+    property <length> w-price: PopupLimit.narrow ? 136px : 150px;
     property <length> w-rank: 110px;
     property <length> w-general: 90px;
     property <length> w-coding: 110px;
@@ -227,7 +300,11 @@ export component CompareModal inherits Rectangle {
     property <length> w-reasoning: 90px;
     property <length> w-ctx: 90px;
     property <length> w-speed: 130px;
-    property <length> w-left: 104px + 190px;
+    property <length> w-provider: PopupLimit.narrow ? 68px : 104px;
+    property <length> w-model: PopupLimit.narrow ? 118px : 190px;
+    property <length> w-left: root.w-provider + root.w-model;
+    property <length> margin: PopupLimit.narrow ? 16px : 48px;
+    property <length> side-pad: PopupLimit.narrow ? 12px : 20px;
     property <length> w-right: root.w-price + root.w-rank + root.w-general + root.w-coding + root.w-agentic + root.w-reasoning + root.w-ctx + root.w-speed;
     // How far the right part is scrolled sideways (0 or negative), shared by the headings, the rows and the bar.
     property <length> side: 0px;
@@ -235,8 +312,8 @@ export component CompareModal inherits Rectangle {
     background: #00000066;
     TouchArea { }
     Rectangle {
-        width: min(1120px, parent.width - 48px);
-        height: min(720px, parent.height - 48px);
+        width: min(1120px, parent.width - root.margin);
+        height: min(720px, parent.height - root.margin);
         border-radius: 12px;
         background: Theme.surface;
         border-width: 1px;
@@ -246,61 +323,24 @@ export component CompareModal inherits Rectangle {
         VerticalLayout {
             // title
             HorizontalLayout {
-                padding-left: 20px;
-                padding-right: 16px;
-                padding-top: 14px;
-                padding-bottom: 8px;
+                padding-left: root.side-pad;
+                padding-right: Theme.touch ? 4px : 16px;
+                padding-top: Theme.touch ? 4px : 14px;
+                padding-bottom: Theme.touch ? 0px : 8px;
                 Text { text: @tr("モデルを比較"); color: Theme.fg; font-size: 18px; font-family: Theme.font-serif; vertical-alignment: center; horizontal-stretch: 1; }
                 IconButton { glyph: Glyph.close; clicked => { CompareState.open = false; } }
             }
             // filters
             VerticalLayout {
-                padding-left: 20px;
-                padding-right: 20px;
+                vertical-stretch: 0;
+                padding-left: root.side-pad;
+                padding-right: root.side-pad;
                 padding-bottom: 10px;
                 spacing: 8px;
-                HorizontalLayout {
+                if !PopupLimit.compact: HorizontalLayout {
                     spacing: 6px;
                     alignment: start;
-                    Rectangle {
-                        width: 200px;
-                        height: 30px;
-                        border-radius: 6px;
-                        background: Theme.selected;
-                        HorizontalLayout {
-                            padding-left: 8px;
-                            padding-right: 8px;
-                            spacing: 6px;
-                            Icon { width: 16px; text: Glyph.search; font-size: 14px; color: Theme.fg-tertiary; }
-                            Rectangle {
-                                horizontal-stretch: 1;
-                                fq := TextInput {
-                                    x: 0px;
-                                    y: 0px;
-                                    width: parent.width;
-                                    height: parent.height;
-                                    vertical-alignment: center;
-                                    font-size: 12px;
-                                    color: Theme.fg;
-                                    selection-foreground-color: Theme.fg;
-                                    selection-background-color: #4d8ff566;
-                                    single-line: true;
-                                    edited => { CompareState.search(self.text); }
-                                }
-                                if fq.text == "" && fq.preedit-text == "": Text {
-                                    x: 0px;
-                                    width: parent.width;
-                                    horizontal-alignment: left;
-                                    height: parent.height;
-                                    text: @tr("モデルを検索");
-                                    color: Theme.fg-tertiary;
-                                    font-size: 12px;
-                                    vertical-alignment: center;
-                                }
-                            }
-                        }
-                        TouchArea { mouse-cursor: MouseCursor.text; clicked => { fq.focus(); } }
-                    }
+                    SearchBox { width: 200px; }
                     for c[i] in CompareState.provider-chips: FilterChip {
                         label: c.label;
                         on: c.on;
@@ -310,7 +350,7 @@ export component CompareModal inherits Rectangle {
                     Rectangle { width: 1px; height: 18px; y: 6px; background: Theme.border; }
                     FilterChip { y: 3px; label: @tr("無料のみ"); on: CompareState.free-only; clicked => { CompareState.toggle-free(); } }
                 }
-                HorizontalLayout {
+                if !PopupLimit.compact: HorizontalLayout {
                     spacing: 10px;
                     alignment: start;
                     Text { text: @tr("料金"); color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
@@ -320,16 +360,33 @@ export component CompareModal inherits Rectangle {
                     Text { text: @tr("コーディング"); color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
                     Dropdown { options: CompareState.code-options; current: CompareState.code-current; selected(i) => { CompareState.pick-filter("code", i); } }
                 }
+                if PopupLimit.compact: SearchBox { }
+                if PopupLimit.compact: WrapRow {
+                    spacing: Theme.touch ? 0px : 6px;
+                    for c[i] in CompareState.provider-chips: FilterChip {
+                        label: c.label;
+                        on: c.on;
+                        clicked => { CompareState.toggle-provider(i); }
+                    }
+                    FilterChip { label: @tr("無料のみ"); on: CompareState.free-only; clicked => { CompareState.toggle-free(); } }
+                }
+                if PopupLimit.compact: HorizontalLayout {
+                    spacing: 8px;
+                    property <length> each: (self.width - 16px) / 3;
+                    FilterChoice { width: parent.each; label: @tr("料金"); options: CompareState.price-options; current: CompareState.price-current; selected(i) => { CompareState.pick-filter("price", i); } }
+                    FilterChoice { width: parent.each; label: @tr("総合順位"); options: CompareState.rank-options; current: CompareState.rank-current; selected(i) => { CompareState.pick-filter("rank", i); } }
+                    FilterChoice { width: parent.each; label: @tr("コーディング"); options: CompareState.code-options; current: CompareState.code-current; selected(i) => { CompareState.pick-filter("code", i); } }
+                }
             }
             Rectangle { height: 1px; background: Theme.border; }
             // headings (fixed at the top; their right part follows the sideways scroll of the rows)
             HorizontalLayout {
-                height: 44px;
+                height: max(44px, Theme.press-size);
                 Rectangle {
                     width: root.w-left;
                     HorizontalLayout {
-                        HeadCell { width: 104px; key: "pv"; title: @tr("プロバイダ"); }
-                        HeadCell { width: 190px; key: "n"; title: @tr("モデル"); }
+                        HeadCell { width: root.w-provider; key: "pv"; title: @tr("プロバイダ"); }
+                        HeadCell { width: root.w-model; key: "n"; title: @tr("モデル"); }
                     }
                     Rectangle { x: parent.width - 1px; width: 1px; background: Theme.border; }
                 }
@@ -359,17 +416,24 @@ export component CompareModal inherits Rectangle {
                     vertical-scrollbar-policy: ScrollBarPolicy.always-off;
                     horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
                     for r[i] in CompareState.rows: Rectangle {
-                        height: 34px;
+                        height: max(PopupLimit.narrow ? 44px : 34px, Theme.press-size);
                         background: r.picked ? Theme.selected : rowta.has-hover ? Theme.hover : Theme.surface;
                         rowta := TouchArea {
                             clicked => { CompareState.row-clicked(i); }
                             double-clicked => { CompareState.row-clicked(i); CompareState.use-picked(); }
                         }
                         HorizontalLayout {
-                            Cell { width: 104px; text: r.provider; }
-                            Cell { width: 190px; text: r.model; weight: 500; }
+                            Cell { width: root.w-provider; text: r.provider; }
+                            Cell { width: root.w-model; text: r.model; weight: 500; wrapped: PopupLimit.narrow; }
                             Rectangle {
                                 clip: true;
+                                // A finger moves the columns from any row
+                                if Theme.touch: Flickable {
+                                    content-width: root.w-right;
+                                    content-height: self.height;
+                                    content-x <=> root.side;
+                                    TouchArea { clicked => { CompareState.row-clicked(i); } }
+                                }
                                 HorizontalLayout {
                                     x: root.side;
                                     width: root.w-right;
@@ -416,20 +480,19 @@ export component CompareModal inherits Rectangle {
             }
             Rectangle { height: 1px; background: Theme.border; }
             // footer
-            HorizontalLayout {
+            VerticalLayout {
                 padding: 12px;
-                padding-left: 20px;
-                padding-right: 20px;
+                padding-left: root.side-pad;
+                padding-right: root.side-pad;
                 spacing: 8px;
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    alignment: center;
-                    spacing: 2px;
-                    Text { text: @tr("速度の「実測」は、あなたが inocode でそのモデルを使ったときの中央値です。「公開」は OpenRouter で測られた値 (LLMBenchmark) で、実際の速度とずれることがあります。"); color: Theme.fg-secondary; font-size: 11px; overflow: elide; }
-                    Text { text: CompareState.credit; color: Theme.fg-tertiary; font-size: 10px; overflow: elide; }
+                if PopupLimit.compact: Notes { wrapped: true; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    if !PopupLimit.compact: Notes { }
+                    if PopupLimit.compact: Rectangle { horizontal-stretch: 1; }
+                    Button { label: @tr("閉じる"); clicked => { CompareState.open = false; } }
+                    Button { label: @tr("このモデルを使う"); primary: true; enabled: CompareState.can-use; clicked => { CompareState.use-picked(); } }
                 }
-                Button { label: @tr("閉じる"); clicked => { CompareState.open = false; } }
-                Button { label: @tr("このモデルを使う"); primary: true; enabled: CompareState.can-use; clicked => { CompareState.use-picked(); } }
             }
         }
     }

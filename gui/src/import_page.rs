@@ -369,26 +369,16 @@ pub(crate) fn install(app: &AppWindow) {
     st.on_extract_memory(move |i| {
         let Some(app) = weak.upgrade() else { return };
         let Some(m) = D.with(|d| d.borrow().memories.get(i as usize).cloned()) else { return };
-        let path = m.get("path").and_then(Value::as_str).unwrap_or_default().to_string();
-        let source = source_label(m.get("source").and_then(Value::as_str).unwrap_or_default());
-        let text = match std::fs::read_to_string(&path) {
-            Ok(t) => t,
-            Err(e) => {
-                app.global::<ImportState>().set_progress(crate::i18n::trf("{} を読めません: {}", &[&path, &e]).into());
-                return;
-            }
-        };
-        let cwd = m
-            .get("cwd")
-            .and_then(Value::as_str)
-            .map(str::to_string)
-            .unwrap_or_else(|| crate::state::STATE.with(|s| s.borrow().active_cwd.clone()));
-        let prompt = format!(
-            "次のファイルは {source} のメモリまたは指示のファイルです({path})。内容を読み、後で役に立つものを InoCode のツールで記録してください。\n{RECORD_WHAT}\n\n```markdown\n{text}\n```"
-        );
-        D.with(|d| d.borrow_mut().pending_prompt = Some(prompt));
-        close_settings(&app);
-        crate::settings_page::send(Command::NewThreadIn(cwd));
+        let path = memory_path(&m);
+        if crate::hosts::remote() {
+            rpc(
+                &format!("spage.import.memory:{path}"),
+                "fs/readFile",
+                json!({ "path": path }),
+            );
+        } else {
+            extract_memory(&app, &m, std::fs::read_to_string(&path).map_err(|e| e.to_string()));
+        }
     });
     let weak = app.as_weak();
     st.on_extract(move || {
@@ -545,12 +535,52 @@ pub(crate) fn on_notify(app: &AppWindow, method: &str, params: &Value) {
     );
 }
 
+fn memory_path(memory: &Value) -> String {
+    memory["path"].as_str().unwrap_or_default().to_string()
+}
+
+/// Starts a session that records what is useful of the memory file `m`, whose content is `text`.
+fn extract_memory(app: &AppWindow, m: &Value, text: Result<String, String>) {
+    let path = memory_path(m);
+    let source = source_label(m.get("source").and_then(Value::as_str).unwrap_or_default());
+    let text = match text {
+        Ok(t) => t,
+        Err(e) => {
+            app.global::<ImportState>()
+                .set_progress(crate::i18n::trf("{} を読めません: {}", &[&path, &e]).into());
+            return;
+        }
+    };
+    let cwd = m
+        .get("cwd")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .unwrap_or_else(|| crate::state::STATE.with(|s| s.borrow().active_cwd.clone()));
+    let prompt = format!(
+        "次のファイルは {source} のメモリまたは指示のファイルです({path})。内容を読み、後で役に立つものを InoCode のツールで記録してください。\n{RECORD_WHAT}\n\n```markdown\n{text}\n```"
+    );
+    D.with(|d| d.borrow_mut().pending_prompt = Some(prompt));
+    close_settings(app);
+    crate::settings_page::send(Command::NewThreadIn(cwd));
+}
+
 /// Replies of the `spage.import.*` requests. True when it was one of them.
 pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>) -> bool {
     let Some(rest) = tag.strip_prefix("spage.import.") else {
         return false;
     };
     let st = app.global::<ImportState>();
+    if let Some(path) = rest.strip_prefix("memory:") {
+        let memory = D.with(|d| d.borrow().memories.iter().find(|m| memory_path(m) == path).cloned());
+        if let Some(memory) = memory {
+            let text = result.clone().map(|v| {
+                let data = crate::side_panel::b64::decode(v["dataBase64"].as_str().unwrap_or(""));
+                String::from_utf8_lossy(&data).into_owned()
+            });
+            extract_memory(app, &memory, text);
+        }
+        return true;
+    }
     if rest == "detect" {
         st.set_loading(false);
         match result {
@@ -720,6 +750,13 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         st.set_ask_text(ask_text(&source, &crate::tabs::estimate_label(v), tokens).into());
     }
     true
+}
+
+/// The window works with another machine now: what the one before said is dropped.
+pub(crate) fn machine_changed(app: &AppWindow) {
+    D.with(|d| *d.borrow_mut() = Data::default());
+    app.global::<ImportState>().set_ask(false);
+    render(app);
 }
 
 #[cfg(test)]

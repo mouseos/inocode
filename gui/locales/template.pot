@@ -245,6 +245,9 @@ msgstr ""
 msgid "DeepAI でログイン"
 msgstr ""
 
+msgid "Enter で改行、送信ボタンで送信"
+msgstr ""
+
 msgid "Enter で送信、Shift+Enter で改行"
 msgstr ""
 
@@ -473,6 +476,9 @@ msgstr ""
 msgid "{} — 実行中…"
 msgstr ""
 
+msgid "{} から応答がありません"
+msgstr ""
+
 msgid "{} が入力を求めています"
 msgstr ""
 
@@ -485,10 +491,16 @@ msgstr ""
 msgid "{} が拒否したため、{} が回答しました"
 msgstr ""
 
+msgid "{} が見つかりません"
+msgstr ""
+
 msgid "{} が見つかりません。INOCODE_BIN を指定してください"
 msgstr ""
 
 msgid "{} が見つかりません（INOCODE_SERVER で場所を指定できます）"
+msgstr ""
+
+msgid "{} でリモート接続が有効になっていません"
 msgstr ""
 
 msgid "{} でログイン"
@@ -528,6 +540,12 @@ msgid "{} の最後の設計"
 msgstr ""
 
 msgid "{} の認証に失敗しました{}"
+msgstr ""
+
+msgid "{} は 10 MB を超えているため添付できません"
+msgstr ""
+
+msgid "{} は inocode のリモート接続ではありません"
 msgstr ""
 
 msgid "{} を許可しますか"
@@ -695,6 +713,9 @@ msgstr ""
 msgid "「{}」のこの hunk の変更を捨てます。この操作は元に戻せません。"
 msgstr ""
 
+msgid "「{}」のアドレスとパスワードを削除します。"
+msgstr ""
+
 msgid "「{}」の変更をすべて捨てて、HEAD の状態に戻します。この操作は元に戻せません。"
 msgstr ""
 
@@ -765,6 +786,12 @@ msgid "ここに入力した内容は次の発言の前に議論へ追加され�
 msgstr ""
 
 msgid "ここまで巻き戻す"
+msgstr ""
+
+msgid "この PC"
+msgstr ""
+
+msgid "この PC の Tailscale アドレス"
 msgstr ""
 
 msgid "このアカウントからログアウトします。"
@@ -977,7 +1004,13 @@ msgstr ""
 msgid "はい"
 msgstr ""
 
+msgid "ほかの PC に接続しているときは使用できません"
+msgstr ""
+
 msgid "ほかの issue 待ち"
+msgstr ""
+
+msgid "ほかのデバイスからの接続を許可"
 msgstr ""
 
 msgid "まとめる"
@@ -1041,6 +1074,15 @@ msgid "アドバイザーの助言: {}"
 msgstr ""
 
 msgid "アドバイザーの失敗: {}"
+msgstr ""
+
+msgid "アドレス"
+msgstr ""
+
+msgid "アドレスが正しくありません"
+msgstr ""
+
+msgid "アドレスは「ホスト名:ポート」の形で入力してください"
 msgstr ""
 
 msgid "アドレスを解決できません"
@@ -1364,6 +1406,12 @@ msgstr ""
 msgid "サーバー"
 msgstr ""
 
+msgid "サーバーからの応答がありません"
+msgstr ""
+
+msgid "サーバーからの応答が途中で切れました"
+msgstr ""
+
 msgid "サーバーから不正なフレームを受信しました"
 msgstr ""
 
@@ -1404,6 +1452,9 @@ msgid "サーバーの認証に失敗しました: {}"
 msgstr ""
 
 msgid "サーバーの起動が時間内に終わりませんでした"
+msgstr ""
+
+msgid "サーバーを再起動しますか？"
 msgstr ""
 
 msgid "サーバーを追加する"
@@ -1620,6 +1671,24 @@ msgid "バージョン"
 msgstr ""
 
 msgid "バージョン情報"
+msgstr ""
+
+msgid "パスワード"
+msgstr ""
+
+msgid "パスワードが違います"
+msgstr ""
+
+msgid "パスワードの間違いが続いたため、{} 秒間は接続できません"
+msgstr ""
+
+msgid "パスワードは {} バイト以内にしてください"
+msgstr ""
+
+msgid "パスワードを入力してください"
+msgstr ""
+
+msgid "パスワードを知っている人は、このサーバーのすべての操作ができます。通信は暗号化されないため、Tailscale か自宅のネットワークで使用してください。"
 msgstr ""
 
 msgid "パーシステント"
@@ -1874,6 +1943,12 @@ msgstr ""
 msgid "ホストが確認した事実"
 msgstr ""
 
+msgid "ポート"
+msgstr ""
+
+msgid "ポートは 1〜65535 の数字で入力してください"
+msgstr ""
+
 msgid "マインドマップ"
 msgstr ""
 
@@ -1908,6 +1983,9 @@ msgid "メディア"
 msgstr ""
 
 msgid "メトリクスの記録"
+msgstr ""
+
+msgid "メニュー"
 msgstr ""
 
 msgid "メモ"
@@ -2033,6 +2111,9 @@ msgstr ""
 msgid "リダイレクトの URL またはコードを貼り付けてください。"
 msgstr ""
 
+msgid "リモート接続"
+msgstr ""
+
 msgid "リンク"
 msgstr ""
 
@@ -2141,6 +2222,9 @@ msgstr ""
 msgid "一般"
 msgstr ""
 
+msgid "一覧"
+msgstr ""
+
 msgid "一覧にないプロバイダーを追加"
 msgstr ""
 
@@ -2154,6 +2238,9 @@ msgid "上から順に使います。"
 msgstr ""
 
 msgid "上のアカウントの使用量が、この値を超える前に、次のアカウントへ切り替えます。"
+msgstr ""
+
+msgid "上のフォルダー"
 msgstr ""
 
 msgid "上へ"
@@ -2297,6 +2384,9 @@ msgstr ""
 msgid "作業フォルダーがありません"
 msgstr ""
 
+msgid "作業フォルダーが変わったので、変更を読み込み直しました"
+msgstr ""
+
 msgid "作業フォルダーはまだありません"
 msgstr ""
 
@@ -2310,6 +2400,9 @@ msgid "作業フォルダーを表示"
 msgstr ""
 
 msgid "作業フォルダーを選択"
+msgstr ""
+
+msgid "作業フォルダーを選択してください"
 msgstr ""
 
 msgid "作業中"
@@ -2399,7 +2492,13 @@ msgstr ""
 msgid "保存されているメモリを消去します。この操作は元に戻せません。"
 msgstr ""
 
+msgid "保存できませんでした"
+msgstr ""
+
 msgid "保存できませんでした: {}"
+msgstr ""
+
+msgid "保存済み"
 msgstr ""
 
 msgid "信頼する"
@@ -2538,6 +2637,9 @@ msgid "再試行"
 msgstr ""
 
 msgid "再読み込み"
+msgstr ""
+
+msgid "再起動"
 msgstr ""
 
 msgid "再開する"
@@ -2702,6 +2804,9 @@ msgstr ""
 msgid "受信トレイ  {}"
 msgstr ""
 
+msgid "右パネル"
+msgstr ""
+
 msgid "右パネルに表示できるプラグインがインストールされていないか、無効になっています"
 msgstr ""
 
@@ -2813,6 +2918,9 @@ msgstr ""
 msgid "変更はありません"
 msgstr ""
 
+msgid "変更はサーバーの再起動後に反映されます"
+msgstr ""
+
 msgid "変更をレビューして問題を見つける(続けて指示も書ける)"
 msgstr ""
 
@@ -2889,6 +2997,9 @@ msgid "実行中のエージェントはいません"
 msgstr ""
 
 msgid "実行中のターンがありません"
+msgstr ""
+
+msgid "実行中の作業はすべて中断されます。"
 msgstr ""
 
 msgid "実行中は使えません"
@@ -3089,10 +3200,25 @@ msgstr ""
 msgid "探索中…"
 msgstr ""
 
+msgid "接続"
+msgstr ""
+
+msgid "接続が切れたため、このメッセージが届いたか確認できませんでした"
+msgstr ""
+
+msgid "接続が切れたため、このメッセージは送信されませんでした"
+msgstr ""
+
+msgid "接続が切れたため、結果を確認できません"
+msgstr ""
+
 msgid "接続が閉じられました"
 msgstr ""
 
 msgid "接続されたコネクターはありません"
+msgstr ""
+
+msgid "接続を許可するには、パスワードを設定してください。"
 msgstr ""
 
 msgid "接続中…"
@@ -3102,6 +3228,24 @@ msgid "接続中の MCP サーバーはありません"
 msgstr ""
 
 msgid "接続先"
+msgstr ""
+
+msgid "接続先がありません"
+msgstr ""
+
+msgid "接続先なし"
+msgstr ""
+
+msgid "接続先の PC にあるファイルです: {}"
+msgstr ""
+
+msgid "接続先を削除しますか？"
+msgstr ""
+
+msgid "接続先を編集"
+msgstr ""
+
+msgid "接続先を追加"
 msgstr ""
 
 msgid "接続済み"
@@ -3423,6 +3567,12 @@ msgid "比較: {}"
 msgstr ""
 
 msgid "混在"
+msgstr ""
+
+msgid "添付できるファイルは {} 個までです"
+msgstr ""
+
+msgid "添付ファイルの合計が大きすぎます"
 msgstr ""
 
 msgid "済"

@@ -138,10 +138,10 @@ msgid "5時間"
 msgstr "5 hours"
 
 msgid "5時間枠"
-msgstr "5-hour window"
+msgstr "5-hour"
 
 msgid "5時間枠 ≤"
-msgstr "5-hour window ≤"
+msgstr "5-hour ≤"
 
 msgid "5時間枠 約 {} まで、週枠 約 {} まで、{}"
 msgstr "5-hour window up to about {}, weekly window up to about {}, {}"
@@ -244,6 +244,9 @@ msgstr "Claude (Subscription)"
 
 msgid "DeepAI でログイン"
 msgstr "Sign in with DeepAI"
+
+msgid "Enter で改行、送信ボタンで送信"
+msgstr "Enter for new line, send button to send"
 
 msgid "Enter で送信、Shift+Enter で改行"
 msgstr "Enter to send, Shift+Enter for new line"
@@ -473,6 +476,9 @@ msgstr "{} — Done"
 msgid "{} — 実行中…"
 msgstr "{} — Running…"
 
+msgid "{} から応答がありません"
+msgstr "{} is not responding"
+
 msgid "{} が入力を求めています"
 msgstr "{} is waiting for input"
 
@@ -485,11 +491,17 @@ msgstr "{} could not answer, so the chat switched to {}"
 msgid "{} が拒否したため、{} が回答しました"
 msgstr "{} declined, so {} answered"
 
+msgid "{} が見つかりません"
+msgstr "{} was not found"
+
 msgid "{} が見つかりません。INOCODE_BIN を指定してください"
 msgstr "{} not found. Please specify INOCODE_BIN"
 
 msgid "{} が見つかりません（INOCODE_SERVER で場所を指定できます）"
 msgstr "{} not found (you can set its location with INOCODE_SERVER)"
+
+msgid "{} でリモート接続が有効になっていません"
+msgstr "Remote connections are not turned on at {}"
 
 msgid "{} でログイン"
 msgstr "Sign in with {}"
@@ -529,6 +541,12 @@ msgstr "Last design of {}"
 
 msgid "{} の認証に失敗しました{}"
 msgstr "Failed to authenticate {}{}"
+
+msgid "{} は 10 MB を超えているため添付できません"
+msgstr "{} is larger than 10 MB and cannot be attached"
+
+msgid "{} は inocode のリモート接続ではありません"
+msgstr "{} is not an inocode remote connection"
 
 msgid "{} を許可しますか"
 msgstr "Allow {}?"
@@ -654,7 +672,7 @@ msgid "{}日{}時間"
 msgstr "{} d {} h"
 
 msgid "{}時"
-msgstr "{} o'clock"
+msgstr "{}:00"
 
 msgid "{}時間"
 msgstr "{} h"
@@ -694,6 +712,9 @@ msgstr "No model matches \"{}\" (current: {})"
 
 msgid "「{}」のこの hunk の変更を捨てます。この操作は元に戻せません。"
 msgstr "This will discard the changes in this hunk of \"{}\". This cannot be undone."
+
+msgid "「{}」のアドレスとパスワードを削除します。"
+msgstr "The address and password of “{}” will be deleted."
 
 msgid "「{}」の変更をすべて捨てて、HEAD の状態に戻します。この操作は元に戻せません。"
 msgstr "This will discard all changes to \"{}\" and restore it to the HEAD state. This cannot be undone."
@@ -766,6 +787,12 @@ msgstr "Anything written here enters the discussion before the next message, and
 
 msgid "ここまで巻き戻す"
 msgstr "Rewind to here"
+
+msgid "この PC"
+msgstr "This PC"
+
+msgid "この PC の Tailscale アドレス"
+msgstr "Tailscale address of this PC"
 
 msgid "このアカウントからログアウトします。"
 msgstr "Log out of this account."
@@ -977,8 +1004,14 @@ msgstr "None"
 msgid "はい"
 msgstr "Yes"
 
+msgid "ほかの PC に接続しているときは使用できません"
+msgstr "Not available while connected to another PC"
+
 msgid "ほかの issue 待ち"
 msgstr "Waiting on other issues"
+
+msgid "ほかのデバイスからの接続を許可"
+msgstr "Allow connections from other devices"
 
 msgid "まとめる"
 msgstr "Combine"
@@ -1042,6 +1075,15 @@ msgstr "Advisor's advice: {}"
 
 msgid "アドバイザーの失敗: {}"
 msgstr "Advisor failed: {}"
+
+msgid "アドレス"
+msgstr "Address"
+
+msgid "アドレスが正しくありません"
+msgstr "The address is not valid"
+
+msgid "アドレスは「ホスト名:ポート」の形で入力してください"
+msgstr "Enter the address as “host name:port”"
 
 msgid "アドレスを解決できません"
 msgstr "Can't resolve address"
@@ -1364,6 +1406,12 @@ msgstr "Sandbox"
 msgid "サーバー"
 msgstr "Server"
 
+msgid "サーバーからの応答がありません"
+msgstr "The server is not responding"
+
+msgid "サーバーからの応答が途中で切れました"
+msgstr "The server's response was cut off"
+
 msgid "サーバーから不正なフレームを受信しました"
 msgstr "Received an invalid frame from the server"
 
@@ -1405,6 +1453,9 @@ msgstr "Server authentication failed: {}"
 
 msgid "サーバーの起動が時間内に終わりませんでした"
 msgstr "The server did not start in time"
+
+msgid "サーバーを再起動しますか？"
+msgstr "Restart the server?"
 
 msgid "サーバーを追加する"
 msgstr "Add a server"
@@ -1621,6 +1672,24 @@ msgstr "Version"
 
 msgid "バージョン情報"
 msgstr "About"
+
+msgid "パスワード"
+msgstr "Password"
+
+msgid "パスワードが違います"
+msgstr "Wrong password"
+
+msgid "パスワードの間違いが続いたため、{} 秒間は接続できません"
+msgstr "Too many wrong passwords. You cannot connect for {} seconds"
+
+msgid "パスワードは {} バイト以内にしてください"
+msgstr "The password must be {} bytes or shorter"
+
+msgid "パスワードを入力してください"
+msgstr "Enter the password"
+
+msgid "パスワードを知っている人は、このサーバーのすべての操作ができます。通信は暗号化されないため、Tailscale か自宅のネットワークで使用してください。"
+msgstr "Anyone who knows the password can do everything on this server. The connection is not encrypted, so use it over Tailscale or on your home network."
 
 msgid "パーシステント"
 msgstr "Persistent"
@@ -1874,6 +1943,12 @@ msgstr "Searched within page"
 msgid "ホストが確認した事実"
 msgstr "Facts confirmed by host"
 
+msgid "ポート"
+msgstr "Port"
+
+msgid "ポートは 1〜65535 の数字で入力してください"
+msgstr "Enter a port number from 1 to 65535"
+
 msgid "マインドマップ"
 msgstr "Mind map"
 
@@ -1909,6 +1984,9 @@ msgstr "Media"
 
 msgid "メトリクスの記録"
 msgstr "Record metrics"
+
+msgid "メニュー"
+msgstr "Menu"
 
 msgid "メモ"
 msgstr "Notes"
@@ -2033,6 +2111,9 @@ msgstr "Soonest reset"
 msgid "リダイレクトの URL またはコードを貼り付けてください。"
 msgstr "Paste the redirect URL or code."
 
+msgid "リモート接続"
+msgstr "Remote connection"
+
 msgid "リンク"
 msgstr "Link"
 
@@ -2141,6 +2222,9 @@ msgstr "No matching sessions"
 msgid "一般"
 msgstr "General"
 
+msgid "一覧"
+msgstr "List"
+
 msgid "一覧にないプロバイダーを追加"
 msgstr "Add a provider not in the list"
 
@@ -2155,6 +2239,9 @@ msgstr "Used in order from top to bottom."
 
 msgid "上のアカウントの使用量が、この値を超える前に、次のアカウントへ切り替えます。"
 msgstr "Switch to the next account before the usage of the account above exceeds this value."
+
+msgid "上のフォルダー"
+msgstr "Parent folder"
 
 msgid "上へ"
 msgstr "Up"
@@ -2294,6 +2381,9 @@ msgstr "Work folder"
 msgid "作業フォルダー: {}"
 msgstr "Work folder: {}"
 
+msgid "作業フォルダーが変わったので、変更を読み込み直しました"
+msgstr "The work folder changed, so the changes were reloaded"
+
 msgid "作業フォルダーがありません"
 msgstr "No work folder"
 
@@ -2311,6 +2401,9 @@ msgstr "Show work folder"
 
 msgid "作業フォルダーを選択"
 msgstr "Select work folder"
+
+msgid "作業フォルダーを選択してください"
+msgstr "Select a work folder"
 
 msgid "作業中"
 msgstr "Working"
@@ -2399,8 +2492,14 @@ msgstr "Save"
 msgid "保存されているメモリを消去します。この操作は元に戻せません。"
 msgstr "This will clear the saved memory. This action cannot be undone."
 
+msgid "保存できませんでした"
+msgstr "Could not save"
+
 msgid "保存できませんでした: {}"
 msgstr "Could not save: {}"
+
+msgid "保存済み"
+msgstr "Saved"
 
 msgid "信頼する"
 msgstr "Trust"
@@ -2539,6 +2638,9 @@ msgstr "Retry"
 
 msgid "再読み込み"
 msgstr "Reload"
+
+msgid "再起動"
+msgstr "Restart"
 
 msgid "再開する"
 msgstr "Resume"
@@ -2702,6 +2804,9 @@ msgstr "Inbox"
 msgid "受信トレイ  {}"
 msgstr "Inbox  {}"
 
+msgid "右パネル"
+msgstr "Right panel"
+
 msgid "右パネルに表示できるプラグインがインストールされていないか、無効になっています"
 msgstr "No plugin that can be shown in the right panel is installed, or it is disabled"
 
@@ -2813,6 +2918,9 @@ msgstr "Could not change: {}"
 msgid "変更はありません"
 msgstr "No changes"
 
+msgid "変更はサーバーの再起動後に反映されます"
+msgstr "Changes take effect after the server restarts"
+
 msgid "変更をレビューして問題を見つける(続けて指示も書ける)"
 msgstr "Review changes to find problems (you can also add instructions)"
 
@@ -2890,6 +2998,9 @@ msgstr "No agents are running"
 
 msgid "実行中のターンがありません"
 msgstr "No turn is running"
+
+msgid "実行中の作業はすべて中断されます。"
+msgstr "All running work will be interrupted."
 
 msgid "実行中は使えません"
 msgstr "Not available while running"
@@ -3089,11 +3200,26 @@ msgstr "Exploration limit"
 msgid "探索中…"
 msgstr "Exploring…"
 
+msgid "接続"
+msgstr "Connect"
+
+msgid "接続が切れたため、このメッセージが届いたか確認できませんでした"
+msgstr "The connection was lost, so it is not known whether this message arrived"
+
+msgid "接続が切れたため、このメッセージは送信されませんでした"
+msgstr "The connection was lost, so this message was not sent"
+
+msgid "接続が切れたため、結果を確認できません"
+msgstr "The connection was lost, so the result is not known"
+
 msgid "接続が閉じられました"
 msgstr "Connection closed"
 
 msgid "接続されたコネクターはありません"
 msgstr "No connectors connected"
+
+msgid "接続を許可するには、パスワードを設定してください。"
+msgstr "Set a password to allow connections."
 
 msgid "接続中…"
 msgstr "Connecting…"
@@ -3103,6 +3229,24 @@ msgstr "No MCP servers connected"
 
 msgid "接続先"
 msgstr "Destination"
+
+msgid "接続先がありません"
+msgstr "No machine to connect to"
+
+msgid "接続先なし"
+msgstr "No connection"
+
+msgid "接続先の PC にあるファイルです: {}"
+msgstr "This file is on the connected PC: {}"
+
+msgid "接続先を削除しますか？"
+msgstr "Delete this connection?"
+
+msgid "接続先を編集"
+msgstr "Edit connection"
+
+msgid "接続先を追加"
+msgstr "Add connection"
 
 msgid "接続済み"
 msgstr "Connected"
@@ -3424,6 +3568,12 @@ msgstr "Compare: {}"
 
 msgid "混在"
 msgstr "Mixed"
+
+msgid "添付できるファイルは {} 個までです"
+msgstr "You can attach up to {} files"
+
+msgid "添付ファイルの合計が大きすぎます"
+msgstr "The attachments are too large in total"
 
 msgid "済"
 msgstr "Done"
@@ -4014,7 +4164,7 @@ msgid "週枠"
 msgstr "Weekly quota"
 
 msgid "週枠 ≤"
-msgstr "Weekly quota ≤"
+msgstr "Weekly ≤"
 
 msgid "進む"
 msgstr "Advance"

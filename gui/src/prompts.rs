@@ -144,8 +144,30 @@ pub(crate) fn clear_banner(app: &AppWindow) {
 pub(crate) fn show_banner(app: &AppWindow, text: &str, level: i32) {
     let s = app.global::<PromptState>();
     s.set_banner_signin(false);
+    s.set_banner_unsent(false);
     s.set_banner_text(text.lines().next().unwrap_or(text).into());
     s.set_banner_level(level);
+}
+
+/// A message that did not arrive: its text and its files are in the composer again, and its row
+/// goes from the chat.
+pub(crate) fn on_unsent(app: &AppWindow, text: &str, items: Vec<Value>, why: &str) {
+    crate::view::messages_with(app, |m| {
+        let last = m.row_count().checked_sub(1);
+        if let Some(last) = last.filter(|i| m.row_data(*i).is_some_and(|r| r.role == "user" && r.text == text)) {
+            m.remove(last);
+        }
+    });
+    let now = app.get_prompt().to_string();
+    app.set_prompt(if now.trim().is_empty() {
+        text.into()
+    } else {
+        format!("{text}\n\n{now}").into()
+    });
+    crate::attach::put_back(app, items);
+    DATA.with(|d| d.borrow_mut().last_prompt.clear());
+    show_banner(app, why, 1);
+    app.global::<PromptState>().set_banner_unsent(true);
 }
 
 pub(crate) fn set_follow_steer(on: bool) {
@@ -501,4 +523,22 @@ pub(crate) fn demo(app: &AppWindow) {
     on_sent(app, &failed, &Err("no active turn to steer".into()));
     add("もう一度送ったメッセージ");
     set_queue_model(app);
+}
+
+/// The window works with another machine now: what the one before said is dropped.
+pub(crate) fn machine_changed(app: &AppWindow) {
+    DATA.with(|d| {
+        let mut d = d.borrow_mut();
+        // The numbers go on: an answer to a message of the machine before must not fit a new one.
+        let next_out = d.next_out;
+        *d = Data {
+            next_out,
+            ..Data::default()
+        };
+    });
+    set_queue_model(app);
+    clear_banner(app);
+    let s = app.global::<PromptState>();
+    s.set_question_open(false);
+    s.set_compacting(false);
 }

@@ -56,7 +56,7 @@ export component SettingsDialog inherits Rectangle {
 
             HorizontalLayout {
                 spacing: 12px;
-                height: 28px;
+                height: max(28px, Theme.press-size);
                 Text { text: @tr("探索の上限"); color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; width: 120px; }
                 IconButton { glyph: "\u{e15b}"; enabled: root.discovery.headroom > 0; clicked => { root.headroom-down(); } }
                 Text {
@@ -71,16 +71,16 @@ export component SettingsDialog inherits Rectangle {
 
             HorizontalLayout {
                 spacing: 12px;
-                height: 28px;
+                height: max(28px, Theme.press-size);
                 Text { text: @tr("探索"); color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; width: 120px; }
                 Rectangle {
                     width: 28px;
                     height: 16px;
-                    y: 6px;
+                    y: (parent.height - self.height) / 2;
                     Switch {
                         on: root.discovery.enabled;
                     }
-                    TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.toggle-enabled(); } }
+                    TouchArea { height: max(parent.height, Theme.press-size); y: (parent.height - self.height) / 2; mouse-cursor: MouseCursor.pointer; clicked => { root.toggle-enabled(); } }
                 }
                 Text { text: root.discovery.enabled ? @tr("オン") : @tr("オフ"); color: Theme.fg; font-size: 12px; vertical-alignment: center; }
                 Rectangle { horizontal-stretch: 1; }
@@ -93,7 +93,7 @@ export component SettingsDialog inherits Rectangle {
                 spacing: 8px;
                 Rectangle {
                     width: rt.preferred-width + 28px;
-                    height: 30px;
+                    height: max(30px, Theme.press-size);
                     border-radius: Theme.radius-row;
                     opacity: root.discovery.running ? 0.5 : 1.0;
                     background: ra.has-hover ? Theme.pressed : Theme.selected;

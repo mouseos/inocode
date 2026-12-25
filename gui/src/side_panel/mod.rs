@@ -1,7 +1,7 @@
 //! Right-hand work area: tabs for the session overview, a terminal, the files and the changes.
 //! UI: ui/side_panel.slint and ui/side/*.slint. Called from src/tabs/mod.rs (install, event).
 
-mod b64;
+pub(crate) mod b64;
 mod files;
 mod terminal;
 mod vt;
@@ -155,7 +155,16 @@ fn demo(app: &AppWindow, host: &Host) {
     TIMERS.with(|t| t.borrow_mut().extend(timers));
 }
 
+/// The window works with another machine now: the terminals, files and changes shown are of the
+/// one before. Called before the new connection is used.
+pub(crate) fn machine_changed(app: &AppWindow) {
+    crate::git_panel::machine_changed(app);
+    terminal::machine_changed(app);
+    files::machine_changed(app);
+}
+
 pub fn event(app: &AppWindow, host: &Host, event: &Event) {
+    crate::git_panel::event(app, event);
     terminal::event(app, host, event);
     files::event(app, host, event);
 }
