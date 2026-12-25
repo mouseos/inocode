@@ -14,13 +14,13 @@ msgstr ""
 msgid "\n…(続きがあります)"
 msgstr ""
 
+msgid "\nコンテキスト: {}"
+msgstr ""
+
 msgid "\n使用する環境変数: {}(mcp.json の pluginVariables に指定した場合のみ渡す)"
 msgstr ""
 
 msgid "\n（長いため省略）"
-msgstr ""
-
-msgid "\r\nコンテキスト: {}"
 msgstr ""
 
 msgid "  {} トークン"

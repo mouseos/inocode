@@ -33,7 +33,8 @@ fn scan(dir: &Path, extension: &str, call: &str, found: &mut BTreeSet<String>) {
         if path.is_dir() {
             scan(&path, extension, call, found);
         } else if path.extension().is_some_and(|e| e == extension) {
-            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            // Rust reads a line break in a literal as "\n" also in a file checked out with "\r\n".
+            let text = std::fs::read_to_string(&path).unwrap_or_default().replace("\r\n", "\n");
             strings(&text, call, found);
         }
     }

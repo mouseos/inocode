@@ -484,7 +484,8 @@ mod tests {
     fn the_template_lists_every_message() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("locales/template.pot");
         let template = write_po("", "", "", &HashMap::new());
-        if std::fs::read_to_string(&path).ok().as_deref() != Some(template.as_str()) {
+        let written = std::fs::read_to_string(&path).map(|t| t.replace("\r\n", "\n"));
+        if written.ok().as_deref() != Some(template.as_str()) {
             std::fs::write(&path, &template).unwrap();
             panic!("gui/locales/template.pot was out of date and has been rewritten");
         }
