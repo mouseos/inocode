@@ -24,6 +24,9 @@
 | 記録 | 対象 | 根拠の状態 | 主なコード |
 |---|---|---|---|
 | [tcp-frame-protocol.md](tcp-frame-protocol.md) | TCP フレームプロトコル（JSON＋生バイナリ、16 バイトヘッダー） | UNSUPPORTED_APPROVED | `src/` |
+| [gui-connection.md](gui-connection.md) | GUI とサーバーの接続（受信を待つスレッド、落ちたサーバーの起動し直し、実測） | UNSUPPORTED_APPROVED | `gui/src/client/ino.rs` |
+| [release-readiness.md](release-readiness.md) | 配布に向けた直し（AGPL＋Anthropic 除外のライセンス、遠隔の受け口のパスワード必須と回数制限、既定のモードで消す命令を聞く、データベースの控え、サーバーの記録、CLI の help・version、新版の知らせ、MSI） | UNSUPPORTED_APPROVED | `LICENSE`、`server/src/lib.rs`、`core/src/shell.rs`、`core/src/store.rs`、`core/src/update.rs`、`gui/src/about_page.rs` |
+| [gui-languages.md](gui-languages.md) | 画面の多言語化（Japanese を元にした .po、同梱の英語・アジアの言語、LLM で訳す機能、プルリクエストで送る機能、言語ごとの書体） | UNSUPPORTED_APPROVED | `gui/src/i18n.rs`、`gui/build.rs`、`core/src/ui_locale.rs` |
 | [server-core-requests.md](server-core-requests.md) | Server と Core の分割、要求処理 | UNSUPPORTED_APPROVED | `server/src/lib.rs`、`core/src/lib.rs` |
 | [llm-streaming.md](llm-streaming.md) | OpenAI 互換 API 接続と逐次配送 | UNSUPPORTED_APPROVED | `core/src/llm.rs`、`core/src/sse.rs` |
 | [anthropic-messages.md](anthropic-messages.md) | Anthropic Messages 互換接続 | UNSUPPORTED_APPROVED | `core/src/llm.rs` |
@@ -58,10 +61,14 @@
 | [large-person-messages.md](large-person-messages.md) | 人の大きな発言で圧縮が毎回起きる問題の 4 案（中略して recall、中略してファイル保存、送らない、繰り返さない）の比較 | B は UNSUPPORTED_APPROVED | B（中略してファイル保存）を実装。`core/src/compaction.rs`、`core/src/turn.rs`。実測（Haiku、各 4 回）：ファイル保存の案が正答 6.75/7、費用 −57%。recall で読ませる案と送らない案は 4.5/7 |
 | [server-auth.md](server-auth.md) | 操作用のポートの合言葉による認証と、サンドボックスの命令から `~/.inocode` を隠すこと | UNSUPPORTED_APPROVED | `server/src/lib.rs`、`server/src/main.rs`、`core/src/sandbox/` |
 | [remote-access.md](remote-access.md) | リモート操作用の WebSocket の受け口（本人がオンにしたときだけ 0.0.0.0、任意のパスワードを PBKDF2 で保存、`Origin` 付きは 403） | UNSUPPORTED_APPROVED | `server/src/lib.rs`、`server/src/main.rs`、`core/src/settings.rs`、`core/src/remote_password.rs` |
+| [responsive-layout.md](responsive-layout.md) | 狭い幅に合わせた画面。幅の区分、重ねて開く一覧とパネル、押す場所の大きさ | 押す場所の大きさは RESEARCH_SUPPORTED、ほかは UNSUPPORTED_APPROVED | `gui/ui/app.slint`、`gui/ui/theme.slint` |
+| [remote-client.md](remote-client.md) | GUI と CUI から、Tailscale でつながるほかの機械を操作する（接続先の切り替え、再接続） | UNSUPPORTED_APPROVED | `gui/src/client/`、`server/src/run.rs` |
+| [mobile-client.md](mobile-client.md) | Android のリモート操作専用アプリ | UNSUPPORTED_APPROVED | `gui/` |
 | [sandbox.md](sandbox.md) | シェルの命令の書き込みを、プロジェクトと一時フォルダーに限る（DSH からの移植。Linux・macOS・Windows） | UNSUPPORTED_APPROVED | `core/src/sandbox/` |
 | [colleague-review.md](colleague-review.md) | 別のモデルの同僚が作業に口を出す仕組み（行き詰まりを規則で見つけたときの助言。同僚の選び方などの調査） | 行き詰まったときの助言：RESEARCH_SUPPORTED（査読前のみ）。選び方などは研究なし | 行き詰まったときの同僚は実装済み（`core/src/colleague.rs`）。選び方・issue の記録は未実装 |
 | [explore-subagent.md](explore-subagent.md) | 読むだけの探索役 `explore`（場所と行だけを返す） | RESEARCH_SUPPORTED（査読前のみ） | 実装済み（`core/src/explore.rs`） |
 | [model-catalog.md](model-catalog.md) | モデルの一覧の価格・ベンチマーク・実測の速さ、選び方の研究 | 一覧：UNSUPPORTED_APPROVED。自動の割り振り：未実装 | 一覧は実装済み（`core/src/catalog.rs`、`models/catalog`） |
+| [model-picker.md](model-picker.md) | モデルのピッカー（T3 Code の形、並び）と「モデルを比較」の表 | UNSUPPORTED_APPROVED | `gui/ui/pickers.slint`、`gui/ui/compare.slint` |
 | [usage-log.md](usage-log.md) | 使用量のログとモデルごとの速さ（tok/s、最初の文字までの時間、キャッシュ、時間帯） | UNSUPPORTED_APPROVED | 実装済み（`core/src/usage_log.rs`、`stats/models`） |
 | [goal-command.md](goal-command.md) | goal コマンド（目標の達成まで自動で続ける） | UNSUPPORTED_APPROVED | 実装済み（`core/src/goal.rs`、`goal/set`・`goal/read`・`goal/stop`） |
 | [plugin-mechanism.md](plugin-mechanism.md) | Claude・ChatGPT のサインインで使うコネクタとプラグイン（仕組み、実装） | UNSUPPORTED_APPROVED | コネクタは実装済み（`core/src/connectors.rs`、`core/src/mcp/mod.rs`）。プラグインのストアと読み込みは作業中 |
@@ -94,6 +101,7 @@
 | [thread-rewind.md](thread-rewind.md) | 巻き戻し：人のメッセージから後ろを消し、その文を返す（`thread/rewind`） | UNSUPPORTED_APPROVED | `core/src/lib.rs`（`rewind_thread`）、`core/src/store_threads.rs`（`rewind_session`） |
 | [file-snapshots.md](file-snapshots.md) | ターンの前にプロジェクトのフォルダの写しをとり、巻き戻しでファイルも戻す（`thread/rewind` の `restore`） | UNSUPPORTED_APPROVED | `core/src/snapshot.rs`、`core/src/lib.rs`（`take_snapshot`・`restore_files`）、`core/src/store.rs`（`snapshots`） |
 | [turn-diff.md](turn-diff.md) | ターンの前の写しと今のファイルの差分を、作業中に送り直し（`diff` イベント）、後から聞ける（`thread/diff`） | UNSUPPORTED_APPROVED | `core/src/snapshot.rs`（`diff`・`diff_trees`）、`core/src/lib.rs`（`send_diffs`・`thread_diff`） |
+| [context-breakdown.md](context-breakdown.md) | 次に送る要求が使うコンテキストの、種類ごとの内訳（`thread/context`） | UNSUPPORTED_APPROVED | `core/src/turn.rs`（`context`）、`core/src/mcp/mod.rs`（`offered_and_deferred`） |
 | [usage-events.md](usage-events.md) | モデルを呼ぶたびに、その要求の使用量・速さ・ターンの合計・文脈の使用量を送る（`usage` イベント） | UNSUPPORTED_APPROVED | `core/src/turn.rs`（`UsageReport`・`report_usage`） |
 | [background-jobs.md](background-jobs.md) | スレッドのコマンド（裏で動くシェル）を、画面から一覧し、出力を見続け、文字とキーを送り、止める（`thread/jobs/*`、`jobs` イベント） | UNSUPPORTED_APPROVED | `core/src/shell.rs`（`list`・`watch_job`・`stop_job`）、`server/src/lib.rs`（`job_request`・`relay_job`） |
 | [person-shell.md](person-shell.md) | 人のコマンドを走らせ、その出力を人のメッセージにしてモデルが返事する（`turn/start` の `shell`、`shell_started` イベント） | UNSUPPORTED_APPROVED | `core/src/shell.rs`（`PersonJob`）、`core/src/turn.rs`（`run_for_person`） |
@@ -111,7 +119,10 @@
 | [message-queue.md](message-queue.md) | ターンの間に並べた文を、ターンが終わるたびに次のターンとして送る列（`thread/queue/*`、購読の `queue`） | UNSUPPORTED_APPROVED | `core/src/queue.rs`、`core/src/store_threads.rs`（`queue` 表）、`server/src/lib.rs`（`queue_request`） |
 | [input-attachments.md](input-attachments.md) | 人のメッセージに画像・PDF・文字のファイルを添える（`turn/start` の `attachments`。画像はそのまま見せ、画像を読めないモデルは断る） | UNSUPPORTED_APPROVED | `core/src/attach.rs`、`core/src/conversation.rs`（`Body::User` の `images`）、`core/src/lib.rs`（`turn_prompt`） |
 | [plan-mode.md](plan-mode.md) | プランモード：ファイルを変えずに調べ、`exit_plan` の計画を人が承認したら、そのまま実装へ（`thread/settings` の `plan`、`/plan on`・`off`、`plan` の問い、`plan_mode` のイベント） | UNSUPPORTED_APPROVED | `core/src/plan_mode.rs`、`core/src/turn.rs`（`plan_refuses`・`plan_asks`・`exit_plan`）、`core/src/lib.rs`（`ThreadChoice::plan`） |
+| [kb-screens.md](kb-screens.md) | 画面の知識ベース（概要・ページ・タグ・索引・チェックリスト・禁止事項とその緩和、`kb/*`、購読の `kb_changed`、`/kb`）。失敗の記録・候補・禁止事項は既存の教訓・候補・ルール | UNSUPPORTED_APPROVED | `core/src/kb.rs`、`core/src/rules.rs`（`check_in`）、`server/src/lib.rs` |
 | [file-mentions.md](file-mentions.md) | @ で指したファイルの中身を渡す（大きいものは頭だけ、`turn/start` の `mentions`）と、補完のためのパスの検索（`files/search`） | UNSUPPORTED_APPROVED | `core/src/attach.rs`、`core/src/find.rs`（`fuzzy_paths`）、`core/src/lib.rs`（`search_files`） |
+| [settings-screen.md](settings-screen.md) | 設定画面とアカウント画面の要求：`mcp.json` のサーバーの追加・削除・入り切り（`config/value/write`）、スキルの入り切り（`skills/config/write`）、既定のプロバイダーのログアウト（`account/logout`）、ChatGPT のリセット券（`accounts/resetCredit/*`）、今ある動作だけの実験フラグと調整値（`flags/*`・`params/*`） | UNSUPPORTED_APPROVED | `core/src/gui_requests.rs`、`core/src/reset_credit.rs`、`core/src/mcp/mod.rs`、`core/src/plugins.rs`、`core/src/flags.rs`、`core/src/commands.rs` |
+| [model-combos.md](model-combos.md) | モデルごとの有効・無効、複数のプロバイダーのモデルを 1 つとして選ぶコンボ（5 つの選び方、応答できないときの切り替え）、同じ名前のモデルをまとめる提案 | UNSUPPORTED_APPROVED | `core/src/combo.rs`、`core/src/settings.rs`、`gui/src/combos_page.rs` |
 
 ## 状態の判定
 

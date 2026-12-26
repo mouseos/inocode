@@ -71,7 +71,7 @@ async fn run(core: &Core, thread: SessionId, prompt: &str) -> (turn::Outcome, Ve
 #[tokio::test]
 #[ignore = "requires a signed-in account; run by hand"]
 async fn a_plugin_is_found_and_installed_after_approval() {
-    let root = std::env::temp_dir().join(format!("inocode-live-plugins-{}", std::process::id()));
+    let root = crate::support::output().join(format!("inocode-live-plugins-{}", std::process::id()));
     let project = root.join("project");
     std::fs::create_dir_all(&project).expect("project");
     let core = support::live_core(&root.join("inocode.db"), None).await;

@@ -436,7 +436,7 @@ async fn logfare_messages_stream_event_kinds() {
 #[ignore = "requires the signed-in accounts of this machine; run by hand"]
 async fn the_catalog_lists_every_provider_and_honours_hiding() {
     with_timeout_of(LIVE_TIMEOUT, async {
-        let folder = std::env::temp_dir().join(format!("inocode-live-catalog-{}", std::process::id()));
+        let folder = crate::support::output().join(format!("inocode-live-catalog-{}", std::process::id()));
         std::fs::create_dir_all(&folder).expect("folder");
         std::fs::write(
             folder.join("settings.json"),

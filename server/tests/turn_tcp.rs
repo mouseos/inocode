@@ -22,7 +22,7 @@ fn database() -> std::path::PathBuf {
         .expect("clock")
         .as_nanos();
     let index = NEXT.fetch_add(1, Ordering::SeqCst);
-    let folder = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+    let folder = crate::support::output().join(format!(
         "inocode-turn-{}-{nanos}-{index}",
         std::process::id()
     ));
@@ -451,6 +451,55 @@ async fn a_blocked_call_is_told_the_rule_in_its_words_and_a_second_one_to_stop_t
     .await;
 }
 
+#[tokio::test]
+async fn with_the_rule_guard_turned_off_a_rule_no_longer_blocks_the_call() {
+    with_timeout(async {
+        let project = database().with_extension("project");
+        std::fs::create_dir_all(&project).expect("project");
+        std::fs::write(project.join("guarded.txt"), "the guarded words").expect("file");
+        let mock = scripted(vec![tool_turn(
+            "r1",
+            "read",
+            json!({"path": "guarded.txt"}),
+        )])
+        .await;
+        let (core, store) = core_and_store(&mock).await;
+        let rule = store
+            .add_rule(None, "Never read guarded.txt; it is kept for the person.")
+            .await
+            .expect("rule");
+        store
+            .propose_enforcement(
+                rule,
+                inocode_core::rules::Enforcement {
+                    tool: "read".into(),
+                    patterns: vec!["guarded.txt".into()],
+                    action: inocode_core::rules::Action::Block,
+                },
+            )
+            .await
+            .expect("propose");
+        store.approve_enforcement(rule).await.expect("approve");
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let off = call(
+            &mut client,
+            9,
+            json!({"id": 9, "method": "flags/write",
+                   "params": {"key": "knowledge.guard", "value": false}}),
+        )
+        .await;
+        assert_eq!(off["result"]["flags"]["knowledge.guard"], false, "{off}");
+        let thread = project_thread(&mut client, &project).await;
+
+        let events = turn(&mut client, 2, thread, "read the file").await;
+        let results = tool_results(&events);
+        assert_eq!(results.len(), 1, "{results:?}");
+        assert!(results[0].contains("the guarded words"), "{}", results[0]);
+    })
+    .await;
+}
+
 /// Reads frames of `turn/start` on `stream_id` until its first approval
 /// prompt; that prompt.
 async fn until_prompt(client: &mut Client, stream_id: u64) -> Value {
@@ -738,6 +787,62 @@ async fn a_colleague_advises_when_the_same_call_is_made_a_third_time() {
         let next = chats[4].body["messages"].to_string();
         assert!(next.contains("A colleague (colleague-model) was asked because you made the same call to read 3 times. Their advice:\\nUse an absolute path."), "{next}");
         assert_eq!(chats[4].body["model"], "test-model");
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn the_settings_screen_asks_the_colleague_sooner_and_turns_it_off() {
+    with_timeout(async {
+        let read = json!({"path": "a.txt"});
+        let mock = scripted(vec![
+            tool_turn("r1", "read", read.clone()),
+            tool_turn("r2", "read", read.clone()),
+            vec![
+                sse_delta("Use an absolute path."),
+                finish("stop"),
+                sse_done(),
+            ],
+            vec![sse_delta("done"), finish("stop"), sse_done()],
+            tool_turn("r4", "read", read.clone()),
+            tool_turn("r5", "read", read.clone()),
+            tool_turn("r6", "read", read),
+        ])
+        .await;
+        let core = core_with_colleague(&mock, json!({"model": "colleague-model"})).await;
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let set = call(
+            &mut client,
+            9,
+            json!({"id": 9, "method": "params/write",
+                   "params": {"key": "advisor.repeat_n", "value": 2}}),
+        )
+        .await;
+        assert!(set["result"]["params"].is_array(), "{set}");
+        let thread = thread(&mut client).await;
+
+        turn(&mut client, 2, thread, "check a.txt").await;
+        let asked = chats(&mock);
+        assert_eq!(asked.len(), 4);
+        assert_eq!(asked[2].body["model"], "colleague-model");
+        let question = asked[2].body["messages"][1]["content"].to_string();
+        assert!(question.contains("same arguments 2 times"), "{question}");
+
+        let off = call(
+            &mut client,
+            10,
+            json!({"id": 10, "method": "flags/write",
+                   "params": {"key": "advisor.enabled", "value": false}}),
+        )
+        .await;
+        assert_eq!(off["result"]["flags"]["advisor.enabled"], false, "{off}");
+        turn(&mut client, 3, thread, "check a.txt again").await;
+        let all = chats(&mock);
+        assert_eq!(all.len(), 8, "three calls and the answer, no colleague");
+        assert!(all[4..]
+            .iter()
+            .all(|chat| chat.body["model"] == "test-model"));
     })
     .await;
 }
@@ -1195,6 +1300,84 @@ async fn core_with_mcp(mock: &MockApi) -> Option<Arc<Core>> {
     Some(Arc::new(Core::with_llm(llm).with_store(store)))
 }
 
+/// An MCP server with 120 tools, more than are given to the model up front.
+const MANY_TOOLS_SERVER: &str = r#"
+import json, sys
+for line in sys.stdin:
+    message = json.loads(line)
+    if "id" not in message:
+        continue
+    if message["method"] == "initialize":
+        result = {"protocolVersion": message["params"]["protocolVersion"],
+                  "capabilities": {"tools": {}},
+                  "serverInfo": {"name": "many", "version": "1"}}
+    elif message["method"] == "tools/list":
+        result = {"tools": [{"name": "tool_%d" % n, "description": "Does thing %d" % n,
+                             "inputSchema": {"type": "object", "properties": {}}}
+                            for n in range(120)]}
+    else:
+        result = {}
+    print(json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": result}), flush=True)
+"#;
+
+#[tokio::test]
+async fn the_context_tells_the_mcp_tools_sent_from_those_left_to_the_search() {
+    with_timeout(async {
+        let mock = scripted(Vec::new()).await;
+        let Some(python) = python() else {
+            eprintln!("skipped: no Python to run the MCP server");
+            return;
+        };
+        let folder = database().with_extension("many");
+        std::fs::create_dir_all(&folder).expect("folder");
+        let script = folder.join("many.py");
+        std::fs::write(&script, MANY_TOOLS_SERVER).expect("script");
+        let config = json!({"mcpServers": {"many": {"command": python, "args": [script]}}});
+        std::fs::write(folder.join("mcp.json"), config.to_string()).expect("config");
+        let llm = Llm::new(LlmConfig {
+            provider: ProviderKind::OpenAi,
+            auth: inocode_core::oauth::AuthKind::ApiKey,
+            base_url: mock.base_url.clone(),
+            model: "test-model".to_string(),
+            api_key: "test-key".to_string(),
+            auth_store_path: None,
+            reasoning: Default::default(),
+        })
+        .expect("client");
+        let store = Store::open(folder.join("inocode.db")).await.expect("store");
+        let core = Arc::new(Core::with_llm(llm).with_store(store));
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let thread = thread(&mut client).await;
+        let answer = call(
+            &mut client,
+            2,
+            json!({"id": 2, "method": "thread/context", "params": {"thread_id": thread}}),
+        )
+        .await;
+        let context = &answer["result"];
+        assert_eq!(context["deferred"]["count"], 120, "{answer}");
+        assert!(context["deferred"]["tokens"].as_u64() > Some(0));
+        let mcp = context["parts"]
+            .as_array()
+            .expect("parts")
+            .iter()
+            .find(|part| part["kind"] == "mcp_tools")
+            .expect("mcp_tools");
+        assert!(mcp["tokens"].as_u64() > Some(0), "{answer}");
+        assert!(mcp["tokens"].as_u64() < context["deferred"]["tokens"].as_u64());
+
+        let unknown = call(
+            &mut client,
+            3,
+            json!({"id": 3, "method": "thread/context", "params": {"thread_id": 9999}}),
+        )
+        .await;
+        assert!(unknown["error"]["code"].is_string(), "{unknown}");
+    })
+    .await;
+}
+
 #[tokio::test]
 async fn a_question_of_an_mcp_server_waits_for_the_persons_answer() {
     with_timeout(async {
@@ -1629,7 +1812,7 @@ async fn method_tags_must_be_in_use_unless_given_as_new() {
 #[tokio::test]
 async fn approved_methods_are_shared_across_projects_and_recalled_whole() {
     with_timeout(async {
-        let base = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        let base = crate::support::output().join(format!(
             "inocode-methods-{}-{}",
             std::process::id(),
             database()
@@ -1732,7 +1915,7 @@ async fn approved_methods_are_shared_across_projects_and_recalled_whole() {
 #[tokio::test]
 async fn lessons_need_a_condition_and_rules_are_not_duplicated() {
     with_timeout(async {
-        let project = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        let project = crate::support::output().join(format!(
             "inocode-project-{}-{}",
             std::process::id(),
             database()
@@ -2774,7 +2957,7 @@ async fn a_history_too_long_for_a_new_model_is_compacted_before_it_is_sent() {
 #[tokio::test]
 async fn commands_run_in_a_terminal_that_can_be_answered() {
     with_timeout(async {
-        let project = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        let project = crate::support::output().join(format!(
             "inocode-shell-{}-{}",
             std::process::id(),
             database()
@@ -3370,7 +3553,7 @@ fn project_and_outside(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
         .unwrap()
         .to_string_lossy()
         .to_string();
-    let base = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"));
+    let base = crate::support::output();
     let project = base.join(format!("{stem}-{name}"));
     let outside = base.join(format!("{stem}-{name}-outside"));
     std::fs::create_dir_all(&project).expect("project");
@@ -3653,6 +3836,74 @@ async fn in_the_auto_mode_the_reviewer_decides_and_sees_only_the_person_and_the_
 }
 
 #[tokio::test]
+async fn a_call_the_reviewer_refused_runs_once_the_person_allows_it() {
+    with_timeout(async {
+        let (project, _) = project_and_outside("allow-refused");
+        let mock = scripted(vec![
+            tool_turn("r1", "shell", shell_call("mkdir refused")),
+            reviewer_says("<block>yes</block><reason>not needed</reason>"),
+            vec![sse_delta("stopped"), finish("stop"), sse_done()],
+            tool_turn("r2", "shell", shell_call("mkdir refused")),
+        ])
+        .await;
+        let (core, _store) = core_and_store(&mock).await;
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let thread = project_thread(&mut client, &project).await;
+
+        let events = turn_with(
+            &mut client,
+            2,
+            json!({"thread_id": thread, "prompt": "make it", "mode": "auto"}),
+        )
+        .await;
+        let denied = events
+            .iter()
+            .find(|event| event["event"] == "item_autoApprovalReview_completed")
+            .expect("the refusal is told");
+        assert_eq!(denied["params"]["review"]["status"], "denied", "{denied}");
+        assert_eq!(denied["params"]["review"]["rationale"], "not needed");
+        assert_eq!(denied["params"]["action"]["tool"], "shell");
+        let review = denied["params"]["reviewId"].clone();
+
+        let allowed = call(
+            &mut client,
+            3,
+            json!({"id": 3, "method": "thread/approveGuardianDeniedActionById",
+                   "params": {"threadId": thread.to_string(), "reviewId": review}}),
+        )
+        .await;
+        assert_eq!(allowed["result"]["reviewId"], review, "{allowed}");
+        assert_eq!(allowed["result"]["told"], "thread", "{allowed}");
+        let again = call(
+            &mut client,
+            4,
+            json!({"id": 4, "method": "thread/approveGuardianDeniedActionById",
+                   "params": {"threadId": thread.to_string(), "reviewId": review}}),
+        )
+        .await;
+        assert_eq!(again["error"]["code"], "invalid_params", "{again}");
+
+        let events = turn_with(
+            &mut client,
+            5,
+            json!({"thread_id": thread, "prompt": "go on", "mode": "auto"}),
+        )
+        .await;
+        assert!(tool_results(&events)[0].contains("exit code 0"));
+        assert!(project.join("refused").is_dir());
+        assert_eq!(
+            review_requests(&mock).len(),
+            1,
+            "the allowed call is not reviewed"
+        );
+        let told = chats(&mock).last().unwrap().body.to_string();
+        assert!(told.contains("The person allowed the call the reviewer refused"));
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn repeated_refusals_and_unreadable_reviews_go_to_the_person() {
     with_timeout(async {
         let (project, _) = project_and_outside("refusals");
@@ -3841,6 +4092,16 @@ async fn a_deepai_account_uses_its_own_review_service() {
             2,
             "no model was asked to review"
         );
+        // Both requests of the thread carry its key, as the reference's do.
+        let keys: Vec<Value> = mock
+            .requests()
+            .into_iter()
+            .filter(|request| request.path == "/v1/chat/completions")
+            .map(|request| request.body["prompt_cache_key"].clone())
+            .collect();
+        assert_eq!(keys.len(), 2);
+        assert_eq!(keys[0], keys[1]);
+        assert_eq!(keys[0].as_str().map(str::len), Some(32), "{keys:?}");
     })
     .await;
 }
@@ -4212,6 +4473,31 @@ async fn a_provider_that_goes_silent_ends_the_turn_with_an_error() {
         .await;
         let llm = llm_for(&mock)
             .with_stream_idle(Duration::from_millis(500))
+            .expect("client");
+        let store = Store::open(database()).await.expect("store");
+        let core = Arc::new(Core::with_llm(llm).with_store(store));
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let thread = thread(&mut client).await;
+        let events = turn(&mut client, 2, thread, "hello").await;
+        let last = events.last().unwrap();
+        assert_eq!(last["event"], "failed", "{events:?}");
+        assert_eq!(last["error"]["code"], "provider_idle", "{last}");
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_provider_that_sends_only_keep_alive_lines_ends_the_turn_with_an_error() {
+    with_timeout(async {
+        let mock = start_mock(|_: &MockRequest| {
+            let mut chunks = vec![b": keep-alive\n\n".to_vec(); 20];
+            chunks.extend([sse_delta("a"), finish("stop"), sse_done()]);
+            MockReply::stream(chunks).with_delay(Duration::from_millis(200))
+        })
+        .await;
+        let llm = llm_for(&mock)
+            .with_stream_idle(Duration::from_millis(1_000))
             .expect("client");
         let store = Store::open(database()).await.expect("store");
         let core = Arc::new(Core::with_llm(llm).with_store(store));
@@ -5911,14 +6197,14 @@ async fn a_turns_diff_is_sent_while_it_works_and_can_be_asked_for_later() {
             "a diff is sent again only when it changed: {sent:?}"
         );
         let last = &sent.last().unwrap()["diff"];
+        // Only what the file tools changed: a file a shell command made is
+        // not kept (docs/evidence/file-snapshots.md).
         assert_eq!(
             changed_files(last),
-            [
-                ("kept.txt".to_string(), "modified".to_string()),
-                ("made.txt".to_string(), "added".to_string())
-            ],
+            [("kept.txt".to_string(), "modified".to_string())],
             "{last}"
         );
+        assert!(project.join("made.txt").exists());
         assert_eq!(last["files"][0]["added"], 1, "{last}");
         assert_eq!(last["files"][0]["removed"], 1, "{last}");
         assert!(last["text"].as_str().unwrap().contains("+after"), "{last}");
@@ -5954,7 +6240,7 @@ async fn a_turns_diff_is_sent_while_it_works_and_can_be_asked_for_later() {
         assert_eq!(latest["result"]["files"], json!([]), "{latest}");
         assert!(latest["result"]["seq"].as_i64().unwrap() > first);
 
-        // The first turn's diff runs to the copy taken before the second.
+        // The first turn's diff is asked for by its message.
         let earlier = thread_diff(&mut client, 8, json!({"thread_id": thread, "seq": first})).await;
         assert_eq!(earlier["result"]["seq"], first, "{earlier}");
         assert_eq!(earlier["result"]["files"], last["files"], "{earlier}");
@@ -6564,73 +6850,41 @@ async fn plan_mode_is_switched_by_command_and_settings_and_exit_plan_is_offered_
 #[tokio::test]
 async fn a_refused_turn_is_answered_by_the_model_for_refusals_and_the_thread_goes_back() {
     with_timeout(async {
-        let refusal = || {
-            vec![
-                sse_delta("I can't help with that."),
-                finish("content_filter"),
-                sse_done(),
-            ]
-        };
         let mock = scripted(vec![
             refusal(),
             text_turn("one"),
             text_turn("back"),
             refusal(),
             text_turn("three"),
-            refusal(),
             text_turn("four"),
-            text_turn("five"),
         ])
         .await;
-        let database = database();
-        std::fs::write(
-            database.with_file_name("settings.json"),
-            json!({"language": LANGUAGE,
-                   "roles": {"refused": {"models": [{"model": "fallback-model"}]}}})
-            .to_string(),
-        )
-        .expect("settings");
-        let llm = Llm::new(LlmConfig {
-            provider: ProviderKind::OpenAi,
-            auth: inocode_core::oauth::AuthKind::ApiKey,
-            base_url: mock.base_url.clone(),
-            model: "test-model".to_string(),
-            api_key: "test-key".to_string(),
-            auth_store_path: None,
-            reasoning: Default::default(),
-        })
-        .expect("client");
-        let store = Store::open(database).await.expect("store");
-        let (addr, _stop, _handle) =
-            start_server(Arc::new(Core::with_llm(llm).with_store(store))).await;
+        let refused = json!({"models": [{"model": "fallback-model"}]});
+        let (addr, _stop, _handle) = start_server(core_refusing(&mock, refused, None).await).await;
         let mut client = connect(addr).await;
         let thread = thread(&mut client).await;
 
-        for (id, prompt) in [
-            (2, "fix my phone"),
-            (3, "next"),
-            (4, "again"),
-            (5, "more"),
-            (6, "last"),
-        ] {
+        let mut stays = Vec::new();
+        for (id, prompt) in [(2, "fix my phone"), (3, "next"), (4, "again"), (5, "more")] {
             let events = turn(&mut client, id, thread, prompt).await;
             assert_eq!(events.last().unwrap()["event"], "completed", "{events:?}");
+            stays.extend(
+                events
+                    .iter()
+                    .filter(|event| event["event"] == "refused")
+                    .map(|event| event["result"]["stays"].clone()),
+            );
         }
+        assert_eq!(stays, [false, true]);
         let chats = chats(&mock);
-        let models: Vec<&str> = chats
-            .iter()
-            .map(|chat| chat.body["model"].as_str().unwrap_or(""))
-            .collect();
-        // Back on the thread's model after one refused turn; after two in a
-        // row the thread stays on the model that answered them.
+        // Back on the thread's model after one refused turn; when it refuses
+        // again without that turn, the thread stays on the other model.
         assert_eq!(
-            models,
+            asked_models(&chats),
             [
                 "test-model",
                 "fallback-model",
                 "test-model",
-                "test-model",
-                "fallback-model",
                 "test-model",
                 "fallback-model",
                 "fallback-model",
@@ -6645,8 +6899,222 @@ async fn a_refused_turn_is_answered_by_the_model_for_refusals_and_the_thread_goe
         }
         let answered = chats[1].body["messages"].to_string();
         assert!(answered.contains("fix my phone"), "{answered}");
-        let returned = chats[2].body["messages"].to_string();
-        assert!(returned.contains("one"), "{returned}");
+        for chat in [&chats[2], &chats[3]] {
+            let returned = chat.body["messages"].to_string();
+            assert!(!returned.contains("fix my phone"), "{returned}");
+            assert!(!returned.contains("\"one\""), "{returned}");
+            assert!(
+                returned.contains("handled by another model (fallback-model)"),
+                "{returned}"
+            );
+            assert!(returned.contains("next"), "{returned}");
+        }
+        let whole = chats[4].body["messages"].to_string();
+        for text in ["fix my phone", "\"one\"", "next", "back", "again"] {
+            assert!(whole.contains(text), "{text}: {whole}");
+        }
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_thread_chooses_its_own_model_for_refused_turns() {
+    with_timeout(async {
+        let mock = scripted(vec![
+            refusal(),
+            text_turn("by the thread's"),
+            refusal(),
+            refusal(),
+            text_turn("by the settings'"),
+        ])
+        .await;
+        let refused = json!({"models": [{"model": "fallback-model"}]});
+        let (addr, _stop, _handle) =
+            start_server(core_refusing(&mock, refused.clone(), None).await).await;
+        let mut client = connect(addr).await;
+        let thread = thread(&mut client).await;
+
+        // The model that refused is not asked again, though it is listed.
+        let own = json!([{"model": "test-model"}, {"model": "own-model"}]);
+        let set = json!({"thread_id": thread, "refused": own});
+        let set = call(
+            &mut client,
+            10,
+            json!({"id": 10, "method": "thread/settings", "params": set}),
+        )
+        .await;
+        assert_eq!(set["result"]["refused"], own, "{set}");
+        assert_eq!(set["result"]["refused_default"], refused["models"], "{set}");
+        let events = turn(&mut client, 11, thread, "one").await;
+        assert_eq!(events.last().unwrap()["event"], "completed", "{events:?}");
+
+        let nobody = json!({"thread_id": thread, "text": "/refused none"});
+        let nobody = call(
+            &mut client,
+            12,
+            json!({"id": 12, "method": "command/run", "params": nobody}),
+        )
+        .await;
+        assert_eq!(nobody["result"]["refused"], json!([]), "{nobody}");
+        let events = turn(&mut client, 13, thread, "two").await;
+        assert_eq!(events.last().unwrap()["event"], "failed", "{events:?}");
+
+        let wrong = json!({"thread_id": thread, "refused": [{"provider": "nowhere"}]});
+        let wrong = call(
+            &mut client,
+            14,
+            json!({"id": 14, "method": "thread/settings", "params": wrong}),
+        )
+        .await;
+        assert!(wrong.get("error").is_some(), "{wrong}");
+
+        let default = json!({"thread_id": thread, "text": "/refused default"});
+        let default = call(
+            &mut client,
+            15,
+            json!({"id": 15, "method": "command/run", "params": default}),
+        )
+        .await;
+        assert_eq!(default["result"]["refused"], Value::Null, "{default}");
+        let events = turn(&mut client, 16, thread, "three").await;
+        assert_eq!(events.last().unwrap()["event"], "completed", "{events:?}");
+
+        assert_eq!(
+            asked_models(&chats(&mock)),
+            [
+                "test-model",
+                "own-model",
+                "test-model",
+                "test-model",
+                "fallback-model",
+            ]
+        );
+    })
+    .await;
+}
+
+fn refusal() -> Vec<Vec<u8>> {
+    vec![
+        sse_delta("I can't help with that."),
+        finish("content_filter"),
+        sse_done(),
+    ]
+}
+
+/// A server whose threads run `test-model` on `mock`, with `refused` as the
+/// `roles.refused` of its settings and `other` as the provider `other`.
+async fn core_refusing(mock: &MockApi, refused: Value, other: Option<&MockApi>) -> Arc<Core> {
+    isolate_home();
+    let database = database();
+    let providers = match other {
+        Some(other) => json!({"other": {"kind": "openai", "base_url": other.base_url,
+                                        "default_model": "other-model"}}),
+        None => json!({}),
+    };
+    let credentials = database.with_file_name("auth.json");
+    inocode_core::secrets::set_mode(inocode_core::secrets::StoreMode::Plaintext);
+    inocode_core::oauth::Store::load(credentials.clone())
+        .expect("credentials")
+        .update(
+            &inocode_core::settings::api_key_name("other"),
+            |credential| credential.api_key = Some("test-key".into()),
+        )
+        .expect("key");
+    std::fs::write(
+        database.with_file_name("settings.json"),
+        json!({"language": LANGUAGE, "providers": providers, "roles": {"refused": refused}})
+            .to_string(),
+    )
+    .expect("settings");
+    let llm = Llm::new(LlmConfig {
+        provider: ProviderKind::OpenAi,
+        auth: inocode_core::oauth::AuthKind::ApiKey,
+        base_url: mock.base_url.clone(),
+        model: "test-model".to_string(),
+        api_key: "test-key".to_string(),
+        auth_store_path: None,
+        reasoning: Default::default(),
+    })
+    .expect("client");
+    let store = Store::open(database).await.expect("store");
+    Arc::new(
+        Core::with_llm(llm)
+            .with_store(store)
+            .with_credentials(credentials),
+    )
+}
+
+/// The model each request asked.
+fn asked_models(chats: &[MockRequest]) -> Vec<&str> {
+    chats
+        .iter()
+        .map(|chat| chat.body["model"].as_str().unwrap_or(""))
+        .collect()
+}
+
+#[tokio::test]
+async fn a_set_number_of_refused_turns_in_a_row_decides_when_the_thread_stays() {
+    with_timeout(async {
+        let mock = scripted(vec![
+            refusal(),
+            text_turn("one"),
+            refusal(),
+            text_turn("two"),
+            refusal(),
+            text_turn("three"),
+            text_turn("four"),
+        ])
+        .await;
+        let refused = json!({"models": [{"model": "fallback-model"}], "stay_after": 3});
+        let (addr, _stop, _handle) = start_server(core_refusing(&mock, refused, None).await).await;
+        let mut client = connect(addr).await;
+        let thread = thread(&mut client).await;
+        for id in 2..6 {
+            let events = turn(&mut client, id, thread, "go").await;
+            assert_eq!(events.last().unwrap()["event"], "completed", "{events:?}");
+        }
+        assert_eq!(
+            asked_models(&chats(&mock)),
+            [
+                "test-model",
+                "fallback-model",
+                "test-model",
+                "fallback-model",
+                "test-model",
+                "fallback-model",
+                "fallback-model",
+            ]
+        );
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn an_account_block_asks_no_other_model_of_the_account_and_leaves_the_model() {
+    with_timeout(async {
+        let mock = start_mock(|request: &MockRequest| match request.method.as_str() {
+            "GET" => MockReply::status(404, "{}"),
+            _ => MockReply::status(
+                400,
+                r#"{"error":{"code":"cyber_policy","message":"blocked"}}"#,
+            ),
+        })
+        .await;
+        let other = scripted(vec![text_turn("one"), text_turn("two")]).await;
+        let refused = json!({"models": [
+            {"model": "same-account-model"},
+            {"provider": "other", "model": "other-model"},
+        ]});
+        let (addr, _stop, _handle) =
+            start_server(core_refusing(&mock, refused, Some(&other)).await).await;
+        let mut client = connect(addr).await;
+        let thread = thread(&mut client).await;
+        for id in 2..4 {
+            let events = turn(&mut client, id, thread, "go").await;
+            assert_eq!(events.last().unwrap()["event"], "completed", "{events:?}");
+        }
+        assert_eq!(asked_models(&chats(&mock)), ["test-model"]);
+        assert_eq!(asked_models(&chats(&other)), ["other-model", "other-model"]);
     })
     .await;
 }
@@ -6778,7 +7246,13 @@ fn extraction_reply() -> Vec<Vec<u8>> {
         "rules": [
             {"rule": "format first", "quote": "Always run cargo fmt before committing."},
             {"rule": "made up", "quote": "Never use tabs."}
-        ]
+        ],
+        "procedures": [
+            {"when": "a test fails only in CI", "steps": ["run cargo fmt", "push again"],
+             "because": "CI checks the format"},
+            {"when": "no steps", "steps": [" "], "because": "dropped"}
+        ],
+        "overview": "A Rust workspace; tests run with cargo test."
     });
     vec![sse_delta(&answer.to_string()), finish("stop"), sse_done()]
 }
@@ -6896,6 +7370,8 @@ async fn an_imported_threads_lessons_are_drawn_by_method_or_declined() {
         assert_eq!(extracted["result"]["extraction"], "done", "{extracted}");
         assert_eq!(extracted["result"]["lessons"], 1);
         assert_eq!(extracted["result"]["rules"], 1);
+        assert_eq!(extracted["result"]["procedures"], 1);
+        assert_eq!(extracted["result"]["overviews"], 1);
         let made_here = thread(&mut client).await;
         let refused = call(
             &mut client,
@@ -7244,12 +7720,22 @@ async fn a_subscriber_hears_when_an_imported_threads_lessons_were_drawn() {
         .await;
         assert_eq!(events.last().unwrap()["event"], "completed", "{events:?}");
         assert_eq!(asked.len(), 1);
+        // How far it is comes first (each part of the conversation), then the end.
+        let mut running = Vec::new();
         let told = loop {
             let frame = next_message(&mut watcher, 5).await;
             if frame["event"] == "background" {
+                if frame["result"]["state"] == "running" {
+                    running.push(frame["result"].clone());
+                    continue;
+                }
                 break frame;
             }
         };
+        assert_eq!(
+            running,
+            vec![json!({"kind": "extraction", "state": "running", "part": 1, "parts": 1})]
+        );
         assert_eq!(told["result"]["kind"], "extraction", "{told}");
         assert_eq!(told["result"]["state"], "done", "{told}");
         assert_eq!(told["result"]["rules"], 1, "{told}");

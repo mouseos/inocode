@@ -1,9 +1,11 @@
 # 操作用のポートの認証と、サンドボックスから設定のフォルダーを隠すこと
 
 - **対象と範囲：** `inocode-server` が 127.0.0.1 で受ける接続すべてに、起動ごとの合言葉（トークン）を求める。サンドボックスの中のシェルの命令から、合言葉と鍵のある `~/.inocode` を読めなくする（OS が許す範囲で）。範囲外：ネットワーク越しの接続（この受け口は 127.0.0.1 だけ。本人がオンにするリモート操作の受け口は [remote-access.md](remote-access.md)）、TLS、利用者ごとの権限の区別。
-- **関連コード：** `server/src/lib.rs`（`authenticate`、最初のフレームの確認）、`server/src/main.rs`（`write_token`、`serve`）、`core/src/sandbox/mod.rs`（`hide`）、`core/src/sandbox/windows.rs`（`hide`、ラベル）、`core/src/sandbox/linux.rs`（bwrap の `--tmpfs`）、`core/src/sandbox/macos.rs`（`profile`）、`server/tests/support/mod.rs`（試験の接続）。
+- **関連コード：** `server/src/lib.rs`（`authenticate`、最初のフレームの確認）、`server/src/main.rs`（`write_token`、`serve`）、`core/src/sandbox/mod.rs`（`hide`）、`core/src/sandbox/windows.rs`（`hide`、AppContainer の DACL）、`core/src/sandbox/linux.rs`（bwrap の `--tmpfs`）、`core/src/sandbox/macos.rs`（`profile`）、`server/tests/support/mod.rs`（試験の接続）。
 - **根拠の状態：** UNSUPPORTED_APPROVED
-- **ユーザーの承認：** 2026-11-25、`docs/known-problems.md` の問題をすべて、深刻なものから直すよう指示（A1「操作用のポートに認証が無い」を含む）。方式（起動ごとの合言葉のファイル＋サンドボックスで隠す＋最初のフレームで確かめる）は、その指示を受けた作業の中で選んだ。
+- **ユーザーの承認：**
+  - 2026-11-25、`docs/known-problems.md` の問題をすべて、深刻なものから直すよう指示（A1「操作用のポートに認証が無い」を含む）。方式（起動ごとの合言葉のファイル＋サンドボックスで隠す＋最初のフレームで確かめる）は、その指示を受けた作業の中で選んだ。
+  - 2026-12-11、Windows のサンドボックスを AppContainer で作り直す案に「安全装置を作り直す (推奨)」（`sandbox.md`）。Windows で `~/.inocode` を隠す方法も、ラベルから DACL に変わった。
 
 ## 守りたいこと
 
@@ -15,7 +17,8 @@
 1. 起動のたびに 32 バイトの乱数（OS の乱数）から合言葉を作り、`~/.inocode/server-token` に書く。Unix では本人だけが読める権限（0600）で作る。Windows ではユーザーのプロファイルの権限（本人・SYSTEM・Administrators）を引き継ぐ。前の起動の合言葉は上書きで無効になる。
 2. 接続の最初のフレームは `{"id": n, "method": "auth", "params": {"token": "<合言葉>"}}` でなければならない。合えば `{"id": n, "result": {"authenticated": true}}` を返し、以後ふつうに要求を受ける。合わない・別の要求・JSON でない・10 秒以内に来ない場合は、`unauthorized` の誤りを返して（返せるとき）接続を閉じる。比較は、どこで食い違ったかで時間が変わらない方法で行う。
 3. サンドボックスの中の命令からは `~/.inocode` を読めなくする。命令が書く一時フォルダー（`~/.inocode/inocode.files/logs/thread-N/tmp`）だけは中に入れる。
-   - Windows：`~/.inocode` に「中（Medium）の整合性、低い整合性からの読み書きを禁止（no-read-up・no-write-up）、下へ引き継ぐ」のラベルを付ける。サンドボックスの命令は低い（Low）整合性で動くので読めない。一時フォルダーには、それより前に効く Low のラベルが付く（サンドボックスがもともと付けている）。サーバー自身は中の整合性なので読める。フォルダーにラベルを付けても、すでに中にあるファイルやフォルダーには届かない（試験で確かめた）ので、初めて付けるときに中のものにも 1 つずつ付ける。自分のラベルを持つもの（一時フォルダー）とその中は飛ばす。その後に作られるものは、フォルダーのラベルを引き継ぐ。付けたラベルはフォルダーに残る。ラベルを付けるのに `WRITE_OWNER` が要るときは、サンドボックスの書き込みの許可と同じく、本人にそのフォルダーだけの `WRITE_OWNER` を足してから付ける。
+   - Windows：命令は AppContainer `inocode.sandbox` で動く（`sandbox.md`）。AppContainer のプロセスは、DACL がそのパッケージ SID などを許すものにしか触れず、`~/.inocode` はプロファイルの権限（本人・SYSTEM・Administrators）を引き継ぐだけなので、もともと読めない。そのうえで `hide` は `~/.inocode` に、パッケージ SID へのすべての権限の拒否（明示、下へ引き継ぐ）を付ける。明示の ACE は引き継いだ ACE より先に評価されるので、サンドボックスの読み取りの許可が上のフォルダーから引き継がれても `~/.inocode` には届かない。中の一時フォルダーには、そのフォルダー自身に明示の書き込みの許可（そのフォルダー用のケーパビリティ SID）が付き、それが引き継いだ拒否より先に評価されるので、書けて読める。サーバーやユーザーのプログラムは AppContainer ではないので、この拒否の影響を受けない。すでに拒否があれば何も書かない。
+   - 旧方式の Medium（no-read-up・no-write-up）のラベルは外す（初回、`~/.inocode` とその中のすべてから。中の一時フォルダーの Low のラベルと旧方式の書き込みの許可も外す）。理由：AppContainer のプロセスは Low 整合性で動くので、ラベルを残すと中の一時フォルダーにも書けなくなり、そこに Low のラベルを付け直すしかなくなる（今回やめた仕組みそのもの）。拒否の ACE だけで、閉じ込めた命令からは読めない。ラベルは同じユーザーのほかの Low 整合性のプログラム（ブラウザのサンドボックスなど）も締め出していたが、それは失う。
    - Linux（bwrap）：`~/.inocode` の上に空の tmpfs をかぶせ、その後で一時フォルダーを結び直す。
    - macOS：Seatbelt のプロファイルで `~/.inocode` の読み取りを禁じ、その後で書き込める 2 つのフォルダーの読み取りを許し直す（後に書いた規則が勝つ）。
 4. 起動の前に、同じデータベースを使うサーバーがもう動いていないかを `inocode.db.lock` の OS のロックで確かめ、動いていれば起動しない。
@@ -27,7 +30,7 @@
 - MCP のサーバー（stdio）やプラグインの命令は、サンドボックスの外で動くので読める。
 - 同じユーザーのほかのプログラム（サンドボックスの外）は合言葉を読める。合言葉は「同じユーザーの、閉じ込められていないプログラム」を区別しない。
 - macOS の規則は CI（macos-latest）では試していない（この作業の環境は Windows）。Linux の bwrap の経路も未検証（このマシンでは動かしていない）。
-- Windows のラベルは、ほかの Low 整合性のプログラム（ブラウザのサンドボックスなど）も `~/.inocode` から締め出す。これは望ましい向き。
+- Windows では、`~/.inocode` を隠すのは DACL だけになった。別の AppContainer のアプリは DACL で読めないが、AppContainer ではない Low 整合性のプログラム（同じユーザーの SID で動くもの）は、ラベルがなくなったので読める。このマシンの `~/.inocode` には、ほかのツールが付けた `CodexSandboxUsers`・`MuseSandboxUsers` の読み取りの許可があり、それらのサンドボックスからは読める（inocode が付けたものではなく、触っていない）。
 - 合言葉はファイルにそのまま書く。暗号化はしない（読める人は、もともと同じユーザーの権限を持つ）。
 
 ## 学術的な主張・不足点
@@ -37,6 +40,7 @@
 ## 実装・検証の状況
 
 - `server/tests/server_tcp.rs`：合言葉のない接続・違う合言葉・最初がバイナリのフレームは `unauthorized` で閉じられ、正しい合言葉の接続は使える。
-- `server/tests/sandbox_windows.rs`：隠したフォルダーの中のファイルは、サンドボックスの命令から読めない（終了コード 7）。その中の一時フォルダーには書けて読める。
+- `server/tests/sandbox_windows.rs`：隠したフォルダーの中のファイルは、サンドボックスの命令から読めない（終了コード 7）。その中の一時フォルダーには書けて読める（AppContainer の方式で 2026-12-11 に通過）。
+- 2026-12-11、このマシンの実際の `~/.inocode`（約 2.4 万ファイル）に `hide` をかけた：Medium のラベルが外れ、パッケージ SID への拒否 `(D;OICI;FA;;;S-1-15-2-…)` が付き、`server-token` にもラベルがなく拒否が引き継がれている。サンドボックスの PowerShell から `~/.inocode/server-token` を読むと Access is denied（終了コード 7）。
 - `core/src/sandbox/macos.rs` の単体テスト：プロファイルの文字列（macOS の上でだけ動く。ここでは未実行）。
 - ほかのサーバーの試験は、すべて合言葉を送ってから要求する形に変えた。

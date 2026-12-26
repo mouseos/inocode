@@ -137,6 +137,9 @@ struct ServerConfig {
     /// (`debug` … `emergency`); none are asked for when missing.
     #[serde(default)]
     log_level: Option<String>,
+    /// Whether a server of `mcp.json` is started; Codex's name for it.
+    #[serde(default = "turned_on")]
+    enabled: bool,
     /// Where a started server runs: an installed plugin's folder.
     #[serde(skip)]
     folder: Option<PathBuf>,
@@ -457,6 +460,27 @@ fn modified(config: &Path) -> Option<SystemTime> {
         .ok()
 }
 
+/// What each server of [`sources`] is started from, by name.
+fn prints(
+    config: &Path,
+    accounts: &Path,
+    plugins: &Path,
+    project: Option<&Path>,
+) -> Vec<(String, Print)> {
+    sources(config, accounts, plugins, project)
+        .1
+        .into_iter()
+        .map(|(name, _, print)| (name, print))
+        .collect()
+}
+
+/// The servers of `servers` by name.
+fn by_name(servers: &[Served]) -> impl Iterator<Item = (String, Served)> + '_ {
+    servers
+        .iter()
+        .map(|served| (served.name.clone(), served.clone()))
+}
+
 /// The servers in `mcp.json` beside the thread store and those of the
 /// installed plugins, started once and kept with the store, so the tool
 /// list stays the same from request to request. They all start anew after
@@ -467,11 +491,7 @@ async fn loaded(store: &Store) -> Arc<Tools> {
     let accounts = crate::connectors::store_beside(store);
     let plugins = crate::plugins::folder(store);
     let stamp = modified(&config);
-    let prints: Vec<(String, Print)> = sources(&config, &accounts, &plugins, None)
-        .1
-        .into_iter()
-        .map(|(name, _, print)| (name, print))
-        .collect();
+    let prints = prints(&config, &accounts, &plugins, None);
     let mut kept = store.mcp().lock().await;
     if let Some(tools) = kept
         .as_ref()
@@ -480,11 +500,7 @@ async fn loaded(store: &Store) -> Arc<Tools> {
         return tools.clone();
     }
     let reused: HashMap<String, Served> = match kept.take() {
-        Some(old) if old.stamp == stamp => old
-            .servers
-            .iter()
-            .map(|served| (served.name.clone(), served.clone()))
-            .collect(),
+        Some(old) if old.stamp == stamp => by_name(&old.servers).collect(),
         _ => HashMap::new(),
     };
     // The servers of the old list stop once the calls still using them end.
@@ -516,11 +532,7 @@ async fn loaded_in(store: &Store, project: Option<&Path>) -> Arc<Tools> {
     let config: PathBuf = store.files_folder().with_file_name("mcp.json");
     let accounts = crate::connectors::store_beside(store);
     let plugins = crate::plugins::folder(store);
-    let prints: Vec<(String, Print)> = sources(&config, &accounts, &plugins, Some(project))
-        .1
-        .into_iter()
-        .map(|(name, _, print)| (name, print))
-        .collect();
+    let prints = prints(&config, &accounts, &plugins, Some(project));
     let mut kept = store.mcp_projects().lock().await;
     if let Some(tools) = kept
         .get(project)
@@ -528,18 +540,10 @@ async fn loaded_in(store: &Store, project: Option<&Path>) -> Arc<Tools> {
     {
         return tools.clone();
     }
-    let mut reused: HashMap<String, Served> = global
-        .servers
-        .iter()
-        .map(|served| (served.name.clone(), served.clone()))
-        .collect();
+    let mut reused: HashMap<String, Served> = by_name(&global.servers).collect();
     if let Some(old) = kept.remove(project) {
         if old.stamp == global.stamp {
-            reused.extend(
-                old.servers
-                    .iter()
-                    .map(|served| (served.name.clone(), served.clone())),
-            );
+            reused.extend(by_name(&old.servers));
         }
     }
     let mut tools = load_reusing(
@@ -631,6 +635,25 @@ pub(crate) async fn specs(
         .collect()
 }
 
+/// The tools [`specs`] offers, and those it leaves to the search.
+pub(crate) async fn offered_and_deferred(
+    store: &Store,
+    project: Option<&Path>,
+    messages: &[crate::conversation::Message],
+) -> (Vec<ToolSpec>, Vec<ToolSpec>) {
+    let offered = specs(store, project, messages).await;
+    let trusted = folder_trusted(store, project);
+    let tools = loaded_in(store, project).await;
+    let deferred = tools
+        .specs
+        .iter()
+        .filter(|spec| !tools.withheld(&spec.name, trusted))
+        .filter(|spec| !offered.iter().any(|offered| offered.name == spec.name))
+        .cloned()
+        .collect();
+    (offered, deferred)
+}
+
 /// Whether the person trusts the thread's folder `project`.
 fn folder_trusted(store: &Store, project: Option<&Path>) -> bool {
     let file = store
@@ -662,7 +685,8 @@ impl Tools {
         self.specs.clear();
         self.routes.clear();
         self.problems = self.started.clone();
-        for served in self.servers.clone() {
+        let servers = std::mem::take(&mut self.servers);
+        for served in &servers {
             let listing = served.slot.listing.lock().expect("listing lock").0.clone();
             self.problems.extend(listing.rejected);
             let listed = match served.connector {
@@ -671,6 +695,7 @@ impl Tools {
             };
             add(self, &served.name, &served.slot, listed);
         }
+        self.servers = servers;
     }
 
     /// The server named `server` that started.
@@ -900,9 +925,30 @@ pub(crate) async fn call(
     cancel: tokio::sync::watch::Receiver<bool>,
     asking: Option<Asking<'_>>,
 ) -> Option<Result<String, String>> {
+    call_showing(store, project, name, arguments, cancel, asking, None)
+        .await
+        .map(|answer| answer.map(|(text, _)| text))
+}
+
+/// [`call`], with the images of the result saved in `images` and given
+/// back to be shown to the model; without `images` they are only named.
+pub(crate) async fn call_showing(
+    store: &Store,
+    project: Option<&Path>,
+    name: &str,
+    arguments: &str,
+    cancel: tokio::sync::watch::Receiver<bool>,
+    asking: Option<Asking<'_>>,
+    images: Option<&Path>,
+) -> Option<Result<(String, Vec<crate::conversation::Image>), String>> {
     let trusted = folder_trusted(store, project);
     if name == SEARCH {
-        return Some(loaded_in(store, project).await.search(arguments, trusted));
+        return Some(
+            loaded_in(store, project)
+                .await
+                .search(arguments, trusted)
+                .map(|text| (text, Vec::new())),
+        );
     }
     if !name.starts_with(PREFIX) {
         return None;
@@ -930,12 +976,12 @@ pub(crate) async fn call(
         name: tool,
         asking: asking.as_ref(),
     };
-    let answer = call.run(&arguments, &cancel).await;
+    let answer = call.run_showing(&arguments, &cancel, images).await;
     let answer = match slot.source.as_ref().and_then(Source::link) {
         Some(link) if link.browser => {
             let mark = |text: String| crate::plugin_host::mark_untrusted(&text, &link.id);
             match answer {
-                Ok(text) => Ok(mark(text)),
+                Ok((text, shown)) => Ok((mark(text), shown)),
                 Err(Fault::Other(text)) => Err(Fault::Other(mark(text))),
                 other => other,
             }
@@ -956,7 +1002,7 @@ pub(crate) async fn call(
             connection: &connection,
             ..call
         }
-        .run(&arguments, &cancel)
+        .run_showing(&arguments, &cancel, images)
         .await
         .map_err(|fault| fault.to_string()),
         Ok(_) => Err(format!(
@@ -971,6 +1017,31 @@ pub(crate) async fn call(
                 .unwrap_or_default()
         )),
     })
+}
+
+/// Starts `server` of `plugin` if it waits for its first use, as a call of
+/// one of its tools would.
+pub(crate) async fn start_plugin_server(
+    store: &Store,
+    plugin: &str,
+    server: &str,
+) -> Result<(), String> {
+    let tools = loaded(store).await;
+    let slot = tools
+        .servers
+        .iter()
+        .map(|served| &served.slot)
+        .find(|slot| {
+            slot.source
+                .as_ref()
+                .and_then(Source::link)
+                .is_some_and(|link| link.id == plugin && link.server == server)
+        })
+        .ok_or_else(|| format!("server {server} of plugin {plugin} is not running"))?;
+    if slot.waiting.load(Ordering::SeqCst) {
+        slot.restart(&slot.current()).await?;
+    }
+    Ok(())
 }
 
 /// A progress token unique among the calls of this process.
@@ -994,14 +1065,27 @@ struct Call<'a> {
 
 impl Call<'_> {
     /// Calls the tool with `arguments`, its result as text for the model.
+    #[cfg(test)]
     async fn run(
         &self,
         arguments: &Value,
         cancel: &tokio::sync::watch::Receiver<bool>,
     ) -> Result<String, Fault> {
+        self.run_showing(arguments, cancel, None)
+            .await
+            .map(|(text, _)| text)
+    }
+
+    /// [`Self::run`], with the result's images saved in `images` and given back.
+    async fn run_showing(
+        &self,
+        arguments: &Value,
+        cancel: &tokio::sync::watch::Receiver<bool>,
+        images: Option<&Path>,
+    ) -> Result<(String, Vec<crate::conversation::Image>), Fault> {
         let params = json!({"name": self.name, "arguments": arguments});
         let result = self.result(params, cancel).await?;
-        render(&result).map_err(Fault::Other)
+        render_showing(&result, images).map_err(Fault::Other)
     }
 
     /// What the request is about, as the person's events name it.
@@ -1945,6 +2029,48 @@ fn configured(config: &Path) -> Config {
     })
 }
 
+/// Why `settings` cannot be written into `mcp.json` as a server, if it
+/// cannot: it must start a program or name an `http(s)` URL, not both, and
+/// read as a server's settings.
+pub(crate) fn unwritable(settings: &Value) -> Option<String> {
+    let Some(fields) = settings.as_object() else {
+        return Some("a server's settings are an object".to_string());
+    };
+    if fields.contains_key("bearer_token_env_var") {
+        return Some(
+            "inocode does not read a bearer token from a variable; give an \"Authorization\" \
+             header in \"headers\" instead"
+                .to_string(),
+        );
+    }
+    let server = match serde_json::from_value::<ServerConfig>(settings.clone()) {
+        Ok(server) => server,
+        Err(error) => return Some(format!("the server's settings are not valid: {error}")),
+    };
+    match (&server.command, &server.url) {
+        (Some(command), None) if !command.trim().is_empty() => None,
+        (None, Some(url)) if url.starts_with("http://") || url.starts_with("https://") => None,
+        (Some(_), Some(_)) => {
+            Some("give a server a \"command\" or a \"url\", not both".to_string())
+        }
+        (None, Some(_)) => Some("a server's \"url\" starts with http:// or https://".to_string()),
+        _ => Some("give the server a \"command\" to start or a \"url\"".to_string()),
+    }
+}
+
+/// The plugin turned on whose MCP servers include `name`.
+pub(crate) fn plugin_of_server(store: &Store, name: &str) -> Option<String> {
+    let plugins = crate::plugins::folder(store);
+    let installed = crate::plugins::Installed::all(&plugins);
+    installed.iter().find_map(|plugin| {
+        plugin
+            .mcp_servers(&[], ambiguous(&installed, plugin))
+            .iter()
+            .any(|server| server.name == name)
+            .then(|| plugin.id())
+    })
+}
+
 /// How a server is reached: as `mcp.json` says, or as an account's
 /// connector.
 enum Source {
@@ -2097,6 +2223,7 @@ pub(crate) async fn listed(store: &Store, project: Option<&Path>) -> Value {
                 "url": settings.url,
                 "plugin": plugin,
                 "sign_in": sign_in,
+                "enabled": settings.enabled,
             })
         })
         .collect();
@@ -2221,6 +2348,188 @@ pub(crate) async fn sign_in_request(
     })
 }
 
+/// The official pages where a Claude or ChatGPT account adds connectors.
+/// inocode cannot add them itself: Claude's own app adds through claude.ai's
+/// session, which inocode's sign-in does not have.
+pub(crate) fn connector_pages() -> Value {
+    json!({
+        "claude": "https://claude.ai/customize/connectors",
+        "chatgpt": "https://chatgpt.com/apps",
+    })
+}
+
+/// The accounts' connectors, each with whether inocode uses it (the
+/// `connectors` of `mcp.json`): claude.ai's as the account lists them,
+/// ChatGPT's apps as their server listed them when the servers last
+/// started, and those turned off that neither shows now (`account` null).
+pub(crate) async fn connector_states(store: &Store) -> Vec<Value> {
+    let config = configured(&store.files_folder().with_file_name("mcp.json"));
+    let accounts = crate::connectors::store_beside(store);
+    let mut out = Vec::new();
+    let mut named: HashSet<String> = HashSet::new();
+    let mut chatgpt = false;
+    for server in crate::connectors::servers(&accounts, &crate::connectors::Hosts::default()).await {
+        if server.account != crate::connectors::Account::Claude {
+            chatgpt = true;
+            continue;
+        }
+        let short = server
+            .name
+            .strip_prefix("claude.ai ")
+            .unwrap_or(&server.name)
+            .to_string();
+        let enabled = config.uses(&[&server.name, &short]);
+        named.insert(server.name.clone());
+        named.insert(short.clone());
+        out.push(json!({
+            "account": "claude",
+            "name": short,
+            "enabled": enabled,
+            "icon": server.icon,
+            "tool_prefix": tool_name(&server.name, ""),
+        }));
+    }
+    let kept = store.mcp().lock().await.clone();
+    // name → (id, the picture its tools carry, its tools' full names)
+    let mut apps: BTreeMap<String, (String, Option<String>, Vec<String>)> = BTreeMap::new();
+    if let Some(tools) = kept.filter(|_| chatgpt) {
+        for served in tools.servers.iter().filter(|served| served.connector) {
+            let listed = served.slot.listing.lock().expect("listing lock").0.tools.clone();
+            for tool in listed.iter().filter(|tool| added_by_person(tool)) {
+                let field = |key: &str| {
+                    tool.pointer(&format!("/_meta/{key}"))
+                        .and_then(Value::as_str)
+                        .map(str::to_string)
+                };
+                if let Some(id) = field("connector_id") {
+                    let name = field("connector_name").unwrap_or_else(|| id.clone());
+                    let app = apps.entry(name).or_insert_with(|| (id, None, Vec::new()));
+                    if app.1.is_none() {
+                        app.1 = tool
+                            .pointer("/icons/0/src")
+                            .and_then(Value::as_str)
+                            .filter(|url| url.starts_with("https://"))
+                            .map(str::to_string);
+                    }
+                    if let Some(original) = tool.get("name").and_then(Value::as_str) {
+                        app.2.push(tool_name(&served.name, original));
+                    }
+                }
+            }
+        }
+    }
+    let folder = store.files_folder().with_file_name("connector-icons");
+    // The app tools carry no picture; ChatGPT's app list has it. Asked only
+    // for the apps whose picture is not kept yet.
+    let unseen: Vec<String> = apps
+        .values()
+        .filter(|(id, icon, _)| icon.is_none() && !folder.join(icon_file_name("chatgpt", id)).exists())
+        .map(|(id, _, _)| id.clone())
+        .collect();
+    let mut listed_icons = if unseen.is_empty() {
+        HashMap::new()
+    } else {
+        crate::connectors::chatgpt_app_icons(&accounts, &crate::connectors::Hosts::default(), &unseen)
+            .await
+    };
+    for (name, (id, icon, tools)) in apps {
+        let enabled = config.uses(&[&id, &name]);
+        let icon = icon.or_else(|| listed_icons.remove(&id));
+        named.insert(id.clone());
+        named.insert(name.clone());
+        out.push(json!({
+            "account": "chatgpt",
+            "name": name,
+            "id": id,
+            "enabled": enabled,
+            "icon": icon,
+            "tools": tools,
+        }));
+    }
+    let mut off: Vec<&String> = config
+        .connectors
+        .iter()
+        .filter(|(name, setting)| !setting.enabled && !named.contains(*name))
+        .map(|(name, _)| name)
+        .collect();
+    off.sort();
+    for name in off {
+        out.push(json!({ "account": null, "name": name, "enabled": false }));
+    }
+    let saved = futures_util::future::join_all(out.iter().map(|connector| {
+        let account = connector["account"].as_str().unwrap_or_default();
+        // A ChatGPT app is kept by its id: names in other scripts would all
+        // turn into the same underscores.
+        let key = connector["id"].as_str().or(connector["name"].as_str()).unwrap_or_default();
+        let file = folder.join(icon_file_name(account, key));
+        let url = connector["icon"].as_str().map(str::to_string);
+        async move {
+            match url {
+                Some(url) => saved_icon(&file, &url).await,
+                None if file.exists() => Some(file),
+                None => None,
+            }
+        }
+    }))
+    .await;
+    for (connector, file) in out.iter_mut().zip(saved) {
+        connector["icon_file"] = json!(file.map(|file| file.display().to_string()));
+    }
+    out
+}
+
+/// The file a connector's picture is kept in: one per account and name,
+/// since ChatGPT's picture addresses are signed anew each listing.
+fn icon_file_name(account: &str, name: &str) -> String {
+    let safe: String = name
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' })
+        .collect();
+    format!("{account}-{safe}.png")
+}
+
+/// The picture at `url`, kept at `file` as a 32-pixel PNG: read from the
+/// file when it is there, else fetched once. `None` when it cannot be had.
+async fn saved_icon(file: &Path, url: &str) -> Option<PathBuf> {
+    if file.is_file() {
+        return Some(file.to_path_buf());
+    }
+    let response = reqwest::Client::new()
+        .get(url)
+        .timeout(Duration::from_secs(10))
+        .send()
+        .await
+        .ok()?
+        .error_for_status()
+        .ok()?;
+    let body = response.bytes().await.ok()?;
+    if body.len() > ICON_BYTES {
+        return None;
+    }
+    let picture = image::load_from_memory(&body).ok()?.thumbnail(32, 32);
+    std::fs::create_dir_all(file.parent()?).ok()?;
+    picture.save_with_format(file, image::ImageFormat::Png).ok()?;
+    Some(file.to_path_buf())
+}
+
+/// The largest connector picture fetched.
+const ICON_BYTES: usize = 1 << 20;
+
+/// Turns the account connector `name` off or back on for inocode only;
+/// the servers start anew at their next use.
+pub(crate) async fn set_connector(store: &Store, name: &str, on: bool) -> Result<(), String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("requires a connector's name; /connectors lists them".into());
+    }
+    let short = name.strip_prefix("claude.ai ").unwrap_or(name);
+    let long = format!("claude.ai {short}");
+    let path = store.files_folder().with_file_name("mcp.json");
+    crate::import::set_connector(&path, &[short, &long], on)?;
+    store.forget_mcp().await;
+    Ok(())
+}
+
 /// The servers of `config`, of the plugins installed under `plugins` and the
 /// connectors of the accounts signed in at `accounts`, started.
 #[cfg(test)]
@@ -2246,6 +2555,7 @@ fn sources(
     let mut config = configured(config);
     let mut sources: Vec<(String, Source, Print)> = std::mem::take(&mut config.servers)
         .into_iter()
+        .filter(|(_, settings)| settings.enabled)
         .map(|(name, mut settings)| {
             settings.sign_ins = Some(accounts.to_path_buf());
             let print = Print::of(None, &settings);
@@ -2490,7 +2800,7 @@ fn add(tools: &mut Tools, server: &str, slot: &Arc<Slot>, listed: Vec<Value>) {
         .as_ref()
         .and_then(Source::link)
         .is_some_and(|link| link.browser);
-    for tool in listed {
+    for mut tool in listed {
         // A tool of MCP Apps only its screen may call (`visibility` without
         // "model") is not given to the model.
         if let Some(visibility) = tool
@@ -2504,7 +2814,8 @@ fn add(tools: &mut Tools, server: &str, slot: &Arc<Slot>, listed: Vec<Value>) {
         let Some(original) = tool.get("name").and_then(Value::as_str) else {
             continue;
         };
-        let name = tool_name(server, original);
+        let original = original.to_string();
+        let name = tool_name(server, &original);
         if tools.routes.contains_key(&name) {
             tools.problems.push(format!(
                 "tool {original} of server {server} is left out: the name {name} is taken"
@@ -2520,20 +2831,19 @@ fn add(tools: &mut Tools, server: &str, slot: &Arc<Slot>, listed: Vec<Value>) {
             true => format!(" {}", crate::plugin_host::UNTRUSTED_NOTE),
             false => String::new(),
         };
+        let description = format!("{description} (tool {original} of MCP server {server}){note}")
+            .trim_start()
+            .to_string();
         tools.specs.push(ToolSpec {
             name: name.clone(),
-            description: format!("{description} (tool {original} of MCP server {server}){note}")
-                .trim_start()
-                .to_string(),
+            description,
             parameters: tool
-                .get("inputSchema")
+                .get_mut("inputSchema")
                 .filter(|schema| schema.is_object())
-                .cloned()
+                .map(Value::take)
                 .unwrap_or_else(|| json!({"type": "object"})),
         });
-        tools
-            .routes
-            .insert(name, (slot.clone(), original.to_string()));
+        tools.routes.insert(name, (slot.clone(), original));
     }
 }
 
@@ -2554,7 +2864,19 @@ pub(crate) fn tool_name(server: &str, tool: &str) -> String {
 
 /// A tool result as text for the model; an error when the server says the
 /// tool failed. Content the model cannot be shown here is named instead.
+#[cfg(test)]
 fn render(result: &Value) -> Result<String, String> {
+    render_showing(result, None).map(|(text, _)| text)
+}
+
+/// [`render`], with the images saved in `images` and given back to be shown
+/// to the model (MCP's `image` content: base64 `data` and its `mimeType`).
+/// An image that cannot be read, or without `images`, is named instead.
+fn render_showing(
+    result: &Value,
+    images: Option<&Path>,
+) -> Result<(String, Vec<crate::conversation::Image>), String> {
+    let mut shown = Vec::new();
     let text_of = |value: &Value, key: &str| {
         value
             .get(key)
@@ -2572,8 +2894,18 @@ fn render(result: &Value) -> Result<String, String> {
         let kind = text_of(item, "type");
         parts.push(match kind.as_str() {
             "text" => text_of(item, "text"),
-            "image" | "audio" => {
-                format!("({kind} of type {} not shown)", text_of(item, "mimeType"))
+            "image" => {
+                let mime = text_of(item, "mimeType");
+                match images.and_then(|folder| image_for_model(item, folder)) {
+                    Some((image, line)) => {
+                        shown.push(image);
+                        line
+                    }
+                    None => format!("(image of type {mime} not shown)"),
+                }
+            }
+            "audio" => {
+                format!("(audio of type {} not shown)", text_of(item, "mimeType"))
             }
             "resource_link" => format!(
                 "(resource {}: {})",
@@ -2598,8 +2930,21 @@ fn render(result: &Value) -> Result<String, String> {
     let text = parts.join("\n");
     match result.get("isError").and_then(Value::as_bool) {
         Some(true) => Err(text),
-        _ => Ok(text),
+        _ => Ok((text, shown)),
     }
+}
+
+/// An `image` content item saved in `folder` for the model, with the line
+/// that names it; `None` when its data is not an image this can read.
+fn image_for_model(item: &Value, folder: &Path) -> Option<(crate::conversation::Image, String)> {
+    use base64::Engine;
+    let data = item.get("data").and_then(Value::as_str)?;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .ok()?;
+    let format = image::guess_format(&bytes).ok()?;
+    let picture = image::load_from_memory_with_format(&bytes, format).ok()?;
+    crate::picture::prepare(&picture, format, None, folder, "tool result").ok()
 }
 
 fn connect(server: &str, settings: &ServerConfig) -> Result<Connection, String> {
@@ -2642,6 +2987,9 @@ fn spawn(server: &str, command: &str, settings: &ServerConfig) -> Result<Connect
             .map_err(|error| format!("cannot read the settings of plugin {}: {error}", link.id))?;
         command_line.envs(options);
         command_line.envs(crate::plugin_host::provider_env(link)?);
+        if link.frames {
+            command_line.envs(crate::views::listen(&link.id, &link.server)?);
+        }
     }
     let mut child = command_line
         .args(&settings.args)

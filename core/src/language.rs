@@ -119,7 +119,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_settings_language_comes_before_the_system_one() {
-        let folder = std::env::temp_dir().join(format!("inocode-language-{}", std::process::id()));
+        let folder = std::env::temp_dir().join("inocode-language");
         std::fs::create_dir_all(&folder).unwrap();
         let settings = folder.join("settings.json");
 

@@ -89,7 +89,7 @@ fn children(folder: &Path) -> Vec<PathBuf> {
     items
 }
 
-fn rollouts(folder: &Path, files: &mut Vec<PathBuf>) {
+pub(crate) fn rollouts(folder: &Path, files: &mut Vec<PathBuf>) {
     for item in children(folder) {
         if item.is_dir() {
             rollouts(&item, files);
@@ -103,7 +103,7 @@ fn rollouts(folder: &Path, files: &mut Vec<PathBuf>) {
 }
 
 /// The lines of a JSON Lines file, unpacked when it ends in `.zst`.
-fn lines(file: &Path) -> Result<Box<dyn Iterator<Item = Value>>, String> {
+pub(crate) fn lines(file: &Path) -> Result<Box<dyn Iterator<Item = Value>>, String> {
     let opened = std::fs::File::open(file)
         .map_err(|error| format!("cannot open {}: {error}", file.display()))?;
     let reader: Box<dyn Read> = match file.extension().is_some_and(|extension| extension == "zst") {
@@ -161,19 +161,77 @@ fn skipped_claude(line: &Value) -> bool {
 }
 
 /// The person's own words in a user message of Claude Code; `None` for one
-/// that only answers tool calls.
+/// that only answers tool calls or holds only what the harness added.
 fn claude_person_text(content: &Value) -> Option<String> {
-    match content {
-        Value::String(text) => Some(text.clone()),
-        Value::Array(blocks) => {
-            let texts: Vec<&str> = blocks
-                .iter()
-                .filter(|block| block["type"] == "text")
-                .filter_map(|block| block["text"].as_str())
-                .collect();
-            (!texts.is_empty()).then(|| texts.join("\n"))
+    let texts: Vec<String> = match content {
+        Value::String(text) => person_part(text).into_iter().collect(),
+        Value::Array(blocks) => blocks
+            .iter()
+            .filter(|block| block["type"] == "text")
+            .filter_map(|block| block["text"].as_str())
+            .filter_map(person_part)
+            .collect(),
+        _ => Vec::new(),
+    };
+    (!texts.is_empty()).then(|| texts.join("\n"))
+}
+
+/// What the person wrote in one part of a user message: `None` for a part
+/// the harness added (its notices, reminders, the project's instructions,
+/// the environment, a command's output), each wrapped whole in a tag of its
+/// own; of the IDE's context, only the request under it.
+fn person_part(text: &str) -> Option<String> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() || trimmed.starts_with("# AGENTS.md instructions") {
+        return None;
+    }
+    if trimmed.starts_with("# Context from my IDE setup:")
+        || trimmed.starts_with("# Files mentioned by the user:")
+    {
+        let request = ["## My request for Codex:", "## My request:"]
+            .iter()
+            .find_map(|head| trimmed.split_once(head).map(|(_, request)| request.trim()))?;
+        return (!request.is_empty()).then(|| request.to_string());
+    }
+    let mut rest = trimmed;
+    loop {
+        let tag = opening_tag(rest);
+        // Text the person pasted is wrapped by the desktop app; it stays theirs.
+        if tag.is_empty() || tag == "pasted_content" {
+            break;
         }
-        _ => None,
+        // A block the harness put before the person's words.
+        if let Some(end) = rest.find(&format!("</{tag}>")) {
+            rest = rest[end + tag.len() + 3..].trim_start();
+            continue;
+        }
+        if rest.ends_with('>') {
+            return None;
+        }
+        break;
+    }
+    if rest.is_empty() {
+        return None;
+    }
+    Some(match rest.len() == trimmed.len() {
+        true => text.to_string(),
+        false => rest.to_string(),
+    })
+}
+
+/// The name of the tag `text` starts with (`<name ...>` or `</name>`);
+/// empty when it starts with none.
+fn opening_tag(text: &str) -> &str {
+    let Some(after) = text.strip_prefix('<') else {
+        return "";
+    };
+    let after = after.strip_prefix('/').unwrap_or(after);
+    let end = after
+        .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+        .unwrap_or(after.len());
+    match after.starts_with(|c: char| c.is_ascii_alphabetic()) {
+        true => &after[..end],
+        false => "",
     }
 }
 
@@ -209,17 +267,19 @@ fn codex_found(file: &Path) -> Option<Found> {
     (!found.id.is_empty() && !found.first.is_empty()).then_some(found)
 }
 
-/// The text of a Codex message, without what Codex adds of its own (the
-/// project's instructions and the environment).
+/// The person's own words in a user message of Codex, without what Codex
+/// adds of its own (`person_part`).
 fn codex_person_text(payload: &Value) -> Option<String> {
-    let text = codex_text(&payload["content"]);
-    let own = [
-        "<environment_context>",
-        "<user_instructions>",
-        "# AGENTS.md instructions",
-    ];
-    (!text.trim().is_empty() && !own.iter().any(|start| text.trim_start().starts_with(start)))
-        .then_some(text)
+    let texts: Vec<String> = match &payload["content"] {
+        Value::String(text) => person_part(text).into_iter().collect(),
+        Value::Array(parts) => parts
+            .iter()
+            .filter_map(|part| part["text"].as_str())
+            .filter_map(person_part)
+            .collect(),
+        _ => Vec::new(),
+    };
+    (!texts.is_empty()).then(|| texts.join("\n"))
 }
 
 fn codex_text(content: &Value) -> String {
@@ -557,15 +617,18 @@ pub async fn import(
         .await
 }
 
-/// A listed conversation as the protocol gives it.
-pub fn listed(found: &Found, imported: bool) -> Value {
+/// A listed conversation as the protocol gives it, with the thread made of
+/// it when it was imported.
+pub fn listed(found: &Found, thread: Option<crate::store::SessionId>) -> Value {
     json!({
         "harness": found.harness.id(),
         "id": found.id,
         "folder": found.folder.as_ref().map(|folder| folder.to_string_lossy()),
         "started": found.started,
         "first": found.first,
-        "imported": imported,
+        "size_bytes": std::fs::metadata(&found.file).map(|meta| meta.len()).unwrap_or(0),
+        "imported": thread.is_some(),
+        "thread_id": thread.map(|thread| thread.0),
     })
 }
 
@@ -576,7 +639,12 @@ impl crate::Core {
         let store = self.store()?;
         let home = crate::plugins::home()
             .ok_or_else(|| crate::ErrorInfo::new("import_failed", "no home folder"))?;
-        let imported = store.imported().await?;
+        let imported: HashMap<(String, String), crate::store::SessionId> = store
+            .imported_threads()
+            .await?
+            .into_iter()
+            .map(|(thread, key)| (key, thread))
+            .collect();
         let found = tokio::task::spawn_blocking(move || list(&home))
             .await
             .map_err(|error| crate::ErrorInfo::new("internal", error.to_string()))?;
@@ -584,7 +652,7 @@ impl crate::Core {
             .iter()
             .map(|found| {
                 let key = (found.harness.id().to_string(), found.id.clone());
-                listed(found, imported.contains(&key))
+                listed(found, imported.get(&key).copied())
             })
             .collect();
         Ok(json!({ "conversations": conversations }))
@@ -766,7 +834,7 @@ mod tests {
 
     #[test]
     fn a_claude_code_conversation_becomes_inocodes_messages() {
-        let home = tempfile::tempdir().expect("home");
+        let home = crate::test_output::tempdir().expect("home");
         let file = home.path().join(".claude/projects/D--work/abc.jsonl");
         let answer = |id: &str, content: Value| {
             json!({"type": "assistant", "cwd": "D:/work", "timestamp": "2026-11-01T00:00:01Z",
@@ -839,7 +907,7 @@ mod tests {
 
     #[test]
     fn a_codex_conversation_unpacked_becomes_inocodes_messages() {
-        let home = tempfile::tempdir().expect("home");
+        let home = crate::test_output::tempdir().expect("home");
         let lines = [
             json!({"type": "session_meta", "timestamp": "2026-11-02T00:00:00Z",
                    "payload": {"id": "c-1", "cwd": "/work", "timestamp": "2026-11-02T00:00:00Z"}}),
@@ -890,5 +958,130 @@ mod tests {
                 "answer Completed: (Called apply_patch with *** Begin Patch) | (The result of apply_patch: Done) | Two files.",
             ]
         );
+    }
+
+    #[test]
+    fn what_the_harness_adds_to_a_user_message_is_not_the_persons_words() {
+        assert_eq!(
+            person_part("Fix the test"),
+            Some("Fix the test".to_string())
+        );
+        for added in [
+            "<task-notification>\n<task-id>b1</task-id>\n</task-notification>",
+            "<system-reminder>Note</system-reminder>",
+            "<environment_context><cwd>D:/x</cwd></environment_context>",
+            "<turn_aborted>The user interrupted.</turn_aborted>",
+            "<command-name>/clear</command-name>\n<command-args></command-args>",
+            "<image name=[Image #1] path=a.png>",
+            "</image>",
+            "# AGENTS.md instructions for D:/x\n\nBe brief.",
+            "# Files mentioned by the user:\n\n## a.rs: D:/a.rs",
+        ] {
+            assert_eq!(person_part(added), None, "{added}");
+        }
+        assert_eq!(
+            person_part("# Context from my IDE setup:\n\n## Open tabs:\n- a.rs\n\n## My request for Codex:\nRename it\n"),
+            Some("Rename it".to_string())
+        );
+        assert_eq!(
+            person_part("<system-reminder>Linked</system-reminder>\n\nShip it"),
+            Some("Ship it".to_string())
+        );
+        // Words the person wrote around a tag, and what they pasted, stay theirs.
+        assert!(person_part("Use <b> here").is_some());
+        assert!(person_part("<pasted_content id=\"1\">log</pasted_content>").is_some());
+        let codex = json!({"content": [
+            {"type": "input_text", "text": "<environment_context>x</environment_context>"},
+            {"type": "input_text", "text": "Add a test"},
+        ]});
+        assert_eq!(codex_person_text(&codex), Some("Add a test".to_string()));
+        let claude = json!([
+            {"type": "text", "text": "Add a test"},
+            {"type": "text", "text": "<system-reminder>x</system-reminder>"},
+        ]);
+        assert_eq!(claude_person_text(&claude), Some("Add a test".to_string()));
+        assert_eq!(
+            claude_person_text(&json!("<task-notification>x</task-notification>")),
+            None
+        );
+    }
+
+    /// Reads every conversation of Claude Code and Codex in this machine's
+    /// home folder and checks that each is read whole: every call becomes a
+    /// call or its text, no message of the person is one the harness added.
+    /// Prints only counts. Run with `--ignored`.
+    #[test]
+    #[ignore]
+    fn the_conversations_on_this_machine_are_read_whole() {
+        let home = std::env::var_os("USERPROFILE")
+            .or_else(|| std::env::var_os("HOME"))
+            .map(PathBuf::from)
+            .expect("home");
+        let found = list(&home);
+        let (mut failed, mut calls_raw, mut calls_read, mut people, mut answers) = (0, 0, 0, 0, 0);
+        for conversation in &found {
+            let raw: usize = lines(&conversation.file)
+                .expect("lines")
+                .map(|line| match conversation.harness {
+                    Harness::ClaudeCode
+                        if !skipped_claude(&line) && line["type"] == "assistant" =>
+                    {
+                        line["message"]["content"].as_array().map_or(0, |blocks| {
+                            blocks.iter().filter(|b| b["type"] == "tool_use").count()
+                        })
+                    }
+                    Harness::Codex
+                        if line["type"] == "response_item"
+                            && matches!(
+                                line["payload"]["type"].as_str(),
+                                Some("function_call" | "custom_tool_call")
+                            ) =>
+                    {
+                        1
+                    }
+                    _ => 0,
+                })
+                .sum();
+            let Ok((bodies, _)) = read(conversation) else {
+                failed += 1;
+                continue;
+            };
+            let mut read_calls = 0;
+            for body in &bodies {
+                match body {
+                    Body::User { parts, .. } => {
+                        people += 1;
+                        for part in parts {
+                            assert!(
+                                person_part(part).is_some(),
+                                "a harness message read as the person's"
+                            );
+                        }
+                    }
+                    Body::Assistant { parts, .. } => {
+                        answers += 1;
+                        read_calls += parts
+                            .iter()
+                            .map(|part| match part {
+                                AssistantPart::ToolCall { .. } => 1,
+                                AssistantPart::Text { text } => {
+                                    usize::from(text.starts_with("(Called "))
+                                }
+                                _ => 0,
+                            })
+                            .sum::<usize>();
+                    }
+                    Body::ToolResult { .. } => {}
+                }
+            }
+            calls_raw += raw;
+            calls_read += read_calls;
+        }
+        println!(
+            "conversations {}, not read {failed}, person messages {people}, answers {answers}, calls in the files {calls_raw}, calls read {calls_read}",
+            found.len()
+        );
+        assert_eq!(failed, 0);
+        assert_eq!(calls_read, calls_raw);
     }
 }

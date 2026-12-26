@@ -24,7 +24,7 @@ const RULES_FILE: &str = "AGENTS.md";
 /// Bytes of it given to the model (Codex `DEFAULT_PROJECT_DOC_MAX_BYTES`).
 const RULES_MAX_BYTES: usize = 32 * 1024;
 /// Identical failures of one call after which its result carries a warning.
-const REPEAT_WARNING: u32 = 3;
+pub(crate) const REPEAT_WARNING: u32 = 3;
 /// Characters of a must rule's own words given with a call it blocked.
 const BLOCKED_WORDS_CHARS: usize = 400;
 /// Answers cut at the output limit in a row that are each followed by a
@@ -103,6 +103,14 @@ pub enum TurnEvent {
     /// The model refused the turn: who refused, who answers it and whether
     /// the thread stays on that model (docs/evidence/refusal-fallback.md).
     Refused(serde_json::Value),
+    /// A combo's model could not answer and the turn goes on with its next
+    /// one: `{combo, from, to, error}`, each model as `{provider, model}`
+    /// (docs/evidence/model-combos.md).
+    Moved(serde_json::Value),
+    /// The reviewer refused a call: `{threadId, reviewId, review: {status,
+    /// rationale}, action: {tool, arguments}}`; the person may allow it
+    /// after all by its `reviewId` (docs/evidence/gui-thread-features.md).
+    ReviewDenied(serde_json::Value),
 }
 
 /// Why a turn ended.
@@ -164,8 +172,9 @@ pub struct UsageReport {
     pub cached: Option<u64>,
     pub first_output_ms: Option<u64>,
     pub duration_ms: u64,
-    /// Output tokens per second after the first output, or over the whole
-    /// request when it had no text.
+    /// Output tokens per second over the whole request: the tokens count
+    /// thinking the provider may not show, so the wait for the first text
+    /// is part of the time they took.
     pub output_per_second: Option<f64>,
     pub outcome: &'static str,
     /// The turn's requests and tokens so far, this one included.
@@ -191,10 +200,6 @@ impl UsageReport {
         context_used: Option<u64>,
         context_window: Option<u64>,
     ) -> Self {
-        let generating = match record.first_output_ms {
-            Some(first) => record.duration_ms.saturating_sub(first),
-            None => record.duration_ms,
-        };
         let output = record.usage.map(|usage| usage.output);
         Self {
             purpose: record.purpose,
@@ -206,8 +211,8 @@ impl UsageReport {
             first_output_ms: record.first_output_ms,
             duration_ms: record.duration_ms,
             output_per_second: output
-                .filter(|_| generating > 0)
-                .map(|output| output as f64 * 1000.0 / generating as f64),
+                .filter(|_| record.duration_ms > 0)
+                .map(|output| output as f64 * 1000.0 / record.duration_ms as f64),
             outcome: record.outcome,
             total: UsageTotal {
                 requests: total.requests,
@@ -226,6 +231,14 @@ impl TurnUsage {
     pub(crate) fn add_stream(&mut self, stream: &crate::ChatStream, purpose: &'static str) {
         self.add(stream.usage());
         self.records.push(stream.record(purpose));
+    }
+
+    /// Adds the requests and tokens of `other`, not its records.
+    fn add_totals(&mut self, other: &TurnUsage) {
+        self.requests += other.requests;
+        self.input += other.input;
+        self.output += other.output;
+        self.cached += other.cached;
     }
 
     pub(crate) fn add(&mut self, usage: Option<TokenUsage>) {
@@ -323,6 +336,33 @@ enum Heard {
     Answer(serde_json::Value),
 }
 
+/// Characters of a stopped call's target the guard notice shows.
+const GUARDED_TARGET_CHARS: usize = 200;
+
+/// What a call a rule stopped was aimed at, for the person: its command,
+/// path or URL when it names one, else its arguments.
+fn guarded_target(arguments: &str) -> String {
+    let parsed: serde_json::Value = serde_json::from_str(arguments).unwrap_or_default();
+    let named = ["command", "cmd", "path", "file_path", "url"]
+        .iter()
+        .find_map(|field| match &parsed[*field] {
+            serde_json::Value::String(text) => Some(text.clone()),
+            serde_json::Value::Array(words) => Some(
+                words
+                    .iter()
+                    .filter_map(serde_json::Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            ),
+            _ => None,
+        });
+    named
+        .unwrap_or_else(|| arguments.to_string())
+        .chars()
+        .take(GUARDED_TARGET_CHARS)
+        .collect()
+}
+
 /// Whether plan mode refuses the call: it changes files, installs, hands
 /// work on, or captures pictures or sound.
 fn plan_refuses(name: &str, arguments: &str) -> bool {
@@ -354,6 +394,12 @@ fn plan_asks(name: &str, arguments: &str) -> bool {
 struct Need {
     reason: String,
     person: bool,
+}
+
+/// The arguments of a call as hooks are given them: their JSON value, or
+/// the text when it is not JSON.
+fn hook_input(arguments: &str) -> serde_json::Value {
+    serde_json::from_str(arguments).unwrap_or_else(|_| serde_json::json!(arguments))
 }
 
 /// Whether the arguments of a call are the ones the person approved: the
@@ -395,12 +441,20 @@ pub struct Models {
     /// How the thread is named from the person's first message; `None`
     /// for a run that does not name its thread.
     pub title: Option<crate::title::Titling>,
+    /// The combo the main model is a target of
+    /// (docs/evidence/model-combos.md).
+    pub combo: Option<crate::combo::Run>,
     /// The models that answer a turn the main model refused, in order,
     /// each with the role that chose it (docs/evidence/refusal-fallback.md).
     pub refused: Vec<(crate::settings::Role, std::sync::Arc<Llm>)>,
-    /// The turns refused one after another after which the thread stays
-    /// on the model that answered.
-    pub stay_after: u32,
+    /// [`crate::settings::Refused::stay_after`].
+    pub stay_after: Option<u32>,
+    /// The settings screen's switches and values, read once for the turn.
+    pub tuning: crate::flags::Tuning,
+    /// Where the files `edit`, `edits` and `write` change are kept before
+    /// they change; `None` for a thread without a project and for a
+    /// member's run.
+    pub file_history: Option<std::sync::Arc<crate::snapshot::FileHistory>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -513,11 +567,7 @@ async fn quote(store: &Store, session: SessionId, seq: i64) -> Result<Body, Erro
             "\nIf an answer holds for later work in this project too, propose it with lesson.",
         );
     }
-    Ok(Body::User {
-        from: Speaker::Harness(REPLY_KIND.to_string()),
-        parts: vec![note],
-        images: Vec::new(),
-    })
+    Ok(harness_note(REPLY_KIND, note))
 }
 
 /// Unfinished issues shown when a thread starts, most urgent first.
@@ -549,15 +599,14 @@ async fn open_issues(store: &Store, project: Option<ProjectId>) -> Result<Option
             )
         })
         .collect();
-    Ok(Some(Body::User {
-        from: Speaker::Harness(ISSUES_KIND.to_string()),
-        parts: vec![format!(
+    Ok(Some(harness_note(
+        ISSUES_KIND,
+        format!(
             "Unfinished local issues of this project, most urgent first (the issue tool \
              shows more):\n{}",
             lines.join("\n")
-        )],
-        images: Vec::new(),
-    }))
+        ),
+    )))
 }
 
 /// After a step, the turn goes on or ends with this.
@@ -608,12 +657,20 @@ struct Refusal {
     before: Option<Vec<Message>>,
     from: usize,
     /// The models that refused it.
-    by: Vec<String>,
+    by: Vec<std::sync::Arc<Llm>>,
+    /// The thread stays on the model that answers.
+    stays: bool,
+    /// The models whose provider blocked the account for the turn.
+    blocked: Vec<std::sync::Arc<Llm>>,
 }
 
 impl Refusal {
     /// Moves the turn to the next model after `llm` refused it, or ends it
-    /// when none is left. `first` is the id of the turn's first message.
+    /// when none is left; a model that refused the turn is not asked again.
+    /// `first` is the id of the turn's first message.
+    /// `blocked` tells a block that counts against the account: no other
+    /// model of that account is asked, and the thread leaves a main model
+    /// blocked so.
     /// Each step is told as a `refused` event: the model that refused,
     /// the one that answers (`null` when none is left) and whether the
     /// thread stays on it (docs/evidence/gui-protocol.md).
@@ -621,41 +678,66 @@ impl Refusal {
         &mut self,
         thread: &mut Thread<'_>,
         first: Option<&str>,
-        llm: &Llm,
+        llm: &std::sync::Arc<Llm>,
+        blocked: bool,
     ) -> Result<(), Ending> {
-        self.by.push(llm.model().to_string());
-        let next = self.answering.map_or(0, |index| index + 1);
-        let Some((role, model)) = thread.refused.get(next) else {
-            thread.stay_on = None;
-            let _ = thread
-                .events
-                .send(TurnEvent::Refused(serde_json::json!({
-                    "by": llm.model(),
-                    "answered_by": serde_json::Value::Null,
-                    "stays": false,
-                })))
-                .await;
-            return Err(Ending::Failed(ErrorInfo::new(
-                crate::llm::REFUSED,
-                format!(
-                    "the safety checks of {} refused this turn",
-                    self.by.join(", then ")
-                ),
-            )));
-        };
-        if self.before.is_none() {
+        self.by.push(llm.clone());
+        if blocked {
+            self.blocked.push(llm.clone());
+        }
+        let main = self.before.is_none();
+        if main {
             let messages = &thread.conversation.messages;
             // A compaction may have taken the turn's first message in.
             self.from = first
                 .and_then(|first| messages.iter().position(|message| message.id == first))
                 .unwrap_or(0);
-            self.before = Some(masked(&messages[..self.from]));
-            if refused_turns(&messages[..self.from]) + 1 >= thread.stay_after {
-                thread.stay_on = Some(role.clone());
-            }
+            self.stays = blocked
+                || match thread.stay_after {
+                    Some(turns) => refused_turns(&messages[..self.from]) + 1 >= turns,
+                    None => crate::refused::any_by(&thread.left_out, &llm.origin()),
+                };
         }
-        if thread.stay_on.is_some() {
-            thread.stay_on = Some(role.clone());
+        let next = self.answering.map_or(0, |index| index + 1);
+        let candidate = thread
+            .refused
+            .iter()
+            .enumerate()
+            .skip(next)
+            .find(|(_, (_, model))| {
+                !self.blocked.iter().any(|by| by.same_account(model))
+                    && !self
+                        .by
+                        .iter()
+                        .any(|by| by.same_account(model) && by.model() == model.model())
+            })
+            .map(|(index, (role, model))| (index, role.clone(), model.clone()));
+        let Some((next, role, model)) = candidate else {
+            // Nobody answered, so the thread keeps its model, unless its
+            // account was blocked: then it leaves for the last one asked.
+            if blocked || self.blocked.is_empty() {
+                thread.stay_on = None;
+            }
+            let _ = thread
+                .events
+                .send(TurnEvent::Refused(serde_json::json!({
+                    "by": llm.model(),
+                    "answered_by": serde_json::Value::Null,
+                    "stays": thread.stay_on.is_some(),
+                })))
+                .await;
+            let by: Vec<&str> = self.by.iter().map(|by| by.model()).collect();
+            return Err(Ending::Failed(ErrorInfo::new(
+                crate::llm::REFUSED,
+                format!(
+                    "the safety checks of {} refused this turn",
+                    by.join(", then ")
+                ),
+            )));
+        };
+        self.before = Some(masked(&thread.sent_to(&model, 0..self.from)));
+        if self.stays {
+            thread.stay_on = Some(role);
         }
         let answered_by = model.model().to_string();
         thread.warnings.push(format!(
@@ -800,6 +882,11 @@ the format asked for, after the person approves; transcribe turns speech in an a
 file into text through the person's Claude or ChatGPT sign-in, or Google's speech \
 service.\n\
 - exit_plan, offered only in plan mode, presents your plan to the person for approval.\n\
+- delegate, review and debate, offered when the project allows members (other models), \
+work with them: delegate hands a task to a member, review has a member check work, and \
+debate works out a design with a member of another vendor.\n\
+- goal, offered only under a goal, claims that the goal is achieved or cannot be.\n\
+- title proposes a new title for this thread.\n\
 - Tools named mcp__<server>__<tool> come from the MCP servers the person set up.\n\
 - plugin_search finds plugins in the Claude Code and Codex catalogs; plugin_install \
 installs one after the person approves.";
@@ -874,6 +961,8 @@ struct Thread<'a> {
     project: Option<ProjectId>,
     /// The project folder, where commands run.
     folder: Option<PathBuf>,
+    /// Where the files the model changes are kept before they change.
+    file_history: Option<std::sync::Arc<crate::snapshot::FileHistory>>,
     rules: Option<String>,
     cancel: watch::Receiver<bool>,
     /// What is sent, and the stored position of each message in it.
@@ -907,9 +996,14 @@ struct Thread<'a> {
     colleague: Option<std::sync::Arc<Llm>>,
     /// [`Models::refused`] and [`Models::stay_after`].
     refused: Vec<(crate::settings::Role, std::sync::Arc<Llm>)>,
-    stay_after: u32,
+    stay_after: Option<u32>,
+    /// The earlier turns models refused, each left out of what the model
+    /// that refused it is sent.
+    left_out: Vec<crate::refused::RefusedTurn>,
     /// [`Outcome::stay_on`].
     stay_on: Option<crate::settings::Role>,
+    /// [`Models::combo`].
+    combo: Option<crate::combo::Run>,
     /// The project's `.inocode/mcp.json` as last put to the person in this
     /// turn, so a question nobody could answer is not put again.
     project_mcp_asked: Option<String>,
@@ -972,6 +1066,8 @@ struct Thread<'a> {
     hook_stop: Option<String>,
     /// A `Stop` hook already had the turn go on.
     stop_hook_active: bool,
+    /// See [`Models::tuning`].
+    tuning: crate::flags::Tuning,
     /// See [`UsageReport::context_used`].
     context_used: Option<u64>,
 }
@@ -1221,6 +1317,21 @@ impl Thread<'_> {
         }
     }
 
+    /// The messages in `range` as `llm` is sent them, without the turns it
+    /// refused.
+    fn sent_to(&self, llm: &Llm, range: std::ops::Range<usize>) -> Vec<Message> {
+        let seqs = range.start.min(self.seqs.len())..range.end.min(self.seqs.len());
+        crate::refused::without(
+            &self.left_out,
+            &llm.origin(),
+            &self.conversation.messages[range],
+            &self.seqs[seqs],
+        )
+        .into_iter()
+        .map(|(_, message)| message)
+        .collect()
+    }
+
     async fn record(&mut self, bodies: Vec<Body>) -> Result<(), ErrorInfo> {
         let base = self.next_seq;
         let messages: Vec<Message> = bodies
@@ -1240,6 +1351,34 @@ impl Thread<'_> {
             let _ = self.events.send(TurnEvent::Message { seq, message }).await;
         }
         Ok(())
+    }
+
+    /// Moves the turn to the combo's next model after `asked` failed with
+    /// `error`, and keeps the thread there; `false` when it cannot move.
+    async fn next_in_combo(
+        &mut self,
+        asked: &std::sync::Arc<Llm>,
+        error: &ErrorInfo,
+    ) -> bool {
+        let Some(combo) = &mut self.combo else {
+            return false;
+        };
+        let Some(moved) = combo.next(asked, error) else {
+            return false;
+        };
+        let name = combo.name().to_string();
+        if let Err(error) = self
+            .store
+            .place_on_combo(self.session, &name, &moved.to)
+            .await
+        {
+            self.warnings.push(format!(
+                "the thread's place on the combo was not kept: {}",
+                error.message
+            ));
+        }
+        let _ = self.events.send(TurnEvent::Moved(moved.event)).await;
+        true
     }
 
     /// Compacts what is about to be sent when it would fill most of the
@@ -1267,7 +1406,7 @@ impl Thread<'_> {
         let state = self.state().await?;
         let bytes = compaction::request_bytes(
             self.conversation.system.as_deref(),
-            &self.conversation.messages,
+            &self.sent_to(llm, 0..self.conversation.messages.len()),
             tools,
         ) + state.as_ref().map_or(0, |state| state.len() as u64);
         let (input, due) = match llm.bytes_per_token(self.session.0) {
@@ -1283,12 +1422,7 @@ impl Thread<'_> {
         if !due {
             return Ok(Some(state));
         }
-        let settings = crate::settings::read(&self.thinking_translation.settings).await;
-        let auto = settings
-            .ok()
-            .and_then(|settings| crate::settings::Settings::from_value(&settings).ok())
-            .is_none_or(|settings| settings.compaction.auto != Some(false));
-        if !auto {
+        if !self.compacts_itself().await {
             return Ok(Some(state));
         }
         self.hook(
@@ -1301,6 +1435,15 @@ impl Thread<'_> {
         let compacted = self.compact_due(llm, tools, input, window, usage).await;
         let seq = compacted.as_ref().ok().copied().flatten();
         let _ = self.events.send(TurnEvent::CompactionEnded { seq }).await;
+        crate::team::compaction_event(
+            self.store,
+            self.session,
+            compacted.is_ok(),
+            true,
+            "context window",
+            self.tuning.metrics,
+        )
+        .await;
         self.hook(
             "PostCompact",
             Some("auto"),
@@ -1308,6 +1451,17 @@ impl Thread<'_> {
         )
         .await;
         compacted.map(|_| None)
+    }
+
+    /// Whether a turn of the thread compacts by itself: the settings leave
+    /// it on, and it has not failed too often in a row.
+    async fn compacts_itself(&self) -> bool {
+        let settings = crate::settings::read(&self.thinking_translation.settings).await;
+        let auto = settings
+            .ok()
+            .and_then(|settings| crate::settings::Settings::from_value(&settings).ok())
+            .is_none_or(|settings| settings.compaction.auto != Some(false));
+        auto && !self.compaction_breaker_tripped().await
     }
 
     /// The compaction [`Self::compact_if_due`] found due: the stored
@@ -1320,12 +1474,12 @@ impl Thread<'_> {
         window: u64,
         usage: &mut TurnUsage,
     ) -> Result<Option<i64>, ErrorInfo> {
-        let sent: Vec<(i64, Message)> = self
-            .seqs
-            .iter()
-            .copied()
-            .zip(self.conversation.messages.iter().cloned())
-            .collect();
+        let sent = crate::refused::without(
+            &self.left_out,
+            &llm.origin(),
+            &self.conversation.messages,
+            &self.seqs,
+        );
         let compacted = compaction::compact(
             llm,
             self.compactor.as_deref(),
@@ -1391,13 +1545,7 @@ impl Thread<'_> {
         let promises = crate::promise::render(self.store, self.session, latest).await?;
         let jobs = shell::render_jobs(&self.store.files_folder().join("logs"), self.session);
         let language = self.language.as_deref().map(crate::language::instruction);
-        let own = crate::plugins::own_skills(&crate::plugins::Folders::of(
-            "skills",
-            &crate::plugins::data_folder(self.store),
-            crate::plugins::home().as_deref(),
-            self.folder.as_deref(),
-        ));
-        let skills = crate::plugins::render_skills(&crate::plugins::folder(self.store), &own);
+        let skills = self.skills();
         let mcp = crate::mcp::render_problems(self.store, self.folder.as_deref()).await;
         let goal = self
             .goal
@@ -1429,6 +1577,22 @@ impl Thread<'_> {
             "<{STATE_TAG}>\n{}\n</{STATE_TAG}>",
             parts.join("\n")
         )))
+    }
+
+    /// The skills on offer, as the state lists them.
+    fn skills(&self) -> Option<String> {
+        let data = crate::plugins::data_folder(self.store);
+        let own = crate::plugins::own_skills(&crate::plugins::Folders::of(
+            "skills",
+            &data,
+            crate::plugins::home().as_deref(),
+            self.folder.as_deref(),
+        ));
+        crate::plugins::render_skills(
+            &crate::plugins::folder(self.store),
+            &own,
+            &crate::plugins::skills_off(&data),
+        )
     }
 
     /// Whether this turn's commands run confined.
@@ -1463,8 +1627,7 @@ impl Thread<'_> {
                 true,
             );
         }
-        let tool_input = serde_json::from_str::<serde_json::Value>(arguments)
-            .unwrap_or_else(|_| serde_json::json!(arguments));
+        let tool_input = hook_input(arguments);
         let before = self
             .hook(
                 "PreToolUse",
@@ -1509,8 +1672,7 @@ impl Thread<'_> {
             )
             .await;
         }
-        let tool_input = serde_json::from_str::<serde_json::Value>(arguments)
-            .unwrap_or_else(|_| serde_json::json!(arguments));
+        let tool_input = hook_input(arguments);
         let (event, input) = match is_error {
             false => (
                 "PostToolUse",
@@ -1539,6 +1701,17 @@ impl Thread<'_> {
         (text, is_error)
     }
 
+    /// Whether automatic compaction stops: the thread's failed compactions
+    /// in a row reached the settings' limit. The count is read from the
+    /// team screen's events, so without them (`metrics.enabled` off) it
+    /// never trips.
+    async fn compaction_breaker_tripped(&self) -> bool {
+        let limit = self.tuning.compaction_failures;
+        limit > 0
+            && self.tuning.metrics
+            && crate::team::compaction_failures(self.store, self.session).await >= limit
+    }
+
     /// [`Self::answer`] once the hooks before the call let it run.
     #[allow(clippy::too_many_arguments)]
     async fn answer_checked(
@@ -1550,7 +1723,15 @@ impl Thread<'_> {
         arguments: &str,
         usage: &mut TurnUsage,
     ) -> Answer {
-        let decision = match self.store.check(self.project, name, arguments, None).await {
+        let checked = match self.tuning.guard {
+            true => {
+                self.store
+                    .check_in(self.project, Some(self.session), name, arguments, None)
+                    .await
+            }
+            false => Ok(Decision::Allow),
+        };
+        let decision = match checked {
             Ok(decision) => decision,
             Err(error) => {
                 return (
@@ -1562,7 +1743,18 @@ impl Thread<'_> {
         let mut asked_rules = Vec::new();
         match decision {
             Decision::Allow => {}
-            Decision::Block(rules) => return (self.blocked_answer(&rules).await, true),
+            Decision::Block(rules) => {
+                crate::team::guard_fired(
+                    self.store,
+                    self.session,
+                    call_id,
+                    name,
+                    &guarded_target(arguments),
+                    &rules,
+                )
+                .await;
+                return (self.blocked_answer(&rules).await, true);
+            }
             Decision::Ask(rules) => asked_rules = rules,
         }
         if self.plan && plan_refuses(name, arguments) {
@@ -1603,9 +1795,11 @@ impl Thread<'_> {
             cancel: self.cancel.clone(),
             sandboxed: self.sandboxed(),
             seq: self.next_seq,
+            history: self.file_history.as_deref(),
             events: Some(&self.events),
             call_id: Some(call_id),
             shown: &self.shown,
+            tuning: self.tuning,
             sampling: Some(crate::mcp::Sampling {
                 model: llm,
                 usage: &sampled,
@@ -1652,10 +1846,7 @@ impl Thread<'_> {
         let sampled = sampled
             .into_inner()
             .unwrap_or_else(|error| error.into_inner());
-        usage.requests += sampled.requests;
-        usage.input += sampled.input;
-        usage.output += sampled.output;
-        usage.cached += sampled.cached;
+        usage.add_totals(&sampled);
         usage.records.extend(sampled.records);
         answer
     }
@@ -1731,6 +1922,10 @@ impl Thread<'_> {
             name,
             crate::fetch::FETCH | crate::web_search::SEARCH | crate::transcribe::TRANSCRIBE
         );
+        if self.mode == Mode::OnRequest && command.as_ref().is_some_and(|c| shell::deletes(&c.command))
+        {
+            return person("it deletes or discards files or history, which cannot be undone".into());
+        }
         match self.mode {
             Mode::Ask if changes => person("every change waits for the person in this mode".into()),
             Mode::Ask if sends => {
@@ -1809,6 +2004,7 @@ impl Thread<'_> {
                 crate::review::Verdict::Deny(why) => {
                     self.denials.0 += 1;
                     self.denials.1 += 1;
+                    self.keep_denial(name, arguments, &why).await;
                     Some((
                         format!(
                             "Denied by the reviewer: {why}. It was not run. Do not retry it or \
@@ -1825,6 +2021,34 @@ impl Thread<'_> {
             };
         }
         self.ask_person(name, arguments, asked_rules, reason).await
+    }
+
+    /// Keeps a call the reviewer refused, so the person can allow it after
+    /// all, and tells the screens (docs/evidence/gui-thread-features.md).
+    async fn keep_denial(&mut self, name: &str, arguments: &str, why: &str) {
+        match self
+            .store
+            .add_denial(self.session, name, arguments, why)
+            .await
+        {
+            Ok(id) => {
+                let arguments = serde_json::from_str(arguments)
+                    .unwrap_or_else(|_| serde_json::Value::String(arguments.to_string()));
+                let _ = self
+                    .events
+                    .send(TurnEvent::ReviewDenied(serde_json::json!({
+                        "threadId": self.session.0.to_string(),
+                        "reviewId": id.to_string(),
+                        "review": {"status": "denied", "rationale": why},
+                        "action": {"tool": name, "arguments": arguments},
+                    })))
+                    .await;
+            }
+            Err(error) => self.warnings.push(format!(
+                "the call the reviewer refused was not kept for the person to allow: {}",
+                error.message
+            )),
+        }
     }
 
     /// Whether the person allowed calls of `name` with these arguments
@@ -1955,8 +2179,7 @@ impl Thread<'_> {
         rules: Vec<NoteId>,
         reason: String,
     ) -> Option<Answer> {
-        let tool_input = serde_json::from_str::<serde_json::Value>(arguments)
-            .unwrap_or_else(|_| serde_json::json!(arguments));
+        let tool_input = hook_input(arguments);
         let decided = self
             .hook(
                 "PermissionRequest",
@@ -2158,6 +2381,11 @@ impl Thread<'_> {
         cancel: &mut watch::Receiver<bool>,
         usage: &mut TurnUsage,
     ) -> Result<(), ErrorInfo> {
+        let sign = match &call {
+            crate::colleague::Call::Colleague(sign) | crate::colleague::Call::Person(sign) => sign,
+        };
+        crate::team::advisor_event(self.store, self.session, sign.event(), self.tuning.metrics)
+            .await;
         match call {
             crate::colleague::Call::Colleague(sign) => {
                 let from = self.advised_from.min(self.conversation.messages.len());
@@ -2199,11 +2427,19 @@ impl Thread<'_> {
         };
         match crate::colleague::advise(&colleague, asked, cancel, usage).await {
             Ok((message, advice)) => {
+                let event = serde_json::json!({
+                    "kind": "advice", "model": colleague.model(), "text": advice,
+                });
+                crate::team::advisor_event(self.store, self.session, event, self.tuning.metrics)
+                    .await;
                 self.record(vec![message]).await?;
                 self.advised_from = self.conversation.messages.len();
                 Ok(Some(advice))
             }
             Err(error) => {
+                let event = serde_json::json!({ "kind": "error", "text": error });
+                crate::team::advisor_event(self.store, self.session, event, self.tuning.metrics)
+                    .await;
                 self.warnings
                     .push(format!("the colleague could not be asked: {error}"));
                 Ok(None)
@@ -2225,12 +2461,8 @@ impl Thread<'_> {
              later message. Go on with work that does not depend on it; if none is left, end \
              your answer and say what you are waiting for."
         );
-        self.record(vec![Body::User {
-            from: Speaker::Harness(ESCALATION_KIND.to_string()),
-            parts: vec![note],
-            images: Vec::new(),
-        }])
-        .await?;
+        self.record(vec![harness_note(ESCALATION_KIND, note)])
+            .await?;
         let options: Vec<serde_json::Value> = options
             .iter()
             .map(|label| serde_json::json!({ "label": label }))
@@ -2272,7 +2504,10 @@ impl Thread<'_> {
         let since = events
             .iter()
             .rposition(|event| {
-                ["in_progress", "advised", "escalated"].contains(&event.event.as_str())
+                matches!(
+                    event.event.as_str(),
+                    "in_progress" | "advised" | "escalated"
+                )
             })
             .map_or(0, |index| index + 1);
         let unfinished: Vec<String> = events[since..]
@@ -2412,10 +2647,11 @@ impl Thread<'_> {
 
     /// What hooks said for the model, as a message of the harness.
     fn hook_note(event: &str, context: &[String]) -> Option<Body> {
-        (!context.is_empty()).then(|| Body::User {
-            from: Speaker::Harness(HOOK_KIND.to_string()),
-            parts: vec![format!("A {event} hook adds:\n{}", context.join("\n\n"))],
-            images: Vec::new(),
+        (!context.is_empty()).then(|| {
+            harness_note(
+                HOOK_KIND,
+                format!("A {event} hook adds:\n{}", context.join("\n\n")),
+            )
         })
     }
 
@@ -2523,12 +2759,8 @@ impl Thread<'_> {
         self.goal_mark = usage.input + usage.output;
         crate::goal::save(self.store, self.session, &goal).await?;
         self.goal = Some(goal);
-        self.record(vec![Body::User {
-            from: Speaker::Harness(crate::goal::GOAL_KIND.to_string()),
-            parts: vec![text],
-            images: Vec::new(),
-        }])
-        .await?;
+        self.record(vec![harness_note(crate::goal::GOAL_KIND, text)])
+            .await?;
         Ok(true)
     }
 
@@ -2545,8 +2777,9 @@ impl Thread<'_> {
             .seqs
             .iter()
             .copied()
-            .zip(self.conversation.messages.iter().cloned())
+            .zip(&self.conversation.messages)
             .filter(|(seq, _)| *seq >= goal.from_seq)
+            .map(|(seq, message)| (seq, message.clone()))
             .collect();
         let checker = self.checker.clone();
         let context = agent_tools::Context {
@@ -2558,9 +2791,11 @@ impl Thread<'_> {
             cancel: self.cancel.clone(),
             sandboxed: self.sandboxed(),
             seq: self.next_seq,
+            history: None,
             events: None,
             call_id: None,
             shown: &self.shown,
+            tuning: self.tuning,
             sampling: None,
         };
         let checked = crate::goal::check(
@@ -2578,15 +2813,12 @@ impl Thread<'_> {
             Some(now) if now.is_active() && now.same_goal(&goal) => goal = now,
             current => {
                 self.goal = current;
-                self.record(vec![Body::User {
-                    from: Speaker::Harness(crate::goal::GOAL_KIND.to_string()),
-                    parts: vec![
-                        "The goal was stopped or replaced while it was checked; the check's \
+                self.record(vec![harness_note(
+                    crate::goal::GOAL_KIND,
+                    "The goal was stopped or replaced while it was checked; the check's \
                          finding was not applied."
-                            .to_string(),
-                    ],
-                    images: Vec::new(),
-                }])
+                        .to_string(),
+                )])
                 .await?;
                 return Ok(false);
             }
@@ -2613,12 +2845,8 @@ impl Thread<'_> {
             }
         };
         self.goal = Some(goal);
-        self.record(vec![Body::User {
-            from: Speaker::Harness(crate::goal::GOAL_KIND.to_string()),
-            parts: vec![text],
-            images: Vec::new(),
-        }])
-        .await?;
+        self.record(vec![harness_note(crate::goal::GOAL_KIND, text)])
+            .await?;
         Ok(goes_on)
     }
 
@@ -2700,7 +2928,7 @@ impl Thread<'_> {
             .entry((name.to_string(), arguments.to_string(), content.clone()))
             .or_insert(0);
         *count += 1;
-        if *count < REPEAT_WARNING {
+        if *count < self.tuning.same_failure_k {
             return (content, true);
         }
         let warning = format!(
@@ -2766,11 +2994,15 @@ impl Thread<'_> {
         };
         let mut runnable = Vec::new();
         for (call, arguments) in calls {
-            match self
-                .store
-                .check(self.project, crate::company::DELEGATE, arguments, None)
-                .await
-            {
+            let checked = match self.tuning.guard {
+                true => {
+                    self.store
+                        .check(self.project, crate::company::DELEGATE, arguments, None)
+                        .await
+                }
+                false => Ok(Decision::Allow),
+            };
+            match checked {
                 Ok(Decision::Allow) => runnable.push((call, arguments)),
                 Ok(Decision::Block(rules)) => {
                     let text = self.blocked_answer(&rules).await;
@@ -2810,6 +3042,7 @@ impl Thread<'_> {
             explorer: self.explorer.clone(),
             checker: self.checker.clone(),
             colleague: self.colleague.clone(),
+            tuning: self.tuning,
             company,
             request: self.request.clone(),
             events: self.events.clone(),
@@ -2850,10 +3083,7 @@ impl Thread<'_> {
                 serde_json::json!({"agent_type": crate::company::DELEGATE, "tool_use_id": call}),
             )
             .await;
-            usage.requests += delegated.usage.requests;
-            usage.input += delegated.usage.input;
-            usage.output += delegated.usage.output;
-            usage.cached += delegated.usage.cached;
+            usage.add_totals(&delegated.usage);
             self.warnings.extend(delegated.warnings);
             answers.insert(call, (delegated.answer, took));
         }
@@ -2941,14 +3171,17 @@ fn drop_cut_calls(body: &mut Body) {
     } = body
     {
         parts.retain(|part| match part {
-            AssistantPart::ToolCall { arguments, .. } => {
-                arguments.trim().is_empty()
-                    || serde_json::from_str::<serde_json::Value>(arguments)
-                        .is_ok_and(|value| value.is_object())
-            }
+            AssistantPart::ToolCall { arguments, .. } => object_arguments(arguments),
             _ => true,
         });
     }
+}
+
+/// Whether call arguments can be sent back to every provider: none, or a
+/// JSON object.
+fn object_arguments(arguments: &str) -> bool {
+    arguments.trim().is_empty()
+        || serde_json::from_str::<serde_json::Value>(arguments).is_ok_and(|value| value.is_object())
 }
 
 /// Makes the model's tool calls storable: a name the providers refuse, an
@@ -3004,16 +3237,16 @@ fn mend_calls(body: &mut Body, conversation: &Conversation) {
                 false => call_id.clone(),
             };
             let mut number = 2;
-            while seen.contains(&format!("{base}_{number}")) {
+            *call_id = loop {
+                let candidate = format!("{base}_{number}");
+                if !seen.contains(&candidate) {
+                    break candidate;
+                }
                 number += 1;
-            }
-            *call_id = format!("{base}_{number}");
+            };
         }
         seen.insert(call_id.clone());
-        let object = arguments.trim().is_empty()
-            || serde_json::from_str::<serde_json::Value>(arguments)
-                .is_ok_and(|value| value.is_object());
-        if !object {
+        if !object_arguments(arguments) {
             *arguments =
                 serde_json::json!({ "unreadable_arguments": arguments.as_str() }).to_string();
         }
@@ -3023,6 +3256,15 @@ fn mend_calls(body: &mut Body, conversation: &Conversation) {
 fn person(text: String) -> Body {
     Body::User {
         from: Speaker::Person,
+        parts: vec![text],
+        images: Vec::new(),
+    }
+}
+
+/// A message of the harness, of the speaker kind `kind`.
+fn harness_note(kind: &str, text: String) -> Body {
+    Body::User {
+        from: Speaker::Harness(kind.to_string()),
         parts: vec![text],
         images: Vec::new(),
     }
@@ -3063,6 +3305,16 @@ pub async fn run(
             thread.colleague = models.colleague;
             thread.refused = models.refused;
             thread.stay_after = models.stay_after;
+            thread.combo = models.combo;
+            thread.tuning = models.tuning;
+            thread.file_history = models.file_history;
+            if !models.tuning.knowledge {
+                thread.lessons = None;
+            }
+            thread.monitor = crate::colleague::Monitor::new(
+                models.tuning.repeat_n,
+                models.tuning.no_progress_steps,
+            );
             if let Some(company) = &models.company {
                 thread.warnings.extend(company.warnings.iter().cloned());
             }
@@ -3120,6 +3372,13 @@ pub async fn run(
                 text: left.join("\n\n"),
                 ..Prompt::default()
             };
+            match store.since(session, 0, i64::MAX as usize).await {
+                Ok(stored) => thread.left_out = crate::refused::refused_turns(&stored),
+                Err(error) => thread.warnings.push(format!(
+                    "the turns models refused could not be read again: {}",
+                    error.message
+                )),
+            }
             continue;
         }
         // An interrupted or failed turn keeps the input in the thread, for
@@ -3161,6 +3420,7 @@ pub async fn run(
         })
         .collect();
     questions.append(&mut thread.escalations);
+    crate::team::clarifications(store, session, questions.len(), thread.tuning.metrics).await;
     Outcome {
         ending,
         usage,
@@ -3276,7 +3536,7 @@ impl TaskStart {
         if let (Ok(()), Some(goal)) = (&recorded, &self.goal) {
             let outcome = match crate::goal::load(thread.store, thread.session).await {
                 Ok(Some(now)) if now.same_goal(goal) => match now.state {
-                    crate::goal::State::Active => "running",
+                    crate::goal::State::Active | crate::goal::State::Paused => "running",
                     crate::goal::State::Achieved => "achieved",
                     _ => "abandoned",
                 },
@@ -3343,16 +3603,15 @@ pub(crate) async fn aside(
     let mut sent = thread.conversation;
     sent.messages.push(Message {
         id: "aside".to_string(),
-        body: Body::User {
-            from: Speaker::Harness(ASIDE_KIND.to_string()),
-            parts: vec![format!(
+        body: harness_note(
+            ASIDE_KIND,
+            format!(
                 "The person asks a side question while the work may go on. Answer it \
                  from this conversation only, briefly. You cannot use tools for it, so call \
                  none. The question and your answer are not kept in the thread.\n\n\
                  Question: {question}"
-            )],
-            images: Vec::new(),
-        },
+            ),
+        ),
     });
     let started = tokio::select! {
         started = llm.converse(&sent, &tools) => started?,
@@ -3415,19 +3674,19 @@ pub(crate) async fn compact_now(
     let tools = agent_tools::specs(thread.sandboxed());
     let bytes = compaction::request_bytes(
         thread.conversation.system.as_deref(),
-        &thread.conversation.messages,
+        &thread.sent_to(llm, 0..thread.conversation.messages.len()),
         &tools,
     );
     let ratio = llm
         .bytes_per_token(session.0)
         .unwrap_or(compaction::FALLBACK_BYTES_PER_TOKEN);
     let input = compaction::tokens(bytes, ratio).max(window);
-    let sent: Vec<(i64, Message)> = thread
-        .seqs
-        .iter()
-        .copied()
-        .zip(thread.conversation.messages.iter().cloned())
-        .collect();
+    let sent = crate::refused::without(
+        &thread.left_out,
+        &llm.origin(),
+        &thread.conversation.messages,
+        &thread.seqs,
+    );
     let compacted = compaction::compact_reporting(
         llm,
         compactor,
@@ -3461,6 +3720,96 @@ pub(crate) async fn compact_now(
     Ok((thread.seqs.last().copied(), warning))
 }
 
+/// What the thread's next request would hold, by kind, in tokens estimated
+/// from its bytes at the rate the model measured on the thread
+/// (docs/evidence/context-breakdown.md).
+pub(crate) async fn context(
+    llm: &Llm,
+    store: &Store,
+    session: SessionId,
+    company: Option<std::sync::Arc<crate::company::Company>>,
+    tuning: crate::flags::Tuning,
+) -> Result<serde_json::Value, ErrorInfo> {
+    let (events, _) = mpsc::channel(1);
+    let (_keep, cancel) = watch::channel(false);
+    let mut thread = open(store, session, "", Approvals::default(), cancel, events).await?;
+    thread.company = company.filter(|company| !company.members.is_empty());
+    thread.tuning = tuning;
+    if !tuning.knowledge {
+        thread.lessons = None;
+    }
+    thread.plan = crate::plan_mode::on(store, session).await?;
+    let window = llm.context_window().await;
+    if let Some(window) = window {
+        thread.shorten_people(window);
+    }
+    let folder = thread.folder.as_deref();
+    let history = &thread.conversation.messages;
+    let mut tools = turn_tools(&thread);
+    if thread.plan {
+        tools.push(crate::plan_mode::spec());
+    }
+    let (mcp, deferred) = crate::mcp::offered_and_deferred(store, folder, history).await;
+
+    let sent = |end: usize| compaction::request_bytes(None, &thread.sent_to(llm, 0..end), &[]);
+    let state = thread.state().await?.map_or(0, |state| state.len()) as u64;
+    let system = thread.conversation.system.as_ref().map_or(0, String::len) as u64;
+    let of_tools = |tools: &[ToolSpec]| compaction::request_bytes(None, &[], tools);
+    let measured = match (llm.bytes_per_token(session.0), history.split_last()) {
+        (Some(rate), _) => Some(rate),
+        // Not measured since the server started: the last answer's request
+        // is made again from what came before it.
+        (None, Some((last, before))) if matches!(last.body, Body::Assistant { .. }) => store
+            .last_turn_input(session, llm.model())
+            .await?
+            .filter(|&input| input > 0)
+            .map(|input| {
+                let bytes = system + state + of_tools(&tools) + of_tools(&mcp) + sent(before.len());
+                bytes as f64 / input as f64
+            }),
+        _ => None,
+    };
+    let rate = measured.unwrap_or(compaction::FALLBACK_BYTES_PER_TOKEN);
+    let tokens = |bytes: u64| compaction::tokens(bytes, rate);
+    let rules = thread.rules.as_ref().map_or(0, String::len) as u64;
+    let skills = thread.skills().map_or(0, |skills| skills.len()) as u64;
+    let sizes = [
+        ("system_prompt", system.saturating_sub(rules)),
+        ("tools", of_tools(&tools)),
+        ("mcp_tools", of_tools(&mcp)),
+        ("memory", rules),
+        ("skills", skills),
+        ("messages", sent(history.len())),
+        ("state", state.saturating_sub(skills)),
+    ]
+    .map(|(kind, bytes)| (kind, tokens(bytes)));
+    let used: u64 = sizes.iter().map(|(_, tokens)| tokens).sum();
+    let percent = |tokens: u64| window.map(|window| tokens as f64 * 100.0 / window.max(1) as f64);
+    let free = window.map(|window| window.saturating_sub(used));
+    let compact_at = match window {
+        Some(window) if thread.compacts_itself().await => Some(compaction::threshold(window)),
+        _ => None,
+    };
+    let parts: Vec<serde_json::Value> = sizes
+        .iter()
+        .map(|&(kind, tokens)| {
+            serde_json::json!({"kind": kind, "tokens": tokens, "percent": percent(tokens)})
+        })
+        .collect();
+    Ok(serde_json::json!({
+        "model": llm.model(),
+        "window": window,
+        "used": used,
+        "percent": percent(used),
+        "free": free,
+        "compact_at": compact_at,
+        "parts": parts,
+        "deferred": {"count": deferred.len(), "tokens": tokens(of_tools(&deferred))},
+        "estimated": true,
+        "rate": if measured.is_some() { "measured" } else { "assumed" },
+    }))
+}
+
 async fn open<'a>(
     store: &'a Store,
     session: SessionId,
@@ -3484,6 +3833,7 @@ async fn open<'a>(
     let proposed = crate::title::proposed(stored.iter().map(|stored| &stored.message))
         .into_iter()
         .collect();
+    let left_out = crate::refused::refused_turns(&stored);
     let (seqs, messages) = compaction::assemble(stored).into_iter().unzip();
     let lessons = agent_tools::render_lessons(store, project, prompt).await?;
     // One read of the settings gives the reply language and the thinking's
@@ -3527,7 +3877,9 @@ async fn open<'a>(
         explorer: None,
         colleague: None,
         refused: Vec::new(),
-        stay_after: crate::settings::DEFAULT_STAY_AFTER,
+        stay_after: None,
+        combo: None,
+        left_out,
         stay_on: None,
         project_mcp_asked: None,
         extraction: None,
@@ -3562,6 +3914,8 @@ async fn open<'a>(
         hook_permission: None,
         hook_stop: None,
         stop_hook_active: false,
+        file_history: None,
+        tuning: Default::default(),
     })
 }
 
@@ -3764,8 +4118,15 @@ async fn steps(
         }
         let llm = match refusal.answering {
             Some(index) => thread.refused[index].1.clone(),
-            None => main.borrow().clone(),
+            None => {
+                let main = main.borrow().clone();
+                match &thread.combo {
+                    Some(combo) => combo.model(&main),
+                    None => main,
+                }
+            }
         };
+        let asked = &llm;
         let llm = llm.as_ref();
         // MCP tools found by a search are offered from the next request on.
         let mut tools = harness.clone();
@@ -3800,7 +4161,12 @@ async fn steps(
         };
         let measured = match compacted {
             Some(Ok(measured)) => measured,
-            Some(Err(error)) => return Ending::Failed(error),
+            Some(Err(error)) => {
+                if thread.compactor.is_none() && thread.next_in_combo(asked, &error).await {
+                    continue;
+                }
+                return Ending::Failed(error);
+            }
             None => return Ending::Interrupted,
         };
         thread.report_usage(llm, usage).await;
@@ -3817,18 +4183,20 @@ async fn steps(
         if let Some(state) = state {
             thread.conversation.messages.push(Message {
                 id: "state".to_string(),
-                body: Body::User {
-                    from: Speaker::Harness(crate::conversation::STATE.to_string()),
-                    parts: vec![state],
-                    images: Vec::new(),
-                },
+                body: harness_note(crate::conversation::STATE, state),
             });
         }
-        let whole = refusal.before.as_ref().map(|before| {
-            let mut sent = before.clone();
-            sent.extend_from_slice(&thread.conversation.messages[refusal.from..]);
-            std::mem::replace(&mut thread.conversation.messages, sent)
-        });
+        let end = thread.conversation.messages.len();
+        let sent = match &refusal.before {
+            Some(before) => {
+                let mut sent = before.clone();
+                sent.extend(thread.sent_to(llm, refusal.from..end));
+                Some(sent)
+            }
+            None => crate::refused::any_by(&thread.left_out, &llm.origin())
+                .then(|| thread.sent_to(llm, 0..end)),
+        };
+        let whole = sent.map(|sent| std::mem::replace(&mut thread.conversation.messages, sent));
         let started = tokio::select! {
             started = llm.converse(&thread.conversation, &tools) => Some(started),
             () = cancelled(cancel) => None,
@@ -3855,12 +4223,17 @@ async fn steps(
                 if let Err(error) = thread.record(vec![refused]).await {
                     return Ending::Failed(error);
                 }
-                match refusal.next(thread, first.as_deref(), llm).await {
+                match refusal.next(thread, first.as_deref(), asked, true).await {
                     Ok(()) => continue,
                     Err(ending) => return ending,
                 }
             }
-            Some(Err(error)) => return Ending::Failed(error),
+            Some(Err(error)) => {
+                if refusal.answering.is_none() && thread.next_in_combo(asked, &error).await {
+                    continue;
+                }
+                return Ending::Failed(error);
+            }
             None => return Ending::Interrupted,
         };
         let failure = stream_answer(thread, &mut stream, cancel).await;
@@ -3873,13 +4246,27 @@ async fn steps(
         let mut body = stream.assistant();
         drop_cut_calls(&mut body);
         mend_calls(&mut body, &thread.conversation);
+        // Nothing of the answer came, so nothing is lost by asking the
+        // combo's next model.
+        if let (Some(error), Body::Assistant { parts, .. }) = (&failure, &body) {
+            if parts.is_empty() && error.code != crate::llm::REFUSED && refusal.answering.is_none()
+            {
+                let error = error.clone().elsewhere(Some(crate::combo::REST_MS));
+                llm.failed(&error);
+                if thread.next_in_combo(asked, &error).await {
+                    continue;
+                }
+            }
+        } else if let Some(combo) = &mut thread.combo {
+            combo.answered();
+        }
         let Body::Assistant { stop, .. } = &mut body else {
             unreachable!("a stream assembles an assistant turn");
         };
-        if failure
+        let blocked = failure
             .as_ref()
-            .is_some_and(|failure| failure.code == crate::llm::REFUSED)
-        {
+            .is_some_and(|failure| failure.code == crate::llm::REFUSED);
+        if blocked {
             *stop = StopReason::Refused;
         }
         let stop = *stop;
@@ -3888,7 +4275,7 @@ async fn steps(
             if let Err(error) = thread.record(vec![body]).await {
                 return Ending::Failed(error);
             }
-            match refusal.next(thread, first.as_deref(), llm).await {
+            match refusal.next(thread, first.as_deref(), asked, blocked).await {
                 Ok(()) => continue,
                 Err(ending) => return ending,
             }
@@ -3911,11 +4298,7 @@ async fn steps(
             None => Some(next_step(stop, steered, cuts)),
         };
         if step == Some(Step::Resume) {
-            bodies.push(Body::User {
-                from: Speaker::Harness(RESUME_KIND.to_string()),
-                parts: vec![RESUME.to_string()],
-                images: Vec::new(),
-            });
+            bodies.push(harness_note(RESUME_KIND, RESUME.to_string()));
         }
         if let Err(error) = thread.record(bodies).await {
             return Ending::Failed(error);
@@ -3942,11 +4325,7 @@ async fn steps(
                 .await;
             if let Some(why) = said.block {
                 thread.stop_hook_active = true;
-                let note = Body::User {
-                    from: Speaker::Harness(HOOK_KIND.to_string()),
-                    parts: vec![format!("A Stop hook asks you to go on: {why}")],
-                    images: Vec::new(),
-                };
+                let note = harness_note(HOOK_KIND, format!("A Stop hook asks you to go on: {why}"));
                 if let Err(error) = thread.record(vec![note]).await {
                     return Ending::Failed(error);
                 }
@@ -3955,14 +4334,13 @@ async fn steps(
         }
         if over_budget(thread.budget, usage, step.as_ref()) {
             thread.over_budget = true;
-            let note = Body::User {
-                from: Speaker::Harness(BUDGET_KIND.to_string()),
-                parts: vec![format!(
+            let note = harness_note(
+                BUDGET_KIND,
+                format!(
                     "Stopped: this delegated task used up its budget of {} tokens.",
                     thread.budget.unwrap_or_default()
-                )],
-                images: Vec::new(),
-            };
+                ),
+            );
             if let Err(error) = thread.record(vec![note]).await {
                 return Ending::Failed(error);
             }
@@ -4227,6 +4605,20 @@ mod tests {
                 assert!(listed, "{} is not in the tool guide", spec.name);
             }
         }
+        for name in [
+            crate::company::DELEGATE,
+            crate::company::REVIEW,
+            crate::company::DEBATE,
+            crate::goal::GOAL,
+            crate::title::TITLE,
+        ] {
+            assert!(
+                TOOL_GUIDE.contains(&format!("- {name} "))
+                    || TOOL_GUIDE.contains(&format!(" {name} "))
+                    || TOOL_GUIDE.contains(&format!("- {name},")),
+                "{name} is not in the tool guide"
+            );
+        }
         assert!(system_prompt(None, None, None).contains(TOOL_GUIDE));
         assert!(STATE_GUIDE.contains(&format!("<{STATE_TAG}>")));
         assert!(system_prompt(None, None, None).contains(STATE_GUIDE));
@@ -4254,8 +4646,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_change_of_the_settings_is_seen_by_a_running_turn() {
-        let folder =
-            std::env::temp_dir().join(format!("inocode-turn-translation-{}", std::process::id()));
+        let folder = std::env::temp_dir().join("inocode-turn-translation");
         std::fs::create_dir_all(&folder).unwrap();
         let settings = folder.join("settings.json");
         std::fs::write(&settings, r#"{"translation": {"thinking": false}}"#).unwrap();
@@ -4295,7 +4686,7 @@ mod tests {
     /// longer than it is given.
     #[tokio::test]
     async fn thinking_waiting_for_translation_is_sent_by_the_end_of_the_turn() {
-        let folder = tempfile::tempdir().unwrap();
+        let folder = crate::test_output::tempdir().unwrap();
         let settings = folder.path().join("settings.json");
         // A Google that takes the connection and never answers.
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -4349,6 +4740,8 @@ mod tests {
         })
         .unwrap();
         crate::company::Company {
+            debates: Default::default(),
+            lead: None,
             members: vec![crate::company::Member {
                 profile: crate::company::Profile {
                     name: "member".into(),
@@ -4357,6 +4750,9 @@ mod tests {
                     model: "member-model".into(),
                     vendor: "p".into(),
                     price: None,
+                    billing: "api",
+                    theos_per_request: None,
+                    ranks: Vec::new(),
                     quality: Vec::new(),
                     tokens_per_second: None,
                 },

@@ -17,7 +17,7 @@ use support::*;
 fn folder() -> std::path::PathBuf {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let index = NEXT.fetch_add(1, Ordering::SeqCst);
-    let folder = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+    let folder = crate::support::output()
         .join(format!("inocode-settings-{}-{index}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).expect("folder");
@@ -258,8 +258,8 @@ async fn models_come_from_the_settings_list_or_from_the_provider() {
         let folder = folder();
         let mock = mock(0, Vec::new()).await;
         let mut settings = mock_settings(&mock);
-        settings["providers"]["listed"] =
-            json!({"kind": "openai", "base_url": mock.base_url, "models": ["x", "y"]});
+        settings["providers"]["listed"] = json!({"kind": "openai", "base_url": mock.base_url,
+                                                 "models": ["x", "y"], "default_model": "x"});
         let core = core_with(&folder, settings).await;
         let (addr, _stop, _handle) = start_server(core).await;
         let mut client = connect(addr).await;
@@ -306,6 +306,50 @@ async fn models_come_from_the_settings_list_or_from_the_provider() {
 }
 
 #[tokio::test]
+async fn an_endpoint_on_this_machine_works_without_a_key_until_one_is_stored() {
+    with_timeout(async {
+        let folder = folder();
+        let mock = mock(0, Vec::new()).await;
+        let core = core_with(&folder, json!({"language": "Japanese"})).await;
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let thread = request(&mut client, 1, "thread/start", json!({})).await["result"]
+            ["thread_id"]
+            .as_i64()
+            .unwrap();
+        name_thread(&mut client, thread).await;
+
+        let add = format!("/providers add local openai {}", mock.base_url);
+        let added = json!({"thread_id": thread, "text": add});
+        let added = request(&mut client, 2, "command/run", added).await;
+        assert!(added.get("result").is_some(), "{added}");
+        let listed = request(&mut client, 3, "models/list", json!({"provider": "local"})).await;
+        assert_eq!(listed["result"]["models"][0]["id"], "model-a", "{listed}");
+        let chosen = json!({"thread_id": thread, "provider": "local", "model": "model-a"});
+        let chosen = request(&mut client, 4, "thread/settings", chosen).await;
+        assert_eq!(chosen["result"]["model"], "model-a", "{chosen}");
+        let events = turn(&mut client, 5, json!({"thread_id": thread, "prompt": "hi"})).await;
+        assert_eq!(events.last().unwrap()["event"], "completed", "{events:?}");
+        assert!(
+            mock.requests()
+                .iter()
+                .all(|request| request.authorization.is_none()),
+            "no empty key is sent"
+        );
+
+        let key = json!({"provider": "local", "key": "secret"});
+        let stored = request(&mut client, 6, "accounts/add_key", key).await;
+        assert!(stored.get("result").is_some(), "{stored}");
+        turn(&mut client, 7, json!({"thread_id": thread, "prompt": "again"})).await;
+        assert_eq!(
+            mock.requests().last().unwrap().authorization.as_deref(),
+            Some("Bearer secret")
+        );
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn a_thread_runs_on_its_choice_and_a_change_applies_from_the_next_request() {
     with_timeout(async {
         let folder = folder();
@@ -330,7 +374,9 @@ async fn a_thread_runs_on_its_choice_and_a_change_applies_from_the_next_request(
         assert_eq!(
             shown["result"],
             json!({"thread_id": thread, "provider": "mock", "model": "model-a",
-                   "effort": null, "summary": null, "mode": "on-request", "plan": false}),
+                   "effort": null, "summary": null, "mode": "on-request", "plan": false,
+                   "fast": false, "daybreak": false, "refused": null,
+                   "refused_default": [], "combo_target": null}),
             "{shown}"
         );
 
@@ -416,7 +462,9 @@ async fn a_thread_keeps_the_default_it_started_with() {
         let mut settings = mock_settings(&mock);
         settings["providers"]["second"] =
             json!({"kind": "openai", "base_url": mock.base_url, "default_model": "model-b"});
-        settings["providers"]["keyless"] = json!({"kind": "openai", "base_url": mock.base_url});
+        settings["providers"]["keyless"] =
+            json!({"kind": "openai", "base_url": "https://example.invalid/v1",
+                   "default_model": "model-c"});
         let core = core_with(&folder, settings).await;
         let (addr, _stop, _handle) = start_server(core).await;
         let mut client = connect(addr).await;
@@ -442,7 +490,7 @@ async fn a_thread_keeps_the_default_it_started_with() {
         turn(&mut client, 5, json!({"thread_id": second, "prompt": "b"})).await;
         assert_eq!(models_sent(&mock), ["model-a", "model-b"]);
 
-        // A provider without a stored key: choosing it for a thread is
+        // A provider elsewhere without a stored key: choosing it for a thread is
         // refused, and says how to store one.
         let refused = request(
             &mut client,
@@ -612,7 +660,8 @@ async fn a_provider_a_thread_chose_is_kept_and_a_removed_one_takes_its_key_along
         let folder = folder();
         let mock = mock(0, Vec::new()).await;
         let mut settings = mock_settings(&mock);
-        settings["providers"]["second"] = json!({"kind": "openai", "base_url": mock.base_url});
+        settings["providers"]["second"] =
+            json!({"kind": "openai", "base_url": mock.base_url, "default_model": "model-c"});
         let core = core_with(&folder, settings).await;
         let (addr, _stop, _handle) = start_server(core).await;
         let mut client = connect(addr).await;
@@ -868,6 +917,35 @@ async fn switching_to_auto_during_a_turn_uses_the_reviewer_the_settings_name() {
                 .any(|event| event.to_string().contains("Denied by the reviewer")),
             "{events:?}"
         );
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn the_app_requests_are_served_over_tcp() {
+    with_timeout(async {
+        let folder = folder();
+        let mock = mock(0, Vec::new()).await;
+        let core = core_with(&folder, mock_settings(&mock)).await;
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+
+        let copy = folder.join("copy.db");
+        let backup = request(
+            &mut client,
+            1,
+            "store/backup",
+            json!({"path": copy.display().to_string()}),
+        )
+        .await;
+        assert!(backup["error"].is_null(), "{backup}");
+        assert!(copy.is_file());
+
+        // Answered by the screen-translation request itself, not as an unknown method.
+        let translate = request(&mut client, 2, "locale/translate", json!({})).await;
+        assert_eq!(translate["error"]["code"], "invalid_params", "{translate}");
+        let proposal = request(&mut client, 3, "locale/pullRequest", json!({})).await;
+        assert_eq!(proposal["error"]["code"], "invalid_params", "{proposal}");
     })
     .await;
 }

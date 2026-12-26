@@ -1,7 +1,8 @@
-//! Lessons and rules drawn from a thread imported from another harness,
-//! when the person chooses it (docs/evidence/harness-import.md). A model
-//! reads the conversation in parts and proposes what went wrong and what
-//! the person asked to keep to; each lesson and each rule waits as a
+//! Lessons, rules, ways that worked and what the project is, drawn from a
+//! thread imported from another harness, when the person chooses it
+//! (docs/evidence/harness-import.md). A model reads the conversation in
+//! parts and proposes what went wrong, what the person asked to keep to,
+//! how a problem was solved and how the project is made; each waits as a
 //! candidate, as a lesson the model proposes during work does. A rule is
 //! kept only as words the person wrote, found in their messages.
 
@@ -18,7 +19,7 @@ const PART_CHARS: usize = 60_000;
 const RESULT_CHARS: usize = 1_000;
 
 const INSTRUCTIONS: &str = "The text below is part of a conversation between a person and a \
-coding agent of another tool. Find two things in it.
+coding agent of another tool. Find these things in it.
 - lessons: where something failed or went wrong and what avoided it, as the situation (when), \
 what to do (do) and the cause (because). Leave out a failure whose cause the error message \
 itself states, and never turn a failure into a general ban: name the condition under which the \
@@ -26,13 +27,24 @@ action fails. Only what holds for later work, not one-off steps of this task.
 - rules: what the person told the agent to always or never do, as standing instructions for \
 later work, not requests for this task only. Give each as the person's exact words (quote), \
 copied from a PERSON message, and the rule in a short sentence (rule).
-Return empty lists when there is nothing of the kind.";
+- procedures: a way of doing something that solved a problem in this conversation and can be \
+done again in later work, as the situation (when), the steps in order (steps) and why it worked \
+(because). Only ways the conversation shows working, not ones that were only proposed.
+- overview: what the conversation shows of the project itself (what it is, how it is laid out, \
+its build and test commands, its conventions), as a few short lines. Only facts about the \
+project that hold beyond this task; an empty string when the conversation shows none.
+Return empty lists (and an empty overview) when there is nothing of the kind.";
+
+/// The tag of a note that proposes an addition to the project's overview.
+pub(crate) const OVERVIEW_TAG: &str = "overview";
 
 /// What was drawn from a thread.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Drawn {
     pub lessons: usize,
     pub rules: usize,
+    pub procedures: usize,
+    pub overviews: usize,
 }
 
 #[derive(Deserialize)]
@@ -41,6 +53,17 @@ struct Answer {
     lessons: Vec<Lesson>,
     #[serde(default)]
     rules: Vec<Rule>,
+    #[serde(default)]
+    procedures: Vec<Procedure>,
+    #[serde(default)]
+    overview: String,
+}
+
+#[derive(Deserialize)]
+struct Procedure {
+    when: String,
+    steps: Vec<String>,
+    because: String,
 }
 
 #[derive(Deserialize)]
@@ -61,7 +84,7 @@ fn schema() -> Value {
     json!({
         "type": "object",
         "additionalProperties": false,
-        "required": ["lessons", "rules"],
+        "required": ["lessons", "rules", "procedures", "overview"],
         "properties": {
             "lessons": {"type": "array", "items": {
                 "type": "object", "additionalProperties": false,
@@ -72,7 +95,17 @@ fn schema() -> Value {
                 "type": "object", "additionalProperties": false,
                 "required": ["rule", "quote"],
                 "properties": {"rule": text, "quote": text}
-            }}
+            }},
+            "procedures": {"type": "array", "items": {
+                "type": "object", "additionalProperties": false,
+                "required": ["when", "steps", "because"],
+                "properties": {
+                    "when": text,
+                    "steps": {"type": "array", "items": text},
+                    "because": text
+                }
+            }},
+            "overview": text
         }
     })
 }
@@ -178,6 +211,7 @@ pub async fn draw(
     session: SessionId,
     project: Option<ProjectId>,
     llm: &Llm,
+    progress: impl Fn(usize, usize),
 ) -> Result<Drawn, ErrorInfo> {
     let stored = store.since(session, 0, usize::MAX).await?;
     let bodies: Vec<Body> = stored
@@ -186,7 +220,10 @@ pub async fn draw(
         .collect();
     let (parts, person) = transcript(&bodies);
     let mut drawn = Drawn::default();
-    for part in parts {
+    let mut overviews = Vec::new();
+    let count = parts.len();
+    for (index, part) in parts.into_iter().enumerate() {
+        progress(index + 1, count);
         let answer = ask(llm, &part)
             .await
             .map_err(|error| ErrorInfo::new("extraction_failed", error))?;
@@ -222,8 +259,80 @@ pub async fn draw(
             store.propose_rule(project, quote).await?;
             drawn.rules += 1;
         }
+        for procedure in answer.procedures {
+            let (when, because) = (procedure.when.trim(), procedure.because.trim());
+            let steps: Vec<&str> = procedure
+                .steps
+                .iter()
+                .map(|step| step.trim())
+                .filter(|step| !step.is_empty())
+                .collect();
+            if when.is_empty() || steps.is_empty() {
+                continue;
+            }
+            let listed: Vec<String> = steps
+                .iter()
+                .enumerate()
+                .map(|(at, step)| format!("{}. {step}", at + 1))
+                .collect();
+            store
+                .add_note(NewNote {
+                    project,
+                    kind: NoteKind::Procedure,
+                    title: crate::agent_tools::cut_title(when),
+                    summary: because.to_string(),
+                    keywords: format!("{when} {}", steps.join(" ")),
+                    condition: when.to_string(),
+                    body: format!(
+                        "When: {when}\nSteps:\n{}\nBecause: {because}",
+                        listed.join("\n")
+                    ),
+                    source: Source::Model,
+                    tags: Vec::new(),
+                })
+                .await?;
+            drawn.procedures += 1;
+        }
+        overviews.push(answer.overview);
+    }
+    let overview = one_overview(&overviews);
+    if !overview.is_empty() {
+        let id = store
+            .add_note(NewNote {
+                project,
+                kind: NoteKind::Knowledge,
+                title: "Project overview".to_string(),
+                summary: String::new(),
+                keywords: String::new(),
+                condition: String::new(),
+                body: overview,
+                source: Source::Model,
+                tags: vec![OVERVIEW_TAG.to_string()],
+            })
+            .await?;
+        store.set_status(id, "candidate").await?;
+        drawn.overviews += 1;
     }
     Ok(drawn)
+}
+
+/// The overviews each part proposed, as one: a thread is one project, so
+/// its parts add to one overview. A line already given is left out.
+fn one_overview(overviews: &[String]) -> String {
+    let mut lines: Vec<&str> = Vec::new();
+    for line in overviews.iter().flat_map(|overview| overview.lines()) {
+        let line = line.trim_end();
+        if !line.trim().is_empty() && !lines.contains(&line) {
+            lines.push(line);
+        }
+    }
+    lines.join("\n")
+}
+
+/// What is told while a thread is being drawn from: the part of the
+/// conversation being read, of how many.
+fn running(part: usize, parts: usize) -> Value {
+    json!({ "kind": "extraction", "state": "running", "part": part, "parts": parts })
 }
 
 /// The person's answer on drawing lessons and rules from an imported
@@ -238,13 +347,33 @@ pub struct Choice {
 impl crate::Core {
     /// Where the thread was imported from and whether lessons and rules
     /// were drawn from it, for `thread/read`; `null` for a thread made here.
+    /// `model` is the model the conversation last used in the other
+    /// harness, `null` when it names none. Claude Code writes its own
+    /// messages (errors, notices) as the model `<synthetic>`, which is not one.
     pub async fn thread_import(&self, thread: SessionId) -> Result<Value, ErrorInfo> {
-        Ok(match self.store()?.import_of(thread).await? {
-            Some(imported) => json!({
-                "source": imported.source,
-                "origin": imported.origin,
-                "extraction": imported.extraction.as_str(),
-            }),
+        let store = self.store()?;
+        Ok(match store.import_of(thread).await? {
+            Some(imported) => {
+                let model = store
+                    .since(thread, 0, usize::MAX)
+                    .await?
+                    .into_iter()
+                    .rev()
+                    .find_map(|stored| match stored.message.body {
+                        Body::Assistant { origin, .. }
+                            if !origin.model.is_empty() && !origin.model.starts_with('<') =>
+                        {
+                            Some(origin.model)
+                        }
+                        _ => None,
+                    });
+                json!({
+                    "source": imported.source,
+                    "origin": imported.origin,
+                    "extraction": imported.extraction.as_str(),
+                    "model": model,
+                })
+            }
             None => Value::Null,
         })
     }
@@ -297,9 +426,20 @@ impl crate::Core {
         }
         let llm = self.drawing_model(thread, choice.model.as_deref()).await?;
         let project = store.session_project(thread).await?.map(|(id, _)| id);
-        let drawn = draw(store, thread, project, &llm).await?;
+        let activity = self.activity.clone();
+        let progress = |part: usize, parts: usize| {
+            let _ = activity.send((thread, crate::Activity::Background(running(part, parts))));
+        };
+        let drawn =
+            crate::pool::in_thread(thread, draw(store, thread, project, &llm, progress)).await?;
         store.set_extraction(thread, Extraction::Done).await?;
-        Ok(json!({ "extraction": "done", "lessons": drawn.lessons, "rules": drawn.rules }))
+        Ok(json!({
+            "extraction": "done",
+            "lessons": drawn.lessons,
+            "rules": drawn.rules,
+            "procedures": drawn.procedures,
+            "overviews": drawn.overviews,
+        }))
     }
 
     /// The answer a turn heard on the imported `thread`: kept, and when it
@@ -354,10 +494,15 @@ impl crate::Core {
         let store = store.clone();
         let activity = self.activity.clone();
         tokio::spawn(async move {
-            let told = match draw(&store, thread, project, &llm).await {
+            let progress = |part: usize, parts: usize| {
+                let _ = activity.send((thread, crate::Activity::Background(running(part, parts))));
+            };
+            let drawn = draw(&store, thread, project, &llm, progress);
+            let told = match crate::pool::in_thread(thread, drawn).await {
                 Ok(drawn) => json!({
                     "kind": "extraction", "state": "done",
                     "lessons": drawn.lessons, "rules": drawn.rules,
+                    "procedures": drawn.procedures, "overviews": drawn.overviews,
                 }),
                 Err(error) => {
                     eprintln!(
@@ -420,5 +565,19 @@ mod tests {
         assert!(all.contains("RESULT of shell (failed): "));
         assert!(!all.contains("hidden"));
         assert!(all.len() < PART_CHARS);
+    }
+
+    #[test]
+    fn the_parts_overviews_become_one_without_repeated_lines() {
+        let overviews = [
+            "A Rust workspace.\n- build: cargo build".to_string(),
+            String::new(),
+            "- build: cargo build\n- test: cargo test\n".to_string(),
+        ];
+        assert_eq!(
+            one_overview(&overviews),
+            "A Rust workspace.\n- build: cargo build\n- test: cargo test"
+        );
+        assert_eq!(one_overview(&[String::new(), " ".to_string()]), "");
     }
 }

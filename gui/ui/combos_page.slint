@@ -1,0 +1,191 @@
+import { Theme } from "theme.slint";
+import { Glyph } from "icons.slint";
+import { IconButton } from "widgets.slint";
+import { Chip, Field } from "controls.slint";
+import { Group, GroupTitle, Row, ScreenHead, Dropdown, ActionButton, SettingsFit } from "setting_rows.slint";
+import { ModelField } from "model_field.slint";
+
+// The combos section of the settings. src/combos_page.rs.
+
+export struct ComboRow {
+    name: string,
+    count: int,
+}
+
+export struct ComboTarget {
+    model: string,
+    // Its provider, and why it is not used now
+    sub: string,
+    weight: string,
+}
+
+// A model several providers have under the same name.
+export struct SameModel {
+    name: string,
+    providers: string,
+}
+
+export global CombosState {
+    in property <[ComboRow]> combos;
+    in property <[SameModel]> same;
+    in property <bool> loading: false;
+    in property <bool> same-loading: false;
+    // The providers whose models could not be read for `same`
+    in property <string> same-note;
+    in property <string> note;
+    // One combo is open; is-new: it is not saved yet
+    in property <bool> detail: false;
+    in property <bool> is-new: false;
+    in property <string> name;
+    in-out property <string> new-name;
+    in property <[string]> strategies;
+    in property <string> strategy;
+    in property <string> strategy-note;
+    in property <bool> weighted: false;
+    in property <[ComboTarget]> targets;
+    in-out property <bool> confirm: false;
+
+    callback open(string);
+    callback begin;
+    callback merge(int);
+    callback choose-strategy(int);
+    callback move(int, int);
+    callback drop(int);
+    callback set-weight(int, string);
+    callback create;
+    callback remove;
+}
+
+export component CombosView inherits Flickable {
+    content-height: body.preferred-height;
+    body := VerticalLayout {
+        padding: 24px;
+        padding-left: SettingsFit.side(40px);
+        padding-right: self.padding-left;
+        spacing: 10px;
+        alignment: start;
+        if CombosState.note != "": Text { text: CombosState.note; color: Theme.fg-secondary; font-size: 12px; min-width: 0px; wrap: word-wrap; }
+
+        if !CombosState.detail: VerticalLayout {
+            spacing: 10px;
+            ScreenHead { title: @tr("コンボ"); }
+            Text { text: @tr("複数のプロバイダーのモデルを、1つのモデルとして選択できます。"); color: Theme.fg-secondary; font-size: 13px; wrap: word-wrap; }
+            if CombosState.loading: Text { text: @tr("読み込み中…"); color: Theme.fg-tertiary; font-size: 13px; }
+            Group {
+                for c in CombosState.combos: Row {
+                    label: c.name;
+                    value: @tr("{} モデル", c.count);
+                    chevron: true;
+                    clicked => { CombosState.open(c.name); }
+                }
+                Row { label: @tr("コンボを追加"); chevron: true; separator: false; clicked => { CombosState.begin(); } }
+            }
+            if CombosState.same-loading || CombosState.same.length > 0 || CombosState.same-note != "": VerticalLayout {
+                spacing: 0px;
+                GroupTitle { text: @tr("同じ名前のモデル"); }
+                if CombosState.same.length > 0: Text { text: @tr("同じ名前でも、プロバイダーによって性能や動作が異なる場合があります。"); color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
+                if CombosState.same-note != "": Text { text: CombosState.same-note; color: Theme.fg-secondary; font-size: 12px; min-width: 0px; wrap: word-wrap; }
+                if CombosState.same-loading: Text { text: @tr("読み込み中…"); color: Theme.fg-tertiary; font-size: 13px; }
+                Group {
+                    for s[i] in CombosState.same: Row {
+                        label: s.name;
+                        sub: s.providers;
+                        clickable: false;
+                        separator: i < CombosState.same.length - 1;
+                        Chip { label: @tr("まとめる"); clicked => { CombosState.merge(i); } }
+                    }
+                }
+            }
+        }
+
+        if CombosState.detail: VerticalLayout {
+            spacing: 10px;
+            ScreenHead { title: CombosState.is-new ? @tr("コンボを追加") : CombosState.name; }
+            Group {
+                if CombosState.is-new: Row {
+                    label: @tr("名前");
+                    clickable: false;
+                    wide-control: true;
+                    VerticalLayout {
+                        alignment: center;
+                        min-width: 240px;
+                        preferred-width: 240px;
+                        max-width: SettingsFit.stacked ? 100000px : 240px;
+                        Field { placeholder: @tr("例: luna-main"); text <=> CombosState.new-name; }
+                    }
+                }
+                Row {
+                    label: @tr("モデルの選び方");
+                    sub: CombosState.strategy-note;
+                    clickable: false;
+                    separator: false;
+                    wide-control: true;
+                    Dropdown {
+                        fill: SettingsFit.stacked;
+                        options: CombosState.strategies;
+                        current: CombosState.strategy;
+                        selected(n) => { CombosState.choose-strategy(n); }
+                    }
+                }
+            }
+            Text { text: @tr("新しいチャットのモデルを決める方法です。始めたチャットは、そのモデルが応答できなくなるまで同じモデルを使います。"); color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
+            GroupTitle { text: @tr("モデル"); }
+            Group {
+                for t[i] in CombosState.targets: Row {
+                    label: t.model;
+                    sub: t.sub;
+                    clickable: false;
+                    wide-control: CombosState.weighted;
+                    HorizontalLayout {
+                        spacing: 4px;
+                        if CombosState.weighted: Text { text: @tr("重み"); color: Theme.fg-secondary; font-size: 13px; vertical-alignment: center; }
+                        if CombosState.weighted: VerticalLayout {
+                            alignment: center;
+                            width: 56px;
+                            Field {
+                                text: t.weight;
+                                accepted(w) => { CombosState.set-weight(i, w); }
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            IconButton { glyph: Glyph.expand-less; label: @tr("上へ"); box-size: 28px; icon-size: 20px; enabled: i > 0; clicked => { CombosState.move(i, -1); } }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            IconButton { glyph: Glyph.expand-more; label: @tr("下へ"); box-size: 28px; icon-size: 20px; enabled: i < CombosState.targets.length - 1; clicked => { CombosState.move(i, 1); } }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            IconButton { glyph: Glyph.close; label: @tr("削除"); box-size: 28px; icon-size: 18px; enabled: CombosState.is-new || CombosState.targets.length > 1; clicked => { CombosState.drop(i); } }
+                        }
+                    }
+                }
+                Row {
+                    label: @tr("モデルを追加");
+                    clickable: false;
+                    separator: false;
+                    wide-control: true;
+                    ModelField { field: "combo"; from-left: SettingsFit.stacked; label: @tr("選択"); }
+                }
+            }
+            if CombosState.is-new: HorizontalLayout {
+                spacing: 12px;
+                alignment: start;
+                ActionButton { primary: true; label: @tr("作成"); enabled: CombosState.new-name != "" && CombosState.targets.length > 0; clicked => { CombosState.create(); } }
+                Text { text: CombosState.new-name == "" ? @tr("名前を入力してください") : CombosState.targets.length == 0 ? @tr("モデルを追加してください") : ""; color: Theme.fg-secondary; font-size: 13px; vertical-alignment: center; }
+            }
+            if !CombosState.is-new: Group {
+                Row {
+                    label: CombosState.confirm ? @tr("削除する") : @tr("このコンボを削除");
+                    sub: CombosState.confirm ? @tr("このコンボを使用中のチャットは、現在のモデルで続きます。") : "";
+                    danger: true;
+                    separator: false;
+                    clicked => {
+                        if CombosState.confirm { CombosState.remove(); } else { CombosState.confirm = true; }
+                    }
+                }
+            }
+        }
+    }
+}

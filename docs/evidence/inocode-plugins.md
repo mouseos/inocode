@@ -43,14 +43,15 @@
 
 ### 要求（どれも流し続けない普通の要求）
 
-- `plugins/preview {plugin}` → `{plugin, text}`：取って見せる。見せた中身はそのまま `plugins/install` で入る。
+- `plugins/preview {plugin}` → `{plugin, text, items, approve}`：取って見せる。`approve` は、入れる前に人の承認が要るか（inocode のプラグインなら true。そうでなければ画面はそのまま `plugins/install` を呼んでよい）。見せた中身はそのまま `plugins/install` で入る。`text` はモデル向けの英語の文、`items` は同じ中身の一覧（`kind` が server・unused・version・permission・hooks・declares・not_enforced・parts・programs・runnable・changed）で、画面はこれを自分の言葉で見せる。
 - `plugins/install {plugin}`：上の Q10。
-- `plugins/remove {plugin, data?, secrets?}` → `{removed, data, secrets}`。
+- `plugins/remove {plugin, data?, secrets?}` → `{removed, data, secrets}`。先にプラグインを無効にしてサーバーを止め、Windows で動いている実行ファイルが消せない間は、10 秒まで消し直す。
 - `plugins/approve {plugin}`：変わった道具を承認し直す。
 - `plugins/settings/get {plugin}` → `{plugin, settings: [{key, type, title, description, sensitive, default?, value? | set?}]}`。
 - `plugins/settings/set {plugin, key, value}`（`null` で消す）：そのプラグインのサーバーは次の要求で新しい設定で起動し直す。
 - `plugins/command/run {plugin, command}` → `{view}`・`{text}`・`{input}` のどれか。
 - `plugins/background/list`・`plugins/background/start {plugin, id}`・`plugins/background/stop {plugin, id}`。
+- `plugins/view/open {plugin, view, width, height, scale?, args?}`（流れ。取り消すまで続く）・`plugins/view/send {instance, message}`：`frames` の画面（`docs/evidence/panel-plugins.md`）。
 - `folders/trust {folder, trusted?}`（`trusted` の既定は `true`）→ `{folder, trusted}`。MCP の記憶を捨て、次の要求から反映する。`folders/trusted {folder}` → `{folder, trusted}`。
 - `plugins/list` の各プラグインに `inocode`（上の候補 11・9）と `kept`（`{data, settings, secrets}`：削除のときに聞くためのもの）を足した。
 - スラッシュコマンド `/plugins preview <名前@カタログ>` を足した。`/plugins remove` はデータと秘密の値を残す。
@@ -91,3 +92,15 @@
 - **提供元の `label`：** 提供元の一覧に出す名前の欄はまだ無く、`plugin.<名前>.<id>` で出る。
 - **画面を開いたときの起動（`view:<id>`・`command:<id>`）：** 道具の呼び出しで起動する。画面を開いて起動するのは、`frames` の受け渡しと GUI ができてから。
 - **カタログの中身：** CEF のブラウザーなどのプラグインはまだ無い（GUI と `frames` の受け渡しのあと）。
+
+## 承認し直しの知らせと操作（候補 18 の続き）
+
+- **対象と範囲：** 道具が変わって止まったプラグインを、人が GUI と CUI で知り、承認し直せるようにすること。
+- **関連ソース：** `core/src/plugin_host.rs`（`consent.json` の `waiting` に、承認を待つ道具の追加・削除・変更をサーバーごとに残す。承認か、承認済みの一覧に戻ると消す。`waiting_tools`）、`core/src/lib.rs` の `waiting_plugins`、`server/src/lib.rs` の `plugins/waiting`、`core/src/commands.rs` の `/plugins waiting`・`/plugins approve`、`server/src/run.rs`（`run` の前後に知らせを標準エラーに出す）、`gui/src/plugin_waiting.rs`・`gui/ui/home.slint`（入力欄の上の帯。「承認する」「閉じる」）、`gui/src/tabs/plugin_view.rs`（開けなかったときに知らせを読み直し、承認のあと開けなかったタブを開き直す）。
+- **要求：** `plugins/waiting` → `{plugins: [{plugin, added, removed, changed}]}`。
+- **根拠の状態：** UNSUPPORTED_APPROVED。効果を示す研究は調べていない。
+- **ユーザーの承認（2026-12-18）：** 「道具が変わったプラグインを承認し直す操作を GUI と CUI に足しますか？」に「足す」。置き場所の質問に「チャットの上の帯で承認」（帯に変わった道具の名前と「承認する」を出し、その場で承認する）。CUI の質問に「/plugins approve ＋知らせ」（変わっているときは知らせを日本語で出す）。
+- **作業者が選んだこと（研究ではない）：** 帯は、サーバーにつながらないときや書き込めないフォルダーの知らせと同じ、入力欄の上の帯（`NoticeBar`）を使った。GUI は、スレッドの一覧を読み直すとき（つないだとき・各ターンの終わり）と、プラグインの画面が開けなかったときに `plugins/waiting` を聞く。「閉じる」で隠したものは、変わった道具が同じ間は出さない。CUI の `run` は、ターンの前に知らせ、ターンの間に新しく分かったものをターンのあとに知らせる。
+- **確かめたこと（2026-12-18、作業者の操作）：** インストールした cef-browser の `consent.json` から `clear_browsing_data` の記録を消し、`/plugins run … clearBrowsingData` で起動させると、CUI に「cef-browser@inocode-plugins の道具が変わりました（追加: clear_browsing_data）。承認するまで使いません。承認するには: …」が出て、`/plugins waiting` がその道具を返した。GUI を起動すると入力欄の上に同じ内容の帯が出て、「承認する」で帯が消え、そのあと命令が動いた。CUI の `/plugins approve` でも承認できた。
+- **テスト：** `plugin_host::tests::changed_tools_wait_for_the_person`（`waiting_tools` を含む）、`run::tests::a_waiting_plugin_is_told_with_its_tools_and_the_command`、`plugin_waiting::tests::the_notice_names_the_plugin_and_its_tools`。
+- **残る制約：** 道具の一覧が比べられるのはサーバーが起動したときなので、使うまで起動しないプラグインは、使おうとするまで知らせが出ない。モデルに返る断りの文は英語のまま。

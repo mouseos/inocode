@@ -16,7 +16,7 @@
 | モード（`mode`） | サンドボックス | 人の承認が要るもの | 判定役 |
 |---|---|---|---|
 | `ask`（いちいち承認） | あり | 読むだけの命令以外の `shell`、動いている命令への入力（`job` の `input`・`keys`）、`edit`・`edits`・`write`、MCP の道具、外へ送る道具（`fetch`・`search`・`transcribe`）、プロジェクトの外を読む・書く呼び出し、`outside_sandbox` の依頼、`ask` の規則 | なし |
-| `on-request`（半自走、既定） | あり | プロジェクトの外に書く呼び出し、プロジェクトの外の秘密の場所を読む呼び出し、モデルの `outside_sandbox` の依頼、`ask` の規則 | なし |
+| `on-request`（半自走、既定） | あり | プロジェクトの外に書く呼び出し、プロジェクトの外の秘密の場所を読む呼び出し、モデルの `outside_sandbox` の依頼、`ask` の規則、消す・捨てる命令（`shell::deletes`、[release-readiness.md](release-readiness.md)） | なし |
 | `auto`（モデルに決めさせる） | あり | プロジェクトの外に書く呼び出し、プロジェクトの外の秘密の場所を読む呼び出し（判定役には回さない）。ほかは判定役が決め、判定できないとき、断りが続いたときは人に回す | 読むだけの命令以外の `shell`、`job` の入力、MCP の道具、`fetch`・`search`・`transcribe`、プロジェクトの外（秘密の場所でない所）を読む呼び出し、`outside_sandbox` の依頼、`ask` の規則 |
 | `full`（完全フルアクセス） | なし | なし | なし |
 

@@ -55,7 +55,7 @@
 
 - 実装済み（2026-11-15 深夜）:
   - `core/src/oauth.rs` — 認証情報ストア（`~/.inocode/auth.json`、unix は 0600、Debug 赤化）、PKCE（OS CSPRNG、S256）、ローカルコールバック待ち受け、Claude のブラウザ/コード表示 2 モード（`claude_login_start` / `claude_login_finish`）、GPT の form-encoded 交換、Muse のデバイス許可→ポーリング→キーミント、`refresh_claude` / `refresh_gpt`。エンドポイントはすべて注入可能（テスト用）。
-  - `core/src/llm.rs` — `AuthKind`（ApiKey 既定）と `ProviderKind::Responses`、方式ごとの既定エンドポイント/モデル（claude-oauth→`claude-sonnet-5`、gpt-oauth→`gpt-5.2-codex`、muse-code→`muse-spark-1.3`。参照元は上記）、要求時の資格読み込みと失効時の自動更新、Claude OAuth 要求の `anthropic-beta` と system アイデンティティブロック、Responses 要求（`store:false`、GPT は `chatgpt-account-id`、Muse は `User-Agent: muse-build/1.3.0` ＋ `x-api-version: 1.0.0`、bearer は Muse の `LLM|` キーでアカウントトークンは送らない）。
+  - `core/src/llm.rs` — `AuthKind`（ApiKey 既定）と `ProviderKind::Responses`、方式ごとの既定エンドポイント（モデルは組み込まない。設定の `default.model`・プロバイダーの `default_model`・スレッドの選択のどれも無ければ、ターンは `model_missing` で止まり、モデルはプロバイダーのモデル一覧から選ぶ）、要求時の資格読み込みと失効時の自動更新、Claude OAuth 要求の `anthropic-beta` と system アイデンティティブロック、Responses 要求（`store:false`、GPT は `chatgpt-account-id`、Muse は `User-Agent: muse-build/1.3.0` ＋ `x-api-version: 1.0.0`、bearer は Muse の `LLM|` キーでアカウントトークンは送らない）。
   - `server/src/main.rs` — `login claude [--code]|gpt|muse-code` サブコマンド（トークン等を表示しない）。
   - `server/tests/oauth_flows.rs` — 模擬エンドポイント 9 テスト: Claude ブラウザ/コード表示ログイン、GPT ログイン（JWT から account id 抽出、form 本文検証）、Muse デバイスフロー（pending→承認→ミント、`LLM|` キー確認）、`refresh_claude`、OAuth 3 方式での chat over TCP（ヘッダ・本体・逐次配送・完了イベント）、資格未保存時の `provider_config` 失敗。
   - README にログイン手順と方式別既定を追記。

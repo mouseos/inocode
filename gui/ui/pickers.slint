@@ -1,0 +1,1256 @@
+import { Theme, PopupLimit } from "theme.slint";
+import { Icon, Glyph } from "icons.slint";
+import { IconButton, Switch } from "widgets.slint";
+import { CompareState } from "compare.slint";
+
+// Composer pickers laid out like the desktop client's: an "intelligence" dropdown
+// (effort, speed, model list, Daybreak), a permission dropdown with a Full access
+// confirmation, and the location / project pickers under the composer.
+// Colours, radii and fonts stay with the InoCode theme.
+
+export struct MenuRow {
+    label: string,
+    desc: string,
+    selected: bool,
+    disabled: bool,
+    locked: bool,
+    // The heading of a provider's section (it opens and closes) and whether the section is open
+    heading: bool,
+    expanded: bool,
+}
+
+// A row of the model list: a model (or one mode of it), or the 「もっと見る」 row.
+export struct ModelRow {
+    label: string,
+    // The provider's mark (its first letter) and colour
+    mark: string,
+    tint: color,
+    // The provider's logo ("claude", "openai", "anthropic"), or "" for the mark
+    logo: string,
+    // "$5/$25", "無料", "3 Theos/回", "サブスク内" or "—"; "総合 4位" or "—"
+    price: string,
+    rank: string,
+    // The badge the provider's model list gives the model (Claude's CVP state), or ""
+    badge: string,
+    selected: bool,
+    favorite: bool,
+    more: bool,
+    expanded: bool,
+}
+
+// One entry of the picker's left rail: the starred models first, then each provider.
+export struct RailItem {
+    mark: string,
+    name: string,
+    tint: color,
+    logo: string,
+    favorites: bool,
+    selected: bool,
+}
+
+export struct EffortRow {
+    label: string,
+    selected: bool,
+    is-default: bool,
+}
+
+export struct IntelligenceState {
+    trigger: string,
+    efforts: [EffortRow],
+    effort-index: int,
+    effort-enabled: bool,
+    effort-label: string,
+    // The name of the chosen model (the heading of the reasoning column)
+    model-name: string,
+    models: [ModelRow],
+    // The row of the chosen model (-1 when it is not in the list)
+    selected-row: int,
+    loading: bool,
+    rail: [RailItem],
+    rail-index: int,
+    // A search is typed: every provider's models are searched and the rail is hidden
+    searching: bool,
+    // The orders of the 「並び」 menu and the chosen one
+    sorts: [string],
+    sort-index: int,
+    empty-text: string,
+    // The attribution the sources of the benchmark ranks ask for
+    credit: string,
+    // No model is chosen: nothing can be sent
+    missing: bool,
+    ultra-warning: bool,
+    can-reset: bool,
+    // The chosen model offers the fast speed / a Daybreak program, and whether it is asked for
+    fast-shown: bool,
+    fast-on: bool,
+    // What the fast speed costs, shown while it is on
+    fast-note: string,
+    daybreak-shown: bool,
+    daybreak-on: bool,
+    // The badge the provider's model list gives the chosen model (Claude's CVP state)
+    badge: string,
+    // Some row of the list has a badge: the rows keep a column for it
+    badge-column: bool,
+}
+
+export struct PermState {
+    trigger: string,
+    danger: bool,
+    rows: [MenuRow],
+}
+
+export struct ProjectState {
+    location: string,
+    project: string,
+    projects: [MenuRow],
+}
+
+component SectionLabel inherits Text {
+    color: Theme.fg-tertiary;
+    font-size: 11px;
+    height: 24px;
+    vertical-alignment: center;
+}
+
+// One selectable row: radio check on the right, lock icon for locked models.
+component MenuItem inherits Rectangle {
+    in property <MenuRow> item;
+    // A model under the heading of its provider
+    in property <bool> indent: false;
+    callback picked;
+
+    height: max(root.item.desc == "" ? 28px : 44px, Theme.press-size);
+    border-radius: 6px;
+    background: ta.has-hover && !root.item.disabled ? Theme.hover : transparent;
+
+    HorizontalLayout {
+        padding-left: root.indent ? 20px : 8px;
+        padding-right: 8px;
+        spacing: 6px;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                text: root.item.label;
+                color: root.item.disabled ? Theme.fg-tertiary : root.item.heading ? Theme.fg-secondary : Theme.fg;
+                font-size: root.item.heading ? 12px : 13px;
+                font-weight: root.item.heading ? 700 : 400;
+                overflow: elide;
+            }
+            if root.item.desc != "": Text {
+                text: root.item.desc;
+                color: Theme.fg-tertiary;
+                font-size: 11px;
+                overflow: elide;
+            }
+        }
+        if root.item.locked: Icon { width: 14px; text: "\u{e897}"; font-size: 14px; color: Theme.fg-tertiary; }
+        if root.item.selected && !root.item.heading: Icon { width: 16px; text: "\u{e5ca}"; font-size: 16px; color: Theme.fg; }
+        if root.item.heading: Icon { width: 16px; text: root.item.expanded ? Glyph.expand-less : Glyph.expand-more; font-size: 16px; color: Theme.fg-tertiary; }
+    }
+    ta := TouchArea {
+        mouse-cursor: root.item.disabled ? MouseCursor.default : MouseCursor.pointer;
+        clicked => {
+            if (!root.item.disabled) {
+                root.picked();
+            }
+        }
+    }
+}
+
+component PopupSurface inherits Rectangle {
+    border-radius: 10px;
+    background: Theme.composer;
+    border-width: 1px;
+    border-color: Theme.border;
+    drop-shadow-blur: 18px;
+    drop-shadow-color: #00000040;
+    drop-shadow-offset-y: 4px;
+}
+
+// A provider's badge of a model (Claude's CVP state) as a small outlined label.
+component BadgePill inherits Rectangle {
+    in property <string> text;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: Theme.accent;
+    preferred-width: bt.preferred-width + 10px;
+    min-width: self.preferred-width;
+    max-width: self.preferred-width;
+    height: 18px;
+    bt := Text {
+        x: 5px;
+        width: parent.width - 10px;
+        text: root.text;
+        color: Theme.accent;
+        font-size: 11px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+// Trigger chip shared by the dropdowns.
+export component TriggerChip inherits Rectangle {
+    in property <string> label;
+    in property <string> badge;
+    in property <color> tint: Theme.fg;
+    in property <string> glyph;
+    in property <length> widest: 100000px;
+    callback clicked;
+    height: max(28px, Theme.press-size);
+    out property <length> natural: min(row.preferred-width + 8px, root.widest);
+    width: root.natural;
+    border-radius: Theme.radius-row;
+    background: ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
+    row := HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 2px;
+        spacing: 3px;
+        alignment: center;
+        if root.glyph != "": Icon { width: 16px; text: root.glyph; font-size: 14px; color: root.tint; }
+        Text { text: root.label; color: root.tint; font-size: 12px; vertical-alignment: center; overflow: elide; }
+        if root.badge != "": VerticalLayout { alignment: center; BadgePill { text: root.badge; } }
+        Icon { width: 14px; text: Glyph.expand-more; font-size: 14px; color: Theme.fg-tertiary; }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Lets a test entry (INOCODE_GUI_OPEN=picker) open the model popup without the keyboard.
+// The model that answers a turn this chat's model refused: the choices of the picker's footer.
+export global RefusedState {
+    // What the chat chose has been read
+    in property <bool> ready: false;
+    in property <string> label;
+    in property <[string]> options;
+    in property <int> index: 0;
+    callback pick(int);
+}
+
+export global PickerDemo {
+    in-out property <bool> open: false;
+    // INOCODE_GUI_OPEN=sort: the 「並び」 menu open too
+    in-out property <bool> sort-open: false;
+    // INOCODE_GUI_OPEN=refused: the list of the models for refused turns open too
+    in-out property <bool> refused-open: false;
+    // INOCODE_GUI_OPEN=project: the folder (project) popup under a new chat's composer
+    in-out property <bool> project-open: false;
+    // INOCODE_GUI_OPEN=effort: the reasoning step of a narrow window; =perm: the permission popup
+    in-out property <bool> effort-open: false;
+    in-out property <bool> perm-open: false;
+}
+
+// A provider's mark (the rail at 22px, the rows at 16px): its logo from T3 Code, or else its first
+// letter on its colour. The one-colour logos take the text colour of the theme.
+component ProviderMark inherits Rectangle {
+    in property <string> mark;
+    in property <color> tint;
+    in property <string> logo;
+    border-radius: self.width / 4;
+    background: root.logo == "" ? root.tint : transparent;
+    if root.logo == "": Text {
+        text: root.mark;
+        color: #ffffff;
+        font-size: root.width * 0.6;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    if root.logo == "claude": Image {
+        width: root.width;
+        height: root.height;
+        source: @image-url("../assets/providers/claude.svg");
+    }
+    if root.logo == "openai": Image {
+        width: root.width;
+        height: root.height;
+        source: @image-url("../assets/providers/openai.svg");
+        colorize: Theme.fg;
+    }
+    if root.logo == "anthropic": Image {
+        width: root.width;
+        height: root.height;
+        source: @image-url("../assets/providers/anthropic.svg");
+        colorize: Theme.fg;
+    }
+}
+
+// A row of the model list (laid out like T3 Code's ModelListRow): the provider's mark, the name and
+// the check of the chosen one; at the right edge the price, the rank and the star.
+component ModelListRow inherits Rectangle {
+    in property <ModelRow> item;
+    in property <bool> highlighted;
+    // The columns keep one width on every row, so the badges, prices and ranks line up.
+    in property <bool> badge-column;
+    // Too narrow for the columns: the price and the rank are a second line under the name
+    in property <bool> stacked;
+    callback picked;
+    callback star;
+    height: max(root.stacked ? 44px : 28px, Theme.press-size);
+    border-radius: 6px;
+    background: root.highlighted || ta.has-hover ? Theme.hover : transparent;
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.picked(); } }
+    if root.item.more: Text {
+        x: 8px;
+        text: root.item.label;
+        color: ta.has-hover || root.highlighted ? Theme.fg : Theme.fg-secondary;
+        font-size: 13px;
+        vertical-alignment: center;
+    }
+    if !root.item.more: HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 4px;
+        spacing: 8px;
+        Rectangle {
+            width: 16px;
+            ProviderMark {
+                width: 16px;
+                height: 16px;
+                mark: root.item.mark;
+                tint: root.item.tint;
+                logo: root.item.logo;
+            }
+        }
+        if root.stacked: VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            HorizontalLayout {
+                spacing: 6px;
+                Text {
+                    text: root.item.label;
+                    color: Theme.fg;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                if root.item.badge != "": BadgePill { text: root.item.badge; }
+                if root.item.selected: Icon { width: 14px; text: "\u{e5ca}"; font-size: 14px; color: Theme.fg; }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { text: root.item.price; color: Theme.fg-secondary; font-size: 11px; overflow: elide; }
+                Text { text: root.item.rank; color: Theme.fg-tertiary; font-size: 11px; overflow: elide; horizontal-stretch: 1; }
+            }
+        }
+        if !root.stacked: HorizontalLayout {
+            horizontal-stretch: 1;
+            spacing: 6px;
+            Text {
+                text: root.item.label;
+                color: Theme.fg;
+                font-size: 13px;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+            Icon { width: 14px; text: "\u{e5ca}"; font-size: 14px; color: Theme.fg; opacity: root.item.selected ? 1 : 0; }
+        }
+        if root.badge-column && !root.stacked: HorizontalLayout {
+            width: 64px;
+            alignment: start;
+            if root.item.badge != "": VerticalLayout { alignment: center; BadgePill { text: root.item.badge; } }
+        }
+        if !root.stacked: Text {
+            width: 76px;
+            text: root.item.price;
+            color: Theme.fg-secondary;
+            font-size: 11px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if !root.stacked: Text {
+            width: 84px;
+            text: root.item.rank;
+            color: Theme.fg-tertiary;
+            font-size: 11px;
+            vertical-alignment: center;
+            horizontal-alignment: right;
+            overflow: elide;
+        }
+        Rectangle {
+            width: max(18px, Theme.press-size);
+            Icon {
+                text: root.item.favorite ? "\u{e838}" : "\u{e83a}";
+                font-size: 14px;
+                color: root.item.favorite ? Theme.warning : sa.has-hover ? Theme.fg : Theme.fg-tertiary;
+                opacity: root.item.favorite || ta.has-hover || sa.has-hover || root.highlighted || Theme.touch ? 1 : 0;
+            }
+            sa := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.star(); }
+            }
+        }
+    }
+}
+
+// The model picker, laid out like T3 Code's docked model picker: the providers on a rail at the left
+// (the starred models first), the search box and the list of models in the middle, the reasoning
+// levels of the chosen model at the right, and under them a link to the table of the models.
+// Keys: Up / Down / Enter in the list, Escape closes, Left to the rail, Right to the reasoning levels.
+export component IntelligenceMenu inherits Rectangle {
+    in property <IntelligenceState> state;
+    // Only a model is chosen: no reasoning levels, comparison or refused-turn model, and choosing closes it
+    in property <bool> model-only: false;
+    // With model-only: the chosen model's name, and whether one is still to be chosen
+    in property <string> model-label;
+    in property <bool> model-missing;
+    // With model-only: a choice above the list that names no model (pick-model(-1)); "" for none
+    in property <string> none-label;
+    in property <bool> none-chosen;
+    // The list starts at the button's left edge and moves left only as far as the window needs
+    // (else it ends at the button's right edge)
+    in property <bool> from-left: false;
+    // The widest the button may be
+    in property <length> widest: root.model-only ? 260px : 100000px;
+    property <bool> none-shown: root.none-label != "" && !root.state.searching;
+    callback opened;
+    callback search(string);
+    callback pick-effort(int);
+    callback pick-model(int);
+    callback pick-rail(int);
+    callback pick-sort(int);
+    callback toggle-favorite(int);
+    callback reset;
+    callback toggle-fast(bool);
+    callback toggle-daybreak(bool);
+
+    public function open() {
+        root.opened();
+        root.hi = root.none-chosen ? -1 : max(0, root.state.selected-row);
+        root.sort-open = false;
+        root.refused-open = false;
+        root.effort-step = false;
+        pop.show();
+    }
+    function choose(i: int) {
+        // The 「もっと見る」 row chooses nothing
+        if (root.model-only && (i < 0 || !root.state.models[i].more)) {
+            pop.close();
+        }
+        root.pick-model(i);
+    }
+    property <bool> demo: !root.model-only && PickerDemo.open;
+    changed demo => {
+        if (self.demo) {
+            root.open();
+            root.sort-open = PickerDemo.sort-open;
+            root.refused-open = PickerDemo.refused-open;
+            root.effort-step = root.steps && PickerDemo.effort-open;
+        }
+    }
+
+    // The row the keys move over, and whether the 「並び」 menu is open
+    property <int> hi: 0;
+    property <bool> sort-open: false;
+    // Whether the list of the models for refused turns is open
+    property <bool> refused-open: false;
+    property <length> full-width: root.model-only ? 528px : 720px;
+    property <bool> stacked: PopupLimit.window-width < root.full-width + 16px;
+    // Below 600px the reasoning levels are a second step in the place of the list
+    property <bool> steps: PopupLimit.narrow && !root.model-only;
+    property <bool> effort-step: false;
+    property <length> line-height: max(28px, Theme.press-size);
+    property <length> pitch: max(root.stacked ? 44px : 28px, Theme.press-size) + 2px;
+    property <length> head-height: max(43px, Theme.press-size + 1px);
+    property <length> body-height: root.steps || Theme.touch ? 560px : 346px;
+    property <length> buttons-height: max(36px, Theme.press-size);
+    property <length> credit-height: root.stacked && root.state.credit != "" ? 32px : 0px;
+    property <length> footer-height: root.buttons-height + 1px + root.credit-height;
+
+    height: chip.height;
+    // Next to open panels the row can be shorter than a long model name: the name is cut then
+    min-width: min(chip.natural, 64px);
+    preferred-width: chip.natural;
+    max-width: chip.natural;
+    chip := TriggerChip {
+        width: root.width;
+        label: root.model-only ? root.model-label : root.state.loading ? @tr("モデルを読み込み中…") : root.state.trigger;
+        badge: root.model-only || root.state.loading ? "" : root.state.badge;
+        tint: (root.model-only ? root.model-missing : root.state.missing) ? Theme.warning : Theme.fg;
+        widest: root.widest;
+        clicked => { root.open(); }
+    }
+    pop := PopupWindow {
+        close-policy: PopupClosePolicy.close-on-click-outside;
+        property <length> above: root.absolute-position.y - 16px;
+        property <length> below: PopupLimit.window-height - root.absolute-position.y - root.height - 16px;
+        property <length> wanted: root.body-height + root.footer-height;
+        // Under the button only where it has more room than over it
+        property <bool> under: self.above < self.wanted && self.below > self.above;
+        x: max(8px - root.absolute-position.x, root.from-left
+            ? min(0px, PopupLimit.window-width - 8px - self.width - root.absolute-position.x)
+            : root.width - self.width);
+        y: self.under ? root.height + 6px : -(self.height + 12px);
+        width: min(root.full-width, PopupLimit.window-width - 16px);
+        height: min(self.wanted, max(160px, self.under ? self.below : self.above));
+
+        function bring-into-view() {
+            if (root.hi < 0) {
+                list.content-y = 0px;
+            } else if (root.hi * root.pitch < -list.content-y) {
+                list.content-y = -root.hi * root.pitch;
+            } else if ((root.hi + 1) * root.pitch + 8px > -list.content-y + list.height) {
+                list.content-y = -((root.hi + 1) * root.pitch + 8px - list.height);
+            }
+        }
+        function move(step: int) {
+            root.hi = max(root.none-shown ? -1 : 0, min(root.state.models.length - 1, root.hi + step));
+            self.bring-into-view();
+        }
+
+        PopupSurface {
+            clip: true;
+            VerticalLayout {
+                HorizontalLayout {
+                    vertical-stretch: 1;
+                    // The rail (hidden while a search is typed: the search covers every provider)
+                    Rectangle {
+                        width: root.state.searching || root.effort-step ? 0px : max(44px, Theme.press-size + 8px);
+                        visible: !root.state.searching && !root.effort-step;
+                        background: Theme.hover;
+                        railfs := FocusScope {
+                            key-pressed(e) => {
+                                if (e.text == Key.UpArrow) {
+                                    root.pick-rail(max(0, root.state.rail-index - 1));
+                                    root.hi = 0;
+                                    return accept;
+                                }
+                                if (e.text == Key.DownArrow) {
+                                    root.pick-rail(min(root.state.rail.length - 1, root.state.rail-index + 1));
+                                    root.hi = 0;
+                                    return accept;
+                                }
+                                if (e.text == Key.RightArrow || e.text == Key.Return) {
+                                    si.focus();
+                                    return accept;
+                                }
+                                if (e.text == Key.Escape) {
+                                    pop.close();
+                                    return accept;
+                                }
+                                return reject;
+                            }
+                        }
+                        Flickable {
+                            VerticalLayout {
+                                padding: 4px;
+                                spacing: 4px;
+                                alignment: start;
+                                for r[i] in root.state.rail: VerticalLayout {
+                                    spacing: 4px;
+                                    Rectangle {
+                                        height: max(36px, Theme.press-size);
+                                        border-radius: 6px;
+                                        background: rta.has-hover ? Theme.pressed : r.selected ? Theme.surface : transparent;
+                                        border-width: r.selected && railfs.has-focus ? 1px : 0px;
+                                        border-color: Theme.accent;
+                                        if r.favorites: Icon {
+                                            text: "\u{e838}";
+                                            font-size: 20px;
+                                            color: r.selected ? Theme.fg : Theme.fg-secondary;
+                                        }
+                                        if !r.favorites: ProviderMark {
+                                            width: 22px;
+                                            height: 22px;
+                                            mark: r.mark;
+                                            tint: r.tint;
+                                            logo: r.logo;
+                                        }
+                                        rta := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => {
+                                                root.pick-rail(i);
+                                                root.hi = 0;
+                                            }
+                                        }
+                                        // The selected one is marked with a bar at the right
+                                        if r.selected: Rectangle {
+                                            x: parent.width - 3px;
+                                            y: (parent.height - 20px) / 2;
+                                            width: 3px;
+                                            height: 20px;
+                                            border-radius: 1.5px;
+                                            background: Theme.accent;
+                                        }
+                                    }
+                                    if r.favorites: Rectangle { height: 1px; background: Theme.border; }
+                                }
+                            }
+                        }
+                    }
+                    listcol := Rectangle {
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        visible: !root.effort-step;
+                        clip: root.effort-step;
+                        if !root.state.searching: Rectangle { x: 0px; width: 1px; background: Theme.border; }
+                        VerticalLayout {
+                            // The search box: the rule under it runs on into the reasoning column
+                            Rectangle {
+                                height: root.head-height;
+                                Rectangle {
+                                    x: 12px;
+                                    y: Theme.touch ? 0px : 10px;
+                                    width: parent.width - 24px;
+                                    height: max(26px, Theme.press-size);
+                                    Icon { x: 0px; width: 16px; text: Glyph.search; font-size: 15px; color: Theme.fg-tertiary; }
+                                    TouchArea { mouse-cursor: MouseCursor.text; clicked => { si.focus(); } }
+                                    si := TextInput {
+                                        x: 20px;
+                                        width: parent.width - 20px - sortbtn.width - 4px;
+                                        height: parent.height;
+                                        selection-foreground-color: Theme.fg;
+                                        selection-background-color: #4d8ff566;
+                                        vertical-alignment: center;
+                                        font-size: 13px;
+                                        color: Theme.fg;
+                                        single-line: true;
+                                        // By finger the keyboard would cover the list at once
+                                        init => { if (!Theme.touch) { self.focus(); } }
+                                        edited => {
+                                            root.search(self.text);
+                                            root.hi = 0;
+                                            list.content-y = 0;
+                                        }
+                                        accepted => {
+                                            if ((root.hi >= 0 || root.none-shown) && root.hi < root.state.models.length) {
+                                                root.choose(root.hi);
+                                            }
+                                        }
+                                        key-pressed(e) => {
+                                            if (e.text == Key.DownArrow) {
+                                                pop.move(1);
+                                                return accept;
+                                            }
+                                            if (e.text == Key.UpArrow) {
+                                                pop.move(-1);
+                                                return accept;
+                                            }
+                                            if (e.text == Key.Escape) {
+                                                if (root.refused-open) {
+                                                    root.refused-open = false;
+                                                } else if (root.sort-open) {
+                                                    root.sort-open = false;
+                                                } else {
+                                                    pop.close();
+                                                }
+                                                return accept;
+                                            }
+                                            if (e.text == Key.LeftArrow && self.text == "" && !root.state.searching) {
+                                                railfs.focus();
+                                                return accept;
+                                            }
+                                            if (e.text == Key.RightArrow && self.text == "" && !root.model-only) {
+                                                efs.focus();
+                                                return accept;
+                                            }
+                                            return reject;
+                                        }
+                                    }
+                                    if si.text == "" && si.preedit-text == "": Text {
+                                        x: 20px;
+                                        width: si.width;
+                                        height: parent.height;
+                                        overflow: elide;
+                                        text: @tr("モデルを検索");
+                                        color: Theme.fg-tertiary;
+                                        font-size: 13px;
+                                        vertical-alignment: center;
+                                    }
+                                    sortbtn := Rectangle {
+                                        x: parent.width - self.width;
+                                        y: Theme.touch ? 0px : 1px;
+                                        height: max(24px, Theme.press-size);
+                                        width: min(sl.preferred-width, parent.width * 0.6);
+                                        border-radius: 6px;
+                                        background: sta.has-hover || root.sort-open ? Theme.pressed : transparent;
+                                        sl := HorizontalLayout {
+                                            width: parent.width;
+                                            padding-left: 8px;
+                                            padding-right: 4px;
+                                            spacing: 2px;
+                                            Text {
+                                                text: @tr("並び: {}", root.state.sorts[root.state.sort-index]);
+                                                color: Theme.fg-secondary;
+                                                font-size: 12px;
+                                                vertical-alignment: center;
+                                                overflow: elide;
+                                            }
+                                            Icon { width: 14px; text: Glyph.expand-more; font-size: 14px; color: Theme.fg-tertiary; }
+                                        }
+                                        sta := TouchArea { mouse-cursor: pointer; clicked => { root.sort-open = !root.sort-open; } }
+                                    }
+                                }
+                                Rectangle { x: 12px; y: root.head-height - 1px; width: parent.width - 12px; height: 1px; background: Theme.border; }
+                            }
+                            if root.none-shown: Rectangle {
+                                height: root.line-height + 8px;
+                                Rectangle {
+                                    x: 8px;
+                                    y: 4px;
+                                    width: parent.width - 14px;
+                                    height: root.line-height;
+                                    border-radius: 6px;
+                                    background: root.hi == -1 || nta.has-hover ? Theme.hover : transparent;
+                                    HorizontalLayout {
+                                        padding-left: 8px;
+                                        padding-right: 8px;
+                                        spacing: 6px;
+                                        Text { text: root.none-label; color: Theme.fg; font-size: 13px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                                        if root.none-chosen: Icon { width: 14px; text: "\u{e5ca}"; font-size: 14px; color: Theme.fg; }
+                                    }
+                                    nta := TouchArea { mouse-cursor: pointer; clicked => { root.choose(-1); } }
+                                }
+                                Rectangle { x: 12px; y: root.line-height + 7px; width: parent.width - 12px; height: 1px; background: Theme.border; }
+                            }
+                            if root.state.loading: Text {
+                                height: 36px;
+                                text: @tr("モデルを読み込み中…");
+                                color: Theme.fg-tertiary;
+                                font-size: 13px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            if !root.state.loading && root.state.models.length == 0: Text {
+                                height: 36px;
+                                text: root.state.empty-text;
+                                color: Theme.fg-tertiary;
+                                font-size: 13px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            list := Flickable {
+                                vertical-stretch: 1;
+                                content-height: rows.preferred-height;
+                                rows := VerticalLayout {
+                                    width: parent.width;
+                                    padding-left: 8px;
+                                    padding-right: 6px;
+                                    padding-top: 8px;
+                                    padding-bottom: 6px;
+                                    spacing: 2px;
+                                    alignment: start;
+                                    for r[i] in root.state.models: ModelListRow {
+                                        item: r;
+                                        highlighted: i == root.hi;
+                                        badge-column: root.state.badge-column;
+                                        stacked: root.stacked;
+                                        picked => {
+                                            root.hi = i;
+                                            root.choose(i);
+                                        }
+                                        star => { root.toggle-favorite(i); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    // The reasoning levels of the chosen model
+                    Rectangle {
+                        width: root.model-only ? 0px : root.steps ? (root.effort-step ? pop.width : 0px) : 192px;
+                        visible: !root.model-only && (!root.steps || root.effort-step);
+                        background: Theme.hover;
+                        Rectangle { x: 0px; width: 1px; background: Theme.border; }
+                        efs := FocusScope {
+                            key-pressed(e) => {
+                                if (e.text == Key.UpArrow && root.state.effort-index > 0) {
+                                    root.pick-effort(root.state.effort-index - 1);
+                                    return accept;
+                                }
+                                if (e.text == Key.DownArrow && root.state.effort-index < root.state.efforts.length - 1) {
+                                    root.pick-effort(root.state.effort-index + 1);
+                                    return accept;
+                                }
+                                if (e.text == Key.LeftArrow) {
+                                    si.focus();
+                                    return accept;
+                                }
+                                if (e.text == Key.Escape) {
+                                    pop.close();
+                                    return accept;
+                                }
+                                return reject;
+                            }
+                        }
+                        VerticalLayout {
+                            Rectangle {
+                                height: root.head-height;
+                                HorizontalLayout {
+                                    x: 12px;
+                                    y: Theme.touch ? 0px : 10px;
+                                    width: parent.width - 24px;
+                                    height: max(26px, Theme.press-size);
+                                    spacing: 6px;
+                                    if root.steps: IconButton { glyph: Glyph.arrow-back; clicked => { root.effort-step = false; } }
+                                    Text { text: @tr("推論の強さ"); color: Theme.fg-secondary; font-size: 13px; vertical-alignment: center; }
+                                    Text {
+                                        text: root.state.model-name;
+                                        color: Theme.fg-tertiary;
+                                        font-size: 11px;
+                                        vertical-alignment: center;
+                                        horizontal-alignment: right;
+                                        overflow: elide;
+                                        horizontal-stretch: 1;
+                                    }
+                                    if root.state.can-reset: IconButton {
+                                        y: (parent.height - self.height) / 2;
+                                        box-size: 22px;
+                                        icon-size: 14px;
+                                        glyph: "\u{e166}";
+                                        clicked => { root.reset(); }
+                                    }
+                                }
+                                Rectangle { y: root.head-height - 1px; width: parent.width - 12px; height: 1px; background: Theme.border; }
+                            }
+                            Flickable {
+                                vertical-stretch: 1;
+                                content-height: levels.preferred-height;
+                                levels := VerticalLayout {
+                                    width: parent.width;
+                                    padding-left: 8px;
+                                    padding-right: 8px;
+                                    padding-top: 8px;
+                                    spacing: 2px;
+                                    alignment: start;
+                                    if !root.state.effort-enabled: Text {
+                                        height: root.line-height;
+                                        text: @tr("推論の強さの段階はありません");
+                                        color: Theme.fg-tertiary;
+                                        font-size: 12px;
+                                        vertical-alignment: center;
+                                    }
+                                    for e[i] in root.state.efforts: Rectangle {
+                                        height: root.line-height;
+                                        border-radius: 6px;
+                                        background: eta.has-hover ? Theme.pressed : e.selected ? Theme.selected : transparent;
+                                        border-width: e.selected && efs.has-focus ? 1px : 0px;
+                                        border-color: Theme.accent;
+                                        HorizontalLayout {
+                                            padding-left: 8px;
+                                            padding-right: 8px;
+                                            spacing: 6px;
+                                            Text { text: e.label; color: Theme.fg; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                                            if e.selected: Icon { width: 14px; text: "\u{e5ca}"; font-size: 14px; color: Theme.fg; }
+                                            if !e.selected && e.is-default: Text { text: @tr("既定"); color: Theme.fg-tertiary; font-size: 11px; vertical-alignment: center; }
+                                        }
+                                        eta := TouchArea { mouse-cursor: pointer; clicked => { root.pick-effort(i); } }
+                                    }
+                                    if root.state.ultra-warning: Text {
+                                        text: @tr("利用枠の消費が速くなります");
+                                        color: Theme.warning;
+                                        font-size: 11px;
+                                        wrap: word-wrap;
+                                    }
+                                    if root.state.badge != "": Rectangle {
+                                        height: 24px;
+                                        HorizontalLayout {
+                                            padding-left: 8px;
+                                            alignment: start;
+                                            BadgePill { y: 3px; text: root.state.badge; }
+                                        }
+                                    }
+                                    if root.state.fast-shown || root.state.daybreak-shown: Rectangle { height: 1px; background: Theme.border; }
+                                    if root.state.fast-shown: Rectangle {
+                                        height: root.line-height;
+                                        HorizontalLayout {
+                                            padding-left: 8px;
+                                            padding-right: 8px;
+                                            spacing: 6px;
+                                            Text { text: "Fast"; color: Theme.fg; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; }
+                                            Switch { y: (parent.height - self.height) / 2; on: root.state.fast-on; toggled(on) => { root.toggle-fast(on); } }
+                                        }
+                                    }
+                                    if root.state.fast-shown && root.state.fast-on: Text {
+                                        text: root.state.fast-note;
+                                        color: Theme.warning;
+                                        font-size: 11px;
+                                        min-width: 0px;
+                                        wrap: word-wrap;
+                                    }
+                                    if root.state.daybreak-shown: Rectangle {
+                                        height: root.line-height;
+                                        HorizontalLayout {
+                                            padding-left: 8px;
+                                            padding-right: 8px;
+                                            spacing: 6px;
+                                            Text { text: "Daybreak"; color: Theme.fg; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; }
+                                            Switch { y: (parent.height - self.height) / 2; on: root.state.daybreak-on; toggled(on) => { root.toggle-daybreak(on); } }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                // The way to the second step: the reasoning levels of the chosen model
+                if root.steps && !root.effort-step: Rectangle {
+                    height: root.buttons-height + 1px;
+                    background: esta.has-hover ? Theme.hover : transparent;
+                    Rectangle { y: 0px; height: 1px; background: Theme.border; }
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 12px;
+                        spacing: 6px;
+                        Text { text: @tr("推論の強さ"); color: Theme.fg-secondary; font-size: 13px; vertical-alignment: center; }
+                        Text {
+                            text: root.state.effort-label;
+                            color: Theme.fg;
+                            font-size: 13px;
+                            vertical-alignment: center;
+                            horizontal-alignment: right;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+                        Icon { width: 16px; text: Glyph.chevron-right; font-size: 16px; color: Theme.fg-tertiary; }
+                    }
+                    esta := TouchArea { mouse-cursor: pointer; clicked => { root.effort-step = true; } }
+                }
+                // Footer: the table of the models, and the attribution of the ranks
+                Rectangle {
+                    height: root.footer-height;
+                    Rectangle { y: 0px; height: 1px; background: Theme.border; }
+                    HorizontalLayout {
+                        y: 1px;
+                        height: root.buttons-height;
+                        padding-left: 8px;
+                        padding-right: 12px;
+                        spacing: 10px;
+                        cmpbtn := Rectangle {
+                            width: root.model-only ? 0px : cl.preferred-width;
+                            visible: !root.model-only;
+                            border-radius: 6px;
+                            background: cta.has-hover ? Theme.hover : transparent;
+                            cl := HorizontalLayout {
+                                padding-left: 6px;
+                                padding-right: 8px;
+                                spacing: 4px;
+                                Icon { width: 16px; text: "\u{e265}"; font-size: 15px; color: cta.has-hover ? Theme.fg : Theme.fg-secondary; }
+                                Text { text: @tr("モデルを比較"); color: cta.has-hover ? Theme.fg : Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
+                            }
+                            cta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    pop.close();
+                                    CompareState.open = true;
+                                    CompareState.opened();
+                                }
+                            }
+                        }
+                        if RefusedState.ready && !root.model-only: refusedbtn := Rectangle {
+                            width: min(rl.preferred-width, root.stacked ? pop.width - cmpbtn.width - 30px : 330px);
+                            border-radius: 6px;
+                            background: rfta.has-hover || root.refused-open ? Theme.hover : transparent;
+                            rl := HorizontalLayout {
+                                width: parent.width;
+                                padding-left: 8px;
+                                padding-right: 4px;
+                                spacing: 2px;
+                                Text {
+                                    text: @tr("フォールバック: {}", RefusedState.label);
+                                    color: rfta.has-hover ? Theme.fg : Theme.fg-secondary;
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                Icon { width: 14px; text: Glyph.expand-more; font-size: 14px; color: Theme.fg-tertiary; }
+                            }
+                            rfta := TouchArea { mouse-cursor: pointer; clicked => { root.refused-open = !root.refused-open; } }
+                        }
+                        if root.stacked: Rectangle { horizontal-stretch: 1; }
+                        if !root.stacked: Text {
+                            text: root.state.credit;
+                            color: Theme.fg-tertiary;
+                            font-size: 10px;
+                            vertical-alignment: center;
+                            horizontal-alignment: right;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+                    }
+                    if root.credit-height > 0px: Text {
+                        x: 14px;
+                        y: root.buttons-height;
+                        width: parent.width - 28px;
+                        text: root.state.credit;
+                        color: Theme.fg-tertiary;
+                        font-size: 10px;
+                        height: 28px;
+                        wrap: word-wrap;
+                        overflow: elide;
+                    }
+                }
+            }
+            // The models for refused turns, over the list above their button
+            if root.refused-open && RefusedState.ready: TouchArea {
+                clicked => { root.refused-open = false; }
+            }
+            if root.refused-open && RefusedState.ready: rfpop := Rectangle {
+                x: root.stacked ? parent.width - self.width - 8px : cmpbtn.x + cmpbtn.width + 10px;
+                y: parent.height - root.footer-height - self.height + 2px;
+                width: min(330px, parent.width - 16px);
+                property <length> option-height: max(26px, Theme.press-size);
+                height: min(min(parent.height - root.footer-height - 8px, 290px), 32px + rfrows.preferred-height);
+                border-radius: 8px;
+                background: Theme.composer;
+                border-width: 1px;
+                border-color: Theme.border;
+                drop-shadow-blur: 12px;
+                drop-shadow-color: #00000040;
+                clip: true;
+                // Nothing under the list is clicked through it
+                TouchArea { }
+                Text {
+                    x: 12px;
+                    y: 4px;
+                    width: parent.width - 24px;
+                    height: 24px;
+                    text: @tr("モデルが拒否したときに代わりに回答するモデル（このチャット）");
+                    color: Theme.fg-tertiary;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                rflist := Flickable {
+                    y: 28px;
+                    height: parent.height - 32px;
+                    content-height: rfrows.preferred-height;
+                    init => {
+                        // The chosen one is in sight
+                        self.content-y = -max(0px, min(rfrows.preferred-height - self.height, RefusedState.index * (rfpop.option-height + 1px) - self.height / 2));
+                    }
+                    rfrows := VerticalLayout {
+                        width: parent.width;
+                        padding-left: 4px;
+                        padding-right: 4px;
+                        spacing: 1px;
+                        alignment: start;
+                        for o[i] in RefusedState.options: Rectangle {
+                            height: rfpop.option-height;
+                            border-radius: 6px;
+                            background: rota.has-hover ? Theme.hover : transparent;
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 6px;
+                                Text { text: o; color: Theme.fg; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                                if i == RefusedState.index: Icon { width: 14px; text: "\u{e5ca}"; font-size: 14px; color: Theme.fg; }
+                            }
+                            rota := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    RefusedState.pick(i);
+                                    root.refused-open = false;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // The 「並び」 menu, over the list under its button
+            if root.sort-open: TouchArea {
+                clicked => { root.sort-open = false; }
+            }
+            if root.sort-open: Rectangle {
+                x: listcol.x + listcol.width - self.width - 12px;
+                y: root.head-height - 5px;
+                width: 150px;
+                height: sorts.preferred-height;
+                border-radius: 8px;
+                background: Theme.composer;
+                border-width: 1px;
+                border-color: Theme.border;
+                drop-shadow-blur: 12px;
+                drop-shadow-color: #00000040;
+                sorts := VerticalLayout {
+                    padding: 4px;
+                    spacing: 1px;
+                    for o[i] in root.state.sorts: Rectangle {
+                        height: max(26px, Theme.press-size);
+                        border-radius: 6px;
+                        background: ota.has-hover ? Theme.hover : transparent;
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 6px;
+                            Text { text: o; color: Theme.fg; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
+                            if i == root.state.sort-index: Icon { width: 14px; text: "\u{e5ca}"; font-size: 14px; color: Theme.fg; }
+                        }
+                        ota := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.pick-sort(i);
+                                root.sort-open = false;
+                                root.hi = max(0, root.state.selected-row);
+                                list.content-y = 0;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Permission dropdown: Ask for approval / Approve for me / Full access / Custom / Managed.
+export component PermMenu inherits Rectangle {
+    in property <PermState> state;
+    // The widest the button may be
+    in property <length> widest: 100000px;
+    callback pick(int);
+
+    height: chip.height;
+    width: chip.width;
+    chip := TriggerChip {
+        label: root.state.trigger;
+        glyph: root.state.danger ? Glyph.shield : "";
+        tint: root.state.danger ? Theme.warning : Theme.fg-secondary;
+        widest: root.widest;
+        clicked => { pop.show(); }
+    }
+    property <bool> demo: PickerDemo.perm-open;
+    changed demo => { if (self.demo) { pop.show(); } }
+    pop := PopupWindow {
+        x: max(8px - root.absolute-position.x, min(0px, PopupLimit.window-width - 8px - self.width - root.absolute-position.x));
+        y: -(self.height + 12px);
+        width: min(300px, PopupLimit.window-width - 16px);
+        height: min(lay.preferred-height + 8px, max(120px, root.absolute-position.y - 16px));
+        PopupSurface {
+          Flickable {
+            content-height: lay.preferred-height + 8px;
+            lay := VerticalLayout {
+                width: parent.width;
+                padding: 6px;
+                spacing: 1px;
+                SectionLabel { text: @tr("InoCode アクションの承認方法"); }
+                for r[i] in root.state.rows: MenuItem {
+                    item: r;
+                    picked => { root.pick(i); }
+                }
+            }
+          }
+        }
+    }
+}
+
+// "Turn on Full Access?" confirmation shown over the window.
+export component FullAccessDialog inherits Rectangle {
+    callback confirm;
+    callback cancel;
+    background: #00000066;
+    TouchArea { }
+    Rectangle {
+        width: min(420px, PopupLimit.window-width - 32px);
+        height: min(col.preferred-height, parent.height - 32px);
+        clip: true;
+        border-radius: 14px;
+        background: Theme.composer;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 30px;
+        drop-shadow-color: #00000066;
+        // Scrolls in a window that is not high enough
+        Flickable {
+          content-height: col.preferred-height;
+          col := VerticalLayout {
+            width: parent.width;
+            padding: 20px;
+            padding-bottom: 12px;
+            spacing: 12px;
+            Text { text: @tr("フルアクセスをオンにしますか？"); color: Theme.fg; font-size: 16px; font-weight: 600; }
+            Text {
+                text: @tr("InoCode は、あなたの許可なく、このコンピューター上のどこでもコマンドを実行し、インターネットを使用し、ファイルを作成・編集できるようになります。これには以下が含まれますが、これらに限定されません。");
+                color: Theme.fg-secondary;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+            for item[i] in [
+                { label: @tr("ファイルとフォルダー"), desc: @tr("このコンピューター上の任意の場所にあるファイルを読み取り、作成、変更、アップロード、削除する") },
+                { label: @tr("ターミナルコマンド"), desc: @tr("コマンドの実行、ソフトウェアのインストール、システム設定の変更") },
+                { label: @tr("インターネットと連携アプリ"), desc: @tr("ウェブサイトにアクセスし、データを送信し、有効なプラグインを使用する") },
+            ]: VerticalLayout {
+                Text { text: item.label; color: Theme.fg; font-size: 13px; font-weight: 600; }
+                // A text with a width of its own knows how tall it is, however often it wraps
+                Text { width: col.width - 40px; text: item.desc; color: Theme.fg-secondary; font-size: 12px; wrap: word-wrap; }
+            }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                Rectangle {
+                    width: ct.preferred-width + 28px;
+                    height: max(30px, Theme.press-size);
+                    border-radius: Theme.radius-row;
+                    background: ca.has-hover ? Theme.pressed : Theme.selected;
+                    ct := Text { text: @tr("キャンセルする"); color: Theme.fg; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+                    ca := TouchArea { mouse-cursor: pointer; clicked => { root.cancel(); } }
+                }
+                Rectangle {
+                    width: ot.preferred-width + 28px;
+                    height: max(30px, Theme.press-size);
+                    border-radius: Theme.radius-row;
+                    background: oa.has-hover ? Theme.fg-secondary : Theme.fg;
+                    ot := Text { text: @tr("確認"); color: Theme.surface; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+                    oa := TouchArea { mouse-cursor: pointer; clicked => { root.confirm(); } }
+                }
+            }
+          }
+        }
+    }
+}
+
+// Row under the composer on a new chat: where to work and in which project.
+export component LocationRow inherits HorizontalLayout {
+    in property <ProjectState> state;
+    callback pick-project(int);
+    callback choose-folder;
+    spacing: 2px;
+    padding-left: 6px;
+    alignment: start;
+
+    Rectangle {
+        height: pc.height;
+        width: pc.width;
+        pc := TriggerChip {
+            glyph: Glyph.folder;
+            label: root.state.project;
+            tint: Theme.fg-secondary;
+            widest: PopupLimit.narrow ? PopupLimit.window-width - 48px : 100000px;
+            clicked => { ppop.show(); }
+        }
+        property <bool> demo: PickerDemo.project-open;
+        changed demo => { if (self.demo) { ppop.show(); } }
+        ppop := PopupWindow {
+            x: max(8px - pc.absolute-position.x, min(0px, PopupLimit.window-width - 8px - self.width - pc.absolute-position.x));
+            y: -(self.height + 4px);
+            width: min(460px, PopupLimit.window-width - 32px);
+            height: min(pl.preferred-height + 8px, max(120px, pc.absolute-position.y - 16px));
+            PopupSurface {
+              Flickable {
+                content-height: pl.preferred-height + 8px;
+                pl := VerticalLayout {
+                    width: parent.width;
+                    padding: 6px;
+                    spacing: 1px;
+                    SectionLabel { text: @tr("プロジェクトを選択"); }
+                    if root.state.projects.length == 0: Text {
+                        text: @tr("プロジェクトが見つかりません");
+                        color: Theme.fg-tertiary;
+                        font-size: 12px;
+                        height: 28px;
+                        vertical-alignment: center;
+                        x: 8px;
+                    }
+                    for r[i] in root.state.projects: MenuItem {
+                        item: r;
+                        picked => { root.pick-project(i); ppop.close(); }
+                    }
+                    MenuItem {
+                        item: { label: @tr("フォルダーを追加…"), desc: "", selected: false, disabled: false, locked: false };
+                        picked => { ppop.close(); root.choose-folder(); }
+                    }
+                }
+              }
+            }
+        }
+    }
+}

@@ -124,8 +124,8 @@ mod tests {
 
     #[test]
     fn argv_runs_the_command_under_sandbox_exec() {
-        let folder = tempfile::tempdir().unwrap();
-        let temp = tempfile::tempdir().unwrap();
+        let folder = crate::test_output::tempdir().unwrap();
+        let temp = crate::test_output::tempdir().unwrap();
         let roots = Roots {
             folder: folder.path().to_path_buf(),
             temp: temp.path().to_path_buf(),
@@ -158,9 +158,9 @@ mod tests {
 
     #[test]
     fn confined_command_writes_only_in_the_roots() {
-        let folder = tempfile::tempdir().unwrap();
-        let temp = tempfile::tempdir().unwrap();
-        let outside = tempfile::tempdir().unwrap();
+        let folder = crate::test_output::tempdir().unwrap();
+        let temp = crate::test_output::tempdir().unwrap();
+        let outside = crate::test_output::tempdir().unwrap();
         let roots = Roots {
             folder: folder.path().to_path_buf(),
             temp: temp.path().to_path_buf(),

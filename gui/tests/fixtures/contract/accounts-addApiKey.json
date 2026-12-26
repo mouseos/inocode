@@ -1,0 +1,28 @@
+{
+  "method": "inocode/accounts/addApiKey",
+  "request": {
+    "alias": "予備キー",
+    "apiKey": "sk-test-FAKE",
+    "priority": 0,
+    "provider": "openai"
+  },
+  "response": {
+    "account": {
+      "id": "apikey-3f9c1a",
+      "kind": "apiKey",
+      "provider": "openai",
+      "alias": "予備キー",
+      "email": null,
+      "name": null,
+      "plan": null,
+      "usage": null,
+      "state": "active",
+      "cooldownUntil": null,
+      "priority": 0,
+      "lastUsedAt": null,
+      "inUse": false,
+      "isDefault": false
+    }
+  },
+  "note": "キーは保存されるだけで、応答にも通知にもログにも出さない。 provider を claude にすると、Claude の API キーとして追加される(Messages API で使う)。"
+}

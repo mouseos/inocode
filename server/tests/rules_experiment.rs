@@ -27,7 +27,7 @@ fn database() -> std::path::PathBuf {
         .duration_since(std::time::UNIX_EPOCH)
         .expect("clock")
         .as_nanos();
-    std::env::temp_dir().join(format!(
+    crate::support::output().join(format!(
         "inocode-experiment-{}-{nanos}.db",
         std::process::id()
     ))

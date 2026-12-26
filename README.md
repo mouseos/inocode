@@ -7,6 +7,7 @@ TCP 上で動く JSON / 生バイナリ混在のフレームプロトコルラ�
 - ルートクレート `inocode` — 16 バイト固定ヘッダーのフレーム入出力。TCP のみを扱い、上位機能を持たない。
 - `core` (`inocode-core`) — 要求・応答・イベントの型、SSE 解析、OpenAI 互換 API クライアント。TCP 依存なし。
 - `server` (`inocode-server`) — 接続受付と要求の振り分け、生成タスク、独立実行ファイル。
+- `gui` (`inocode-desktop`) — Slint の画面。サーバーにループバックの TCP でつなぎ、つながらなければサーバーを起動する。
 
 ## プロトコル（第1段階から変更なし）
 
@@ -89,7 +90,7 @@ TCP 上で動く JSON / 生バイナリ混在のフレームプロトコルラ�
 
 | `kind` | API 形式と既定エンドポイント | 既定モデル | 認証 |
 | --- | --- | --- | --- |
-| `openai` / `anthropic` / `responses` | 各形式、`https://logfare.ai/v1` | `logfare/auto` | `inocode-server key set <id>` で保存した API キー |
+| `openai` / `anthropic` / `responses` | 各形式、`https://logfare.ai/v1` | `logfare/auto` | `inocode-server key set <id>` で保存した API キー（このコンピューターの接続先は無くてもよい） |
 | `claude-oauth` | Anthropic Messages、`https://api.anthropic.com/v1/messages` | `claude-sonnet-5` | OAuth Bearer（失効前に自動更新） |
 | `gpt-oauth` | OpenAI Responses、`https://chatgpt.com/backend-api/codex/responses` | `gpt-5.2-codex` | OAuth Bearer ＋ `chatgpt-account-id` |
 | `muse-code` | OpenAI Responses、`https://api.meta.ai/v1/responses` | `muse-spark-1.3` | 保存済みサブスクリプションキー（`LLM|`） |
@@ -108,6 +109,7 @@ cargo run --release -p inocode-server -- login deepai
 ```
 
 - キーは認証情報の保管場所に `api-key/<プロバイダーの id>` という名前で保存する。
+- OpenAI 互換の接続先は自分で足せる。GUI では設定の「プロバイダー」→「プロバイダーを追加」→「一覧にないプロバイダーを追加」。コマンドでは `/providers add 〈id〉 openai 〈ベース URL〉` のあと `inocode-server key set 〈id〉`。このコンピューターの接続先（例：opencodex の `http://localhost:10100/v1`）はキー無しで使える（`docs/evidence/custom-endpoint.md`）。
 - ログインすると、その種類のプロバイダーが `providers` に無ければ足す（`default` が空ならそれにする）。
 - 認証情報の値は Debug 出力・ログに出ない。トークンは要求時に失効を確認し、期限切れなら更新トークンで自動更新する。
 
@@ -133,8 +135,13 @@ cargo run --release -p inocode-server -- run --json --mode full "…"       # �
 | `providers/update` | `{id, …変える項目}`。`null` で既定に戻す | `{provider}` |
 | `providers/remove` | `{id}` | `{removed: id}`。`default` か役が選んでいれば `provider_in_use`（どこで選んでいるかを書く） |
 | `models/list` | `{provider}` | `{models: [...]}`（`models` と同じ形）。`models` を書いたプロバイダーはその一覧 |
+| `models/enabled` | `{provider, model, enabled}`。`false` のモデルは一覧に出ず、会話・役・コンボのどこからも使えない（`model_disabled`） | `{disabled_models}` |
+| `combos/list` | なし | `{combos: [{name, strategy, targets: [{provider, model, weight, error, rests_until_ms}]}]}` |
+| `combos/set` | `{name, strategy?, targets?}`。同じ名前があれば、書いた項目だけ変える | `{combos}` |
+| `combos/remove` | `{name}`。このコンボの会話は、今のモデルに移る。`default` か役が選んでいれば `combo_in_use` | `{combos}` |
+| `combos/suggest` | なし | `{suggestions: [{name, targets}]}`。複数のプロバイダーにある同じ名前のモデル。`combos/set` にそのまま渡せる |
 | `models` | `{thread_id?}` | 会話（なければ `default`）のプロバイダーのモデル |
-| `thread/settings` | `{thread_id, provider?, model?, effort?, summary?, mode?}`。変える項目が無ければ読むだけ。`null` で `default` に戻す | `{thread_id, provider, model, effort, summary, mode}` |
+| `thread/settings` | `{thread_id, provider?, model?, effort?, summary?, mode?, refused?}`。変える項目が無ければ読むだけ。`null` で `default` に戻す。`refused` は断られたターンに答えるモデルの一覧 `[{provider, model, effort}]`（空なら使わない、`null` なら `roles.refused` に従う） | `{thread_id, provider, model, effort, summary, mode, refused, refused_default}` |
 | `settings/get` | なし | `{default, roles, server}` |
 | `settings/set` | `{default?, roles?, server?}`。各項目を 1 段だけ上書き、`null` で消す | `{default, roles, server}`。`providers` は `providers/*` で変える |
 
@@ -223,13 +230,32 @@ Claude でサインインしていれば claude.ai のコネクタ、ChatGPT で
 提供元の安全の判定で断られた答え（Claude の `stop_reason: refusal`、`content_filter`、`refusal`、`cyber_policy` などのエラー）は、保存するが以後の要求には送らない。断られたやり取りでスレッドが断られ続けることはない。`roles.refused` に代わりのモデルを優先順に書くと、断られたターンをそのモデルで答える。全部に断られたら、断られたとしてターンを終える:
 
 ```json
-{"roles": {"refused": {"models": [{"provider": "deepseek", "model": "deepseek-v4-pro"}], "stay_after": 2}}}
+{"roles": {"refused": {"models": [{"provider": "deepseek", "model": "deepseek-v4-pro"}]}}}
 ```
 
+- GUI では、設定の「役割ごとのモデル」で既定を、モデルピッカーの下の「フォールバック」でチャットごとに選べる。コマンドでは `/roles refused 〈モデル〉` が既定、`/refused 〈モデル〉`・`/refused none`・`/refused default` がその会話だけ。
 - 代わりのモデルには、このターンより前の履歴を、最近の 10 回の答えより古い道具の出力を伏せて渡す（圧縮済みなら要約と最近の部分）。このターンの中はそのまま。
-- 次のターンは元のモデルに戻る。断られたターンが `stay_after`（既定 2）回続くと、そのスレッドは答えたモデルに切り替わる。
+- 次のターンは元のモデルに戻る。断ったモデルには、断られたターン（発言、代わりのモデルの答え、道具の呼び出しと出力）を以後送らず、「別のモデルが扱った」という覚え書きと、編集の道具が変えたファイルの名前に置き換える。画面と保存には残り、ほかのモデルには全部送る。
+- 置き換えたあとも元のモデルがまた断ると、そのスレッドは答えたモデルに切り替わる。`stay_after` に数を書くと、代わりに、断られたターンがその回数続いたときに切り替わる。
+- `cyber_policy` などアカウントに数えられる止め方では、同じサインインのほかのモデルには聞かず、スレッドは 1 回で答えたモデルに切り替わる。
 - 同じ提供元の判定を言い換えなどですり抜けることはしない。
 - 設計と根拠：[docs/evidence/refusal-fallback.md](docs/evidence/refusal-fallback.md)。
+
+### コンボ（複数のプロバイダーのモデルを 1 つとして選ぶ）
+
+`combos` に書いたモデルの組は、プロバイダー `combo` のモデルとして選べる:
+
+```json
+{"combos": {"luna-main": {"strategy": "failover", "targets": [
+  {"provider": "gpt-oauth", "model": "gpt-6-luna"},
+  {"provider": "deepai", "model": "gpt-6-luna"}
+]}}}
+```
+
+- `strategy` は、新しい会話のモデルの決め方。`failover`（上から順に）、`round-robin`（`weight` の割合で順番に）、`random`（`weight` の確率で）、`least-used`（直近 7 日の要求が少ない順）、`reset-window`（使用量のリセットが近い順）。
+- 会話は最初のターンで決まったモデルを使い続ける。上限・認証・接続・サーバーの失敗で、まだ何も出力していなければ、次のモデルが続きを答え（`moved` の出来事）、会話はそこに留まる。安全の判定で断られたときと、要求そのものの誤りでは切り替えない。
+- GUI では、設定の「コンボ」。モデルごとの有効・無効は「プロバイダー」の「モデル」。コマンドでは `/combos`、`/model combo/〈名前〉`、`/models disable 〈プロバイダー〉 〈モデル〉`。
+- 設計と根拠：[docs/evidence/model-combos.md](docs/evidence/model-combos.md)。
 
 ### 画像とカメラ
 
@@ -292,6 +318,61 @@ Claude でサインインしていれば claude.ai のコネクタ、ChatGPT で
 - 設定は毎ターンの始めに読む。
 - 設計と根拠：[docs/evidence/reply-language.md](docs/evidence/reply-language.md)。
 
+### 画面の言語
+
+GUI の画面は、日本語・英語・簡体字中国語・繁体字中国語・韓国語・ベトナム語・タイ語・インドネシア語で出せる（設定 › 言語、既定はシステムの言語）。ほかの言語は、同じ画面で言語の名前を入れ、自分のモデルを選んで訳を作れる（`~/.inocode/locales/<code>.po`）。作った訳は「プルリクエストを作成」で、このリポジトリへ提案できる（GitHub CLI `gh` にログインしていること）。CUI では:
+
+```bash
+cargo run --release -p inocode-server -- locale Deutsch gui/locales/template.pot de.po --model claude-oauth/claude-haiku-5-5
+cargo run --release -p inocode-server -- locale-pr de.po
+```
+
+設計と根拠：[docs/evidence/gui-languages.md](docs/evidence/gui-languages.md)。
+
+### バージョン、バックアップ、ログ
+
+```bash
+cargo run --release -p inocode-server -- version              # 現在のバージョンと、GitHub にアップデートがあるか
+cargo run --release -p inocode-server -- backup copy.db       # スレッドのデータベースをバックアップする
+```
+
+- データベースを新しい形式へ移行する前に、同じフォルダーへ `inocode.db.v<バージョン>.backup` としてバックアップする。
+- GUI が起動したサーバーの出力は `~/.inocode/logs/server.log` に残る（5 MB を超えると `server.log.1` へ移す）。
+- GUI は起動時にアップデートを確認し、あればステータス行に表示する（設定 › このアプリについて）。自動では更新しない。
+- 根拠：[docs/evidence/release-readiness.md](docs/evidence/release-readiness.md)。
+
+### Windows のインストーラー
+
+`v*` のタグを push すると、GitHub Actions（`.github/workflows/release.yml`）が MSI を作り、そのリリースに置く。コード署名の証明書はまだ無いので、MSI は署名されていない（Windows が警告を出す）。リポジトリに `WINDOWS_CERT_PFX`（.pfx を base64 にしたもの）と `WINDOWS_CERT_PASSWORD` の secrets を置くと、署名して作る。
+
+### ほかの機械の inocode を操作する
+
+操作される側の GUI の 設定 › リモート接続 で受け口を有効にし、パスワードを決めて、サーバーを再起動する。通信は暗号化しないので、Tailscale などの中で使う。
+
+- GUI：ステータス行の接続の表示（狭い画面では一覧の上）から接続先を追加し、切り替える。
+- CUI：パスワードは環境変数 `INOCODE_REMOTE_PASSWORD`、無ければ端末で入力する。
+
+```bash
+cargo run --release -p inocode-server -- run --host 100.64.0.1:8788 "テストを実行して"
+```
+
+根拠：[docs/evidence/remote-client.md](docs/evidence/remote-client.md)、[docs/evidence/remote-access.md](docs/evidence/remote-access.md)。
+
+### Android のアプリ
+
+同じ画面の、リモート操作専用のアプリ（サーバーは入っていない）。Windows の PowerShell で作る：
+
+```powershell
+rustup target add aarch64-linux-android
+$env:ANDROID_HOME = "<Android SDK>"   # build-tools・platforms\android-35・ndk があること
+$env:JAVA_HOME = "<JDK>"              # Android Studio の jbr でもよい
+gui\android\build.ps1                 # target\android\inocode-arm64-v8a.apk（エミュレーターは -Abi x86_64）
+```
+
+- `-Keystore <ファイル>` と環境変数 `INOCODE_KEYSTORE_PASSWORD` で、自分のキーで署名する。指定しなければ、この PC のデバッグ用のキーを使う。違うキーで署名した APK では上書きのアップデートができない。
+- GitHub のリリースには置いていない。署名用のキーがまだ無いため。
+- 根拠：[docs/evidence/mobile-client.md](docs/evidence/mobile-client.md)。
+
 ## ビルドとテスト
 
 ```bash
@@ -299,6 +380,12 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --release -- -D warnings
 cargo build --workspace --release
 cargo nextest run --workspace --release
+```
+
+GUI の画面のテスト（本物のウィンドウを画面なしで作る）は、Slint のデバッグ情報を入れてビルドしたときだけ動く:
+
+```bash
+SLINT_EMIT_DEBUG_INFO=1 cargo test -p inocode-desktop -- --ignored ui_tests
 ```
 
 - テストは [cargo-nextest](https://nexte.st/) で 1 件ずつ別のプロセスで動かす。server の統合テストは 1 つの実行ファイル（`server/tests/integration.rs`）にまとめてあり、ファイルが違う試験もホームフォルダーやプロセスに 1 回だけの設定を共有するため、`cargo test` で一度に動かすと互いに影響しうる。
@@ -335,7 +422,7 @@ INOCODE_TEST_PROVIDER=claude-oauth INOCODE_TEST_MODEL=claude-haiku-5-5 cargo tes
 
 実装済み:
 
-- **接続:** フレームプロトコル、合言葉の認証、任意のパスワード付きのリモート操作（WebSocket）、複数のクライアント、別の接続からのスレッドの購読
+- **接続:** フレームプロトコル、合言葉の認証、パスワード必須で回数制限付きのリモート操作（WebSocket）、複数のクライアント、別の接続からのスレッドの購読
 - **モデル:** OpenAI 互換・Anthropic Messages・Responses の接続、Claude OAuth・GPT OAuth・Muse Code・DeepAI Code のログイン、アカウントのプール、モデル一覧と価格、使用量
 - **ターン:** サーバー側のエージェントループ、ファイル・シェル・検索・Web 取得などの道具、承認の 4 つのモード、サンドボックス、プランモード、圧縮、中断と方向の修正、質問への答え（`turn/answer`）
 - **スレッド:** 保存・題名・分岐・巻き戻し（ファイルも戻す）・差分・検索・書き出し・グループ、ターンの間に並べる文の列、裏で動くコマンド
@@ -344,9 +431,20 @@ INOCODE_TEST_PROVIDER=claude-oauth INOCODE_TEST_MODEL=claude-haiku-5-5 cargo tes
 
 未実装:
 
-- GUI
 - 対話式の製品用 CLI（今あるのは `run`・`login`・`key`・`models`・`usage`）
 - 編集の後の LSP の診断、ファイルの種類を返す道具（どちらも研究の裏付けが無く、承認待ち）
 - モデルの自動の割り振り
 
 機能ごとの設計と根拠の状態は [docs/evidence/README.md](docs/evidence/README.md) の一覧にある。
+
+## ライセンス
+
+[LICENSE](LICENSE) にある「inocode License（GNU AGPL-3.0 に Anthropic の除外を足したもの）1.0」。AGPL-3.0 の本文は変えずに載せ、その前に追加の条項を置いている。
+
+- Anthropic, PBC、その支配下・支配元の会社、それらの現役の役員・社員・契約者（個人としての利用も含む）と、その代わりに動く人には、使う権利を与えない。
+- それ以外の人は AGPL-3.0 のすべての権利を持つ。Claude・Claude Code・Claude API を含む、どの AI でもこのソフトと一緒に使ってよく、開発に使ってもよい。
+- 除外があるので、ライセンス全体は AGPL-3.0 そのものではなく、OSI の定めるオープンソースにも当たらない（ソースを公開したソフト）。法的にどこまで効くかは確かめていない。
+
+使っている部品の表記は [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。画面の部品 Slint は、Slint Royalty-free Desktop, Mobile, and Web Applications License 2.0 で使っている（GPL-3.0 は追加の条項と両立しないため）。
+
+[![Made with Slint](https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png)](https://slint.dev)

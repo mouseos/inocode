@@ -1,0 +1,66 @@
+{
+  "method": "inocode/team/updated",
+  "request": {
+    "threadId": "thr_01HZX"
+  },
+  "response": {
+    "agents": [
+      {
+        "id": "agent-003",
+        "name": "試験担当",
+        "ownedPaths": [
+          "codex-rs/app-server/tests/"
+        ],
+        "state": "blocked",
+        "tokens": 2310,
+        "startedAt": "2026-11-11T01:20:00Z",
+        "nickname": "Ptolemy",
+        "model": "gpt-5.6-luna",
+        "reasoningEffort": "high",
+        "parentId": "agent-001"
+      }
+    ],
+    "estimate": {
+      "speedup": 1.8,
+      "costMultiplier": 2.1,
+      "decision": "multi",
+      "reason": "独立した2つのパス(app-server と GUI)に分かれ、重なるファイルが無い",
+      "tasks": [
+        {
+          "name": "app-server の API",
+          "estSeconds": 600,
+          "writePaths": []
+        },
+        {
+          "name": "GUI のタブ",
+          "estSeconds": 600,
+          "writePaths": []
+        }
+      ]
+    },
+    "messages": [
+      {
+        "fromId": "thr_01HZX",
+        "toId": "agent-001",
+        "count": 3,
+        "lastTsMs": 1794355800000,
+        "lastDelivery": "send_message"
+      },
+      {
+        "fromId": "agent-001",
+        "toId": "agent-003",
+        "count": 1,
+        "lastTsMs": 1794355900000,
+        "lastDelivery": "followup_task"
+      },
+      {
+        "fromId": "agent-003",
+        "toId": null,
+        "count": 1,
+        "lastTsMs": 1794356000000,
+        "lastDelivery": "send_message"
+      }
+    ]
+  },
+  "note": "通知(サーバーからクライアントへ、応答なし)。request は通知の params の例ではなく購読側の識別用、response が通知の params 本文の例。差分は変わった agent だけ。  parentId = そのエージェントを起動したスレッド ID(木の線)。messages = 送信元・宛先(スレッド ID)ごとの件数。ID を知らない端は null(推測しない)。nickname / model / reasoningEffort は、Thread の agentNickname / model / reasoningEffort と同じ値(欄は省略できる)。"
+}

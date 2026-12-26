@@ -10,7 +10,7 @@ use tokio::sync::{mpsc, watch};
 /// Runs one turn on `objective` in a project holding numbers.txt with
 /// `numbers`, and prints the messages, the goal and sum.txt.
 async fn run_goal(label: &str, numbers: &str, objective: &str) {
-    let folder = std::env::temp_dir().join(format!("inocode-live-{label}-{}", std::process::id()));
+    let folder = crate::support::output().join(format!("inocode-live-{label}-{}", std::process::id()));
     let project = folder.join("project");
     std::fs::create_dir_all(&project).expect("project");
     std::fs::write(project.join("numbers.txt"), numbers).expect("numbers");

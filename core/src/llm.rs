@@ -23,9 +23,6 @@ use crate::ErrorInfo;
 /// Endpoint base of the static-key kinds when a provider names none.
 pub const DEFAULT_BASE_URL: &str = "https://logfare.ai/v1";
 
-/// Model of the static-key kinds when a provider names none.
-pub const DEFAULT_MODEL: &str = "logfare/auto";
-
 /// `max_tokens` for Anthropic-style requests, which require it. Reasoning
 /// tokens share this budget, so it must leave room for the visible answer:
 /// with the sample-derived 1024 the routed reasoning models of `logfare/auto`
@@ -49,6 +46,14 @@ const MUSE_USAGE_TIMEOUT: Duration = Duration::from_secs(20);
 const SESSION_BUSY_LIMIT: Duration = Duration::from_secs(300);
 /// Largest usage body read (reference `quota-wire.ts`).
 const USAGE_BODY_MAX_BYTES: usize = 512 * 1024;
+/// Bound for spending a ChatGPT rate-limit reset credit (Codex's
+/// `RATE_LIMIT_RESET_REQUEST_TIMEOUT`; docs/evidence/settings-screen.md).
+const RESET_CREDIT_TIMEOUT: Duration = Duration::from_secs(10);
+/// The Daybreak programs in the order one is chosen, as the request names
+/// them.
+const DAYBREAK_PROGRAMS: [&str; 2] = ["daybreak_blue", "daybreak_red"];
+/// The beta Claude Code sends with `speed: "fast"`.
+const FAST_MODE_BETA: &str = "fast-mode-2026-02-01";
 const CLAUDE_USAGE_BETA: &str = "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14,context-management-2025-06-27,prompt-caching-scope-2026-01-05";
 /// The ChatGPT backend filters `/models` by a required `client_version`
 /// parameter; asking as a client newer than any release shows the whole
@@ -131,10 +136,10 @@ impl LlmConfig {
 pub struct Llm {
     client: reqwest::Client,
     config: LlmConfig,
-    /// Check-in, catalog and slot state of each DeepAI account, by account.
-    deepai: Option<std::sync::Mutex<HashMap<String, std::sync::Arc<crate::deepai::Session>>>>,
-    /// The configured model's catalog default effort, looked up once.
-    catalog_effort: tokio::sync::OnceCell<Option<crate::reasoning::Effort>>,
+    /// Whether this client speaks to DeepAI.
+    deepai: bool,
+    /// The configured model's entry in the ChatGPT model list, looked up once.
+    catalog_entry: tokio::sync::OnceCell<Option<ModelInfo>>,
     /// The configured model's context window, looked up once.
     catalog_window: tokio::sync::OnceCell<Option<u64>>,
     /// The configured model's output limit, looked up once.
@@ -155,8 +160,21 @@ pub struct Llm {
     account: Option<String>,
     /// See [`Llm::with_route`].
     route: Option<crate::pool::Route>,
+    /// See [`Llm::with_rests`].
+    rests: Option<(std::sync::Arc<crate::combo::Rests>, String)>,
     /// See [`Llm::with_token_url`].
     token_url: Option<String>,
+    /// See [`Llm::with_modes`].
+    modes: Modes,
+}
+
+/// How a thread asks its model to run besides the reasoning: the provider's
+/// fast speed, and the cyber access program of a ChatGPT model
+/// (docs/evidence/model-switches.md).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Modes {
+    pub fast: bool,
+    pub daybreak: bool,
 }
 
 /// Why an attempt to start an answer on one account failed.
@@ -193,14 +211,13 @@ impl Llm {
     pub fn new(config: LlmConfig) -> Result<Self, ErrorInfo> {
         let stream_idle = Duration::from_secs(crate::settings::DEFAULT_STREAM_IDLE_SECONDS);
         let client = http_client(stream_idle)?;
-        let deepai =
-            (config.auth == AuthKind::DeepAi).then(|| std::sync::Mutex::new(HashMap::new()));
+        let deepai = config.auth == AuthKind::DeepAi;
         Ok(Self {
             stream_idle,
             client,
             config,
             deepai,
-            catalog_effort: tokio::sync::OnceCell::new(),
+            catalog_entry: tokio::sync::OnceCell::new(),
             catalog_window: tokio::sync::OnceCell::new(),
             catalog_output: tokio::sync::OnceCell::new(),
             bytes_per_token: std::sync::Mutex::new(std::collections::HashMap::new()),
@@ -208,8 +225,17 @@ impl Llm {
             codex_client_version: None,
             account: None,
             route: None,
+            rests: None,
             token_url: None,
+            modes: Modes::default(),
         })
+    }
+
+    /// Asks for `modes` in every request; a model of another provider kind
+    /// ignores the ones it has no field for.
+    pub fn with_modes(mut self, modes: Modes) -> Self {
+        self.modes = modes;
+        self
     }
 
     /// Chooses the account of a sign-in kind per request from its
@@ -217,6 +243,24 @@ impl Llm {
     pub(crate) fn with_route(mut self, route: Option<crate::pool::Route>) -> Self {
         self.route = route;
         self
+    }
+
+    /// Notes in `rests` how the requests on the provider `id` go, for the
+    /// combos.
+    pub(crate) fn with_rests(
+        mut self,
+        rests: std::sync::Arc<crate::combo::Rests>,
+        id: &str,
+    ) -> Self {
+        self.rests = Some((rests, id.to_string()));
+        self
+    }
+
+    /// Notes that this model could not answer.
+    pub(crate) fn failed(&self, error: &ErrorInfo) {
+        if let (Some((rests, id)), Some(rest)) = (&self.rests, error.elsewhere_ms) {
+            rests.failed(id, &self.config.model, rest);
+        }
     }
 
     /// Refreshes sign-ins at `token_url` instead of the provider's token
@@ -280,6 +324,20 @@ impl Llm {
         }
     }
 
+    /// The Theos one DeepAI request to `model` costs, from the model list
+    /// this process already read; nothing is fetched.
+    pub(crate) async fn theos_rate(&self, model: &str) -> Option<String> {
+        if !self.deepai {
+            return None;
+        }
+        let (account, _) = self.signed_in().await.ok()?;
+        self.deepai_session(&account)
+            .kept_catalog()?
+            .into_iter()
+            .find(|entry| entry.id == model)?
+            .theos_per_request
+    }
+
     pub(crate) fn http(&self) -> &reqwest::Client {
         &self.client
     }
@@ -288,63 +346,72 @@ impl Llm {
     /// organization type, of `/api/oauth/profile`); `None` for other
     /// providers or when it cannot be read.
     pub(crate) async fn claude_plan(&self) -> Option<String> {
-        if self.config.auth != AuthKind::ClaudeOauth {
-            return None;
-        }
-        let credential = self.credential().await.ok()?;
-        let response = self
-            .client
-            .get(format!(
-                "{}/api/oauth/profile",
-                self.config.base_url.trim_end_matches('/')
-            ))
-            .timeout(MODELS_TIMEOUT)
-            .bearer_auth(&credential.access)
-            .header("anthropic-beta", "oauth-2025-04-20")
-            .send()
-            .await
-            .ok()?;
-        if !response.status().is_success() {
-            return None;
-        }
-        let profile: Value = serde_json::from_str(&read_bounded_body(response).await.ok()?).ok()?;
-        claude_plan_of(&profile)
+        claude_plan_of(&self.claude_get("api/oauth/profile", &[]).await?)
     }
 
     /// The badges of Claude's model list for this account, by model id, as
     /// Claude Code reads them (`/api/model_selector/cc`); empty for other
     /// providers or when they cannot be read.
     pub(crate) async fn claude_badges(&self) -> HashMap<String, Value> {
-        if self.config.auth != AuthKind::ClaudeOauth {
-            return HashMap::new();
-        }
-        let Ok(credential) = self.credential().await else {
+        let Some(list) = self.claude_selector().await else {
             return HashMap::new();
         };
-        let Ok(response) = self
+        let mut badges = claude_badges_of(&list);
+        let refused = CYBER_VERIFICATION
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .as_ref()
+            .and_then(cvp_badge);
+        if let Some(badge) = refused {
+            for model in claude_selector_models(&list) {
+                if let Some(id) = model.get("id").and_then(Value::as_str) {
+                    badges.entry(id.to_string()).or_insert_with(|| badge.clone());
+                }
+            }
+        }
+        badges
+    }
+
+    /// The models Claude's served model list offers fast mode for.
+    async fn claude_fast_models(&self) -> std::collections::HashSet<String> {
+        self.claude_selector()
+            .await
+            .map(|list| claude_fast_of(&list))
+            .unwrap_or_default()
+    }
+
+    /// The model list Claude serves to Claude Code's terminal client;
+    /// `None` without a Claude sign-in or when it cannot be read.
+    async fn claude_selector(&self) -> Option<Value> {
+        self.claude_get(
+            &format!("api/model_selector/{CLAUDE_SURFACE}"),
+            &[("anthropic-client-platform", "claude_code_cli")],
+        )
+        .await
+    }
+
+    /// The JSON answer of a Claude OAuth `GET` of `path` with `headers`
+    /// besides the sign-in's; `None` without a Claude sign-in or when it
+    /// cannot be read.
+    async fn claude_get(&self, path: &str, headers: &[(&str, &str)]) -> Option<Value> {
+        if self.config.auth != AuthKind::ClaudeOauth {
+            return None;
+        }
+        let credential = self.credential().await.ok()?;
+        let mut request = self
             .client
-            .get(format!(
-                "{}/api/model_selector/{CLAUDE_SURFACE}",
-                self.config.base_url.trim_end_matches('/')
-            ))
+            .get(self.url(path))
             .timeout(MODELS_TIMEOUT)
             .bearer_auth(&credential.access)
-            .header("anthropic-beta", "oauth-2025-04-20")
-            .header("anthropic-client-platform", "claude_code_cli")
-            .send()
-            .await
-        else {
-            return HashMap::new();
-        };
-        if !response.status().is_success() {
-            return HashMap::new();
+            .header("anthropic-beta", "oauth-2025-04-20");
+        for (name, value) in headers {
+            request = request.header(*name, *value);
         }
-        read_bounded_body(response)
-            .await
-            .ok()
-            .and_then(|body| serde_json::from_str(&body).ok())
-            .map(|list: Value| claude_badges_of(&list))
-            .unwrap_or_default()
+        let response = request.send().await.ok()?;
+        if !response.status().is_success() {
+            return None;
+        }
+        serde_json::from_str(&read_bounded_body(response).await.ok()?).ok()
     }
 
     pub(crate) fn model(&self) -> &str {
@@ -403,13 +470,13 @@ impl Llm {
     /// Whether the provider is a DeepAI account, which has its own tool
     /// review service.
     pub(crate) fn is_deepai(&self) -> bool {
-        self.deepai.is_some()
+        self.deepai
     }
 
     /// Sends `body` to the DeepAI account's tool review endpoint and returns
     /// its JSON answer.
     pub(crate) async fn deepai_review(&self, body: &Value) -> Result<Value, ErrorInfo> {
-        if self.deepai.is_none() {
+        if !self.deepai {
             return Err(ErrorInfo::new(
                 "provider_config",
                 "the provider is not DeepAI",
@@ -497,6 +564,12 @@ impl Llm {
     }
 
     /// The model this client asks, as an assistant turn's origin.
+    /// Whether `other` is reached with the same sign-in, so that a block of
+    /// one's account holds for the other too.
+    pub(crate) fn same_account(&self, other: &Self) -> bool {
+        self.config.auth == other.config.auth && self.config.base_url == other.config.base_url
+    }
+
     pub(crate) fn origin(&self) -> crate::conversation::Origin {
         crate::conversation::Origin {
             format: self.config.provider,
@@ -512,10 +585,29 @@ impl Llm {
         cap: Option<u64>,
         choice: Option<ToolChoice>,
     ) -> Result<ChatStream, ErrorInfo> {
+        let started = self
+            .start_once(conversation, tools, output, cap, choice)
+            .await;
+        match (&started, &self.rests) {
+            (Err(error), _) => self.failed(error),
+            (Ok(_), Some((rests, id))) => rests.answered(id, &self.config.model),
+            (Ok(_), None) => {}
+        }
+        started
+    }
+
+    async fn start_once(
+        &self,
+        conversation: &Conversation,
+        tools: &[ToolSpec],
+        output: Option<&JsonOutput>,
+        cap: Option<u64>,
+        choice: Option<ToolChoice>,
+    ) -> Result<ChatStream, ErrorInfo> {
         let started = Instant::now();
         let format = self.config.provider;
         let mut aliases = Vec::new();
-        let body = if self.deepai.is_some() {
+        let body = if self.deepai {
             Value::Null
         } else {
             let effort = self.effort().await;
@@ -531,6 +623,8 @@ impl Llm {
                 (&aliased_conversation, aliased_tools.as_slice())
             };
             let mut body = request_body(format, &self.config, effort, conversation, tools, output)?;
+            let program = self.cyber_program().await;
+            apply_modes(&mut body, format, self.modes.fast, program.as_deref());
             if format == ProviderKind::Anthropic {
                 if let Some(limit) = self.output_limit().await {
                     crate::reasoning::raise_anthropic_max(&mut body, limit);
@@ -547,20 +641,17 @@ impl Llm {
         let attempt = |account: Option<String>| {
             let body = &body;
             async move {
-                match self.deepai {
-                    Some(_) => {
-                        self.deepai_chat(account.as_deref(), conversation, tools, output, choice)
-                            .await
-                    }
-                    None => {
-                        let response = self.send(account.as_deref(), body).await?;
-                        Ok(ChatStream::new(
-                            format,
-                            &self.config.model,
-                            response,
-                            self.stream_idle,
-                        ))
-                    }
+                if self.deepai {
+                    self.deepai_chat(account.as_deref(), conversation, tools, output, choice)
+                        .await
+                } else {
+                    let response = self.send(account.as_deref(), body).await?;
+                    Ok(ChatStream::new(
+                        format,
+                        &self.config.model,
+                        response,
+                        self.stream_idle,
+                    ))
                 }
             }
         };
@@ -601,7 +692,10 @@ impl Llm {
         loop {
             let (account, members) = match again.take() {
                 Some(same) => same,
-                None => self.pick(route, thread).await?,
+                None => self
+                    .pick(route, thread)
+                    .await
+                    .map_err(|error| Attempt::Unsent(error).error())?,
             };
             if let Some((_, error)) = refused.take_if(|(first, _)| *first == account) {
                 return Err(error);
@@ -626,21 +720,26 @@ impl Llm {
                     });
                     return Ok(stream);
                 }
-                Err(Attempt::Unsent(error)) => return Err(error),
+                Err(unsent @ Attempt::Unsent(_)) => return Err(unsent.error()),
                 Err(Attempt::Broken(error)) => {
                     record(crate::pool::Outcome::Broken(error.message.clone())).await;
-                    return Err(error);
+                    return Err(Attempt::Broken(error).error());
                 }
                 Err(Attempt::Unreachable { error, code }) => {
                     record(crate::pool::Outcome::Unreachable {
                         message: error.message.clone(),
-                        code,
+                        code: code.clone(),
                     })
                     .await;
-                    return Err(error);
+                    return Err(Attempt::Unreachable { error, code }.error());
                 }
                 Err(Attempt::Refused { error, outcome }) => {
                     let retry = outcome.retry(&route.kind, crate::pool::now_ms());
+                    let error = Attempt::Refused {
+                        error,
+                        outcome: outcome.clone(),
+                    }
+                    .error();
                     record(outcome).await;
                     let usable = members.iter().filter(|member| member.usable()).count();
                     let wait = match retry {
@@ -805,6 +904,7 @@ impl Llm {
         for account in accounts {
             let pool = std::sync::Arc::clone(&route.pool);
             let kind = route.kind.clone();
+            let provider = route.provider.clone();
             if !readable {
                 tokio::spawn(async move { pool.read_done(&kind, &account, None).await });
                 continue;
@@ -828,6 +928,9 @@ impl Llm {
                 let quota = usage
                     .as_ref()
                     .and_then(|usage| crate::pool::usage_quota(usage, crate::pool::now_ms()));
+                if let Some(quota) = &quota {
+                    pool.keep_for_stats(&provider, &account, quota);
+                }
                 pool.read_done(&kind, &account, quota).await;
             });
         }
@@ -892,10 +995,7 @@ impl Llm {
                 .map(str::to_string)
         };
         let retry_after = header("retry-after");
-        let body = match read_capped(&mut response, ERROR_BODY_MAX_BYTES).await {
-            Ok(Some(bytes)) => String::from_utf8_lossy(&bytes).into_owned(),
-            Ok(None) | Err(_) => String::new(),
-        };
+        let body = error_body(&mut response).await;
         let kind = match &self.route {
             Some(route) => route.kind.clone(),
             None => self.config.auth.store_name().to_string(),
@@ -910,8 +1010,11 @@ impl Llm {
             match status {
                 401 => self.refused(account, credential).await,
                 // Reference `isAccountRefusal`: an Anthropic 403 is no
-                // verdict on the sign-in.
-                403 if !denial && self.config.auth != AuthKind::ClaudeOauth => {
+                // verdict on the sign-in. DeepAI answers a missing sign-in
+                // with 401 and an empty Theos balance with 403.
+                403 if !denial
+                    && !matches!(self.config.auth, AuthKind::ClaudeOauth | AuthKind::DeepAi) =>
+                {
                     self.mark_refused(account).await
                 }
                 _ => {}
@@ -943,21 +1046,49 @@ impl Llm {
         if let Some(effort) = self.config.reasoning.effort {
             return effort;
         }
-        let catalog = if self.config.auth == AuthKind::GptOauth {
-            *self
-                .catalog_effort
-                .get_or_init(|| async {
-                    let models = self.models().await.ok()?;
-                    let model = models
-                        .into_iter()
-                        .find(|model| model.id == self.config.model)?;
-                    crate::reasoning::Effort::parse(&model.default_reasoning?)
-                })
-                .await
-        } else {
-            None
+        self.chatgpt_entry()
+            .await
+            .and_then(|model| crate::reasoning::Effort::parse(model.default_reasoning.as_deref()?))
+            .unwrap_or(crate::reasoning::FALLBACK_EFFORT)
+    }
+
+    /// The configured model's entry in the ChatGPT model list; `None` for
+    /// other kinds and when the list cannot be read or lacks the model.
+    async fn chatgpt_entry(&self) -> Option<&ModelInfo> {
+        if self.config.auth != AuthKind::GptOauth {
+            return None;
+        }
+        self.catalog_entry
+            .get_or_init(|| async {
+                let models = self.models().await.ok()?;
+                models
+                    .into_iter()
+                    .find(|model| model.id == self.config.model)
+            })
+            .await
+            .as_ref()
+    }
+
+    /// The cyber access program to ask for, as the ChatGPT model list offers
+    /// them for the model: with Daybreak on, the first of `daybreak_blue` and
+    /// `daybreak_red`; with it off, `standard`; a model offered only Daybreak
+    /// programs gets its Daybreak program either way. `None` when the list
+    /// names no programs for the model.
+    async fn cyber_program(&self) -> Option<String> {
+        let offered = self.chatgpt_entry().await?.access_programs.as_ref()?;
+        // The model list may write a program as `daybreakBlue` or `daybreak_blue`.
+        let has = |name: &str| {
+            let name = name.replace('_', "");
+            offered
+                .iter()
+                .any(|offer| offer.replace('_', "").eq_ignore_ascii_case(&name))
         };
-        catalog.unwrap_or(crate::reasoning::FALLBACK_EFFORT)
+        let daybreak = DAYBREAK_PROGRAMS.into_iter().find(|program| has(program));
+        match (self.modes.daybreak, has("standard")) {
+            (false, true) => Some("standard"),
+            _ => daybreak,
+        }
+        .map(str::to_string)
     }
 
     /// Input tokens the configured model accepts, as its provider's model
@@ -1033,19 +1164,14 @@ impl Llm {
         .await
     }
 
-    /// The DeepAI state of `account`, made when first needed.
+    /// The DeepAI state of `account`, shared with every other client of
+    /// this process that uses the same account.
     fn deepai_session(&self, account: &str) -> std::sync::Arc<crate::deepai::Session> {
-        let sessions = self.deepai.as_ref().expect("a DeepAI client");
-        sessions
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .entry(account.to_string())
-            .or_insert_with(|| {
-                std::sync::Arc::new(crate::deepai::Session::new(
-                    self.config.auth_store_path.as_deref(),
-                ))
-            })
-            .clone()
+        crate::deepai::Session::shared(
+            self.config.auth_store_path.as_deref(),
+            &self.config.base_url,
+            account,
+        )
     }
 
     fn store_path(&self) -> Result<std::path::PathBuf, ErrorInfo> {
@@ -1114,9 +1240,7 @@ impl Llm {
     }
 
     fn openai_request(&self, key: &str, body: &Value) -> reqwest::RequestBuilder {
-        self.client
-            .post(self.url("chat/completions"))
-            .bearer_auth(key)
+        with_bearer(self.client.post(self.url("chat/completions")), key)
             .header("accept", "text/event-stream")
             .json(body)
     }
@@ -1146,18 +1270,19 @@ impl Llm {
             let mut copy = body.clone();
             copy["system"] = Value::Array(system);
             identified = Some(copy);
-            let beta = match crate::reasoning::anthropic_beta(&destination, summary) {
-                Some(extra) => format!("{},{extra}", crate::oauth::CLAUDE_CODE_BETA),
-                None => crate::oauth::CLAUDE_CODE_BETA.to_string(),
-            };
+            let beta = std::iter::once(crate::oauth::CLAUDE_CODE_BETA.to_string())
+                .chain(anthropic_betas(&destination, summary, body))
+                .collect::<Vec<_>>()
+                .join(",");
             request = request
                 .bearer_auth(&credential.access)
                 .header("anthropic-beta", beta);
             signed_in = Some(credential);
         } else {
             request = request.header("x-api-key", key);
-            if let Some(beta) = crate::reasoning::anthropic_beta(&destination, summary) {
-                request = request.header("anthropic-beta", beta);
+            let betas = anthropic_betas(&destination, summary, body);
+            if !betas.is_empty() {
+                request = request.header("anthropic-beta", betas.join(","));
             }
         }
         let request = request
@@ -1170,7 +1295,7 @@ impl Llm {
     /// The account's usage: rate-limit windows for the OAuth kinds, the
     /// Theos allowance for DeepAI. Static-key kinds have none.
     pub async fn usage(&self) -> Result<crate::Usage, ErrorInfo> {
-        if self.deepai.is_some() {
+        if self.deepai {
             let (account, credential) = self.signed_in().await?;
             let api_key = deepai_api_key(&credential)?;
             let theos = self
@@ -1182,6 +1307,7 @@ impl Llm {
                 windows: Vec::new(),
                 theos: Some(theos),
                 credits: None,
+                reset_credits: None,
             });
         }
         if matches!(self.config.auth, AuthKind::ApiKey | AuthKind::DeepAi) {
@@ -1192,6 +1318,56 @@ impl Llm {
         }
         let credential = self.credential().await?;
         read_usage(&self.client, &self.config, &credential).await
+    }
+
+    /// Asks the ChatGPT backend about the rate-limit reset credits of
+    /// `account`: with `spend`, spends one under that request id
+    /// (`POST /wham/rate-limit-reset-credits/consume`, answered with a
+    /// `code`), else lists them (`GET /wham/rate-limit-reset-credits`).
+    /// The answer as the backend gives it. Only `gpt-oauth` has them.
+    pub(crate) async fn reset_credits(
+        &self,
+        account: &str,
+        spend: Option<&str>,
+    ) -> Result<Value, WhamError> {
+        if self.config.auth != AuthKind::GptOauth {
+            return Err(WhamError::Unsent(ErrorInfo::new(
+                "provider_unsupported",
+                "rate-limit reset credits are only kept by gpt-oauth accounts",
+            )));
+        }
+        let (_, credential) = self
+            .credential_of(Some(account))
+            .await
+            .map_err(WhamError::Unsent)?;
+        let account_id = chatgpt_account_id(&credential).map_err(WhamError::Unsent)?;
+        let base = self.config.base_url.trim_end_matches('/');
+        let backend = base.strip_suffix("/codex").unwrap_or(base);
+        let url = format!("{backend}/wham/rate-limit-reset-credits");
+        let request = match spend {
+            Some(id) => self
+                .client
+                .post(format!("{url}/consume"))
+                .json(&serde_json::json!({ "redeem_request_id": id })),
+            None => self.client.get(url),
+        };
+        let mut response = request
+            .timeout(RESET_CREDIT_TIMEOUT)
+            .bearer_auth(&credential.access)
+            .header("ChatGPT-Account-Id", account_id)
+            .send()
+            .await
+            .map_err(|error| WhamError::Unknown(format!("request failed: {error}")))?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(WhamError::Status(status.as_u16()));
+        }
+        let bytes = read_capped(&mut response, USAGE_BODY_MAX_BYTES)
+            .await
+            .map_err(|error| WhamError::Unknown(format!("stream failed: {error}")))?
+            .ok_or_else(|| WhamError::Unknown("the answer is too large".to_string()))?;
+        serde_json::from_slice(&bytes)
+            .map_err(|_| WhamError::Unknown("the answer is not JSON".to_string()))
     }
 
     /// A DeepAI chat on `account` (the only usable one when `None`): the
@@ -1235,6 +1411,9 @@ impl Llm {
         .map_err(Attempt::Unsent)?;
         if let Some(choice) = choice {
             tool_choice(&mut body, format, choice);
+        }
+        if let (Some(thread), Ok(store)) = (crate::pool::current_thread(), self.store_path()) {
+            body["prompt_cache_key"] = json!(crate::deepai::thread_key(&store, thread.0));
         }
         let busy_until = Instant::now() + SESSION_BUSY_LIMIT;
         loop {
@@ -1293,7 +1472,7 @@ impl Llm {
     /// The path is appended to the base as-is; the Muse registry base already
     /// carries `/v1`.
     fn responses_url(&self) -> String {
-        format!("{}/responses", self.config.base_url.trim_end_matches('/'))
+        self.url("responses")
     }
 
     async fn responses_request(
@@ -1308,7 +1487,7 @@ impl Llm {
             .header("accept", "text/event-stream");
         let mut signed_in = None;
         let request = match self.config.auth {
-            AuthKind::ApiKey => request.bearer_auth(key),
+            AuthKind::ApiKey => with_bearer(request, key),
             // The Muse account token must never be sent to the model API
             // (measured 401); its minted key is the bearer.
             AuthKind::MuseSubscription => {
@@ -1366,7 +1545,7 @@ impl Llm {
 
     /// Lists the models the configured endpoint advertises.
     pub async fn models(&self) -> Result<Vec<ModelInfo>, ErrorInfo> {
-        if self.deepai.is_some() {
+        if self.deepai {
             let (account, credential) = self.signed_in().await?;
             let api_key = deepai_api_key(&credential)?;
             let catalog = self
@@ -1385,7 +1564,7 @@ impl Llm {
                     max_output: None,
                     speed_tiers: None,
                     access_programs: None,
-                    theos_per_request: model.theos_per_request.clone(),
+                    theos_per_request: model.theos_per_request,
                 })
                 .collect());
         }
@@ -1417,7 +1596,7 @@ impl Llm {
                     .bearer_auth(&credential.access)
                     .header("chatgpt-account-id", chatgpt_account_id(&credential)?)
             }
-            _ => request.bearer_auth(&self.config.api_key),
+            _ => with_bearer(request, &self.config.api_key),
         };
         // Every Anthropic request carries the version header, including OAuth
         // (the API rejects discovery without it).
@@ -1436,7 +1615,16 @@ impl Llm {
                 format!("invalid discovery payload: {error}"),
             )
         })?;
-        models_from_json(&value)
+        let mut models = models_from_json(&value)?;
+        if self.config.auth == AuthKind::ClaudeOauth {
+            let fast = self.claude_fast_models().await;
+            for model in &mut models {
+                if fast.contains(&model.id) {
+                    model.speed_tiers = Some(vec!["fast".into()]);
+                }
+            }
+        }
+        Ok(models)
     }
 }
 
@@ -1548,6 +1736,17 @@ fn alias_conversation(conversation: &Conversation, aliases: &[(String, String)])
     conversation
 }
 
+/// Why a request about reset credits gave no answer.
+#[derive(Debug)]
+pub(crate) enum WhamError {
+    /// Nothing was sent: the account cannot ask, or has no usable sign-in.
+    Unsent(ErrorInfo),
+    /// The backend answered with this HTTP status.
+    Status(u16),
+    /// Sent, without a readable answer: what the backend did is not known.
+    Unknown(String),
+}
+
 /// Reads one provider's usage payload.
 type UsageParser = fn(&Value) -> Result<crate::Usage, ErrorInfo>;
 
@@ -1642,12 +1841,24 @@ async fn read_usage(
 }
 
 impl Attempt {
+    /// The failure, with whether another provider may answer the request.
     fn error(self) -> ErrorInfo {
         match self {
-            Self::Unsent(error)
-            | Self::Broken(error)
-            | Self::Unreachable { error, .. }
-            | Self::Refused { error, .. } => error,
+            // The credential is at fault, unless the request asks for what
+            // the model does not do.
+            Self::Unsent(error) => {
+                let rest = (error.code != "provider_unsupported")
+                    .then_some(crate::combo::CREDENTIAL_REST_MS);
+                error.elsewhere(rest)
+            }
+            Self::Broken(error) | Self::Unreachable { error, .. } => {
+                error.elsewhere(Some(crate::combo::REST_MS))
+            }
+            Self::Refused { error, .. } if error.code == REFUSED => error,
+            Self::Refused { error, outcome } => {
+                let rest = crate::combo::rest_after(&outcome, crate::pool::now_ms());
+                error.elsewhere(rest)
+            }
         }
     }
 }
@@ -1767,6 +1978,37 @@ fn request_body(
     Ok(Value::Object(body))
 }
 
+/// The betas a Messages request needs besides the sign-in's: the reasoning
+/// display's, and fast mode's when the body asks for the fast speed.
+fn anthropic_betas(
+    destination: &crate::reasoning::Destination,
+    summary: crate::reasoning::Summary,
+    body: &Value,
+) -> Vec<String> {
+    crate::reasoning::anthropic_beta(destination, summary)
+        .map(str::to_string)
+        .into_iter()
+        .chain((body.get("speed").is_some()).then(|| FAST_MODE_BETA.to_string()))
+        .collect()
+}
+
+/// Puts `modes` in a request body: Claude's `speed`, the Responses
+/// `service_tier` and the ChatGPT cyber access program.
+fn apply_modes(body: &mut Value, format: ProviderKind, fast: bool, program: Option<&str>) {
+    match format {
+        ProviderKind::Anthropic if fast => body["speed"] = json!("fast"),
+        ProviderKind::Responses => {
+            if fast {
+                body["service_tier"] = json!("priority");
+            }
+            if let Some(program) = program {
+                body["access_programs"] = json!({ "cyber": program });
+            }
+        }
+        _ => {}
+    }
+}
+
 /// One request to a model as it is logged: when, for what, to whom, what it
 /// cost in tokens and how long it took (docs/evidence/usage-log.md).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1813,22 +2055,31 @@ fn destination(format: ProviderKind, config: &LlmConfig) -> crate::reasoning::De
     }
 }
 
+/// `request` with the key as its bearer; without the header when the
+/// provider is used without a key.
+fn with_bearer(request: reqwest::RequestBuilder, key: &str) -> reqwest::RequestBuilder {
+    if key.is_empty() {
+        request
+    } else {
+        request.bearer_auth(key)
+    }
+}
+
 /// The DeepAI account key, sent as `api-key`.
 fn deepai_api_key(credential: &Credential) -> Result<String, ErrorInfo> {
-    credential.api_key.clone().ok_or_else(|| {
-        ErrorInfo::new(
-            "provider_config",
-            "the stored DeepAI credential has no api_key; run the login again",
-        )
-    })
+    stored_api_key(credential, "DeepAI")
 }
 
 /// The Muse subscription key, the bearer of every Muse model request.
 fn muse_api_key(credential: &Credential) -> Result<String, ErrorInfo> {
+    stored_api_key(credential, "Muse")
+}
+
+fn stored_api_key(credential: &Credential, provider: &str) -> Result<String, ErrorInfo> {
     credential.api_key.clone().ok_or_else(|| {
         ErrorInfo::new(
             "provider_config",
-            "the stored Muse credential has no api_key; run the login again",
+            format!("the stored {provider} credential has no api_key; run the login again"),
         )
     })
 }
@@ -1913,20 +2164,67 @@ fn speed_tiers_of(item: &Value) -> Option<Vec<String>> {
 /// The model list Claude serves to Claude Code's terminal client.
 const CLAUDE_SURFACE: &str = "cc";
 
-/// The `badge` of each model of a served model list, by model id.
-fn claude_badges_of(list: &Value) -> HashMap<String, Value> {
-    let configs = list
-        .get("model_selector_config")
-        .and_then(Value::as_array)
-        .map(Vec::as_slice)
-        .unwrap_or_default();
-    configs
-        .iter()
-        .find(|config| config.get("id").and_then(Value::as_str) == Some(CLAUDE_SURFACE))
-        .and_then(|config| config.get("models"))
+/// The models of the terminal client's surface in a served model list.
+fn claude_selector_models(list: &Value) -> &[Value] {
+    list.get("model_selector_config")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
+        .find(|config| config.get("id").and_then(Value::as_str) == Some(CLAUDE_SURFACE))
+        .and_then(|config| config.get("models"))
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+}
+
+/// The models of a served model list that offer fast mode: a `fast_mode`
+/// that is not `false` or `null`, or `fast_mode` among the `capabilities`.
+fn claude_fast_of(list: &Value) -> std::collections::HashSet<String> {
+    claude_selector_models(list)
+        .iter()
+        .filter(|model| {
+            let field = model
+                .get("fast_mode")
+                .is_some_and(|value| !matches!(value, Value::Null | Value::Bool(false)));
+            let capability = model
+                .get("capabilities")
+                .and_then(Value::as_array)
+                .is_some_and(|names| names.iter().any(|name| name == "fast_mode"));
+            field || capability
+        })
+        .filter_map(|model| Some(model.get("id")?.as_str()?.to_string()))
+        .collect()
+}
+
+/// The Cyber Verification Program state the latest Claude refusal of this
+/// process reported (`stop_details.cyber_verification`).
+static CYBER_VERIFICATION: std::sync::Mutex<Option<Value>> = std::sync::Mutex::new(None);
+
+/// The badge a refusal's `cyber_verification` state stands for, in the
+/// words of Claude's apps: tier `c` Defense, `b` Red Team, `a` Specialized
+/// (docs/evidence/model-catalog.md); `None` for a state it does not know.
+fn cvp_badge(state: &Value) -> Option<Value> {
+    let message = match state.get("type").and_then(Value::as_str)? {
+        "active" => match state.get("tier").and_then(Value::as_str)? {
+            "c" => "CVP: Defense Access",
+            "b" => "CVP: Red Team Access",
+            "a" => "CVP: Specialized Access",
+            _ => return None,
+        },
+        "inactive" => match state.get("reason").and_then(Value::as_str) {
+            Some("not_assigned_but_organization_approved") => "CVP: 組織は承認済み・役割なし",
+            Some("retention_off") => "CVP: 無効（保持がオフ）",
+            _ => "CVP: 未登録",
+        },
+        _ => return None,
+    };
+    Some(json!({ "message": message, "source": "refusal" }))
+}
+
+/// The `badge` of each model of a served model list, by model id.
+fn claude_badges_of(list: &Value) -> HashMap<String, Value> {
+    claude_selector_models(list)
+        .iter()
         .filter_map(|model| {
             let id = model.get("id")?.as_str()?;
             let badge = model.get("badge").filter(|badge| badge.is_object())?;
@@ -2161,15 +2459,21 @@ pub(crate) async fn read_capped(
     Ok(Some(body))
 }
 
+/// The error body of `response` for the failure message: empty when it is
+/// longer than [`ERROR_BODY_MAX_BYTES`] or cannot be read.
+async fn error_body(response: &mut reqwest::Response) -> String {
+    match read_capped(response, ERROR_BODY_MAX_BYTES).await {
+        Ok(Some(bytes)) => String::from_utf8_lossy(&bytes).into_owned(),
+        Ok(None) | Err(_) => String::new(),
+    }
+}
+
 pub(crate) async fn require_success(
     mut response: reqwest::Response,
 ) -> Result<reqwest::Response, ErrorInfo> {
     let status = response.status();
     if !status.is_success() {
-        let body = match read_capped(&mut response, ERROR_BODY_MAX_BYTES).await {
-            Ok(Some(bytes)) => String::from_utf8_lossy(&bytes).into_owned(),
-            Ok(None) | Err(_) => String::new(),
-        };
+        let body = error_body(&mut response).await;
         return Err(ErrorInfo::new(
             "provider_http",
             format!(
@@ -2200,10 +2504,9 @@ fn safety_block(payload: &Value) -> bool {
 fn snippet(body: &str) -> String {
     const LIMIT: usize = 300;
     let trimmed = body.trim();
-    if trimmed.chars().count() <= LIMIT {
-        trimmed.to_string()
-    } else {
-        format!("{}…", trimmed.chars().take(LIMIT).collect::<String>())
+    match trimmed.char_indices().nth(LIMIT) {
+        None => trimmed.to_string(),
+        Some((end, _)) => format!("{}…", &trimmed[..end]),
     }
 }
 
@@ -2249,8 +2552,12 @@ pub struct ChatStream {
     started: Instant,
     first_output: Option<Instant>,
     provider: String,
-    /// How long the provider may send nothing (the client's read timeout).
+    /// How long the provider may send no event: the client's read timeout,
+    /// and also the limit while only SSE comments come, as the keep-alive
+    /// lines some providers send while the answer is stalled.
     idle: Duration,
+    /// When the last event of the answer arrived, or the stream started.
+    heard: Instant,
     ticket: Option<Ticket>,
 }
 
@@ -2258,6 +2565,7 @@ impl ChatStream {
     fn new(format: ProviderKind, model: &str, response: reqwest::Response, idle: Duration) -> Self {
         Self {
             idle,
+            heard: Instant::now(),
             format,
             response,
             parser: SseParser::new(),
@@ -2376,7 +2684,11 @@ impl ChatStream {
             return Ok(None);
         }
         loop {
-            match self.parser.next_item() {
+            let item = self.parser.next_item();
+            if let Some(Ok(_)) = item {
+                self.heard = Instant::now();
+            }
+            match item {
                 Some(Ok(data)) => match interpret(
                     self.format,
                     &data,
@@ -2409,7 +2721,22 @@ impl ChatStream {
                 self.done = true;
                 return self.end_of_body();
             }
-            match self.response.chunk().await {
+            let quiet = self.idle.saturating_sub(self.heard.elapsed());
+            let chunk = match tokio::time::timeout(quiet, self.response.chunk()).await {
+                Ok(chunk) => chunk,
+                Err(_) => {
+                    return self
+                        .broken(ErrorInfo::new(
+                            "provider_idle",
+                            format!(
+                                "the provider sent no part of the answer for {} seconds                                  (server.stream_idle_seconds), so the answer was given up",
+                                self.idle.as_secs()
+                            ),
+                        ))
+                        .await;
+                }
+            };
+            match chunk {
                 Ok(Some(chunk)) => self.parser.push(&chunk),
                 Ok(None) => {
                     self.parser.end();
@@ -2716,6 +3043,11 @@ fn anthropic_event(data: &str, turn: &mut TurnBuilder) -> Result<AnthropicEvent,
             {
                 turn.report_usage(None, Some(output), None);
             }
+            if let Some(state) = value.pointer("/delta/stop_details/cyber_verification") {
+                *CYBER_VERIFICATION
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner()) = Some(state.clone());
+            }
             if let Some(reason) = value
                 .get("delta")
                 .and_then(|delta| delta.get("stop_reason"))
@@ -2854,23 +3186,22 @@ fn responses_delta(
         }
         Some("response.failed") | Some("error") => {
             let inner = if value.get("type").and_then(Value::as_str) == Some("response.failed") {
-                value.get("response").unwrap_or(&value).clone()
+                value.get("response").unwrap_or(&value)
             } else {
-                value.clone()
+                &value
             };
             *done = true;
-            let code = match safety_block(&inner) {
+            let code = match safety_block(inner) {
                 true => REFUSED,
                 false => "provider_stream",
             };
-            Err(ErrorInfo::new(code, responses_error_message(&inner)))
+            Err(ErrorInfo::new(code, responses_error_message(inner)))
         }
         // `response.created`, `response.output_item.*`,
         // `response.content_part.*`, `response.output_text.done`,
         // `response.subscription_usage`, `response.heartbeat`, reasoning
         // summary deltas, and unknown types carry no answer text.
-        Some(_) => Ok(None),
-        None => Ok(None),
+        _ => Ok(None),
     }
 }
 
@@ -2915,8 +3246,7 @@ pub(crate) fn live_test_llm() -> Llm {
         .unwrap_or(Kind::OpenAi);
     let mut provider = Provider::new(kind);
     provider.base_url = variable("INOCODE_TEST_BASE_URL");
-    let model =
-        variable("INOCODE_TEST_MODEL").unwrap_or_else(|| provider.default_model().to_string());
+    let model = variable("INOCODE_TEST_MODEL").expect("INOCODE_TEST_MODEL names the model");
     let reasoning = crate::reasoning::Reasoning {
         effort: variable("INOCODE_TEST_REASONING").map(|effort| {
             crate::reasoning::Effort::parse(&effort).expect("INOCODE_TEST_REASONING")
@@ -3366,6 +3696,59 @@ mod tests {
         assert_eq!(badges.len(), 1);
         assert_eq!(badges["claude-opus-5-5"]["message"], "CVP: Defense Access");
         assert!(claude_badges_of(&serde_json::json!({})).is_empty());
+    }
+
+    #[test]
+    fn a_refusals_cyber_verification_names_the_cvp_badge() {
+        let badge = |state: Value| cvp_badge(&state).map(|badge| badge["message"].clone());
+        assert_eq!(
+            badge(serde_json::json!({"type": "active", "tier": "c"})).unwrap(),
+            "CVP: Defense Access"
+        );
+        assert_eq!(
+            badge(serde_json::json!({"type": "inactive", "reason": "organization_not_approved"}))
+                .unwrap(),
+            "CVP: 未登録"
+        );
+        assert_eq!(
+            badge(serde_json::json!({"type": "inactive",
+                "reason": "not_assigned_but_organization_approved"}))
+            .unwrap(),
+            "CVP: 組織は承認済み・役割なし"
+        );
+        assert!(badge(serde_json::json!({"type": "active", "tier": "z"})).is_none());
+        assert!(badge(serde_json::json!({})).is_none());
+    }
+
+    #[test]
+    fn claudes_model_list_tells_the_models_with_fast_mode() {
+        let list = serde_json::json!({"model_selector_config": [
+            {"id": "ccd", "models": [{"id": "claude-haiku-5-5", "fast_mode": true}]},
+            {"id": "cc", "models": [
+                {"id": "claude-opus-5-5", "fast_mode": {"enabled": true}},
+                {"id": "claude-fable-5-2", "capabilities": ["effort", "fast_mode"]},
+                {"id": "claude-sonnet-5-5", "fast_mode": false},
+                {"id": "claude-haiku-5-5", "fast_mode": null}
+            ]}
+        ]});
+        let mut fast: Vec<String> = claude_fast_of(&list).into_iter().collect();
+        fast.sort();
+        assert_eq!(fast, ["claude-fable-5-2", "claude-opus-5-5"]);
+    }
+
+    #[test]
+    fn the_modes_go_into_the_request_of_each_format() {
+        let mut claude = serde_json::json!({});
+        apply_modes(&mut claude, ProviderKind::Anthropic, true, Some("daybreakBlue"));
+        assert_eq!(claude, serde_json::json!({"speed": "fast"}));
+        let mut gpt = serde_json::json!({});
+        apply_modes(&mut gpt, ProviderKind::Responses, true, Some("daybreakBlue"));
+        assert_eq!(gpt["service_tier"], "priority");
+        assert_eq!(gpt["access_programs"], serde_json::json!({"cyber": "daybreakBlue"}));
+        let mut off = serde_json::json!({});
+        apply_modes(&mut off, ProviderKind::Responses, false, None);
+        apply_modes(&mut off, ProviderKind::OpenAi, true, Some("daybreakBlue"));
+        assert_eq!(off, serde_json::json!({}));
     }
 
     #[test]
@@ -4240,7 +4623,7 @@ mod tests {
         fn measure_credential_store_read() {
             const LOADS: usize = 1000;
             let path =
-                std::env::temp_dir().join(format!("inocode-measure-store-{}", std::process::id()));
+                crate::test_output::folder().join(format!("inocode-measure-store-{}", std::process::id()));
             let mut store = crate::oauth::Store::load(path.clone()).expect("load");
             for name in ["claude-oauth", "gpt-oauth", "muse-code"] {
                 store

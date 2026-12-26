@@ -244,7 +244,7 @@ mod tests {
 
     #[tokio::test]
     async fn only_the_persons_exact_words_are_kept() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let store = Store::open(&dir.path().join("s.db")).await.expect("store");
         let session = thread(&store).await;
         let (_cancel, receiver) = tokio::sync::watch::channel(false);
@@ -258,9 +258,11 @@ mod tests {
             cancel: receiver,
             sandboxed: false,
             seq: 4,
+            history: None,
             shown: &shown,
             events: None,
             call_id: None,
+            tuning: Default::default(),
             sampling: None,
         };
         let call = |quote: &str, message: i64| {

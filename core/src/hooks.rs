@@ -687,7 +687,7 @@ mod tests {
             eprintln!("skipped: no Python to run the hook");
             return;
         };
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let plugin = dir.path().join("plugins/installed/catalog/guard");
         std::fs::create_dir_all(plugin.join(".inocode-plugin")).expect("plugin");
         std::fs::write(

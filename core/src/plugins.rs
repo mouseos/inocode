@@ -8,7 +8,7 @@ use std::process::Stdio;
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::conversation::ToolSpec;
@@ -27,34 +27,94 @@ const DESCRIPTION_CHARS: usize = 500;
 /// A catalog of plugins: a git repository, the ref to take, and where its
 /// list of plugins is in it.
 pub(crate) struct Catalog {
-    pub folder: &'static str,
+    /// Its checkout's folder under `catalogs`.
+    pub folder: String,
     pub repository: String,
     pub reference: String,
-    pub file: &'static str,
+    pub file: String,
+    /// A folder on this machine, read where it is instead of a checkout.
+    pub local: Option<PathBuf>,
 }
+
+/// Where a catalog keeps its list of plugins: Claude Code's place, then
+/// Codex's.
+const CATALOG_FILES: [&str; 2] = [
+    ".claude-plugin/marketplace.json",
+    ".agents/plugins/marketplace.json",
+];
+/// The catalogs the person added, beside the plugins
+/// (docs/evidence/gui-thread-features.md).
+const ADDED: &str = "catalogs.json";
 
 /// The official catalogs of Claude Code, Codex and inocode.
 fn official() -> Vec<Catalog> {
     vec![
         Catalog {
-            folder: "claude",
+            folder: "claude".into(),
             repository: "https://github.com/anthropics/claude-plugins-official.git".into(),
             reference: "HEAD".into(),
-            file: ".claude-plugin/marketplace.json",
+            file: CATALOG_FILES[0].into(),
+            local: None,
         },
         Catalog {
-            folder: "codex",
+            folder: "codex".into(),
             repository: "https://github.com/openai/plugins.git".into(),
             reference: "HEAD".into(),
-            file: ".agents/plugins/marketplace.json",
+            file: CATALOG_FILES[1].into(),
+            local: None,
         },
         Catalog {
-            folder: "inocode",
+            folder: "inocode".into(),
             repository: "https://github.com/mouseos/inocode-plugins.git".into(),
             reference: "HEAD".into(),
-            file: ".claude-plugin/marketplace.json",
+            file: CATALOG_FILES[0].into(),
+            local: None,
         },
     ]
+}
+
+/// A catalog the person added: its name in its list, and where it is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct Added {
+    name: String,
+    /// A git repository, or the absolute path of a folder.
+    source: String,
+    file: String,
+    local: bool,
+}
+
+impl Added {
+    fn catalog(&self) -> Catalog {
+        Catalog {
+            folder: format!("added-{}", self.name),
+            repository: self.source.clone(),
+            reference: "HEAD".into(),
+            file: self.file.clone(),
+            local: self.local.then(|| PathBuf::from(&self.source)),
+        }
+    }
+}
+
+fn added(root: &Path) -> Vec<Added> {
+    std::fs::read_to_string(root.join(ADDED))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+fn save_added(root: &Path, list: &[Added]) -> Result<(), String> {
+    std::fs::create_dir_all(root)
+        .map_err(|error| format!("cannot make {}: {error}", root.display()))?;
+    let text = serde_json::to_string_pretty(list).map_err(|error| error.to_string())?;
+    std::fs::write(root.join(ADDED), text)
+        .map_err(|error| format!("cannot write {}: {error}", root.join(ADDED).display()))
+}
+
+/// The official catalogs and those the person added.
+fn catalogs(root: &Path) -> Vec<Catalog> {
+    let mut all = official();
+    all.extend(added(root).iter().map(Added::catalog));
+    all
 }
 
 /// Where plugins live: beside the thread store.
@@ -106,11 +166,11 @@ pub(crate) fn specs() -> Vec<ToolSpec> {
 }
 
 pub(crate) async fn search(store: &Store, arguments: &str) -> Result<String, String> {
-    search_in(&folder(store), &official(), arguments).await
+    search_in(&folder(store), &catalogs(&folder(store)), arguments).await
 }
 
 pub(crate) async fn install(store: &Store, arguments: &str) -> Result<String, String> {
-    let answer = install_from(&folder(store), &official(), arguments, false).await?;
+    let answer = install_from(&folder(store), &catalogs(&folder(store)), arguments, false).await?;
     store.forget_mcp().await;
     Ok(answer)
 }
@@ -119,18 +179,22 @@ pub(crate) async fn install(store: &Store, arguments: &str) -> Result<String, St
 /// installed only as `plugins/preview` showed it (docs/plugin-spec.md, Q10).
 pub(crate) async fn install_by_person(store: &Store, plugin: &str) -> Result<String, String> {
     let arguments = json!({ "plugin": plugin }).to_string();
-    let answer = install_from(&folder(store), &official(), &arguments, true).await?;
+    let answer = install_from(&folder(store), &catalogs(&folder(store)), &arguments, true).await?;
     store.forget_mcp().await;
     Ok(answer)
 }
 
-/// What the person is shown before installing `plugin` from a screen; the
-/// plugin is kept so that what they approve is what is installed.
-pub(crate) async fn preview_for_person(store: &Store, plugin: &str) -> Result<String, String> {
+/// What the person is shown before installing `plugin` from a screen, and
+/// whether they must approve it first (an inocode plugin); the plugin is
+/// kept so that what they approve is what is installed.
+pub(crate) async fn preview_for_person(
+    store: &Store,
+    plugin: &str,
+) -> Result<(String, Vec<Value>, bool), String> {
     let arguments = json!({ "plugin": plugin }).to_string();
-    preview_in(&folder(store), &official(), &arguments)
+    preview_in(&folder(store), &catalogs(&folder(store)), &arguments)
         .await
-        .map(|shown| format!("{plugin}{shown}"))
+        .map(|(items, approve)| (format!("{plugin}{}", describe(&items)), items, approve))
 }
 
 /// One plugin a catalog lists.
@@ -379,12 +443,17 @@ fn preview_at(root: &Path, entry: &Entry) -> PathBuf {
 /// variables of the environment they ask for. The plugin is fetched for
 /// this and kept, so that the approved files are the ones installed.
 pub(crate) async fn preview(store: &Store, arguments: &str) -> String {
-    preview_in(&folder(store), &official(), arguments)
-        .await
-        .unwrap_or_else(|error| format!(". Its contents could not be shown: {error}"))
+    match preview_in(&folder(store), &catalogs(&folder(store)), arguments).await {
+        Ok((items, _)) => describe(&items),
+        Err(error) => format!(". Its contents could not be shown: {error}"),
+    }
 }
 
-async fn preview_in(root: &Path, catalogs: &[Catalog], arguments: &str) -> Result<String, String> {
+async fn preview_in(
+    root: &Path,
+    catalogs: &[Catalog],
+    arguments: &str,
+) -> Result<(Vec<Value>, bool), String> {
     #[derive(Deserialize)]
     struct Arguments {
         plugin: String,
@@ -411,39 +480,40 @@ async fn preview_in(root: &Path, catalogs: &[Catalog], arguments: &str) -> Resul
         let _ = std::fs::remove_dir_all(&plugin.root);
         return Err(format!("it cannot be installed: {error}"));
     }
-    Ok(describe(&plugin))
+    Ok((brings(&plugin), plugin.inocode().is_some()))
 }
 
-/// The servers of `plugin` as the person reads them before approving.
-fn describe(plugin: &Installed) -> String {
-    let mut lines = Vec::new();
+/// What `plugin` brings, as the person reads it before approving: one item
+/// for each server and for each thing its manifest asks for
+/// (docs/plugin-spec.md, section 6.1). Screens show the items in their own
+/// words; the model reads them as `describe` puts them.
+fn brings(plugin: &Installed) -> Vec<Value> {
+    let mut items = Vec::new();
     for (name, settings) in plugin.listed() {
         let text = |key: &str| settings.get(key).and_then(Value::as_str);
-        let mut line = match (text("command"), text("url")) {
+        let mut item = match (text("command"), text("url")) {
             (Some(command), _) => {
-                let args: Vec<&str> = settings
+                let args = settings
                     .get("args")
                     .and_then(Value::as_array)
                     .into_iter()
                     .flatten()
-                    .filter_map(Value::as_str)
-                    .collect();
-                format!(
-                    "MCP server {name} runs `{}` outside the sandbox",
-                    std::iter::once(command)
-                        .chain(args)
-                        .collect::<Vec<_>>()
-                        .join(" ")
-                )
+                    .filter_map(Value::as_str);
+                let line = std::iter::once(command)
+                    .chain(args)
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                json!({"kind": "server", "name": name, "command": line})
             }
-            (None, Some(url)) => format!(
-                "MCP server {name} connects to {}",
-                reqwest::Url::parse(url)
+            (None, Some(url)) => json!({
+                "kind": "server",
+                "name": name,
+                "host": reqwest::Url::parse(url)
                     .ok()
                     .and_then(|url| url.host_str().map(str::to_string))
-                    .unwrap_or_else(|| url.to_string())
-            ),
-            (None, None) => format!("MCP server {name} names neither a command nor an address"),
+                    .unwrap_or_else(|| url.to_string()),
+            }),
+            (None, None) => json!({"kind": "server", "name": name}),
         };
         let mut variables = Vec::new();
         variables_in(&settings, &mut variables);
@@ -455,33 +525,26 @@ fn describe(plugin: &Installed) -> String {
         variables.sort();
         variables.dedup();
         if !variables.is_empty() {
-            line.push_str(&format!(
-                " and asks for the variables {} (filled only when listed in pluginVariables of mcp.json)",
-                variables.join(", ")
-            ));
+            item["variables"] = json!(variables);
         }
-        lines.push(line);
+        items.push(item);
     }
     let unused: Vec<&str> = ["agents", "hooks"]
         .into_iter()
         .filter(|part| plugin.root.join(part).exists())
         .collect();
     if !unused.is_empty() {
-        lines.push(format!("not used here: {}", unused.join(", ")));
+        items.push(json!({"kind": "unused", "parts": unused}));
     }
     if let Some(manifest) = plugin.inocode() {
-        lines.extend(describe_inocode(plugin, manifest));
+        items.extend(brings_inocode(plugin, manifest));
     }
-    match lines.is_empty() {
-        true => ". It has no MCP servers".to_string(),
-        false => format!(". It brings: {}", lines.join("; ")),
-    }
+    items
 }
 
-/// What an inocode plugin's manifest asks for, as the person reads it
-/// before approving (docs/plugin-spec.md, section 6.1).
-fn describe_inocode(plugin: &Installed, manifest: &Value) -> Vec<String> {
-    let mut lines = Vec::new();
+/// What an inocode plugin's manifest asks for.
+fn brings_inocode(plugin: &Installed, manifest: &Value) -> Vec<Value> {
+    let mut items = Vec::new();
     let names = |key: &str, field: &str| -> Vec<String> {
         manifest
             .get(key)
@@ -492,25 +555,12 @@ fn describe_inocode(plugin: &Installed, manifest: &Value) -> Vec<String> {
             .collect()
     };
     if let Some(version) = manifest.get("version").and_then(Value::as_str) {
-        lines.push(format!("version {version}"));
+        items.push(json!({"kind": "version", "version": version}));
     }
     let permissions = manifest.get("permissions").unwrap_or(&Value::Null);
-    for (key, warning) in [
-        (
-            "browser",
-            "PERMISSION browser: it drives a browser and reads the pages",
-        ),
-        (
-            "provider",
-            "PERMISSION provider: it gets whole conversations and API keys",
-        ),
-        (
-            "background",
-            "PERMISSION background: it runs work that keeps going",
-        ),
-    ] {
+    for key in ["browser", "provider", "background"] {
         if permissions.get(key) == Some(&Value::Bool(true)) {
-            lines.push(warning.to_string());
+            items.push(json!({"kind": "permission", "permission": key}));
         }
     }
     let events: Vec<&str> = permissions
@@ -521,61 +571,130 @@ fn describe_inocode(plugin: &Installed, manifest: &Value) -> Vec<String> {
         .filter_map(Value::as_str)
         .collect();
     if !events.is_empty() {
-        lines.push(format!(
-            "PERMISSION hooks: it can stop or comment on {}",
-            events.join(", ")
-        ));
+        items.push(json!({"kind": "hooks", "events": events}));
     }
     for key in ["network", "files", "process"] {
         if let Some(value) = permissions.get(key) {
-            lines.push(format!("declares {key} {value}"));
+            items.push(json!({"kind": "declares", "what": key, "value": value}));
         }
     }
-    lines.push(
-        "what it declares for network, files and programs is not enforced: its programs can \
-         do what the person can"
-            .to_string(),
-    );
-    for (label, key, field) in [
-        ("views", "views", "id"),
-        ("commands", "commands", "id"),
-        ("key bindings", "keybindings", "key"),
-        ("background work", "background", "id"),
+    items.push(json!({"kind": "not_enforced"}));
+    for (key, field) in [
+        ("views", "id"),
+        ("commands", "id"),
+        ("keybindings", "key"),
+        ("background", "id"),
     ] {
         let found = names(key, field);
         if !found.is_empty() {
-            lines.push(format!("{label}: {}", found.join(", ")));
+            items.push(json!({"kind": "parts", "what": key, "names": found}));
         }
     }
     if let Some(binaries) = manifest
         .get("binaries")
         .and_then(|binaries| binaries.get(crate::plugin_host::platform()))
     {
-        lines.push(format!(
-            "programs from {} (sha256 {})",
-            binaries.get("url").and_then(Value::as_str).unwrap_or(""),
-            binaries.get("sha256").and_then(Value::as_str).unwrap_or("")
-        ));
+        items.push(json!({
+            "kind": "programs",
+            "url": binaries.get("url").and_then(Value::as_str).unwrap_or(""),
+            "sha256": binaries.get("sha256").and_then(Value::as_str).unwrap_or(""),
+        }));
     }
     let runnable = crate::plugin_host::runnable_in_skills(plugin);
     if !runnable.is_empty() {
-        lines.push(format!(
-            "its skills hold files that can run: {}",
-            runnable.join(", ")
-        ));
+        items.push(json!({"kind": "runnable", "files": runnable}));
     }
     if let Some(installed) = &plugin.installed {
         if installed.join(INOCODE_MANIFEST).exists() {
             let changed = crate::plugin_host::changes(&self::manifest(installed), manifest);
             if !changed.is_empty() {
-                lines.push(format!(
-                    "changed since the installed version: {}",
-                    changed.join(", ")
-                ));
+                items.push(json!({"kind": "changed", "parts": changed}));
             }
         }
     }
-    lines
+    items
+}
+
+/// The items of `brings` as the model reads them.
+fn describe(items: &[Value]) -> String {
+    let joined = |item: &Value, key: &str| -> String {
+        item.get(key)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let lines: Vec<String> = items
+        .iter()
+        .map(|item| {
+            let text = |key: &str| item.get(key).and_then(Value::as_str).unwrap_or("");
+            let name = text("name");
+            match text("kind") {
+                "server" => {
+                    let mut line = match (item.get("command"), item.get("host")) {
+                        (Some(_), _) => {
+                            format!("MCP server {name} runs `{}` outside the sandbox", text("command"))
+                        }
+                        (None, Some(_)) => format!("MCP server {name} connects to {}", text("host")),
+                        (None, None) => {
+                            format!("MCP server {name} names neither a command nor an address")
+                        }
+                    };
+                    if item.get("variables").is_some() {
+                        line.push_str(&format!(
+                            " and asks for the variables {} (filled only when listed in pluginVariables of mcp.json)",
+                            joined(item, "variables")
+                        ));
+                    }
+                    line
+                }
+                "unused" => format!("not used here: {}", joined(item, "parts")),
+                "version" => format!("version {}", text("version")),
+                "permission" => match text("permission") {
+                    "browser" => "PERMISSION browser: it drives a browser and reads the pages",
+                    "provider" => "PERMISSION provider: it gets whole conversations and API keys",
+                    _ => "PERMISSION background: it runs work that keeps going",
+                }
+                .to_string(),
+                "hooks" => format!(
+                    "PERMISSION hooks: it can stop or comment on {}",
+                    joined(item, "events")
+                ),
+                "declares" => format!(
+                    "declares {} {}",
+                    text("what"),
+                    item.get("value").unwrap_or(&Value::Null)
+                ),
+                "not_enforced" => "what it declares for network, files and programs is not \
+                                   enforced: its programs can do what the person can"
+                    .to_string(),
+                "parts" => format!(
+                    "{}: {}",
+                    match text("what") {
+                        "keybindings" => "key bindings",
+                        "background" => "background work",
+                        what => what,
+                    },
+                    joined(item, "names")
+                ),
+                "programs" => format!("programs from {} (sha256 {})", text("url"), text("sha256")),
+                "runnable" => format!(
+                    "its skills hold files that can run: {}",
+                    joined(item, "files")
+                ),
+                _ => format!(
+                    "changed since the installed version: {}",
+                    joined(item, "parts")
+                ),
+            }
+        })
+        .collect();
+    match lines.is_empty() {
+        true => ". It has no MCP servers".to_string(),
+        false => format!(". It brings: {}", lines.join("; ")),
+    }
 }
 
 /// The names of the `${NAME}`s in `value`.
@@ -634,38 +753,255 @@ async fn fetch_source(entry: &Entry, download: &Path) -> Result<PathBuf, String>
     }
 }
 
+/// The checkouts fetched in this process; each catalog is fetched once,
+/// and again when the person asks for the catalogs to be updated.
+static FETCHED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+/// Held while catalogs are fetched, added or removed.
+static FETCHING: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
+
+async fn fetching() -> tokio::sync::MutexGuard<'static, ()> {
+    FETCHING
+        .get_or_init(|| tokio::sync::Mutex::new(()))
+        .lock()
+        .await
+}
+
+fn checkout_of(root: &Path, catalog: &Catalog) -> PathBuf {
+    catalog
+        .local
+        .clone()
+        .unwrap_or_else(|| root.join("catalogs").join(&catalog.folder))
+}
+
 /// The plugins of every catalog, each catalog fetched once per process, and
 /// the catalogs that could not be read.
 async fn entries(root: &Path, catalogs: &[Catalog]) -> (Vec<Entry>, Vec<String>) {
-    static FETCHED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
-    static FETCHING: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
-    let _fetching = FETCHING
-        .get_or_init(|| tokio::sync::Mutex::new(()))
-        .lock()
-        .await;
     let mut entries = Vec::new();
     let mut unavailable = Vec::new();
-    for catalog in catalogs {
-        let checkout = root.join("catalogs").join(catalog.folder);
-        let fetched = FETCHED.lock().expect("fetched lock").contains(&checkout);
-        let mut failed = false;
-        if !fetched {
-            match fetch(&catalog.repository, &catalog.reference, &checkout).await {
-                Ok(()) => FETCHED.lock().expect("fetched lock").push(checkout.clone()),
-                Err(error) => {
-                    failed = true;
-                    unavailable.push(format!("{}: {error}", catalog.repository));
-                }
-            }
-        }
-        match read_catalog(&checkout, catalog.file) {
-            Ok(listed) => entries.extend(listed),
-            // A catalog whose fetch failed is reported once, for the fetch.
-            Err(_) if failed => {}
-            Err(error) => unavailable.push(format!("{}: {error}", catalog.repository)),
+    let read = read_catalogs(root, catalogs).await;
+    for (catalog, (listed, problem)) in catalogs.iter().zip(read) {
+        entries.extend(listed);
+        if let Some(problem) = problem {
+            unavailable.push(format!("{}: {problem}", catalog.repository));
         }
     }
     (entries, unavailable)
+}
+
+/// Each catalog's plugins and what went wrong with it, in the order given.
+/// A catalog whose fetch failed keeps the plugins of its last checkout.
+async fn read_catalogs(root: &Path, catalogs: &[Catalog]) -> Vec<(Vec<Entry>, Option<String>)> {
+    let _fetching = fetching().await;
+    let mut read = Vec::with_capacity(catalogs.len());
+    for catalog in catalogs {
+        let checkout = checkout_of(root, catalog);
+        let fetched =
+            catalog.local.is_some() || FETCHED.lock().expect("fetched lock").contains(&checkout);
+        let mut failed = None;
+        if !fetched {
+            match fetch(&catalog.repository, &catalog.reference, &checkout).await {
+                Ok(()) => FETCHED.lock().expect("fetched lock").push(checkout.clone()),
+                Err(error) => failed = Some(error),
+            }
+        }
+        read.push(match read_catalog(&checkout, &catalog.file) {
+            Ok(listed) => (listed, failed),
+            // A catalog whose fetch failed is reported once, for the fetch.
+            Err(error) => (Vec::new(), Some(failed.unwrap_or(error))),
+        });
+    }
+    read
+}
+
+/// The name a catalog's list gives it.
+fn catalog_name(checkout: &Path, file: &str) -> Result<String, String> {
+    let text = std::fs::read_to_string(checkout.join(file))
+        .map_err(|error| format!("cannot read {file}: {error}"))?;
+    let listed: Value =
+        serde_json::from_str(&text).map_err(|error| format!("{file} is not valid: {error}"))?;
+    listed
+        .get("name")
+        .and_then(Value::as_str)
+        .filter(|name| plain(name))
+        .map(str::to_string)
+        .ok_or_else(|| format!("{file} has no usable name"))
+}
+
+/// The names of the official catalogs fetched before.
+fn official_names(root: &Path) -> Vec<String> {
+    official()
+        .iter()
+        .filter_map(|catalog| catalog_name(&checkout_of(root, catalog), &catalog.file).ok())
+        .collect()
+}
+
+/// Adds the catalog at `source`, a git repository given by its URL or the
+/// absolute path of a folder; gives its name.
+pub(crate) async fn add_catalog(root: &Path, source: &str) -> Result<String, String> {
+    let source = source.trim();
+    let _fetching = fetching().await;
+    let folder = Path::new(source);
+    let local = folder.is_absolute() && folder.is_dir();
+    let checkout = if local {
+        folder.to_path_buf()
+    } else if source.contains("://") || source.starts_with("git@") {
+        let staging = root.join("catalogs").join(".adding");
+        let _ = std::fs::remove_dir_all(&staging);
+        if let Err(error) = fetch(source, "HEAD", &staging).await {
+            let _ = std::fs::remove_dir_all(&staging);
+            return Err(error);
+        }
+        staging
+    } else {
+        return Err(format!(
+            "{source} is neither a folder (give its absolute path) nor a git repository URL"
+        ));
+    };
+    let mut list = added(root);
+    let checked = CATALOG_FILES
+        .iter()
+        .find(|file| checkout.join(file).is_file())
+        .ok_or_else(|| format!("{source} has no {}", CATALOG_FILES.join(" or ")))
+        .and_then(|file| catalog_name(&checkout, file).map(|name| (name, *file)))
+        .and_then(|(name, file)| {
+            match list.iter().any(|other| other.name == name)
+                || official_names(root).contains(&name)
+            {
+                true => Err(format!("a catalog named {name} is already there")),
+                false => Ok((name, file)),
+            }
+        });
+    let (name, file) = match checked {
+        Ok(checked) => checked,
+        Err(error) => {
+            if !local {
+                let _ = std::fs::remove_dir_all(&checkout);
+            }
+            return Err(error);
+        }
+    };
+    let entry = Added {
+        name: name.clone(),
+        source: source.to_string(),
+        file: file.to_string(),
+        local,
+    };
+    if !local {
+        let target = checkout_of(root, &entry.catalog());
+        let _ = std::fs::remove_dir_all(&target);
+        std::fs::rename(&checkout, &target)
+            .map_err(|error| format!("cannot keep the catalog's checkout: {error}"))?;
+        FETCHED.lock().expect("fetched lock").push(target);
+    }
+    list.push(entry);
+    save_added(root, &list)?;
+    Ok(name)
+}
+
+/// Removes the catalog the person added under `name`; its plugins stay
+/// installed.
+pub(crate) async fn remove_catalog(root: &Path, name: &str) -> Result<(), String> {
+    let _fetching = fetching().await;
+    let mut list = added(root);
+    let Some(index) = list.iter().position(|entry| entry.name == name) else {
+        return Err(
+            match official_names(root).iter().any(|official| official == name) {
+                true => format!("{name} is an official catalog and cannot be removed"),
+                false => format!("no catalog named {name} was added"),
+            },
+        );
+    };
+    let entry = list.remove(index);
+    save_added(root, &list)?;
+    if !entry.local {
+        let checkout = checkout_of(root, &entry.catalog());
+        FETCHED
+            .lock()
+            .expect("fetched lock")
+            .retain(|fetched| fetched != &checkout);
+        let _ = std::fs::remove_dir_all(&checkout);
+    }
+    Ok(())
+}
+
+/// Fetches every catalog again; gives those that could not be fetched or
+/// read.
+pub(crate) async fn upgrade_catalogs(root: &Path) -> Vec<String> {
+    upgrade_in(root, &catalogs(root)).await
+}
+
+async fn upgrade_in(root: &Path, catalogs: &[Catalog]) -> Vec<String> {
+    {
+        let _fetching = fetching().await;
+        FETCHED.lock().expect("fetched lock").clear();
+    }
+    entries(root, catalogs).await.1
+}
+
+/// The catalogs with their plugins as the settings screen lists them
+/// (`plugin/list`), and those that could not be read.
+pub(crate) async fn marketplaces(root: &Path) -> Value {
+    marketplaces_in(root, &catalogs(root)).await
+}
+
+async fn marketplaces_in(root: &Path, catalogs: &[Catalog]) -> Value {
+    let off = disabled(root);
+    let plugin = |name: &str, catalog: &str, description: &str| {
+        let id = format!("{name}@{catalog}");
+        json!({
+            "installed": installed_at(root, catalog, name).is_dir(),
+            "enabled": !off.contains(&id),
+            "id": id,
+            "name": name,
+            "interface": {"displayName": name, "shortDescription": description},
+        })
+    };
+    let mut listed = Vec::new();
+    let mut errors = Vec::new();
+    let mut named = std::collections::HashSet::new();
+    let read = read_catalogs(root, catalogs).await;
+    for (catalog, (entries, problem)) in catalogs.iter().zip(read) {
+        let name = catalog_name(&checkout_of(root, catalog), &catalog.file)
+            .unwrap_or_else(|_| catalog.folder.clone());
+        if let Some(problem) = problem {
+            errors.push(json!({"marketplaceName": name, "message": problem}));
+        }
+        named.insert(name.clone());
+        listed.push(json!({
+            "name": name,
+            "path": catalog.local,
+            "interface": {"displayName": name},
+            "plugins": entries
+                .iter()
+                .map(|entry| plugin(&entry.name, &entry.catalog, &entry.description))
+                .collect::<Vec<_>>(),
+        }));
+    }
+    // Plugins whose catalog is no longer listed stay installed: they are
+    // listed under their catalog's name, to be turned off or removed.
+    let mut orphans: Vec<(String, Vec<Value>)> = Vec::new();
+    for installed in Installed::every(root) {
+        if named.contains(&installed.catalog) {
+            continue;
+        }
+        let row = plugin(installed.name(), &installed.catalog, "");
+        match orphans
+            .iter_mut()
+            .find(|(catalog, _)| *catalog == installed.catalog)
+        {
+            Some((_, rows)) => rows.push(row),
+            None => orphans.push((installed.catalog.clone(), vec![row])),
+        }
+    }
+    for (catalog, rows) in orphans {
+        listed.push(json!({
+            "name": catalog,
+            "path": null,
+            "interface": {"displayName": catalog},
+            "plugins": rows,
+        }));
+    }
+    json!({"marketplaces": listed, "marketplaceLoadErrors": errors})
 }
 
 fn read_catalog(checkout: &Path, file: &str) -> Result<Vec<Entry>, String> {
@@ -920,6 +1256,20 @@ pub(crate) async fn remove(
     secrets: bool,
 ) -> Result<(), String> {
     let root = folder(store);
+    installed_id(&root, plugin)?;
+    // Its servers are stopped first: Windows does not delete the files of a
+    // running program. Turned off, they do not start again meanwhile.
+    let (folder, id) = (root.clone(), plugin.to_string());
+    tokio::task::spawn_blocking(move || {
+        let mut off = disabled(&folder);
+        match off.insert(id) {
+            true => write_disabled(&folder, &off),
+            false => Ok(()),
+        }
+    })
+    .await
+    .map_err(|error| error.to_string())??;
+    store.forget_mcp().await;
     let id = plugin.to_string();
     tokio::task::spawn_blocking(move || remove_in(&root, &id, data, secrets))
         .await
@@ -928,11 +1278,32 @@ pub(crate) async fn remove(
     Ok(())
 }
 
+/// How long the removal waits for the plugin's stopped processes to end.
+const STOP_WAIT: Duration = Duration::from_secs(10);
+
+/// Deletes `target`, trying again while a program in it that is being
+/// stopped still holds its files (Windows refuses with "access denied" or
+/// "in use"), for up to [`STOP_WAIT`].
+fn delete_folder(target: &Path) -> Result<(), String> {
+    let started = std::time::Instant::now();
+    loop {
+        match std::fs::remove_dir_all(target) {
+            Ok(()) => return Ok(()),
+            Err(error)
+                if matches!(error.raw_os_error(), Some(5 | 32) if cfg!(windows))
+                    && started.elapsed() < STOP_WAIT =>
+            {
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            Err(error) => return Err(format!("cannot delete {}: {error}", target.display())),
+        }
+    }
+}
+
 fn remove_in(root: &Path, plugin: &str, data: bool, secrets: bool) -> Result<(), String> {
     let (name, catalog) = installed_id(root, plugin)?;
     let target = installed_at(root, catalog, name);
-    std::fs::remove_dir_all(&target)
-        .map_err(|error| format!("cannot delete {}: {error}", target.display()))?;
+    delete_folder(&target)?;
     let kept = data_at(root, catalog, name);
     crate::plugin_host::forget(root, plugin, Some(&kept), data, secrets)?;
     let mut off = disabled(root);
@@ -1155,6 +1526,7 @@ impl Installed {
             ));
         }
         crate::plugin_host::check_providers(&manifest)?;
+        crate::plugin_host::check_settings(&manifest)?;
         if let Some(Value::Object(settings)) = manifest.get("settings") {
             if let Some((key, _)) = settings.iter().find(|(_, setting)| {
                 setting.get("sensitive") == Some(&Value::Bool(true))
@@ -1523,13 +1895,54 @@ pub(crate) fn own_skills(folders: &Folders) -> Vec<Skill> {
     skills
 }
 
-/// The skills of the installed plugins and `own` skills, for the model;
-/// `None` when there are none.
-pub(crate) fn render_skills(root: &Path, own: &[Skill]) -> Option<String> {
+/// The skills turned off, by the path of their `SKILL.md`, in the folder
+/// of the database; they stay where they are
+/// (docs/evidence/settings-screen.md).
+const SKILLS_OFF_FILE: &str = "skills-disabled.json";
+
+/// The `SKILL.md` files of the skills turned off, under the folder `data`
+/// of the database.
+pub(crate) fn skills_off(data: &Path) -> std::collections::BTreeSet<PathBuf> {
+    std::fs::read_to_string(data.join(SKILLS_OFF_FILE))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+/// Turns the skill of the `SKILL.md` at `path` on or off; `false` when it
+/// already was.
+pub(crate) fn set_skill_enabled(data: &Path, path: &Path, enabled: bool) -> Result<bool, String> {
+    let mut off = skills_off(data);
+    let changed = match enabled {
+        true => off.remove(path),
+        false => off.insert(path.to_path_buf()),
+    };
+    if changed {
+        std::fs::create_dir_all(data)
+            .map_err(|error| format!("cannot make {}: {error}", data.display()))?;
+        let file = data.join(SKILLS_OFF_FILE);
+        let partial = data.join(format!(".{SKILLS_OFF_FILE}.partial"));
+        let text = serde_json::to_string_pretty(&off).map_err(|error| error.to_string())?;
+        std::fs::write(&partial, text)
+            .and_then(|()| std::fs::rename(&partial, &file))
+            .map_err(|error| format!("cannot write {}: {error}", file.display()))?;
+    }
+    Ok(changed)
+}
+
+/// The skills of the installed plugins and `own` skills, for the model,
+/// leaving out those whose `SKILL.md` is in `off`; `None` when there are
+/// none.
+pub(crate) fn render_skills(
+    root: &Path,
+    own: &[Skill],
+    off: &std::collections::BTreeSet<PathBuf>,
+) -> Option<String> {
     let lines: Vec<String> = Installed::all(root)
         .iter()
         .flat_map(Installed::skills)
         .chain(own.iter().cloned())
+        .filter(|skill| !off.contains(&skill.path))
         .map(|skill| {
             let description: String = skill.description.chars().take(DESCRIPTION_CHARS).collect();
             format!(
@@ -1598,11 +2011,99 @@ mod tests {
         )
     }
 
+    /// Windows does not delete a running program; the removal waits for
+    /// the plugin's program to end.
+    #[cfg(windows)]
+    #[test]
+    fn a_plugin_whose_program_is_ending_is_deleted() {
+        let temp = crate::test_output::tempdir().expect("temp");
+        let root = temp.path().join("plugins");
+        let folder = installed_at(&root, "test", "busy");
+        std::fs::create_dir_all(&folder).expect("folder");
+        let program = folder.join("wait.exe");
+        let system = std::env::var("SystemRoot").expect("SystemRoot");
+        std::fs::copy(
+            Path::new(&system).join("System32").join("PING.EXE"),
+            &program,
+        )
+        .expect("copy");
+        let mut running = std::process::Command::new(&program)
+            .args(["-n", "3", "127.0.0.1"])
+            .stdout(Stdio::null())
+            .spawn()
+            .expect("run");
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(
+            std::fs::remove_file(&program).is_err(),
+            "the program is running"
+        );
+        remove_in(&root, "busy@test", false, false).expect("removed once it ended");
+        assert!(!folder.exists());
+        running.wait().expect("ended");
+    }
+
+    #[tokio::test]
+    async fn catalogs_are_added_listed_and_removed() {
+        let temp = crate::test_output::tempdir().expect("temp");
+        let root = temp.path().join("plugins");
+        let list = |name: &str| {
+            json!({"name": name, "plugins": [
+                {"name": "notes", "description": "Take notes", "source": "./plugins/notes"}
+            ]})
+            .to_string()
+        };
+        let folder = temp.path().join("folder");
+        write(&folder.join(CATALOG_FILES[1]), &list("mine"));
+        let remote = repository(
+            &temp.path().join("remote"),
+            &[(CATALOG_FILES[0], &list("theirs"))],
+        );
+        let folder_source = folder.to_string_lossy().to_string();
+        assert_eq!(add_catalog(&root, &folder_source).await.unwrap(), "mine");
+        assert!(add_catalog(&root, &folder_source)
+            .await
+            .unwrap_err()
+            .contains("already there"));
+        assert!(add_catalog(&root, "relative/path")
+            .await
+            .unwrap_err()
+            .contains("neither a folder"));
+        assert_eq!(add_catalog(&root, &remote).await.unwrap(), "theirs");
+        assert!(root.join("catalogs").join("added-theirs").is_dir());
+        assert!(!root.join("catalogs").join(".adding").exists());
+
+        let kept: Vec<Catalog> = added(&root).iter().map(Added::catalog).collect();
+        let listed = marketplaces_in(&root, &kept).await;
+        assert_eq!(listed["marketplaceLoadErrors"], json!([]));
+        let names: Vec<&str> = listed["marketplaces"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|catalog| catalog["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, ["mine", "theirs"]);
+        let plugin = &listed["marketplaces"][0]["plugins"][0];
+        assert_eq!(plugin["id"], "notes@mine");
+        assert_eq!(plugin["installed"], false);
+        assert_eq!(plugin["interface"]["shortDescription"], "Take notes");
+        assert_eq!(upgrade_in(&root, &kept).await, Vec::<String>::new());
+
+        remove_catalog(&root, "theirs").await.unwrap();
+        assert!(!root.join("catalogs").join("added-theirs").exists());
+        assert!(remove_catalog(&root, "theirs")
+            .await
+            .unwrap_err()
+            .contains("no catalog named theirs"));
+        remove_catalog(&root, "mine").await.unwrap();
+        assert!(folder.join(CATALOG_FILES[1]).is_file());
+        assert!(added(&root).is_empty());
+    }
+
     /// Reads the real catalogs from GitHub; run by hand.
     #[tokio::test]
     #[ignore = "needs the network"]
     async fn the_official_catalogs_are_read() {
-        let temp = tempfile::tempdir().expect("temp");
+        let temp = crate::test_output::tempdir().expect("temp");
         let (entries, unavailable) = entries(temp.path(), &official()).await;
         assert!(unavailable.is_empty(), "{unavailable:?}");
         for catalog in ["claude-plugins-official", "openai-curated"] {
@@ -1652,7 +2153,7 @@ mod tests {
 
     #[test]
     fn a_failed_replacement_keeps_the_installed_plugin() {
-        let temp = tempfile::tempdir().expect("temp");
+        let temp = crate::test_output::tempdir().expect("temp");
         let target = temp.path().join("installed").join("notes");
         write(&target.join("old.txt"), "old");
         let missing = temp.path().join("no-staging");
@@ -1670,7 +2171,7 @@ mod tests {
 
     #[tokio::test]
     async fn plugins_are_found_installed_and_used() {
-        let temp = tempfile::tempdir().expect("temp");
+        let temp = crate::test_output::tempdir().expect("temp");
         let outside = repository(
             &temp.path().join("outside"),
             &[(
@@ -1707,10 +2208,11 @@ mod tests {
             ],
         );
         let catalogs = [Catalog {
-            folder: "test",
+            folder: "test".into(),
             repository: catalog,
             reference: "HEAD".into(),
-            file: ".claude-plugin/marketplace.json",
+            file: ".claude-plugin/marketplace.json".into(),
+            local: None,
         }];
         let root = temp.path().join("plugins");
 
@@ -1744,9 +2246,12 @@ mod tests {
             .await
             .is_err());
 
-        let shown = preview_in(&root, &catalogs, r#"{"plugin": "notes@test-catalog"}"#)
-            .await
-            .expect("preview");
+        let shown = describe(
+            &preview_in(&root, &catalogs, r#"{"plugin": "notes@test-catalog"}"#)
+                .await
+                .expect("preview")
+                .0,
+        );
         assert!(
             shown.contains("MCP server store runs `${CLAUDE_PLUGIN_ROOT}/server --root ${CLAUDE_PLUGIN_ROOT}` outside the sandbox")
                 && shown.contains("asks for the variables NOTES_TOKEN"),
@@ -1789,7 +2294,7 @@ mod tests {
         .await
         .is_err());
 
-        let skills = render_skills(&root, &[]).expect("skills");
+        let skills = render_skills(&root, &[], &Default::default()).expect("skills");
         assert!(
             skills.contains("- linter:lint: Lints Rust code with clippy."),
             "{skills}"
@@ -1833,7 +2338,7 @@ mod tests {
 
     #[test]
     fn inocode_manifests_are_checked() {
-        let temp = tempfile::tempdir().expect("temp");
+        let temp = crate::test_output::tempdir().expect("temp");
         let check = |name: &str, manifest: Value| {
             inocode_plugin(&temp.path().join(name), &manifest).check()
         };
@@ -1892,7 +2397,7 @@ mod tests {
 
     #[test]
     fn the_inocode_manifest_is_read_alone_and_names_the_data_folder() {
-        let temp = tempfile::tempdir().expect("temp");
+        let temp = crate::test_output::tempdir().expect("temp");
         let folder = temp.path().join("tool");
         write(
             &folder.join(".claude-plugin/plugin.json"),
@@ -1947,7 +2452,7 @@ mod tests {
 
     #[tokio::test]
     async fn an_inocode_plugin_is_shown_pinned_and_installed_with_its_programs() {
-        let temp = tempfile::tempdir().expect("temp");
+        let temp = crate::test_output::tempdir().expect("temp");
         let programs = temp.path().join("programs");
         write(&programs.join("tool.txt"), "the program");
         let archive = temp.path().join("tool.tar");
@@ -2003,10 +2508,11 @@ mod tests {
             ],
         );
         let catalogs = [Catalog {
-            folder: "test",
+            folder: "test".into(),
             repository: catalog,
             reference: "HEAD".into(),
-            file: ".claude-plugin/marketplace.json",
+            file: ".claude-plugin/marketplace.json".into(),
+            local: None,
         }];
         let root = temp.path().join("plugins");
         let board = r#"{"plugin": "board@test-catalog"}"#;
@@ -2020,7 +2526,14 @@ mod tests {
         let wrong = preview_in(&root, &catalogs, r#"{"plugin": "wrong@test-catalog"}"#).await;
         assert!(wrong.expect_err("wrong archive").contains("SHA-256"));
 
-        let shown = preview_in(&root, &catalogs, board).await.expect("preview");
+        let (items, approve) = preview_in(&root, &catalogs, board).await.expect("preview");
+        assert!(
+            approve,
+            "an inocode plugin is approved before it is installed"
+        );
+        assert!(items.contains(&json!({"kind": "hooks", "events": ["PreToolUse"]})));
+        assert!(items.contains(&json!({"kind": "parts", "what": "views", "names": ["results"]})));
+        let shown = describe(&items);
         for part in [
             "PERMISSION hooks: it can stop or comment on PreToolUse",
             "views: results",

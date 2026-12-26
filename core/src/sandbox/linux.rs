@@ -343,7 +343,7 @@ mod tests {
 
     #[test]
     fn landlock_confines_writes_to_the_roots() {
-        let base = tempfile::tempdir().unwrap();
+        let base = crate::test_output::tempdir().unwrap();
         let roots = Roots {
             folder: base.path().join("folder"),
             temp: base.path().join("temp"),
@@ -367,7 +367,7 @@ mod tests {
 
     #[test]
     fn landlock_runner_rejects_a_missing_command() {
-        let base = tempfile::tempdir().unwrap();
+        let base = crate::test_output::tempdir().unwrap();
         let roots = Roots {
             folder: base.path().to_path_buf(),
             temp: base.path().to_path_buf(),
@@ -388,7 +388,7 @@ mod tests {
 
     #[test]
     fn confine_uses_bwrap_or_the_runner() {
-        let base = tempfile::tempdir().unwrap();
+        let base = crate::test_output::tempdir().unwrap();
         let roots = Roots {
             folder: base.path().to_path_buf(),
             temp: base.path().to_path_buf(),

@@ -290,7 +290,7 @@ mod tests {
 
     #[test]
     fn paths_are_resolved_before_they_are_judged() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let root = real(dir.path()).expect("root");
         let (project, temp, home, data) = (
             root.join("project"),

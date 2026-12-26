@@ -13,6 +13,17 @@ pub(crate) const EDIT: &str = "edit";
 pub(crate) const EDITS: &str = "edits";
 pub(crate) const WRITE: &str = "write";
 
+/// Where a file is kept before it changes, so that it can be put back
+/// (docs/evidence/file-snapshots.md).
+pub(crate) type Keeping<'a> = (&'a crate::store::Store, &'a crate::snapshot::FileHistory);
+
+async fn keep(keeping: Option<Keeping<'_>>, path: &Path) -> Result<(), String> {
+    match keeping {
+        Some((store, history)) => history.keep(store, path).await,
+        None => Ok(()),
+    }
+}
+
 pub(crate) fn specs() -> Vec<ToolSpec> {
     vec![
         ToolSpec {
@@ -101,10 +112,15 @@ struct WriteArguments {
     content: String,
 }
 
-pub(crate) async fn edit(folder: Option<&Path>, arguments: &str) -> Result<String, String> {
+pub(crate) async fn edit(
+    folder: Option<&Path>,
+    keeping: Option<Keeping<'_>>,
+    arguments: &str,
+) -> Result<String, String> {
     let arguments: EditArguments =
         serde_json::from_str(arguments).map_err(|error| format!("invalid arguments: {error}"))?;
     let path = resolve(folder, &arguments.path)?;
+    keep(keeping, &path).await?;
     tokio::task::spawn_blocking(move || {
         let _editing = EDITING
             .lock()
@@ -138,7 +154,11 @@ pub(crate) async fn edit(folder: Option<&Path>, arguments: &str) -> Result<Strin
 /// Makes every replacement of `edits`, in order, or none: each file is
 /// written only once every replacement applies and no file gets new syntax
 /// errors.
-pub(crate) async fn edits(folder: Option<&Path>, arguments: &str) -> Result<String, String> {
+pub(crate) async fn edits(
+    folder: Option<&Path>,
+    keeping: Option<Keeping<'_>>,
+    arguments: &str,
+) -> Result<String, String> {
     let arguments: EditsArguments =
         serde_json::from_str(arguments).map_err(|error| format!("invalid arguments: {error}"))?;
     if arguments.edits.is_empty() {
@@ -149,6 +169,9 @@ pub(crate) async fn edits(folder: Option<&Path>, arguments: &str) -> Result<Stri
         let path = resolve(folder, &edit.path)
             .map_err(|problem| format!("Nothing was changed: edit {} {problem}", index + 1))?;
         planned.push((path, edit));
+    }
+    for (path, _) in &planned {
+        keep(keeping, path).await?;
     }
     tokio::task::spawn_blocking(move || {
         let _editing = EDITING
@@ -216,18 +239,23 @@ pub(crate) async fn edits(folder: Option<&Path>, arguments: &str) -> Result<Stri
     .map_err(|error| format!("edits failed: {error}"))?
 }
 
-pub(crate) async fn write(folder: Option<&Path>, arguments: &str) -> Result<String, String> {
+pub(crate) async fn write(
+    folder: Option<&Path>,
+    keeping: Option<Keeping<'_>>,
+    arguments: &str,
+) -> Result<String, String> {
     let arguments: WriteArguments =
         serde_json::from_str(arguments).map_err(|error| format!("invalid arguments: {error}"))?;
     let path = resolve(folder, &arguments.path)?;
+    if path.is_dir() {
+        return Err(format!("{} is a folder", path.display()));
+    }
+    keep(keeping, &path).await?;
     tokio::task::spawn_blocking(move || {
         let _editing = EDITING
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let existed = path.exists();
-        if path.is_dir() {
-            return Err(format!("{} is a folder", path.display()));
-        }
         let before = if existed {
             std::fs::read_to_string(&path).ok()
         } else {
@@ -563,12 +591,13 @@ mod tests {
 
     #[tokio::test]
     async fn changes_that_add_syntax_errors_are_refused() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let folder = Some(dir.path());
         let path = dir.path().join("a.py");
         std::fs::write(&path, "def f():\n    return 1\n").expect("write");
         let error = edit(
             folder,
+            None,
             r#"{"path": "a.py", "old": "return 1", "new": "return (1"}"#,
         )
         .await
@@ -581,13 +610,18 @@ mod tests {
         );
         edit(
             folder,
+            None,
             r#"{"path": "a.py", "old": "return 1", "new": "return 2"}"#,
         )
         .await
         .expect("a valid edit");
-        let error = write(folder, r#"{"path": "b.rs", "content": "fn main() {\n"}"#)
-            .await
-            .unwrap_err();
+        let error = write(
+            folder,
+            None,
+            r#"{"path": "b.rs", "content": "fn main() {\n"}"#,
+        )
+        .await
+        .unwrap_err();
         assert!(error.contains("1 now, 0 before"), "{error}");
         assert!(!dir.path().join("b.rs").exists());
 
@@ -595,18 +629,19 @@ mod tests {
         std::fs::write(dir.path().join("c.rs"), "fn a( {}\nfn b() {}\n").expect("write");
         edit(
             folder,
+            None,
             r#"{"path": "c.rs", "old": "fn b() {}", "new": "fn b() { 1 }"}"#,
         )
         .await
         .expect("an edit that adds no error");
-        write(folder, r#"{"path": "notes.txt", "content": "(("}"#)
+        write(folder, None, r#"{"path": "notes.txt", "content": "(("}"#)
             .await
             .expect("not checked");
     }
 
     #[test]
     fn a_file_changed_meanwhile_is_not_written_over() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let (a, b) = (dir.path().join("a.txt"), dir.path().join("b.txt"));
         std::fs::write(&a, "a\n").expect("write");
         std::fs::write(&b, "changed by someone else\n").expect("write");
@@ -628,7 +663,7 @@ mod tests {
 
     #[test]
     fn a_failed_write_puts_the_written_files_back() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let a = dir.path().join("a.txt");
         std::fs::write(&a, "a\n").expect("write");
         let locked = dir.path().join("locked.txt");
@@ -654,7 +689,7 @@ mod tests {
 
     #[tokio::test]
     async fn edits_are_made_all_together_or_not_at_all() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let folder = Some(dir.path());
         std::fs::write(dir.path().join("a.txt"), "one\ntwo\n").expect("write");
         std::fs::write(dir.path().join("b.py"), "x = 1\n").expect("write");
@@ -663,6 +698,7 @@ mod tests {
         // The second fails: nothing is written, and the answer names it.
         let error = edits(
             folder,
+            None,
             r#"{"edits": [{"path": "a.txt", "old": "one", "new": "1"},
                           {"path": "b.py", "old": "y = 1", "new": "y = 2"}]}"#,
         )
@@ -678,6 +714,7 @@ mod tests {
         // A syntax error in one file keeps the other unchanged too.
         let error = edits(
             folder,
+            None,
             r#"{"edits": [{"path": "a.txt", "old": "one", "new": "1"},
                           {"path": "b.py", "old": "x = 1", "new": "x = (1"}]}"#,
         )
@@ -690,6 +727,7 @@ mod tests {
         // Later edits see what the earlier ones left in the same file.
         let done = edits(
             folder,
+            None,
             r#"{"edits": [{"path": "a.txt", "old": "one", "new": "1"},
                           {"path": "a.txt", "old": "1\ntwo", "new": "1\n2"},
                           {"path": "b.py", "old": "x = 1", "new": "x = 2"}]}"#,
@@ -707,12 +745,13 @@ mod tests {
         assert_eq!(read("a.txt"), "1\n2\n");
         assert_eq!(read("b.py"), "x = 2\n");
 
-        assert!(edits(folder, r#"{"edits": []}"#)
+        assert!(edits(folder, None, r#"{"edits": []}"#)
             .await
             .unwrap_err()
             .contains("empty"));
         let missing = edits(
             folder,
+            None,
             r#"{"edits": [{"path": "none.txt", "old": "a", "new": "b"}]}"#,
         )
         .await
@@ -725,33 +764,46 @@ mod tests {
 
     #[tokio::test]
     async fn edit_and_write_change_files_in_the_project_folder() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let folder = Some(dir.path());
-        let created = write(folder, r#"{"path": "src/new.txt", "content": "x\ny\n"}"#)
-            .await
-            .expect("write");
+        let created = write(
+            folder,
+            None,
+            r#"{"path": "src/new.txt", "content": "x\ny\n"}"#,
+        )
+        .await
+        .expect("write");
         assert!(created.starts_with("Created "), "{created}");
         assert!(created.ends_with("(2 lines)."), "{created}");
         let path = dir.path().join("src").join("new.txt");
         assert_eq!(std::fs::read_to_string(&path).expect("read"), "x\ny\n");
 
-        let edited = edit(folder, r#"{"path": "src/new.txt", "old": "y", "new": "z"}"#)
-            .await
-            .expect("edit");
+        let edited = edit(
+            folder,
+            None,
+            r#"{"path": "src/new.txt", "old": "y", "new": "z"}"#,
+        )
+        .await
+        .expect("edit");
         assert!(edited.ends_with("at line 2."), "{edited}");
         assert_eq!(std::fs::read_to_string(&path).expect("read"), "x\nz\n");
 
-        let replaced = write(folder, r#"{"path": "src/new.txt", "content": "w"}"#)
+        let replaced = write(folder, None, r#"{"path": "src/new.txt", "content": "w"}"#)
             .await
             .expect("write");
         assert!(replaced.starts_with("Replaced "), "{replaced}");
 
-        let missing = edit(folder, r#"{"path": "none.txt", "old": "a", "new": "b"}"#).await;
+        let missing = edit(
+            folder,
+            None,
+            r#"{"path": "none.txt", "old": "a", "new": "b"}"#,
+        )
+        .await;
         assert!(missing.unwrap_err().starts_with("cannot open"));
         std::fs::write(dir.path().join("bin"), b"a\0b").expect("write");
-        let binary = edit(folder, r#"{"path": "bin", "old": "a", "new": "b"}"#).await;
+        let binary = edit(folder, None, r#"{"path": "bin", "old": "a", "new": "b"}"#).await;
         assert!(binary.unwrap_err().ends_with("is not a text file"));
-        assert!(write(None, r#"{"path": "rel.txt", "content": ""}"#)
+        assert!(write(None, None, r#"{"path": "rel.txt", "content": ""}"#)
             .await
             .unwrap_err()
             .contains("no project folder"));

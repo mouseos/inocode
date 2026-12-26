@@ -53,7 +53,7 @@ fn project(root: &std::path::Path) -> std::path::PathBuf {
 #[ignore = "requires a signed-in account; run by hand"]
 async fn requests_that_need_the_system_and_the_date() {
     let runs: usize = std::env::var("INOCODE_BENCH_RUNS").map_or(3, |runs| runs.parse().unwrap());
-    let root = std::env::temp_dir().join(format!("inocode-live-env-{}", std::process::id()));
+    let root = crate::support::output().join(format!("inocode-live-env-{}", std::process::id()));
     let project = project(&root);
     let core = support::live_core(&root.join("inocode.db"), None).await;
     for run in 0..runs {

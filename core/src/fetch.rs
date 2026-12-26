@@ -389,7 +389,7 @@ options, and the many ways the installer can be adjusted for a team.</p>
                 });
             }
         });
-        let folder = tempfile::tempdir().expect("folder");
+        let folder = crate::test_output::tempdir().expect("folder");
         let arguments = json!({ "url": format!("http://{address}/page") }).to_string();
         for _ in 0..2 {
             let fetched = run(folder.path(), &arguments).await.expect("fetched");

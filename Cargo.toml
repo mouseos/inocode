@@ -2,9 +2,10 @@
 name = "inocode"
 version = "0.1.0"
 edition = "2021"
+license-file = "LICENSE"
 
 [workspace]
-members = ["core", "server"]
+members = ["core", "server", "gui"]
 resolver = "2"
 
 [dependencies]
@@ -14,3 +15,23 @@ tokio = { version = "1", features = ["io-util"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["io-util", "net", "macros", "rt-multi-thread", "time"] }
+
+# The GUI runs with optimizations: its renderer is a CPU pixel loop. LTO stays off to keep builds short.
+[profile.gui]
+inherits = "release"
+opt-level = 3
+lto = false
+codegen-units = 16
+incremental = true
+panic = "abort"
+strip = true
+
+# Slint's winit backend 1.18.1 with one change (gui/vendor/i-slint-backend-winit/renderer/sw.rs): the
+# software renderer repaints the whole window every frame, because repainting only the dirty regions
+# left old text drawn under new text.
+#
+# Slint's Android backend 1.18.1 with the changes listed in docs/evidence/mobile-client.md (mouse wheel,
+# back button, keyboard, clipboard, status bar).
+[patch.crates-io]
+i-slint-backend-winit = { path = "gui/vendor/i-slint-backend-winit" }
+i-slint-backend-android-activity = { path = "gui/vendor/i-slint-backend-android-activity" }

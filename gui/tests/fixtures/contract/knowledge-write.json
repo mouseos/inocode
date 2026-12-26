@@ -1,0 +1,30 @@
+{
+  "method": "inocode/knowledge/write",
+  "request": {
+    "scope": "project",
+    "cwd": "D:\\work\\demo-project",
+    "record": {
+      "id": "failure-sqlite-lock-001",
+      "kind": "failure_case",
+      "title": "SQLite の並行書き込みでロック失敗",
+      "scope": "project",
+      "status": "unverified",
+      "source": "session thr_01HZX",
+      "confidence": "medium",
+      "createdBy": "gpt-5.6-luna",
+      "signature": "sqlite:database is locked",
+      "symptom": "index.sqlite への書き込みが database is locked で失敗",
+      "rootCause": "WAL を使わず複数プロセスが同時に書いた",
+      "doNot": "リトライ無しで同時に書き込まない",
+      "whatWorked": "WAL モード + busy_timeout 5000ms",
+      "evidence": [
+        "log: thr_01HZX turn 14"
+      ],
+      "body": "再現手順と対処のメモ。"
+    }
+  },
+  "response": {
+    "id": "failure-sqlite-lock-001"
+  },
+  "note": "record.id を省略すると採番して返す。付けると同じ id の上書き。書き込んだ rule はすぐ有効。 失敗例の signature を省略すると症状の最初の行(80 文字まで)から作る。規則の enforcedBy を省略すると、対象(paths か commands)があれば hook、無ければ prompt。createdBy を省略すると user。既存の ID を渡す、または supersedes を渡すと、置き換えられる側の状態は superseded になる。"
+}

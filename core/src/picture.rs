@@ -124,7 +124,7 @@ mod tests {
 
     #[test]
     fn large_images_are_shrunk_and_regions_cut() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let picture = DynamicImage::new_rgb8(3_000, 1_000);
         let (shown, line) =
             prepare(&picture, ImageFormat::Png, None, dir.path(), "a.png").expect("shown");

@@ -52,6 +52,7 @@ use inocode_core::settings::{self, Kind};
 use inocode_core::Core;
 use tokio::net::TcpListener;
 
+mod connection;
 mod import;
 mod run;
 
@@ -68,6 +69,14 @@ fn main() -> io::Result<()> {
         std::process::exit(sandbox::run(&args[1..]));
     }
     let (words, flags) = split_flags(args)?;
+    match words.first().map(String::as_str) {
+        Some("help" | "--help" | "-h") => {
+            print!("{HELP}");
+            return Ok(());
+        }
+        Some("version" | "--version" | "-V") => return version_command(),
+        _ => {}
+    }
     // A file that cannot be read is not replaced by the defaults: they could
     // choose another credential store or turn the sandbox on or off.
     let server = server_settings()?;
@@ -80,7 +89,12 @@ fn main() -> io::Result<()> {
             )))
         }
     }
-    unlock_credentials()?;
+    // The credentials of another machine are there.
+    let elsewhere = words.first().is_some_and(|word| word == "run")
+        && words.iter().any(|word| word == "--host");
+    if !elsewhere {
+        unlock_credentials()?;
+    }
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?
@@ -110,6 +124,104 @@ fn unlock_credentials() -> io::Result<()> {
     }
     inocode_core::secrets::lock();
     Err(io::Error::other("the credential store stays locked"))
+}
+
+const HELP: &str = "\
+usage: inocode-server [--port N] [--sandbox on|off] [command]
+
+commands:
+  serve                     run the server (the default)
+  run [options] [text]      send one instruction to the running server, or with --host to the
+                            server of another machine; run --help for its options
+  login claude|gpt|muse-code|deepai
+                            sign in to a provider
+  key set <provider-id> [--account <alias>]
+                            store an API key
+  models [provider-id]      list the models
+  usage                     show the usage of the accounts
+  backup <file>             copy the thread database to <file>
+  locale <language> <template.po> <code>.po [--model <provider/model>]
+                            translate the screen's texts (gui/locales/template.pot) with an LLM
+  locale-pr <code>.po       propose a translation to the inocode repository (needs gh)
+  import ...                bring in the settings, MCP servers and plugins of other harnesses
+  version                   show this version and whether a newer release is published
+  help                      show this text
+";
+
+/// `locale <language> <template.po> <code>.po [--model <provider/model>]`: translates the
+/// template's texts in batches, telling how far it is, and writes the translation.
+async fn locale_command(words: Vec<String>) -> io::Result<()> {
+    const USAGE: &str =
+        "usage: inocode-server locale <language> <template.po> <code>.po [--model <provider/model>]";
+    let mut plain = Vec::new();
+    let mut model = None;
+    let mut words = words.into_iter();
+    while let Some(word) = words.next() {
+        if word == "--model" {
+            model = Some(words.next().ok_or_else(|| invalid(USAGE))?);
+        } else {
+            plain.push(word);
+        }
+    }
+    let [language, template, out] = plain.as_slice() else {
+        return Err(invalid(USAGE));
+    };
+    prepare_settings().await?;
+    let messages = inocode_core::ui_locale::po_messages(&std::fs::read_to_string(template)?);
+    let core = open_core().await?;
+    let mut translations = Vec::with_capacity(messages.len());
+    let mut used = String::new();
+    for (index, batch) in messages.chunks(inocode_core::ui_locale::BATCH).enumerate() {
+        eprintln!(
+            "translating {} to {} of {}",
+            index * inocode_core::ui_locale::BATCH + 1,
+            index * inocode_core::ui_locale::BATCH + batch.len(),
+            messages.len()
+        );
+        let answer = core
+            .translate_screen(&serde_json::json!({
+                "language": language, "texts": batch, "model": model
+            }))
+            .await
+            .map_err(|error| io::Error::other(error.message))?;
+        used = answer["model"].as_str().unwrap_or_default().to_string();
+        translations.extend(
+            answer["translations"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|text| text.as_str().unwrap_or_default().to_string()),
+        );
+    }
+    let code = std::path::Path::new(out)
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or_default();
+    let po = inocode_core::ui_locale::po_file(code, language, &used, &messages, &translations);
+    std::fs::write(out, po)?;
+    let done = translations.iter().filter(|text| !text.is_empty()).count();
+    println!("{done} of {} texts translated into {out}", messages.len());
+    Ok(())
+}
+
+/// Prints this version and, when GitHub has a later release, where it is.
+fn version_command() -> io::Result<()> {
+    println!("inocode-server {}", inocode_core::update::VERSION);
+    let checked = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?
+        .block_on(inocode_core::update::check());
+    match checked {
+        Ok(answer) if answer["newer"] == true => println!(
+            "a newer release is published: {} ({})",
+            answer["latest"].as_str().unwrap_or_default(),
+            answer["url"].as_str().unwrap_or_default()
+        ),
+        Ok(answer) if answer["latest"].is_null() => println!("no release is published yet"),
+        Ok(_) => println!("this is the latest release"),
+        Err(error) => eprintln!("could not check for a newer release: {}", error.message),
+    }
+    Ok(())
 }
 
 fn invalid(message: impl Into<String>) -> io::Error {
@@ -190,8 +302,44 @@ async fn command(words: Vec<String>, flags: Flags, server: settings::Server) -> 
             }
         }
         Some("models") => models_command(words.next().as_deref()).await,
+        Some("locale") => locale_command(words.collect()).await,
+        Some("locale-pr") => match (words.next(), words.next()) {
+            (Some(file), None) => {
+                let path = PathBuf::from(&file);
+                let po = std::fs::read_to_string(&path)?;
+                let code = path
+                    .file_stem()
+                    .and_then(|stem| stem.to_str())
+                    .unwrap_or_default()
+                    .to_string();
+                let core = open_core().await?;
+                let answer = core
+                    .propose_screen_language(&serde_json::json!({
+                        "code": code, "name": code, "po": po
+                    }))
+                    .await
+                    .map_err(|error| io::Error::other(error.message))?;
+                println!("{}", answer["url"].as_str().unwrap_or_default());
+                Ok(())
+            }
+            _ => Err(invalid("usage: inocode-server locale-pr <code>.po")),
+        },
+        Some("backup") => match words.next() {
+            Some(to) => {
+                let core = open_core().await?;
+                core.backup_store(&serde_json::json!({ "path": to }))
+                    .await
+                    .map_err(|error| io::Error::other(error.message))?;
+                println!("the database is copied to {to}");
+                Ok(())
+            }
+            None => Err(invalid("usage: inocode-server backup <file>")),
+        },
         Some("usage") => usage_command().await,
-        Some("import") => import::run(words.collect(), &home_folder()?).await,
+        Some("import") => {
+            let port = flags.port.or(server.port).unwrap_or(settings::DEFAULT_PORT);
+            import::run(words.collect(), &home_folder()?, port, flags.sandbox).await
+        }
         Some("run") => {
             let port = flags.port.or(server.port).unwrap_or(settings::DEFAULT_PORT);
             run::run(words.collect(), port, flags.sandbox).await
@@ -201,7 +349,7 @@ async fn command(words: Vec<String>, flags: Flags, server: settings::Server) -> 
             serve(port, flags.sandbox, &server).await
         }
         Some(other) => Err(invalid(format!(
-            "unknown command \"{other}\"; expected serve, run, login, key set, models, usage or import"
+            "unknown command \"{other}\"; expected serve, run, login, key set, models, usage, import, backup, locale, locale-pr, version or help"
         ))),
     }
 }
@@ -299,6 +447,14 @@ async fn serve(port: u16, sandbox_flag: Option<bool>, server: &settings::Server)
                 remote.port()
             )))
         }
+        Some(remote) if server.remote_password_hash.is_none() => {
+            eprintln!(
+                "remote access is on but no password is set, so it is not started: anyone \
+                 who could reach {remote} would operate inocode-server. Set \
+                 server.remote_password in settings.json."
+            );
+            None
+        }
         Some(remote) => Some(TcpListener::bind(remote).await.map_err(|error| {
             io::Error::new(error.kind(), format!("remote access on {remote}: {error}"))
         })?),
@@ -327,24 +483,14 @@ async fn serve(port: u16, sandbox_flag: Option<bool>, server: &settings::Server)
         return local.await;
     };
     let remote_address = remote.local_addr()?;
+    let Some(password_hash) = server.remote_password_hash.clone() else {
+        return local.await;
+    };
     println!(
-        "remote access listening on {remote_address} (WebSocket); {}",
-        if server.remote_password_hash.is_some() {
-            "clients authenticate with the remote access password"
-        } else {
-            "no password is set"
-        }
+        "remote access listening on {remote_address} (WebSocket); clients authenticate with \
+         the remote access password"
     );
-    if server.remote_password_hash.is_none() {
-        eprintln!(
-            "WARNING: remote access is on without a password: anyone who can reach port \
-             {} can operate inocode-server. Set server.remote_password, or let only \
-             Tailscale or a VPN reach the port.",
-            remote_address.port()
-        );
-    }
-    let remote =
-        inocode_server::run_remote(remote, core, server.remote_password_hash.clone(), stopped());
+    let remote = inocode_server::run_remote(remote, core, password_hash, stopped());
     tokio::try_join!(local, remote).map(|_| ())
 }
 

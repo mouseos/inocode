@@ -476,7 +476,7 @@ mod tests {
     use super::*;
 
     fn project() -> tempfile::TempDir {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         std::fs::create_dir_all(dir.path().join("src")).expect("src");
         std::fs::write(
             dir.path().join("src/lib.rs"),

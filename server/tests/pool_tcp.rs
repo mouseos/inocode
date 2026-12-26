@@ -19,7 +19,7 @@ use support::*;
 fn folder() -> std::path::PathBuf {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let index = NEXT.fetch_add(1, Ordering::SeqCst);
-    let folder = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+    let folder = crate::support::output()
         .join(format!("inocode-pool-{}-{index}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).expect("folder");
@@ -84,7 +84,8 @@ async fn core_for(folder: &std::path::Path, mock: &MockApi) -> Arc<Core> {
         std::fs::write(
             folder.join("settings.json"),
             json!({
-                "providers": {"claude": {"kind": "claude-oauth", "base_url": mock.base_url}},
+                "providers": {"claude": {"kind": "claude-oauth", "base_url": mock.base_url,
+                                           "default_model": "claude-sonnet-5"}},
                 "default": {"provider": "claude"},
             })
             .to_string(),
@@ -871,6 +872,7 @@ async fn a_fork_starts_on_the_account_of_the_thread_it_came_from() {
         write_settings(
             &folder,
             json!({"claude": {"kind": "claude-oauth", "base_url": mock.base_url,
+                              "default_model": "claude-sonnet-5",
                               "pool": {"strategy": "round-robin"}}}),
             "claude",
         );
@@ -933,6 +935,7 @@ async fn an_unreachable_host_is_counted_apart_from_the_keys() {
         write_settings(
             &folder,
             json!({"keys": {"kind": "openai", "base_url": format!("http://127.0.0.1:{closed}/v1"),
+                            "default_model": "model-a",
                             "pool": {"host_circuit_threshold": 2}}}),
             "keys",
         );

@@ -1,13 +1,13 @@
 # リモート操作用の WebSocket の受け口
 
-- **対象と範囲：** ほかの機械のネイティブアプリから `inocode-server` を操作するための受け口。設定で本人がオンにしたときだけ、すべての住所（0.0.0.0）の別のポートで WebSocket の接続を受け、127.0.0.1 の TCP と同じ要求・イベント・取り消し・大きさの上限で応える。パスワードは任意で、設定すると最初の要求で確かめる。範囲外：TLS（暗号化）、利用者ごとの権限の区別、試行回数の制限、ウェブ版の画面、ブラウザからの接続（`Origin` 付きは断る）。
+- **対象と範囲：** ほかの機械のネイティブアプリから `inocode-server` を操作するための受け口。設定で本人がオンにしたときだけ、すべての住所（0.0.0.0）の別のポートで WebSocket の接続を受け、127.0.0.1 の TCP と同じ要求・イベント・取り消し・大きさの上限で応える。パスワードは必須で、無ければ受け口を開かない。最初の要求で確かめ、同じ住所から違うパスワードが続くと待たせる（[release-readiness.md](release-readiness.md)）。範囲外：TLS（暗号化）、利用者ごとの権限の区別、ウェブ版の画面、ブラウザからの接続（`Origin` 付きは断る）。
 - **関連コード：** `core/src/settings.rs`（`Server` の `remote`・`remote_port`・`remote_password_hash`、`DEFAULT_REMOTE_PORT`、`remote_address`、`check`、`set_sections`）、`core/src/remote_password.rs`（PBKDF2 の計算・照合）、`core/src/lib.rs`（`Started`、`sections_view`）、`server/src/lib.rs`（`run_remote`、`serve_remote`、`refuse_origin`、`Admission`、`Source`・`Sink`、`serve_connection`、`authenticate`）、`server/src/main.rs`（`serve`）、`server/tests/remote_ws.rs`、`server/tests/server_start.rs`、`server/Cargo.toml`、`core/Cargo.toml`。
 - **根拠の状態：** UNSUPPORTED_APPROVED
 
 ## ユーザーの承認（2026-11-26、原文のまま）
 
 - 依頼：「あとリモート操作用APIは作れる？パスワード設定もできるように。デフォルトはtailscaleなどでつなぐので不要と考えている。一応リモートはユーザーがオンにしないと使えないように」
-- パスワードが無いとき：「認証なしで通す」（起動時に警告を出す）
+- パスワードが無いとき：「認証なしで通す」（起動時に警告を出す）。2026-12-21 に「全部直せ」と「パスワード必須＋回数制限」で、パスワードが無ければ受け口を開かないように変えた（[release-readiness.md](release-readiness.md)）。
 - 受ける住所：「すべての住所」（0.0.0.0）
 - 形式：「形式は要相談。ウェブ版作る予定は今のところないが将来作るのに適した形がいい。リモートはネイティブアプリから操作」、その後「WebSocket にする」
 
@@ -59,9 +59,9 @@ inocode は、パスワード無しで通す点は opencode v1 に、`Origin` �
 
 ## 認証の流れ
 
-- **パスワードあり：** 最初の要求は `{"id": n, "method": "auth", "params": {"password": "<パスワード>"}}` でなければならない。合えば `{"id": n, "result": {"authenticated": true}}`。違う・無い・別の要求・JSON でない・10 秒以内に来ない場合は、`unauthorized` を返して（返せるとき）接続を閉じる。TCP の合言葉と同じ扱いで、TCP にも試行回数の制限や待ち時間の延長は無いので、ここにも付けていない。照合は PBKDF2 を計算して、どこで食い違ったかで時間が変わらない比較で行う。計算は実行時のスレッドを止めないよう別のスレッドで行う。
-- **パスワードなし：** すべての接続を、最初のメッセージから認証済みとして扱う。`auth` を送る必要はなく、送ると、サーバーに無い要求と同じく誤りが返る。起動時に標準エラーへ「パスワード無しでリモート操作がオンで、このポートに届く人は誰でも操作できる」という警告を出す。
-- **ローカルの合言葉（`~/.inocode/server-token`）：** リモートの受け口では確かめない。パスワードありのとき `{"token": ...}` だけの `auth` は `unauthorized` で断られる（試験で確認）。パスワードなしのときは、何も確かめないので合言葉も関係しない。
+- **パスワードあり：** 最初の要求は `{"id": n, "method": "auth", "params": {"password": "<パスワード>"}}` でなければならない。合えば `{"id": n, "result": {"authenticated": true}}`。違う・無い・別の要求・JSON でない・10 秒以内に来ない場合は、`unauthorized` を返して（返せるとき）接続を閉じる。同じ住所から違うパスワードが 5 回続くと、30 秒から倍々に 15 分まで、確かめずに `too_many_attempts` で断る（[release-readiness.md](release-readiness.md)）。照合は PBKDF2 を計算して、どこで食い違ったかで時間が変わらない比較で行う。計算は実行時のスレッドを止めないよう別のスレッドで行う。
+- **パスワードなし：** 受け口を開かない。標準エラーへ「remote access is on but no password is set, so it is not started」と出し、ループバックの受け口だけで動く。
+- **ローカルの合言葉（`~/.inocode/server-token`）：** リモートの受け口では確かめない。`{"token": ...}` だけの `auth` は `unauthorized` で断られる（試験で確認）。
 - 起動時に標準出力へ、受け口の住所（`remote access listening on 0.0.0.0:<port> (WebSocket)`）と、パスワードの有無を出す。
 
 ## `Origin` ヘッダーを断ること
@@ -73,8 +73,7 @@ inocode は、パスワード無しで通す点は opencode v1 に、`Origin` �
 ## 残る危険と制約（正直に）
 
 - **TLS が無い。** パスワードも会話も平文で流れる。Tailscale や VPN など、経路を暗号化する仕組みの上で使う前提（ユーザーの想定どおり）。インターネットへ直接開けるのは危険。
-- **パスワード無しのときは、ポートに届く人をすべて信じる。** 同じ LAN の機械や、ポートを転送した先からも操作できる。起動時の警告だけが知らせる。
-- パスワードの試行回数は制限しない。1 回の照合に PBKDF2 の計算がかかるので、総当たりは遅くなるが、大量の試行はサーバーの CPU を使わせる。
+- 待たせるのは住所ごとなので、多くの住所からの試行は止めない。照合は同時に 2 つまでなので、CPU を使い切ることはない。
 - 受け口を開くと、ループバックの TCP と同じく、すべての要求（設定の変更、`full` モードのターンなど）が使える。利用者ごとの権限は無い。
 - 設定はサーバーの起動時にだけ読む。パスワードを変えても、再起動までは前のパスワードのまま。
 - `hmac` クレート（0.12）を `inocode-core` の直接の依存に加えた。もともと依存の木にあった（`Cargo.lock` に同じ版がある）ので、新しいクレートは増えていない。HMAC を自前で書くより、既存の検証済みの実装を使う方が安全なため。サーバー側では、依存の木にあった `tokio-tungstenite`（`handshake` の機能だけ）と `futures-util` を直接の依存にした。
@@ -83,6 +82,6 @@ inocode は、パスワード無しで通す点は opencode v1 に、`Origin` �
 
 - `core/src/remote_password.rs` の単体テスト：公開の試験値と一致する。ハッシュは自分のパスワードだけに合い、毎回塩が変わる。壊れた値は断られ、どのパスワードにも合わない。
 - `core/src/settings.rs` の単体テスト `remote_access_is_off_until_turned_on_and_its_password_is_kept_as_a_hash`：既定でオフ、ポートだけではオフのまま、オンで 0.0.0.0、既定のポート 8788。0・ループバックと同じポート・型の違い・長すぎるパスワード・ハッシュの直接の設定は断られる。ファイルには平文が残らずハッシュだけが残る。`""` と `null` で消える。
-- `server/tests/remote_ws.rs`：WebSocket で `ping`・`echo`、形の違うメッセージとバイナリはストリーム 0 の誤りで接続は続く、パスワード無しで `auth` 無しに使える。チャットのイベント（`started`→`delta`→`completed`）と `cancel`。パスワードありで、要求の先送り・パスワード無し・違うパスワード・合言葉だけ（2 通り）は `unauthorized` で閉じられ、正しいパスワードで使える。`Origin` 付きは 403、無ければつながる。`settings/set`・`settings/get` の答えにパスワード・ハッシュ・`pbkdf2`・`remote_password_hash` が出ず、`remote_password_set` だけが出る。
-- `server/tests/server_start.rs` の `remote_access_listens_only_when_turned_on_and_warns_without_a_password`：実際のサーバーを起動し、`remote` が無ければ `remote_port` に何も応えず、`true` なら WebSocket で `ping` に応え、標準エラーに警告が出る。
+- `server/tests/remote_ws.rs`：WebSocket で `ping`・`echo`、形の違うメッセージとバイナリはストリーム 0 の誤りで接続は続く（正しいパスワードの後）。チャットのイベント（`started`→`delta`→`completed`）と `cancel`。パスワードありで、要求の先送り・パスワード無し・違うパスワード・合言葉だけ（2 通り）は `unauthorized` で閉じられ、正しいパスワードで使える。`Origin` 付きは 403、無ければつながる。`settings/set`・`settings/get` の答えにパスワード・ハッシュ・`pbkdf2`・`remote_password_hash` が出ず、`remote_password_set` だけが出る。違うパスワードが 5 回続いた住所は、正しいパスワードでも `too_many_attempts` で断られる。
+- `server/tests/server_start.rs` の `remote_access_listens_only_when_turned_on_with_a_password`：実際のサーバーを起動し、`remote` が無ければ `remote_port` に何も応えず、`true` でもパスワードが無ければ応えず標準エラーに理由が出て、パスワードのハッシュがあれば認証の後 `ping` に応える。
 - 実際にほかの機械から Tailscale 越しにつないだ試験はしていない（未検証）。

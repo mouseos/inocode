@@ -1,0 +1,4248 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ko\n"
+"Language-Name: 한국어\n"
+"X-Translated-By: claude-oauth/claude-haiku-5-5\n"
+
+msgid "\n## アシスタント\n\n{}\n"
+msgstr "\n## 어시스턴트\n\n{}\n"
+
+msgid "\n## ユーザー\n\n{}\n"
+msgstr "\n## 사용자\n\n{}\n"
+
+msgid "\n…(続きがあります)"
+msgstr "\n…(이어서 계속됩니다)"
+
+msgid "\nコンテキスト: {}"
+msgstr "\n컨텍스트: {}"
+
+msgid "\n使用する環境変数: {}(mcp.json の pluginVariables に指定した場合のみ渡す)"
+msgstr "\n사용할 환경 변수: {}(mcp.json의 pluginVariables에 적은 경우에만 전달)"
+
+msgid "\n（長いため省略）"
+msgstr "\n(길어서 생략됨)"
+
+msgid "  {} トークン"
+msgstr "  {} 토큰"
+
+msgid "  終了コード {}"
+msgstr "  종료 코드 {}"
+
+msgid " (終了コード {})"
+msgstr " (종료 코드 {})"
+
+msgid " · {} ステップ"
+msgstr " · {} 단계"
+
+msgid " · リセット {}"
+msgstr " · 초기화 {}"
+
+msgid " · 下書き"
+msgstr " · 임시 저장"
+
+msgid " · 取り消し済み"
+msgstr " · 취소됨"
+
+msgid " · 確度 {}"
+msgstr " · 확신도 {}"
+
+msgid " — {} 件"
+msgstr " — {}건"
+
+msgid " 入力 {}"
+msgstr " 입력 {}"
+
+msgid " 取り込み元のモデル {} は InoCode で使えないため、別のモデルを選んでください。"
+msgstr " 가져온 모델 {}은(는) InoCode에서 사용할 수 없으므로 다른 모델을 선택하세요."
+
+msgid "# 会話\n"
+msgstr "# 대화\n"
+
+msgid "## アシスタント\n\n{}\n\n"
+msgstr "## 어시스턴트\n\n{}\n\n"
+
+msgid "## ユーザー\n\n{}\n\n"
+msgstr "## 사용자\n\n{}\n\n"
+
+msgid "#{} への返信「{}」"
+msgstr "#{}에 대한 답장 「{}」"
+
+msgid "$1 以下"
+msgstr "$1 이하"
+
+msgid "$10 以下"
+msgstr "$10 이하"
+
+msgid "$5 以下"
+msgstr "$5 이하"
+
+msgid "(フォルダーなし)"
+msgstr "(폴더 없음)"
+
+msgid "(無題)"
+msgstr "(제목 없음)"
+
+msgid "1 人"
+msgstr "1명"
+
+msgid "1 人か複数かの自動選択"
+msgstr "1명 또는 여러 명 자동 선택"
+
+msgid "1 件あたりの既定の所要時間(秒)"
+msgstr "항목당 기본 소요 시간(초)"
+
+msgid "1 行に 1 つ"
+msgstr "한 줄에 하나씩"
+
+msgid "100万トークンあたり(5時間 / 週)  入力 {}  キャッシュ {}  出力 {}"
+msgstr "100만 토큰당(5시간 / 주)  입력 {}  캐시 {}  출력 {}"
+
+msgid "100万トークンあたり: データ不足"
+msgstr "100만 토큰당: 데이터 부족"
+
+msgid "10位以内"
+msgstr "10위 이내"
+
+msgid "2 人とも続けて「これ以上議論しても合意できない」と判断しました。メイン担当が 2 人の設計から選ぶか、あなたに確認します。"
+msgstr "두 사람 모두 연속으로 \"더 이야기해도 합의되지 않는다\"고 말했습니다. 주 담당자가 두 설계 중에서 고르거나 사용자에게 물어봅니다."
+
+msgid "20位以内"
+msgstr "20위 이내"
+
+msgid "24 時間"
+msgstr "24시간"
+
+msgid "30 日"
+msgstr "30일"
+
+msgid "30位以内"
+msgstr "30위 이내"
+
+msgid "30日"
+msgstr "30일"
+
+msgid "5 時間"
+msgstr "5시간"
+
+msgid "5 時間の利用制限"
+msgstr "5시간 사용 한도"
+
+msgid "5 時間枠"
+msgstr "5시간 한도"
+
+msgid "5位以内"
+msgstr "5위 이내"
+
+msgid "5時間"
+msgstr "5시간"
+
+msgid "5時間枠"
+msgstr "5시간"
+
+msgid "5時間枠 ≤"
+msgstr "5시간 ≤"
+
+msgid "5時間枠 約 {} まで、週枠 約 {} まで、{}"
+msgstr "5시간 한도 약 {}까지, 주간 한도 약 {}까지, {}"
+
+msgid "5時間枠 約 {}、週枠 約 {}、{}"
+msgstr "5시간 한도 약 {}, 주간 한도 약 {}, {}"
+
+msgid "7 日"
+msgstr "7일"
+
+msgid "7日"
+msgstr "7일"
+
+msgid "AGENTS.md を作成"
+msgstr "AGENTS.md 만들기"
+
+msgid "API キー"
+msgstr "API 키"
+
+msgid "API キー(このコンピューターのサーバーで不要なら空)"
+msgstr "API 키(이 컴퓨터의 서버에 필요 없으면 비워 두기)"
+
+msgid "API キー(保存後は表示しません)"
+msgstr "API 키(저장 후에는 표시되지 않음)"
+
+msgid "API キー(変えないなら空)"
+msgstr "API 키(바꾸지 않으려면 비워 두기)"
+
+msgid "API キーの値(環境変数名か、どちらか一方を入力)"
+msgstr "API 키 값(환경 변수 이름 또는 둘 중 하나를 입력)"
+
+msgid "API キーの環境変数名"
+msgstr "API 키 환경 변수 이름"
+
+msgid "API キーを使う順序"
+msgstr "API 키 사용 순서"
+
+msgid "API キーを保存できませんでした: {}"
+msgstr "API 키를 저장하지 못했습니다: {}"
+
+msgid "API キーを入力"
+msgstr "API 키 입력"
+
+msgid "API キーを入力してください"
+msgstr "API 키를 입력하세요"
+
+msgid "API キーを変更"
+msgstr "API 키 변경"
+
+msgid "API キーを変更しました"
+msgstr "API 키를 변경했습니다"
+
+msgid "API キーを変更しました(検証できませんでした)"
+msgstr "API 키를 변경했습니다(검증할 수 없었음)"
+
+msgid "API キーを登録しました"
+msgstr "API 키를 등록했습니다"
+
+msgid "API キーを追加"
+msgstr "API 키 추가"
+
+msgid "API キーを追加しました"
+msgstr "API 키를 추가했습니다"
+
+msgid "API キーを追加しました(検証できませんでした)"
+msgstr "API 키를 추가했습니다(검증할 수 없었음)"
+
+msgid "Bearer トークン環境変数"
+msgstr "Bearer 토큰 환경 변수"
+
+msgid "ChatGPT でログイン"
+msgstr "ChatGPT로 로그인"
+
+msgid "ChatGPT にアプリを追加"
+msgstr "ChatGPT에 앱 추가"
+
+msgid "ChatGPT の前"
+msgstr "ChatGPT 앞"
+
+msgid "ChatGPT の後"
+msgstr "ChatGPT 뒤"
+
+msgid "ChatGPT を追加"
+msgstr "ChatGPT 추가"
+
+msgid "Claude · API キー"
+msgstr "Claude · API 키"
+
+msgid "Claude · サブスクリプション"
+msgstr "Claude · 구독"
+
+msgid "Claude でログイン"
+msgstr "Claude로 로그인"
+
+msgid "Claude にコネクターを追加"
+msgstr "Claude에 커넥터 추가"
+
+msgid "Claude(サブスクリプション)"
+msgstr "Claude(구독)"
+
+msgid "DeepAI でログイン"
+msgstr "DeepAI로 로그인"
+
+msgid "Enter で改行、送信ボタンで送信"
+msgstr "Enter로 줄바꿈, 보내기 버튼으로 전송"
+
+msgid "Enter で送信、Shift+Enter で改行"
+msgstr "Enter로 보내기, Shift+Enter로 줄바꿈"
+
+msgid "Enterprise ポリシーで管理されています"
+msgstr "Enterprise 정책으로 관리되고 있습니다"
+
+msgid "GNU AGPL-3.0 に、Anthropic を除外する条項を追加したライセンスです。Anthropic とその関係者は使用できません。それ以外の人は、Claude を含むどの AI とも組み合わせて使用できます。"
+msgstr "GNU AGPL-3.0에 Anthropic 제외 조항을 추가한 라이선스입니다. Anthropic 및 그 관계자는 사용할 수 없습니다. 그 밖의 모든 사람은 Claude를 포함한 어떤 AI와도 함께 사용할 수 있습니다."
+
+msgid "Git リポジトリではありません: {}"
+msgstr "Git 저장소가 아닙니다: {}"
+
+msgid "INOCODE_BIN が指すファイルが見つかりません: {}"
+msgstr "INOCODE_BIN이 가리키는 파일을 찾을 수 없습니다: {}"
+
+msgid "INOCODE_SERVER のファイルがありません: {}"
+msgstr "INOCODE_SERVER 파일이 없습니다: {}"
+
+msgid "InoCode Desktop は動的ツール「{}」を実行できません(失敗として返しました)"
+msgstr "InoCode Desktop은 동적 도구 「{}」을(를) 실행할 수 없습니다(실패로 반환함)"
+
+msgid "InoCode では使用しない項目"
+msgstr "InoCode에서 사용하지 않는 항목"
+
+msgid "InoCode のメモリをすべて削除"
+msgstr "InoCode 메모리 전체 삭제"
+
+msgid "InoCode のメモリをすべて削除しますか？"
+msgstr "InoCode 메모리를 모두 삭제하시겠습니까?"
+
+msgid "InoCode は、あなたの許可なく、このコンピューター上のどこでもコマンドを実行し、インターネットを使用し、ファイルを作成・編集できるようになります。これには以下が含まれますが、これらに限定されません。"
+msgstr "InoCode가 사용자의 허가 없이 이 컴퓨터의 어디에서든 명령을 실행하고, 인터넷을 사용하고, 파일을 만들거나 편집할 수 있게 됩니다. 여기에는 다음이 포함되며, 이에 한정되지 않습니다."
+
+msgid "InoCode アクションの承認方法"
+msgstr "InoCode 작업 승인 방식"
+
+msgid "Issue はありません"
+msgstr "Issue가 없습니다"
+
+msgid "LLM で他の言語に翻訳"
+msgstr "LLM으로 다른 언어로 번역"
+
+msgid "MCP サーバー"
+msgstr "MCP 서버"
+
+msgid "MCP サーバー {} 件"
+msgstr "MCP 서버 {}개"
+
+msgid "MCP サーバーの状態"
+msgstr "MCP 서버 상태"
+
+msgid "MCP サーバーを保存できませんでした: {}"
+msgstr "MCP 서버를 저장할 수 없었습니다: {}"
+
+msgid "Markdown でコピー"
+msgstr "Markdown으로 복사"
+
+msgid "Markdown としてコピー"
+msgstr "Markdown으로 복사"
+
+msgid "Muse でログイン"
+msgstr "Muse로 로그인"
+
+msgid "OpenAI 互換のプロバイダーを追加"
+msgstr "OpenAI 호환 공급자 추가"
+
+msgid "PR を作成"
+msgstr "PR 만들기"
+
+msgid "PR を作成しています"
+msgstr "PR을 만드는 중입니다"
+
+msgid "PR を作成しました"
+msgstr "PR을 만들었습니다"
+
+msgid "PR を作成しました: {}"
+msgstr "PR을 만들었습니다: {}"
+
+msgid "Theos 残高 {}"
+msgstr "Theos 잔액 {}"
+
+msgid "Theos 残高 {} / {}"
+msgstr "Theos 잔액 {} / {}"
+
+msgid "URL にホストがありません"
+msgstr "URL에 호스트가 없습니다"
+
+msgid "URL は http:// または https:// で入力してください"
+msgstr "URL은 http:// 또는 https://로 입력하세요"
+
+msgid "URL またはコード"
+msgstr "URL 또는 코드"
+
+msgid "Windows のセットアップが完了しました"
+msgstr "Windows 설정이 완료되었습니다"
+
+msgid "Windows のセットアップが完了しませんでした"
+msgstr "Windows 설정이 완료되지 않았습니다"
+
+msgid "Windows のセットアップが完了しませんでした: {}"
+msgstr "Windows 설정이 완료되지 않았습니다: {}"
+
+msgid "Windows のセットアップを完了しています"
+msgstr "Windows 설정을 완료하는 중입니다"
+
+msgid "Windows のセットアップを確認できませんでした。"
+msgstr "Windows 설정을 확인할 수 없었습니다."
+
+msgid "app-server が終了しました"
+msgstr "app-server가 종료되었습니다"
+
+msgid "config.toml で定義された権限を使用します"
+msgstr "config.toml에 정의된 권한을 사용합니다"
+
+msgid "explore の調査を担当します。"
+msgstr "explore의 조사를 담당합니다."
+
+msgid "fork_turns の既定"
+msgstr "fork_turns 기본값"
+
+msgid "gh を起動できません: {}"
+msgstr "gh를 실행할 수 없습니다: {}"
+
+msgid "git の差分と、ステージ・コミット・ブランチ"
+msgstr "git diff와 스테이징·커밋·브랜치"
+
+msgid "git を起動できません: {}"
+msgstr "git을 실행할 수 없습니다: {}"
+
+msgid "hunk を元に戻しました: {}"
+msgstr "hunk를 되돌렸습니다: {}"
+
+msgid "initialize が失敗しました"
+msgstr "initialize에 실패했습니다"
+
+msgid "initialize が失敗しました: {}"
+msgstr "initialize에 실패했습니다: {}"
+
+msgid "inocode-server につながりません: {}"
+msgstr "inocode-server에 연결할 수 없습니다: {}"
+
+msgid "requirements.toml により無効になっています"
+msgstr "requirements.toml에 의해 비활성화되어 있습니다"
+
+msgid "stdin を取得できません"
+msgstr "stdin을 가져올 수 없습니다"
+
+msgid "stdout を取得できません"
+msgstr "stdout을 가져올 수 없습니다"
+
+msgid "thread/start の応答に thread.id がありません"
+msgstr "thread/start 응답에 thread.id가 없습니다"
+
+msgid "thread/start の応答にスレッドがありません"
+msgstr "thread/start 응답에 스레드가 없습니다"
+
+msgid "wait_agent の呼び出し"
+msgstr "wait_agent 호출"
+
+msgid "{}\n使用トークン {} / 経過 {} 秒"
+msgstr "{}\n사용 토큰 {} / 경과 {}초"
+
+msgid "{}\n信頼すると、このフォルダーの中でファイルを書き込めます。config.toml に trust_level = \"trusted\" を書きます。"
+msgstr "{}\n신뢰하면 이 폴더 안에서 파일을 쓸 수 있습니다. config.toml에 trust_level = \"trusted\"를 기록합니다."
+
+msgid "{} ({}秒後に再接続)"
+msgstr "{} ({}초 후 다시 연결)"
+
+msgid "{} / {} トークン"
+msgstr "{} / {} 토큰"
+
+msgid "{} / {} トークン (累計 {})"
+msgstr "{} / {} 토큰 (누적 {})"
+
+msgid "{} / {} ファイル · {} 件"
+msgstr "{} / {} 파일 · {} 건"
+
+msgid "{} / {} 件を翻訳し、{} に保存しました。上の一覧から選択できます。"
+msgstr "{} / {} 건을 번역해서 {}에 저장했습니다. 위 목록에서 선택할 수 있습니다."
+
+msgid "{} / {} 件を翻訳済み"
+msgstr "{} / {} 건 번역 완료"
+
+msgid "{} / {} 件を翻訳済み（LLM で作成）"
+msgstr "{} / {} 건 번역 완료 (LLM으로 작성)"
+
+msgid "{} / {} 件接続"
+msgstr "{} / {} 건 연결됨"
+
+msgid "{} / {} 有効"
+msgstr "{} / {} 켜짐"
+
+msgid "{} API キー"
+msgstr "{} API 키"
+
+msgid "{} Theos/回"
+msgstr "{} Theos/회"
+
+msgid "{} {} 件"
+msgstr "{} {}건"
+
+msgid "{} {}位"
+msgstr "{} {}위"
+
+msgid "{} · {} (約 {} トークン)"
+msgstr "{} · {} (약 {} 토큰)"
+
+msgid "{} · 下書き"
+msgstr "{} · 초안"
+
+msgid "{} · 失敗"
+msgstr "{} · 실패"
+
+msgid "{} · 成功"
+msgstr "{} · 성공"
+
+msgid "{} · 更新の提案"
+msgstr "{} · 업데이트 제안"
+
+msgid "{} — 失敗"
+msgstr "{} — 실패"
+
+msgid "{} — 完了"
+msgstr "{} — 완료"
+
+msgid "{} — 実行中…"
+msgstr "{} — 실행 중…"
+
+msgid "{} から応答がありません"
+msgstr "{}에서 응답이 없습니다"
+
+msgid "{} が入力を求めています"
+msgstr "{}이(가) 입력을 기다리고 있습니다"
+
+msgid "{} が完了しました"
+msgstr "{}이(가) 완료되었습니다"
+
+msgid "{} が応答できないため、{} に切り替えました"
+msgstr "{}이(가) 응답할 수 없어 {}(으)로 전환했습니다"
+
+msgid "{} が拒否したため、{} が回答しました"
+msgstr "{}이(가) 거절하여 {}이(가) 답변했습니다"
+
+msgid "{} が見つかりません"
+msgstr "{}을(를) 찾을 수 없습니다"
+
+msgid "{} が見つかりません。INOCODE_BIN を指定してください"
+msgstr "{}을(를) 찾을 수 없습니다. INOCODE_BIN을 지정하세요"
+
+msgid "{} が見つかりません（INOCODE_SERVER で場所を指定できます）"
+msgstr "{}을(를) 찾을 수 없습니다 (INOCODE_SERVER로 위치를 지정할 수 있습니다)"
+
+msgid "{} でリモート接続が有効になっていません"
+msgstr "{}에서 원격 연결이 켜져 있지 않습니다"
+
+msgid "{} でログイン"
+msgstr "{}(으)로 로그인"
+
+msgid "{} で抽出しています…"
+msgstr "{}(으)로 추출하는 중…"
+
+msgid "{} で抽出しています… 会話を {} 部分に分け、{} 部分目を読んでいます。"
+msgstr "{}(으)로 추출하는 중… 대화를 {}개 부분으로 나누어 {}번째 부분을 읽고 있습니다."
+
+msgid "{} には数値を入力してください"
+msgstr "{}에는 숫자를 입력하세요"
+
+msgid "{} にバックアップしました。"
+msgstr "{}에 백업했습니다."
+
+msgid "{} に保存しました"
+msgstr "{}에 저장했습니다"
+
+msgid "{} に委任しました（スレッド {}）"
+msgstr "{}에게 맡겼습니다 (스레드 {})"
+
+msgid "{} のアカウント {} のサインインの有効期限が切れました。再サインインするまで使用できません。"
+msgstr "{} 계정 {}의 로그인이 만료되었습니다. 다시 로그인할 때까지 사용할 수 없습니다."
+
+msgid "{} のツール「{}」を実行しますか？"
+msgstr "{}의 도구 \"{}\"을(를) 실행할까요?"
+
+msgid "{} のツールが変更されました（{}）。承認するまで使用しません。"
+msgstr "{}의 도구가 변경되었습니다 ({}). 승인할 때까지 사용하지 않습니다."
+
+msgid "{} のモデル"
+msgstr "{} 모델"
+
+msgid "{} の最後の設計"
+msgstr "{}의 마지막 설계"
+
+msgid "{} の認証に失敗しました{}"
+msgstr "{} 인증에 실패했습니다{}"
+
+msgid "{} は 10 MB を超えているため添付できません"
+msgstr "{}은(는) 10MB를 초과하여 첨부할 수 없습니다"
+
+msgid "{} は inocode のリモート接続ではありません"
+msgstr "{}은(는) inocode 원격 연결이 아닙니다"
+
+msgid "{} を許可しますか"
+msgstr "{}을(를) 허용할까요"
+
+msgid "{} を読み取れません: {}"
+msgstr "{}을(를) 읽을 수 없습니다: {}"
+
+msgid "{} を読み込めませんでした"
+msgstr "{}을(를) 불러올 수 없었습니다"
+
+msgid "{} を読めません: {}"
+msgstr "{}을(를) 읽을 수 없습니다: {}"
+
+msgid "{} を起動できません: {}"
+msgstr "{}을(를) 시작할 수 없습니다: {}"
+
+msgid "{} を開いてコード {} を入力してください"
+msgstr "{}을(를) 열고 코드 {}을(를) 입력하세요"
+
+msgid "{} アカウント"
+msgstr "{} 계정"
+
+msgid "{} ターン"
+msgstr "{} 턴"
+
+msgid "{} トークン"
+msgstr "{} 토큰"
+
+msgid "{} ファイル  +{} −{}"
+msgstr "{} 파일  +{} −{}"
+
+msgid "{} モデル"
+msgstr "모델 {}개"
+
+msgid "{} 件"
+msgstr "{} 건"
+
+msgid "{} 件{}"
+msgstr "{} 건{}"
+
+msgid "{} 件のファイルを編集しました"
+msgstr "{} 개의 파일을 편집했습니다"
+
+msgid "{} 件を{}しました"
+msgstr "{} 건을 {}했습니다"
+
+msgid "{} 件を{}しました。失敗 {} 件"
+msgstr "{} 건을 {}했습니다. 실패 {} 건"
+
+msgid "{} 個の設定"
+msgstr "{}개의 설정"
+
+msgid "{} 分 {} 秒"
+msgstr "{}분 {}초"
+
+msgid "{} 分前に開始"
+msgstr "{}분 전에 시작"
+
+msgid "{} 日前に開始"
+msgstr "{}일 전에 시작"
+
+msgid "{} 時間 {} 分"
+msgstr "{}시간 {}분"
+
+msgid "{} 時間前に開始"
+msgstr "{}시간 전에 시작"
+
+msgid "{} 番目"
+msgstr "{}번째"
+
+msgid "{} 秒"
+msgstr "{}초"
+
+msgid "{}% 使用"
+msgstr "{}% 사용"
+
+msgid "{}(保存すると作成します)"
+msgstr "{} (저장하면 생성됩니다)"
+
+msgid "{}/{} 件のタスク"
+msgstr "{}/{} 작업"
+
+msgid "{}: {} 件"
+msgstr "{}: {}건"
+
+msgid "{}: コマンドも接続先も指定されていません"
+msgstr "{}: 명령도 연결 대상도 지정되지 않았습니다"
+
+msgid "{}: ツール {} 件 {}"
+msgstr "{}: 도구 {}건 {}"
+
+msgid "{}{} トークン"
+msgstr "{}{} 토큰"
+
+msgid "{}が指定されていません"
+msgstr "{}이(가) 지정되지 않았습니다"
+
+msgid "{}にリセット · あと{}"
+msgstr "{}에 초기화 · {} 후"
+
+msgid "{}に回復 · あと{}"
+msgstr "{}에 회복 · {} 후"
+
+msgid "{}の検索に失敗しました"
+msgstr "{} 검색에 실패했습니다"
+
+msgid "{}を検索しています…"
+msgstr "{}을(를) 검색하는 중…"
+
+msgid "{}を検索しました"
+msgstr "{}을(를) 검색했습니다"
+
+msgid "{}位 / {}"
+msgstr "{}위 / {}"
+
+msgid "{}分"
+msgstr "{}분"
+
+msgid "{}分{}秒"
+msgstr "{}분 {}초"
+
+msgid "{}日{}時間"
+msgstr "{}일 {}시간"
+
+msgid "{}時"
+msgstr "{}시"
+
+msgid "{}時間"
+msgstr "{}시간"
+
+msgid "{}時間{}分"
+msgstr "{}시간 {}분"
+
+msgid "{}月{}日の{}:{}"
+msgstr "{}월 {}일 {}:{}"
+
+msgid "{}秒"
+msgstr "{}초"
+
+msgid "{}秒間思考しました"
+msgstr "{}초 동안 생각했습니다"
+
+msgid "{}（一覧にありません）"
+msgstr "{} (목록에 없음)"
+
+msgid "{}（取り込み元）"
+msgstr "{} (가져온 원본)"
+
+msgid "… 以降 {} 行"
+msgstr "… 이후 {}행"
+
+msgid "…（先頭 {} 文字を省略）\n{}"
+msgstr "…(앞 {}자 생략)\n{}"
+
+msgid "※ 通信・ファイル・プログラムの宣言は強制されません"
+msgstr "※ 네트워크·파일·프로그램 선언은 강제되지 않습니다"
+
+msgid "。知識タブの候補に、失敗 {} 件・ルール {} 件・手順 {} 件・概要 {} 件"
+msgstr ". 지식 탭의 후보에 실패 {}건, 규칙 {}건, 절차 {}건, 개요 {}건"
+
+msgid "「{}」に合うモデルがありません(今: {})"
+msgstr "\"{}\"에 맞는 모델이 없습니다 (현재: {})"
+
+msgid "「{}」のこの hunk の変更を捨てます。この操作は元に戻せません。"
+msgstr "\"{}\"의 이 hunk 변경을 버립니다. 이 작업은 되돌릴 수 없습니다."
+
+msgid "「{}」のアドレスとパスワードを削除します。"
+msgstr "‘{}’의 주소와 비밀번호를 삭제합니다."
+
+msgid "「{}」の変更をすべて捨てて、HEAD の状態に戻します。この操作は元に戻せません。"
+msgstr "\"{}\"의 모든 변경을 버리고 HEAD 상태로 되돌립니다. 이 작업은 되돌릴 수 없습니다."
+
+msgid "「{}」は完全に削除されます。この操作は元に戻せません。"
+msgstr "\"{}\"은(는) 완전히 삭제됩니다. 이 작업은 되돌릴 수 없습니다."
+
+msgid "「{}」は数値として認識できません"
+msgstr "\"{}\"을(를) 숫자로 인식할 수 없습니다"
+
+msgid "「{}」を停止し、アーカイブ済みに移動します。いつでもアーカイブを解除できます。"
+msgstr "\"{}\"을(를) 중지하고 보관됨으로 옮깁니다. 언제든지 보관을 해제할 수 있습니다."
+
+msgid "「{}」を削除しますか?"
+msgstr "\"{}\"을(를) 삭제할까요?"
+
+msgid "「{}」を実行しています…"
+msgstr "\"{}\"을(를) 실행하는 중…"
+
+msgid "あと {} 分"
+msgstr "{}분 남음"
+
+msgid "あと {} 時間 {} 分"
+msgstr "{}시간 {}분 남음"
+
+msgid "あと {} 秒"
+msgstr "{}초 남음"
+
+msgid "あとで"
+msgstr "나중에"
+
+msgid "あなた"
+msgstr "당신"
+
+msgid "いいえ"
+msgstr "아니요"
+
+msgid "いまは使えません"
+msgstr "지금은 사용할 수 없습니다"
+
+msgid "おすすめ"
+msgstr "추천"
+
+msgid "お気に入り"
+msgstr "즐겨찾기"
+
+msgid "お気に入りはまだありません"
+msgstr "즐겨찾기가 아직 없습니다"
+
+msgid "が中断"
+msgstr "이(가) 중단됨"
+
+msgid "が完了"
+msgstr "이(가) 완료됨"
+
+msgid "が応答"
+msgstr "이(가) 응답함"
+
+msgid "が起動"
+msgstr "이(가) 시작됨"
+
+msgid "ここから分岐"
+msgstr "여기서 분기"
+
+msgid "ここで新しいスレッドを開始"
+msgstr "여기서 새 스레드 시작"
+
+msgid "ここに入力した内容は次の発言の前に議論へ追加され、2 人とも指示として扱います。"
+msgstr "여기에 쓴 문장은 다음 발언 전에 토론에 들어가며, 두 사람 모두 지시로 읽습니다."
+
+msgid "ここまで巻き戻す"
+msgstr "여기까지 되돌리기"
+
+msgid "この PC"
+msgstr "이 PC"
+
+msgid "この PC の Tailscale アドレス"
+msgstr "이 PC의 Tailscale 주소"
+
+msgid "このアカウントからログアウトします。"
+msgstr "이 계정에서 로그아웃합니다."
+
+msgid "このアカウントでは使えません"
+msgstr "이 계정에서는 사용할 수 없습니다"
+
+msgid "このアカウントを使う"
+msgstr "이 계정 사용"
+
+msgid "このアカウントを削除"
+msgstr "이 계정 삭제"
+
+msgid "このアプリについて"
+msgstr "이 앱 정보"
+
+msgid "このコンピューター"
+msgstr "이 컴퓨터"
+
+msgid "このコンピューター上の任意の場所にあるファイルを読み取り、作成、変更、アップロード、削除する"
+msgstr "이 컴퓨터의 어느 위치에 있든 파일을 읽고, 만들고, 변경하고, 업로드하고, 삭제합니다"
+
+msgid "このコンボには使用できるモデルがありません: {}"
+msgstr "이 콤보에는 사용할 수 있는 모델이 없습니다: {}"
+
+msgid "このコンボは存在しません。別のモデルを選択してください"
+msgstr "이 콤보가 없습니다. 다른 모델을 선택하세요"
+
+msgid "このコンボを使用中のチャットは、現在のモデルで続きます。"
+msgstr "이 콤보를 사용 중인 채팅은 현재 모델로 계속됩니다."
+
+msgid "このコンボを削除"
+msgstr "이 콤보 삭제"
+
+msgid "このサーバーがまだ対応していない機能です（{}）"
+msgstr "이 서버에는 아직 없는 기능입니다({})"
+
+msgid "このスレッドのターンごとの速度(tok/s)"
+msgstr "이 스레드의 턴별 속도(tok/s)"
+
+msgid "このスレッドの目標(続けて文を書くと設定。pause / resume / clear)"
+msgstr "이 스레드의 목표(이어서 문장을 입력하면 설정. pause / resume / clear)"
+
+msgid "このスレッドは読み取り専用で始まっています。"
+msgstr "이 스레드는 읽기 전용으로 시작되었습니다."
+
+msgid "このセッション"
+msgstr "이 세션"
+
+msgid "このセッションで許可"
+msgstr "이 세션에서 허용"
+
+msgid "このセッションのコンテキストを圧縮"
+msgstr "이 세션의 컨텍스트 압축"
+
+msgid "このセッションの名前を変更"
+msgstr "이 세션 이름 바꾸기"
+
+msgid "このセッションの設定とトークンの使用量"
+msgstr "이 세션의 설정 및 토큰 사용량"
+
+msgid "このセッションの間"
+msgstr "이 세션 동안"
+
+msgid "このセッションは {} からインポートしました。失敗・事実・出典・禁止事項を抽出しますか?"
+msgstr "이 세션은 {}에서 가져왔습니다. 실패, 사실, 출처, 금지 사항을 추출할까요?"
+
+msgid "このセッションをアーカイブ"
+msgstr "이 세션 보관"
+
+msgid "このセッションを分岐"
+msgstr "이 세션 분기"
+
+msgid "このセッションを圧縮"
+msgstr "이 세션 압축"
+
+msgid "このファイルを元に戻す"
+msgstr "이 파일 되돌리기"
+
+msgid "このフォルダーは書き込めません。ここで作業するには、このフォルダーを信頼してください。"
+msgstr "이 폴더에는 쓸 수 없습니다. 여기서 작업하려면 이 폴더를 신뢰하세요."
+
+msgid "このフォルダーは書き込めません。続けるには、Windows のセットアップを完了してください。"
+msgstr "이 폴더에는 쓸 수 없습니다. 계속하려면 Windows 설정을 완료하세요."
+
+msgid "このフォルダーを信頼しますか？"
+msgstr "이 폴더를 신뢰하시겠습니까?"
+
+msgid "このプラグインのプログラムは、あなたと同じことができます"
+msgstr "이 플러그인의 프로그램은 사용자와 같은 작업을 할 수 있습니다"
+
+msgid "このプロジェクトでは今後表示しない"
+msgstr "이 프로젝트에서는 이후 표시 안 함"
+
+msgid "このプロジェクトの指示（AGENTS.md）"
+msgstr "이 프로젝트의 지시(AGENTS.md)"
+
+msgid "このプロバイダーを削除"
+msgstr "이 제공자 삭제"
+
+msgid "このページを参照しているページ"
+msgstr "이 페이지를 참조하는 페이지"
+
+msgid "このメッセージは開けません"
+msgstr "이 메시지는 열 수 없습니다"
+
+msgid "このモデルに fast はありません"
+msgstr "이 모델에는 fast가 없습니다"
+
+msgid "このモデルは無効になっています。別のモデルを選択してください"
+msgstr "이 모델은 꺼져 있습니다. 다른 모델을 선택하세요"
+
+msgid "このモデルは追加済みです"
+msgstr "이미 추가된 모델입니다"
+
+msgid "このモデルを使う"
+msgstr "이 모델 사용"
+
+msgid "このリセットはすでに使用済みです"
+msgstr "이 재설정은 이미 사용되었습니다"
+
+msgid "この会話のモデルは変わりません"
+msgstr "이 대화의 모델은 바뀌지 않습니다"
+
+msgid "この会話は今後 {} が回答します"
+msgstr "앞으로 이 대화는 {}이(가) 답합니다"
+
+msgid "この依頼の間"
+msgstr "이 요청 동안"
+
+msgid "この期間の記録がありません"
+msgstr "이 기간의 기록이 없습니다"
+
+msgid "この条件の操作のみ許可"
+msgstr "이 조건의 동작만 허용"
+
+msgid "この発言の番号を取得できません"
+msgstr "이 발언의 번호를 가져올 수 없습니다"
+
+msgid "この発言の番号を取得できません: {}"
+msgstr "이 발언의 번호를 가져올 수 없습니다: {}"
+
+msgid "この計画で実行"
+msgstr "이 계획으로 실행"
+
+msgid "この計画で進めますか"
+msgstr "이 계획으로 진행할까요"
+
+msgid "この議論は終わりました。"
+msgstr "이 토론은 끝났습니다."
+
+msgid "こんにちは、何を作りましょうか？"
+msgstr "안녕하세요, 무엇을 만들까요?"
+
+msgid "さらに表示"
+msgstr "더 보기"
+
+msgid "しきい値(使用率 %)"
+msgstr "임계값(사용률 %)"
+
+msgid "しきい値には数値を入力してください"
+msgstr "임계값에는 숫자를 입력하세요"
+
+msgid "しきい値は 0〜100 の範囲で入力してください"
+msgstr "임계값은 0~100 범위로 입력하세요"
+
+msgid "しきい値は 1 から 100 の数で入力してください"
+msgstr "임계값은 1에서 100 사이의 숫자로 입력하세요"
+
+msgid "しばらくしてから、もう一度お試しください"
+msgstr "잠시 후 다시 시도하세요"
+
+msgid "しばらく使えません"
+msgstr "잠시 사용할 수 없습니다"
+
+msgid "すべて"
+msgstr "모두"
+
+msgid "すべてステージ"
+msgstr "모두 스테이지"
+
+msgid "すべてステージしました"
+msgstr "모두 스테이지했습니다"
+
+msgid "すべて停止"
+msgstr "모두 중지"
+
+msgid "すべて更新"
+msgstr "모두 새로 고침"
+
+msgid "すべて表示"
+msgstr "모두 표시"
+
+msgid "すべて選択"
+msgstr "모두 선택"
+
+msgid "その他"
+msgstr "기타"
+
+msgid "たった今開始"
+msgstr "방금 시작"
+
+msgid "できませんでした: {}"
+msgstr "실행할 수 없었습니다: {}"
+
+msgid "なし"
+msgstr "없음"
+
+msgid "はい"
+msgstr "예"
+
+msgid "ほかの PC に接続しているときは使用できません"
+msgstr "다른 PC에 연결되어 있을 때는 사용할 수 없습니다"
+
+msgid "ほかの issue 待ち"
+msgstr "다른 issue 대기"
+
+msgid "ほかのデバイスからの接続を許可"
+msgstr "다른 기기의 연결 허용"
+
+msgid "まとめる"
+msgstr "합치기"
+
+msgid "もう一度試す"
+msgstr "다시 시도"
+
+msgid "もっと見る"
+msgstr "더 보기"
+
+msgid "やり取り"
+msgstr "대화"
+
+msgid "やり直す"
+msgstr "다시 하기"
+
+msgid "アカウント"
+msgstr "계정"
+
+msgid "アカウントがありません"
+msgstr "계정이 없습니다"
+
+msgid "アカウントのコネクター"
+msgstr "계정 커넥터"
+
+msgid "アカウントを切り替え"
+msgstr "계정 전환"
+
+msgid "アカウントを切り替えました: {}"
+msgstr "계정을 전환했습니다: {}"
+
+msgid "アカウントを切り替えました: {} ({})"
+msgstr "계정을 전환했습니다: {} ({})"
+
+msgid "アカウントを読み込めませんでした: {}"
+msgstr "계정을 불러올 수 없었습니다: {}"
+
+msgid "アカウントを追加"
+msgstr "계정 추가"
+
+msgid "アカウント画面からログインしてください"
+msgstr "계정 화면에서 로그인하세요"
+
+msgid "アクション"
+msgstr "동작"
+
+msgid "アップデート"
+msgstr "업데이트"
+
+msgid "アップデートを確認"
+msgstr "업데이트 확인"
+
+msgid "アドバイザー"
+msgstr "어드바이저"
+
+msgid "アドバイザーのモデル"
+msgstr "어드바이저 모델"
+
+msgid "アドバイザーの助言: {}"
+msgstr "어드바이저의 조언: {}"
+
+msgid "アドバイザーの失敗: {}"
+msgstr "어드바이저 실패: {}"
+
+msgid "アドレス"
+msgstr "주소"
+
+msgid "アドレスが正しくありません"
+msgstr "주소가 올바르지 않습니다"
+
+msgid "アドレスは「ホスト名:ポート」の形で入力してください"
+msgstr "주소를 ‘호스트 이름:포트’ 형식으로 입력하세요"
+
+msgid "アドレスを解決できません"
+msgstr "주소를 확인할 수 없습니다"
+
+msgid "アプリ"
+msgstr "앱"
+
+msgid "アンインストール"
+msgstr "제거"
+
+msgid "アンインストールする"
+msgstr "제거하기"
+
+msgid "アンインストール中"
+msgstr "제거 중"
+
+msgid "アーカイブ"
+msgstr "보관"
+
+msgid "アーカイブを解除"
+msgstr "보관 해제"
+
+msgid "アーカイブ済み"
+msgstr "보관됨"
+
+msgid "アーカイブ済みのセッションはありません"
+msgstr "보관된 세션이 없습니다"
+
+msgid "アーカイブ済みチャット"
+msgstr "보관된 채팅"
+
+msgid "インストール"
+msgstr "설치"
+
+msgid "インストールできるプラグインはありません"
+msgstr "설치할 수 있는 플러그인이 없습니다"
+
+msgid "インストール中"
+msgstr "설치 중"
+
+msgid "インストール前に確認してください"
+msgstr "적용하기 전에 확인하세요"
+
+msgid "インストール済みバージョンからの変更点"
+msgstr "설치된 버전에서 바뀐 부분"
+
+msgid "インターネットとコンピューター上のすべてのファイルに無制限でアクセスします"
+msgstr "인터넷과 컴퓨터의 모든 파일에 제한 없이 액세스합니다"
+
+msgid "インターネットと連携アプリ"
+msgstr "인터넷 및 연동 앱"
+
+msgid "インポート"
+msgstr "가져오기"
+
+msgid "インポートする会話"
+msgstr "가져올 대화"
+
+msgid "インポート中"
+msgstr "가져오는 중"
+
+msgid "インポート中…"
+msgstr "가져오는 중…"
+
+msgid "インポート完了 · {} 件"
+msgstr "가져오기 완료 · {}건"
+
+msgid "インポート済み"
+msgstr "가져옴"
+
+msgid "ウィンドウ"
+msgstr "창"
+
+msgid "ウェブ"
+msgstr "웹"
+
+msgid "ウェブを検索"
+msgstr "웹 검색"
+
+msgid "ウェブサイトにアクセスし、データを送信し、有効なプラグインを使用する"
+msgstr "웹사이트에 접속하고, 데이터를 보내고, 사용 중인 플러그인을 사용합니다"
+
+msgid "ウルトラ"
+msgstr "울트라"
+
+msgid "エクスポートできません: {}"
+msgstr "내보낼 수 없습니다: {}"
+
+msgid "エディターで開く"
+msgstr "편집기에서 열기"
+
+msgid "エラー"
+msgstr "오류"
+
+msgid "エラー: {}"
+msgstr "오류: {}"
+
+msgid "エラー: {}\n"
+msgstr "오류: {}\n"
+
+msgid "エラー: {}\n「{}」は InoCode で動作が確認されていません（必要な公式バージョン {}）。"
+msgstr "오류: {}\n「{}」은(는) InoCode에서 동작이 확인되지 않았습니다(필요한 공식 버전 {})."
+
+msgid "エラーで停止しました"
+msgstr "오류로 중단됨"
+
+msgid "エージェント"
+msgstr "에이전트"
+
+msgid "オフ"
+msgstr "끔"
+
+msgid "オフにしたもの"
+msgstr "끈 항목"
+
+msgid "オフにしたコネクターは inocode だけで使いません。公式アプリとアカウントの設定は変わりません。"
+msgstr "끈 커넥터는 inocode에서만 사용하지 않습니다. 공식 앱과 계정 설정은 바뀌지 않습니다."
+
+msgid "オフにしたモデルは、モデルの一覧に表示されず、役割やコンボでも使われません。"
+msgstr "끈 모델은 모델 목록에 표시되지 않으며 역할과 콤보에서도 사용되지 않습니다."
+
+msgid "オン"
+msgstr "켬"
+
+msgid "オンのとき、AI が実行するコマンドは、プロジェクトのフォルダーと一時フォルダーにだけ書き込めます。"
+msgstr "켜면 AI가 실행하는 명령은 프로젝트 폴더와 임시 폴더에만 쓸 수 있습니다."
+
+msgid "カスタム"
+msgstr "사용자 지정"
+
+msgid "カスタム（config.toml）"
+msgstr "사용자 지정(config.toml)"
+
+msgid "キャッシュ"
+msgstr "캐시"
+
+msgid "キャッシュ {}%"
+msgstr "캐시 {}%"
+
+msgid "キャンセル"
+msgstr "취소"
+
+msgid "キャンセルする"
+msgstr "취소하기"
+
+msgid "キャンセル済み"
+msgstr "취소됨"
+
+msgid "キューに追加"
+msgstr "대기열에 추가"
+
+msgid "キューに追加できるのはテキストのみです"
+msgstr "대기열에는 텍스트만 추가할 수 있습니다"
+
+msgid "キューの項目"
+msgstr "대기열 항목"
+
+msgid "キューを更新できません: {}"
+msgstr "대기열을 업데이트할 수 없습니다: {}"
+
+msgid "キーを押してください…"
+msgstr "키를 누르세요…"
+
+msgid "キーボードショートカット"
+msgstr "키보드 단축키"
+
+msgid "キー割り当て"
+msgstr "키 할당"
+
+msgid "クリア"
+msgstr "지우기"
+
+msgid "クリップボードに画像がありません"
+msgstr "클립보드에 이미지가 없습니다"
+
+msgid "クリップボードの画像を貼り付け"
+msgstr "클립보드 이미지 붙여넣기"
+
+msgid "クールダウンの既定値(秒)"
+msgstr "쿨다운 기본값(초)"
+
+msgid "クールダウンの既定値には整数(秒)を入力してください"
+msgstr "쿨다운 기본값은 정수(초)로 입력하세요"
+
+msgid "クールダウンの既定値は 0 以上で入力してください"
+msgstr "쿨다운 기본값은 0 이상으로 입력하세요"
+
+msgid "クールダウン中"
+msgstr "쿨다운 중"
+
+msgid "コネクター"
+msgstr "커넥터"
+
+msgid "コネクターを切り替えられませんでした: {}"
+msgstr "커넥터를 전환할 수 없습니다: {}"
+
+msgid "コネクターを読み込めませんでした: {}"
+msgstr "커넥터를 불러올 수 없습니다: {}"
+
+msgid "コピー"
+msgstr "복사"
+
+msgid "コピーしました"
+msgstr "복사했습니다"
+
+msgid "コピーできませんでした"
+msgstr "복사할 수 없습니다"
+
+msgid "コピーできませんでした: {}"
+msgstr "복사할 수 없습니다: {}"
+
+msgid "コマンド"
+msgstr "명령"
+
+msgid "コマンドが失敗しました"
+msgstr "명령이 실패했습니다"
+
+msgid "コマンドの実行、ソフトウェアのインストール、システム設定の変更"
+msgstr "명령 실행, 소프트웨어 설치, 시스템 설정 변경"
+
+msgid "コマンドの実行を許可しますか？"
+msgstr "명령 실행을 허용하시겠습니까?"
+
+msgid "コマンドをサンドボックス内で実行する"
+msgstr "샌드박스에서 명령 실행"
+
+msgid "コマンドパレット"
+msgstr "명령 팔레트"
+
+msgid "コマンドパレットを開く"
+msgstr "명령 팔레트 열기"
+
+msgid "コミット"
+msgstr "커밋"
+
+msgid "コミットしました"
+msgstr "커밋했습니다"
+
+msgid "コミットのメッセージを入力してください"
+msgstr "커밋 메시지를 입력하세요"
+
+msgid "コメントをチャットに送る"
+msgstr "댓글을 채팅에 보내기"
+
+msgid "コンテキスト"
+msgstr "컨텍스트"
+
+msgid "コンテキストを圧縮しました"
+msgstr "컨텍스트를 압축했습니다"
+
+msgid "コンボ"
+msgstr "콤보"
+
+msgid "コンボの中に別のコンボは追加できません"
+msgstr "콤보 안에 다른 콤보를 추가할 수 없습니다"
+
+msgid "コンボを追加"
+msgstr "콤보 추가"
+
+msgid "コーディング"
+msgstr "코딩"
+
+msgid "コードの実行に失敗しました"
+msgstr "코드 실행에 실패했습니다"
+
+msgid "コードを実行しています…"
+msgstr "코드를 실행하는 중…"
+
+msgid "コードを実行しました"
+msgstr "코드를 실행했습니다"
+
+msgid "コードを貼り付けてログイン"
+msgstr "코드를 붙여넣고 로그인"
+
+msgid "サイドバーの表示切り替え"
+msgstr "사이드바 표시 전환"
+
+msgid "サイド質問"
+msgstr "사이드 질문"
+
+msgid "サイバー検証"
+msgstr "사이버 검증"
+
+msgid "サインインしたアカウントのコネクターはありません"
+msgstr "로그인한 계정의 커넥터가 없습니다"
+
+msgid "サブエージェント {} {}"
+msgstr "서브 에이전트 {} {}"
+
+msgid "サブエージェントの一覧"
+msgstr "서브 에이전트 목록"
+
+msgid "サブエージェントへメッセージを送信"
+msgstr "서브 에이전트에 메시지 보내기"
+
+msgid "サブエージェントを中断"
+msgstr "서브 에이전트 중단"
+
+msgid "サブエージェントを再開"
+msgstr "서브 에이전트 재개"
+
+msgid "サブエージェントを終了"
+msgstr "서브 에이전트 종료"
+
+msgid "サブエージェントを起動"
+msgstr "서브 에이전트 시작"
+
+msgid "サブスクの枠ではなく、利用クレジットから請求されます"
+msgstr "구독 한도가 아니라 사용 크레딧에서 청구됩니다"
+
+msgid "サブスクリプション"
+msgstr "구독"
+
+msgid "サブスク内"
+msgstr "구독 포함"
+
+msgid "サンドボックス"
+msgstr "샌드박스"
+
+msgid "サーバー"
+msgstr "서버"
+
+msgid "サーバーからの応答がありません"
+msgstr "서버에서 응답이 없습니다"
+
+msgid "サーバーからの応答が途中で切れました"
+msgstr "서버의 응답이 중간에 끊겼습니다"
+
+msgid "サーバーから不正なフレームを受信しました"
+msgstr "서버에서 잘못된 프레임을 받았습니다"
+
+msgid "サーバーから応答がありません"
+msgstr "서버에서 응답이 없습니다"
+
+msgid "サーバーから認証の応答がありません"
+msgstr "서버에서 인증 응답이 없습니다"
+
+msgid "サーバーが、この機能({})にまだ対応していません"
+msgstr "서버가 이 기능({})을 아직 지원하지 않습니다"
+
+msgid "サーバーがエラーを返しました"
+msgstr "서버가 오류를 반환했습니다"
+
+msgid "サーバーが対応していません。inocode.exe を新しいビルドに更新してください"
+msgstr "서버가 지원하지 않습니다. inocode.exe를 최신 빌드로 업데이트하세요"
+
+msgid "サーバーが起動しませんでした: {}"
+msgstr "서버가 시작되지 않았습니다: {}"
+
+msgid "サーバーとの接続"
+msgstr "서버 연결"
+
+msgid "サーバーとの接続が切れました"
+msgstr "서버 연결이 끊어졌습니다"
+
+msgid "サーバーに接続できません"
+msgstr "서버에 연결할 수 없습니다"
+
+msgid "サーバーのログ"
+msgstr "서버 로그"
+
+msgid "サーバーの出力を読み取れません"
+msgstr "서버 출력을 읽을 수 없습니다"
+
+msgid "サーバーの認証に失敗しました: {}"
+msgstr "서버 인증에 실패했습니다: {}"
+
+msgid "サーバーの起動が時間内に終わりませんでした"
+msgstr "서버 시작이 제시간에 완료되지 않았습니다"
+
+msgid "サーバーを再起動しますか？"
+msgstr "서버를 다시 시작할까요?"
+
+msgid "サーバーを追加する"
+msgstr "서버 추가"
+
+msgid "システム"
+msgstr "시스템"
+
+msgid "システムの言語に合わせる"
+msgstr "시스템 언어에 맞추기"
+
+msgid "ショッピング"
+msgstr "쇼핑"
+
+msgid "ジョブ"
+msgstr "작업"
+
+msgid "スキップ"
+msgstr "건너뛰기"
+
+msgid "スキル"
+msgstr "스킬"
+
+msgid "スキル内の実行可能ファイル"
+msgstr "스킬 안의 실행 파일"
+
+msgid "ステージ"
+msgstr "스테이지"
+
+msgid "ステージした変更がありません"
+msgstr "스테이지된 변경 사항이 없습니다"
+
+msgid "ステージしました"
+msgstr "스테이지했습니다"
+
+msgid "ステージングを解除しました"
+msgstr "스테이지를 해제했습니다"
+
+msgid "ステージング解除"
+msgstr "스테이지 해제"
+
+msgid "ストリーミング可能な HTTP"
+msgstr "스트리밍 가능한 HTTP"
+
+msgid "スラッシュコマンド"
+msgstr "슬래시 명령"
+
+msgid "スレッド"
+msgstr "스레드"
+
+msgid "スレッド ID を読み取れません: {}"
+msgstr "스레드 ID를 읽을 수 없습니다: {}"
+
+msgid "スレッドがまだ開始されていません"
+msgstr "스레드가 아직 시작되지 않았습니다"
+
+msgid "スレッドが開かれていません"
+msgstr "열린 스레드가 없습니다"
+
+msgid "スレッドを始められません: {}"
+msgstr "스레드를 시작할 수 없습니다: {}"
+
+msgid "スレッドを開けません: {}"
+msgstr "스레드를 열 수 없습니다: {}"
+
+msgid "スレッド別"
+msgstr "스레드별"
+
+msgid "セッション"
+msgstr "세션"
+
+msgid "セッションの状態"
+msgstr "세션 상태"
+
+msgid "セッションはありません"
+msgstr "세션이 없습니다"
+
+msgid "セッションをアーカイブしますか？"
+msgstr "세션을 보관하시겠습니까?"
+
+msgid "セッションを削除しますか？"
+msgstr "세션을 삭제하시겠습니까?"
+
+msgid "セッションを検索、または開始…"
+msgstr "세션 검색 또는 시작…"
+
+msgid "セットアップを再試行"
+msgstr "설정 다시 시도"
+
+msgid "ソース(Git のリポジトリかフォルダー)"
+msgstr "소스(Git 저장소 또는 폴더)"
+
+msgid "ソースを入力してください"
+msgstr "소스를 입력하세요"
+
+msgid "タイトル"
+msgstr "제목"
+
+msgid "タイトルを入力してください"
+msgstr "제목을 입력하세요"
+
+msgid "タグ"
+msgstr "태그"
+
+msgid "ターミナル"
+msgstr "터미널"
+
+msgid "ターミナル {}"
+msgstr "터미널 {}"
+
+msgid "ターミナルコマンド"
+msgstr "터미널 명령"
+
+msgid "ターンが終わりました（未読）"
+msgstr "턴이 끝났습니다 (읽지 않음)"
+
+msgid "ターンを開始"
+msgstr "턴 시작"
+
+msgid "ターンを開始しない"
+msgstr "턴을 시작하지 않음"
+
+msgid "ダウンロードするプログラム"
+msgstr "다운로드하는 프로그램"
+
+msgid "ダウンロードページを開く"
+msgstr "다운로드 페이지 열기"
+
+msgid "ダーク"
+msgstr "다크"
+
+msgid "チェックリスト"
+msgstr "체크리스트"
+
+msgid "チェックリストの項目"
+msgstr "체크리스트 항목"
+
+msgid "チャット"
+msgstr "채팅"
+
+msgid "チャットごとに、重みに応じた割合で順番に使います。"
+msgstr "채팅마다 가중치에 따른 비율로 차례대로 사용합니다."
+
+msgid "チャットごとに、重みに応じた確率で選びます。"
+msgstr "채팅마다 가중치에 따른 확률로 선택합니다."
+
+msgid "チーム"
+msgstr "팀"
+
+msgid "チームの見積もり"
+msgstr "팀 견적"
+
+msgid "ツール {} 個"
+msgstr "도구 {}개"
+
+msgid "ツール {}/{}{}"
+msgstr "도구 {}/{}{}"
+
+msgid "ツール {}{}"
+msgstr "도구 {}{}"
+
+msgid "ツールを取得できませんでした"
+msgstr "도구를 가져올 수 없습니다"
+
+msgid "テーマ"
+msgstr "테마"
+
+msgid "デバイスコードでログイン"
+msgstr "기기 코드로 로그인"
+
+msgid "データベースのバックアップ"
+msgstr "데이터베이스 백업"
+
+msgid "データ不足"
+msgstr "데이터 부족"
+
+msgid "トークン数を入力してください"
+msgstr "토큰 수를 입력하세요"
+
+msgid "ドラフト PR"
+msgstr "초안 PR"
+
+msgid "ネットワーク: {} {}"
+msgstr "네트워크: {} {}"
+
+msgid "ネットワーク: 許可"
+msgstr "네트워크: 허용"
+
+msgid "バイナリファイルです"
+msgstr "바이너리 파일입니다"
+
+msgid "バックアップ…"
+msgstr "백업…"
+
+msgid "バックアップしています…"
+msgstr "백업하는 중…"
+
+msgid "バックアップできませんでした: {}"
+msgstr "백업할 수 없었습니다: {}"
+
+msgid "バックグラウンドのターミナルをすべて停止"
+msgstr "백그라운드 터미널 모두 중지"
+
+msgid "バックグラウンドタスク"
+msgstr "백그라운드 작업"
+
+msgid "バックグラウンドタスクの通知"
+msgstr "백그라운드 작업 알림"
+
+msgid "バックグラウンドプロセス"
+msgstr "백그라운드 프로세스"
+
+msgid "バージョン"
+msgstr "버전"
+
+msgid "バージョン情報"
+msgstr "버전 정보"
+
+msgid "パスワード"
+msgstr "비밀번호"
+
+msgid "パスワードが違います"
+msgstr "비밀번호가 틀렸습니다"
+
+msgid "パスワードの間違いが続いたため、{} 秒間は接続できません"
+msgstr "비밀번호를 여러 번 틀려 {}초 동안 연결할 수 없습니다"
+
+msgid "パスワードは {} バイト以内にしてください"
+msgstr "비밀번호는 {}바이트 이내여야 합니다"
+
+msgid "パスワードを入力してください"
+msgstr "비밀번호를 입력하세요"
+
+msgid "パスワードを知っている人は、このサーバーのすべての操作ができます。通信は暗号化されないため、Tailscale か自宅のネットワークで使用してください。"
+msgstr "비밀번호를 아는 사람은 이 서버의 모든 작업을 할 수 있습니다. 통신이 암호화되지 않으므로 Tailscale이나 집 네트워크에서 사용하세요."
+
+msgid "パーシステント"
+msgstr "퍼시스턴트"
+
+msgid "パーソナライズ"
+msgstr "개인 설정"
+
+msgid "ピン留め"
+msgstr "고정"
+
+msgid "ピン留めを解除"
+msgstr "고정 해제"
+
+msgid "ファイル"
+msgstr "파일"
+
+msgid "ファイルが見つかりません: {}"
+msgstr "파일을 찾을 수 없습니다: {}"
+
+msgid "ファイルとフォルダー"
+msgstr "파일 및 폴더"
+
+msgid "ファイルの変更を許可しますか？"
+msgstr "파일 변경을 허용하시겠습니까?"
+
+msgid "ファイルまたは写真を追加"
+msgstr "파일 또는 사진 추가"
+
+msgid "ファイルを @ で指定する"
+msgstr "@로 파일 지정"
+
+msgid "ファイルを検索"
+msgstr "파일 검색"
+
+msgid "ファイルを開く"
+msgstr "파일 열기"
+
+msgid "ファイル変更"
+msgstr "파일 변경"
+
+msgid "フォルダー"
+msgstr "폴더"
+
+msgid "フォルダーを追加…"
+msgstr "폴더 추가…"
+
+msgid "フォルダーを開く"
+msgstr "폴더 열기"
+
+msgid "フォローアップの動作"
+msgstr "후속 동작"
+
+msgid "フォールバック: {}"
+msgstr "대체: {}"
+
+msgid "フォールバックモデル"
+msgstr "대체 모델"
+
+msgid "フック"
+msgstr "훅"
+
+msgid "フックの通知"
+msgstr "훅 알림"
+
+msgid "フックはありません"
+msgstr "훅이 없습니다"
+
+msgid "フラット"
+msgstr "플랫"
+
+msgid "フルアクセス"
+msgstr "전체 액세스"
+
+msgid "フルアクセスをオンにしますか？"
+msgstr "전체 액세스를 켜시겠습니까?"
+
+msgid "ブラウザー"
+msgstr "브라우저"
+
+msgid "ブラウザーでログインし、表示されたコードを貼り付けてください"
+msgstr "브라우저에서 로그인한 후 표시된 코드를 붙여넣으세요"
+
+msgid "ブラウザーでログインしてください"
+msgstr "브라우저에서 로그인하세요"
+
+msgid "ブラウザーで待機中…"
+msgstr "브라우저에서 대기 중…"
+
+msgid "ブラウザーの承認を待っています…"
+msgstr "브라우저 승인을 기다리는 중…"
+
+msgid "ブラウザーを自動で開かない"
+msgstr "브라우저를 자동으로 열지 않음"
+
+msgid "ブランチ"
+msgstr "브랜치"
+
+msgid "ブランチ: {}"
+msgstr "브랜치: {}"
+
+msgid "ブランチがありません"
+msgstr "브랜치가 없습니다"
+
+msgid "ブランチの名前に使えない文字があります"
+msgstr "브랜치 이름에 사용할 수 없는 문자가 있습니다"
+
+msgid "ブランチを作成しました"
+msgstr "브랜치를 만들었습니다"
+
+msgid "ブランチを切り替えました"
+msgstr "브랜치를 전환했습니다"
+
+msgid "ブロック"
+msgstr "차단"
+
+msgid "ブロックしました"
+msgstr "차단했습니다"
+
+msgid "ブロック中"
+msgstr "차단 중"
+
+msgid "プッシュ"
+msgstr "푸시"
+
+msgid "プッシュしています"
+msgstr "푸시하는 중"
+
+msgid "プッシュしました: {}"
+msgstr "푸시했습니다: {}"
+
+msgid "プラグイン"
+msgstr "플러그인"
+
+msgid "プラグインのバッファの形式を読み取れません"
+msgstr "플러그인 버퍼 형식을 읽을 수 없습니다"
+
+msgid "プラグインの共有メモリ {} を読めません"
+msgstr "플러그인 공유 메모리 {}을(를) 읽을 수 없습니다"
+
+msgid "プラグインの共有メモリ {} を開けません"
+msgstr "플러그인 공유 메모리 {}을(를) 열 수 없습니다"
+
+msgid "プラグインの画面が閉じました"
+msgstr "플러그인 화면이 닫혔습니다"
+
+msgid "プラグインの設定"
+msgstr "플러그인 설정"
+
+msgid "プラグインをアンインストールできませんでした"
+msgstr "플러그인을 제거할 수 없었습니다"
+
+msgid "プラグインをインストールできませんでした"
+msgstr "플러그인을 설치할 수 없었습니다"
+
+msgid "プラグインを取得できませんでした"
+msgstr "플러그인을 가져올 수 없었습니다"
+
+msgid "プラグインを更新できませんでした"
+msgstr "플러그인을 업데이트할 수 없었습니다"
+
+msgid "プラン"
+msgstr "플랜"
+
+msgid "プランモード: オフ(実行します)"
+msgstr "플랜 모드: 끔 (실행합니다)"
+
+msgid "プランモード: オン"
+msgstr "플랜 모드: 켬"
+
+msgid "プランモードの切り替え(続けて指示も書ける)"
+msgstr "플랜 모드 전환 (이어서 지시를 입력할 수 있음)"
+
+msgid "プルリクエストを作成"
+msgstr "풀 리퀘스트 만들기"
+
+msgid "プルリクエストを作成しています…"
+msgstr "풀 리퀘스트를 만드는 중…"
+
+msgid "プルリクエストを作成しました: {}"
+msgstr "풀 리퀘스트를 만들었습니다: {}"
+
+msgid "プルリクエストを作成できませんでした: {}"
+msgstr "풀 리퀘스트를 만들 수 없었습니다: {}"
+
+msgid "プロジェクトが見つかりません"
+msgstr "프로젝트를 찾을 수 없습니다"
+
+msgid "プロジェクトを選択"
+msgstr "프로젝트 선택"
+
+msgid "プロジェクト別"
+msgstr "프로젝트별"
+
+msgid "プロセスは終了しました (コード {})"
+msgstr "프로세스가 종료되었습니다 (코드 {})"
+
+msgid "プロバイダ"
+msgstr "프로바이더"
+
+msgid "プロバイダー"
+msgstr "프로바이더"
+
+msgid "プロバイダー: {}"
+msgstr "제공자: {}"
+
+msgid "プロバイダーにログインすると、そのモデルから選べます。"
+msgstr "프로바이더에 로그인하면 해당 모델을 선택할 수 있습니다."
+
+msgid "プロバイダーを保存しました"
+msgstr "프로바이더를 저장했습니다"
+
+msgid "プロバイダーを削除しました"
+msgstr "프로바이더를 삭제했습니다"
+
+msgid "プロバイダーを検索"
+msgstr "프로바이더 검색"
+
+msgid "プロバイダーを編集"
+msgstr "프로바이더 편집"
+
+msgid "プロバイダーを追加"
+msgstr "프로바이더 추가"
+
+msgid "プロバイダーを追加しました"
+msgstr "프로바이더를 추가했습니다"
+
+msgid "ヘルプ"
+msgstr "도움말"
+
+msgid "ベース URL は https:// で始めてください(http:// はこのコンピューターだけ)"
+msgstr "기본 URL은 https://로 시작해야 합니다(http://는 이 컴퓨터만 가능)"
+
+msgid "ベース URL(OpenAI 互換のエンドポイント)"
+msgstr "기본 URL (OpenAI 호환 엔드포인트)"
+
+msgid "ページ"
+msgstr "페이지"
+
+msgid "ページを登録しました"
+msgstr "페이지를 등록했습니다"
+
+msgid "ページを開いて続けてください"
+msgstr "페이지를 열고 계속 진행하세요"
+
+msgid "ページを開きました"
+msgstr "페이지를 열었습니다"
+
+msgid "ページ内を検索しました"
+msgstr "페이지 내에서 검색했습니다"
+
+msgid "ホストが確認した事実"
+msgstr "호스트가 확인한 사실"
+
+msgid "ポート"
+msgstr "포트"
+
+msgid "ポートは 1〜65535 の数字で入力してください"
+msgstr "포트는 1~65535 사이의 숫자로 입력하세요"
+
+msgid "マインドマップ"
+msgstr "마인드맵"
+
+msgid "マックス"
+msgstr "맥스"
+
+msgid "マーケットプレース"
+msgstr "마켓플레이스"
+
+msgid "マーケットプレースを更新できませんでした"
+msgstr "마켓플레이스를 업데이트할 수 없었습니다"
+
+msgid "マーケットプレースを追加できませんでした"
+msgstr "마켓플레이스를 추가할 수 없었습니다"
+
+msgid "メイン"
+msgstr "메인"
+
+msgid "メイン担当への依頼: {}"
+msgstr "메인 담당에게 요청: {}"
+
+msgid "メッセージ"
+msgstr "메시지"
+
+msgid "メッセージが見つかりません"
+msgstr "메시지를 찾을 수 없습니다"
+
+msgid "メッセージをコピー"
+msgstr "메시지 복사"
+
+msgid "メディア"
+msgstr "미디어"
+
+msgid "メトリクスの記録"
+msgstr "메트릭 기록"
+
+msgid "メニュー"
+msgstr "메뉴"
+
+msgid "メモ"
+msgstr "메모"
+
+msgid "メモはありません"
+msgstr "메모가 없습니다"
+
+msgid "メモリ"
+msgstr "메모리"
+
+msgid "メモリと指示"
+msgstr "메모리 및 지침"
+
+msgid "メンバー"
+msgstr "멤버"
+
+msgid "メンバーを追加"
+msgstr "멤버 추가"
+
+msgid "メンバーを追加しました"
+msgstr "멤버를 추가했습니다"
+
+msgid "メールアドレス"
+msgstr "이메일 주소"
+
+msgid "モデル"
+msgstr "모델"
+
+msgid "モデル: "
+msgstr "모델: "
+
+msgid "モデル: {}"
+msgstr "모델: {}"
+
+msgid "モデルが安全上の理由で回答を拒否したときに、代わりに回答します。チャットごとにも選択できます。"
+msgstr "모델이 안전 판정으로 거부한 턴에 답합니다. 채팅마다 따로 고를 수도 있습니다."
+
+msgid "モデルが拒否したときに代わりに回答するモデル（このチャット）"
+msgstr "이 채팅의 모델이 거부할 때 대신 답하는 모델"
+
+msgid "モデルが見つかりません"
+msgstr "모델을 찾을 수 없습니다"
+
+msgid "モデルの一覧を取得できないため確認できませんでした: {}"
+msgstr "모델 목록을 가져올 수 없어 확인하지 못했습니다: {}"
+
+msgid "モデルの一覧を読み込めていません"
+msgstr "모델 목록을 불러오지 못했습니다"
+
+msgid "モデルの報告"
+msgstr "모델 보고"
+
+msgid "モデルの探索"
+msgstr "모델 탐색"
+
+msgid "モデルの設定を変更できません: {}"
+msgstr "모델 설정을 변경할 수 없습니다: {}"
+
+msgid "モデルの選び方"
+msgstr "모델 선택 방식"
+
+msgid "モデルを再読み込み"
+msgstr "모델 새로 고침"
+
+msgid "モデルを再読み込みしています…"
+msgstr "모델을 새로 고치는 중…"
+
+msgid "モデルを再読み込みしました({} 件)"
+msgstr "모델을 새로 고침했습니다({}개)"
+
+msgid "モデルを再読み込みできませんでした: {}"
+msgstr "모델을 새로 고침하지 못했습니다: {}"
+
+msgid "モデルを検索"
+msgstr "모델 검색"
+
+msgid "モデルを比較"
+msgstr "모델 비교"
+
+msgid "モデルを読み込み中…"
+msgstr "모델을 불러오는 중…"
+
+msgid "モデルを追加"
+msgstr "모델 추가"
+
+msgid "モデルを追加してください"
+msgstr "모델을 추가하세요"
+
+msgid "モデルを選ぶ"
+msgstr "모델 선택"
+
+msgid "モデルを選んでください"
+msgstr "모델을 선택하세요"
+
+msgid "モデルを選択"
+msgstr "모델 선택"
+
+msgid "モデルメニューを開く"
+msgstr "모델 메뉴 열기"
+
+msgid "モデル一覧の取得がタイムアウトしました"
+msgstr "모델 목록 가져오기 시간이 초과되었습니다"
+
+msgid "モデル別"
+msgstr "모델별"
+
+msgid "ライセンス"
+msgstr "라이선스"
+
+msgid "ライト"
+msgstr "라이트"
+
+msgid "ライト、ダーク、またはシステムの設定に合わせます。"
+msgstr "라이트, 다크 또는 시스템 설정에 맞춥니다."
+
+msgid "ランダム"
+msgstr "무작위"
+
+msgid "リセットが近い順"
+msgstr "초기화가 가까운 순"
+
+msgid "リダイレクトの URL またはコードを貼り付けてください。"
+msgstr "리디렉션 URL 또는 코드를 붙여넣으세요."
+
+msgid "リモート接続"
+msgstr "원격 연결"
+
+msgid "リンク"
+msgstr "링크"
+
+msgid "リンクをコピー"
+msgstr "링크 복사"
+
+msgid "リンクをコピーしました"
+msgstr "링크를 복사했습니다"
+
+msgid "レビュー"
+msgstr "리뷰"
+
+msgid "レビューの結果"
+msgstr "리뷰 결과"
+
+msgid "レビューを依頼"
+msgstr "리뷰 요청"
+
+msgid "レビューを開始しました"
+msgstr "리뷰를 시작했습니다"
+
+msgid "ログアウト"
+msgstr "로그아웃"
+
+msgid "ログアウトしますか？"
+msgstr "로그아웃하시겠습니까?"
+
+msgid "ログイン"
+msgstr "로그인"
+
+msgid "ログインが必要"
+msgstr "로그인이 필요함"
+
+msgid "ログインが必要です。再ログインしてください"
+msgstr "로그인이 필요합니다. 다시 로그인하세요"
+
+msgid "ログインしました"
+msgstr "로그인했습니다"
+
+msgid "ログインできませんでした"
+msgstr "로그인하지 못했습니다"
+
+msgid "ログインできませんでした: {}"
+msgstr "로그인하지 못했습니다: {}"
+
+msgid "ログインできませんでした: ポート {} が使われています。コードを貼り付けてログインしてください"
+msgstr "로그인하지 못했습니다: 포트 {}가 사용 중입니다. 코드를 붙여넣어 로그인하세요"
+
+msgid "ログインできませんでした: ポートが使われています。コードを貼り付けてログインしてください"
+msgstr "로그인하지 못했습니다: 포트가 사용 중입니다. 코드를 붙여넣어 로그인하세요"
+
+msgid "ログインできませんでした: ログインの検証に失敗しました。もう一度お試しください"
+msgstr "로그인하지 못했습니다: 로그인 확인이 일치하지 않습니다. 다시 시도하세요"
+
+msgid "ログインに失敗しました: {}"
+msgstr "로그인에 실패했습니다: {}"
+
+msgid "ログインのコード"
+msgstr "로그인 코드"
+
+msgid "ログインをキャンセル"
+msgstr "로그인 취소"
+
+msgid "ログインを開始しています…"
+msgstr "로그인을 시작하는 중…"
+
+msgid "ローカル"
+msgstr "로컬"
+
+msgid "ローカルで作業"
+msgstr "로컬에서 작업"
+
+msgid "ワークスペースを信頼"
+msgstr "작업 폴더 신뢰"
+
+msgid "ワークツリー"
+msgstr "워크트리"
+
+msgid "ワークツリー「{}」を削除します。コミットしていない変更がある場合、git は削除を拒否します。"
+msgstr "워크트리 \"{}\"을(를) 삭제합니다. 커밋하지 않은 변경 사항이 있으면 git이 삭제를 거부합니다."
+
+msgid "ワークツリーを作成しました: {}"
+msgstr "워크트리를 만들었습니다: {}"
+
+msgid "ワークツリーを削除しました: {}"
+msgstr "워크트리를 삭제했습니다: {}"
+
+msgid "一時停止"
+msgstr "일시 중지"
+
+msgid "一時停止: {}"
+msgstr "일시 중지: {}"
+
+msgid "一時停止する"
+msgstr "일시 중지"
+
+msgid "一時停止中"
+msgstr "일시 중지됨"
+
+msgid "一番上のモデルを使い、応答できないときは次のモデルに切り替えます。"
+msgstr "맨 위 모델을 사용하고 응답할 수 없으면 다음 모델로 전환합니다."
+
+msgid "一致するセッションはありません"
+msgstr "일치하는 세션이 없습니다"
+
+msgid "一般"
+msgstr "일반"
+
+msgid "一覧"
+msgstr "목록"
+
+msgid "一覧にないプロバイダーを追加"
+msgstr "목록에 없는 제공자 추가"
+
+msgid "一部達成"
+msgstr "일부 조건 충족"
+
+msgid "上から順に"
+msgstr "위에서부터 순서대로"
+
+msgid "上から順に使います。"
+msgstr "위에서부터 순서대로 사용합니다."
+
+msgid "上のアカウントの使用量が、この値を超える前に、次のアカウントへ切り替えます。"
+msgstr "위 계정의 사용량이 이 값을 넘기 전에 다음 계정으로 전환합니다."
+
+msgid "上のフォルダー"
+msgstr "상위 폴더"
+
+msgid "上へ"
+msgstr "위로"
+
+msgid "上限に達したため"
+msgstr "한도에 도달하여"
+
+msgid "上限に達しています"
+msgstr "한도에 도달했습니다"
+
+msgid "上限に達しました"
+msgstr "한도에 도달했습니다"
+
+msgid "下へ"
+msgstr "아래로"
+
+msgid "下書き"
+msgstr "초안"
+
+msgid "不明"
+msgstr "알 수 없음"
+
+msgid "両方"
+msgstr "둘 다"
+
+msgid "並び: {}"
+msgstr "정렬: {}"
+
+msgid "並べ替え"
+msgstr "정렬"
+
+msgid "並べ替える"
+msgstr "정렬"
+
+msgid "中"
+msgstr "중간"
+
+msgid "中断しました"
+msgstr "중단했습니다"
+
+msgid "予算に達した"
+msgstr "예산 소진"
+
+msgid "事実"
+msgstr "사실"
+
+msgid "事実を記録しました"
+msgstr "사실을 기록했습니다"
+
+msgid "今すぐ使う"
+msgstr "지금 사용"
+
+msgid "今すぐ反映"
+msgstr "지금 반영"
+
+msgid "今すぐ探索"
+msgstr "지금 탐색"
+
+msgid "今すぐ送信"
+msgstr "지금 보내기"
+
+msgid "今のモデル: {}"
+msgstr "현재 모델: {}"
+
+msgid "今の思考量: {}"
+msgstr "현재 사고량: {}"
+
+msgid "今は使えません"
+msgstr "지금은 사용할 수 없습니다"
+
+msgid "他のデバイスでの使用 5時間枠 +{} · 週枠 +{}"
+msgstr "다른 기기에서의 사용 5시간 한도 +{} · 주간 한도 +{}"
+
+msgid "付与された"
+msgstr "부여됨"
+
+msgid "代わりに承認"
+msgstr "대신 승인"
+
+msgid "以降 {} 行を省略"
+msgstr "이후 {}행 생략"
+
+msgid "会話のモデルと同じ"
+msgstr "대화의 모델과 같음"
+
+msgid "会話の圧縮"
+msgstr "대화 압축"
+
+msgid "会話や使用履歴のデータベースを、指定したファイルにバックアップします。"
+msgstr "대화와 사용 기록 데이터베이스를 선택한 파일에 백업합니다."
+
+msgid "会話を Markdown ファイルにエクスポート"
+msgstr "대화를 Markdown 파일로 내보내기"
+
+msgid "会話をエクスポート"
+msgstr "대화 내보내기"
+
+msgid "会話を中断せずに質問できます。ここでのやり取りは会話に追加されません。"
+msgstr "대화를 멈추지 않고 물어볼 수 있습니다. 여기서의 질의응답은 대화에 포함되지 않습니다."
+
+msgid "会話を圧縮するときの要約を書きます。"
+msgstr "대화를 압축할 때의 요약을 작성합니다."
+
+msgid "会話を要約しています…"
+msgstr "대화를 요약하는 중…"
+
+msgid "会話を要約しました"
+msgstr "대화를 요약했습니다"
+
+msgid "会話を開いてから質問してください。サイド質問には、開いている会話の内容をもとに回答します。"
+msgstr "대화를 연 뒤에 물어보세요. 옆의 질문은 열린 대화의 내용을 바탕으로 답합니다."
+
+msgid "会話を開くと、そのプロジェクトの AGENTS.md を編集できます"
+msgstr "대화를 열면 해당 프로젝트의 AGENTS.md를 편집할 수 있습니다"
+
+msgid "低"
+msgstr "낮음"
+
+msgid "作成"
+msgstr "만들기"
+
+msgid "作成順"
+msgstr "만든 순서"
+
+msgid "作業"
+msgstr "작업"
+
+msgid "作業が停滞しているときに助言します。"
+msgstr "작업이 멈춘 것처럼 보일 때 조언합니다."
+
+msgid "作業しています…"
+msgstr "작업하는 중…"
+
+msgid "作業フォルダー"
+msgstr "작업 폴더"
+
+msgid "作業フォルダー: {}"
+msgstr "작업 폴더: {}"
+
+msgid "作業フォルダーが変わったので、変更を読み込み直しました"
+msgstr "작업 폴더가 바뀌어 변경 사항을 다시 불러왔습니다"
+
+msgid "作業フォルダーがありません"
+msgstr "작업 폴더가 없습니다"
+
+msgid "作業フォルダーはまだありません"
+msgstr "작업 폴더가 아직 없습니다"
+
+msgid "作業フォルダーをコピー"
+msgstr "작업 폴더 복사"
+
+msgid "作業フォルダーを変更"
+msgstr "작업 폴더 변경"
+
+msgid "作業フォルダーを表示"
+msgstr "작업 폴더 보기"
+
+msgid "作業フォルダーを選択"
+msgstr "작업 폴더 선택"
+
+msgid "作業フォルダーを選択してください"
+msgstr "작업 폴더를 선택하세요"
+
+msgid "作業中"
+msgstr "작업 중"
+
+msgid "使い方: /speed fast または /speed standard"
+msgstr "사용법: /speed fast 또는 /speed standard"
+
+msgid "使っているページ"
+msgstr "사용 중인 페이지"
+
+msgid "使わない"
+msgstr "사용 안 함"
+
+msgid "使用 {} / {} トークン"
+msgstr "사용 {} / {} 토큰"
+
+msgid "使用 {} トークン"
+msgstr "사용 {} 토큰"
+
+msgid "使用(このアプリ)"
+msgstr "사용함(이 앱에서)"
+
+msgid "使用(その他)"
+msgstr "사용됨(다른 곳에서)"
+
+msgid "使用しているライブラリ"
+msgstr "사용 중인 라이브러리"
+
+msgid "使用できます"
+msgstr "사용할 수 있습니다"
+
+msgid "使用できませんでした"
+msgstr "사용할 수 없었습니다"
+
+msgid "使用中"
+msgstr "사용 중"
+
+msgid "使用回数が少ない順"
+msgstr "사용 횟수가 적은 순"
+
+msgid "使用率"
+msgstr "사용률"
+
+msgid "使用量"
+msgstr "사용량"
+
+msgid "使用量がしきい値に近づいたため"
+msgstr "사용량이 임계값에 가까워져서"
+
+msgid "使用量が超える前に次のアカウントへ"
+msgstr "사용량이 초과되기 전에 다음 계정으로"
+
+msgid "使用量のリセットが最も近いプロバイダーのモデルを使います。"
+msgstr "사용량 초기화가 가장 가까운 프로바이더의 모델을 사용합니다."
+
+msgid "使用量の上限"
+msgstr "사용량 한도"
+
+msgid "使用量の情報がありません"
+msgstr "사용량 정보가 없습니다"
+
+msgid "使用量をリセットしました"
+msgstr "사용량을 초기화했습니다"
+
+msgid "使用量をリセットできませんでした: {}"
+msgstr "사용량을 초기화할 수 없었습니다: {}"
+
+msgid "使用量を更新"
+msgstr "사용량 새로 고침"
+
+msgid "例: https://api.openai.com/v1、http://localhost:10100/v1"
+msgstr "예: https://api.openai.com/v1, http://localhost:10100/v1"
+
+msgid "例: luna-main"
+msgstr "예: luna-main"
+
+msgid "依頼: {}"
+msgstr "요청: {}"
+
+msgid "依頼への回答"
+msgstr "요청에 대한 답변"
+
+msgid "保存"
+msgstr "저장"
+
+msgid "保存されているメモリを消去します。この操作は元に戻せません。"
+msgstr "저장된 메모리를 지웁니다. 이 작업은 되돌릴 수 없습니다."
+
+msgid "保存できませんでした"
+msgstr "저장하지 못했습니다"
+
+msgid "保存できませんでした: {}"
+msgstr "저장할 수 없었습니다: {}"
+
+msgid "保存済み"
+msgstr "저장됨"
+
+msgid "信頼する"
+msgstr "신뢰"
+
+msgid "修正案"
+msgstr "수정안"
+
+msgid "値を入力して Enter"
+msgstr "값을 입력하고 Enter"
+
+msgid "停止"
+msgstr "멈추기"
+
+msgid "停止しました"
+msgstr "멈췄습니다"
+
+msgid "停止中"
+msgstr "중지됨"
+
+msgid "停止中(/compact で再開)"
+msgstr "중지됨 (/compact로 재개)"
+
+msgid "停滞の検出"
+msgstr "정체 감지"
+
+msgid "停滞の検出とアドバイザー"
+msgstr "정체 감지 및 어드바이저"
+
+msgid "停滞を検出: {}"
+msgstr "정체 감지: {}"
+
+msgid "優先度"
+msgstr "우선순위"
+
+msgid "元に戻しました: {}"
+msgstr "되돌렸습니다: {}"
+
+msgid "元に戻す"
+msgstr "되돌리기"
+
+msgid "元のサイズに戻す"
+msgstr "원래 크기로 되돌리기"
+
+msgid "元のフォルダーは削除できません"
+msgstr "원본 폴더는 삭제할 수 없습니다"
+
+msgid "元の言語"
+msgstr "원래 언어"
+
+msgid "兄弟同士の直接メッセージ"
+msgstr "형제 에이전트 간 직접 메시지"
+
+msgid "先頭から"
+msgstr "처음부터"
+
+msgid "入力"
+msgstr "입력"
+
+msgid "入力 / 出力"
+msgstr "입력 / 출력"
+
+msgid "入力 / 出力 ($/100万)"
+msgstr "입력 / 출력 ($/백만 토큰)"
+
+msgid "入力 {} · 出力 {}"
+msgstr "입력 {} · 출력 {}"
+
+msgid "入力トークン"
+msgstr "입력 토큰"
+
+msgid "全体の使用量"
+msgstr "전체 사용량"
+
+msgid "全文を開く"
+msgstr "전문 열기"
+
+msgid "全画面表示"
+msgstr "전체 화면"
+
+msgid "全画面表示を終了"
+msgstr "전체 화면 종료"
+
+msgid "全般"
+msgstr "일반"
+
+msgid "公式ページを開きます。追加したものはこの一覧に表示されます。"
+msgstr "공식 페이지를 엽니다. 추가한 항목은 이 목록에 표시됩니다."
+
+msgid "公開"
+msgstr "공개"
+
+msgid "公開されたリリースはまだありません。"
+msgstr "아직 공개된 버전이 없습니다."
+
+msgid "共通知識"
+msgstr "공통 지식"
+
+msgid "内部通信の簡略化"
+msgstr "내부 통신 간소화"
+
+msgid "再サインイン"
+msgstr "다시 로그인"
+
+msgid "再サインインが必要です"
+msgstr "다시 로그인해야 합니다"
+
+msgid "再ログイン"
+msgstr "다시 로그인"
+
+msgid "再接続"
+msgstr "다시 연결"
+
+msgid "再接続します"
+msgstr "다시 연결합니다"
+
+msgid "再接続中 ({})…"
+msgstr "다시 연결 중 ({})…"
+
+msgid "再注入した禁止リスト"
+msgstr "다시 주입한 금지 목록"
+
+msgid "再添付したファイル"
+msgstr "다시 첨부한 파일"
+
+msgid "再添付のトークン上限"
+msgstr "다시 첨부할 때의 토큰 한도"
+
+msgid "再添付のファイル数"
+msgstr "다시 첨부할 파일 수"
+
+msgid "再生成"
+msgstr "다시 생성"
+
+msgid "再試行"
+msgstr "재시도"
+
+msgid "再読み込み"
+msgstr "새로 고침"
+
+msgid "再起動"
+msgstr "다시 시작"
+
+msgid "再開する"
+msgstr "재개"
+
+msgid "処理中…"
+msgstr "처리 중…"
+
+msgid "処理中です"
+msgstr "처리 중입니다"
+
+msgid "出典"
+msgstr "출처"
+
+msgid "出力"
+msgstr "출력"
+
+msgid "出力の詳細度"
+msgstr "출력 상세도"
+
+msgid "出力トークン"
+msgstr "출력 토큰"
+
+msgid "分割の所要時間(秒)"
+msgstr "분할 소요 시간(초)"
+
+msgid "分析"
+msgstr "분석"
+
+msgid "分析中"
+msgstr "분석 중"
+
+msgid "分析中…"
+msgstr "분석 중…"
+
+msgid "分析済み"
+msgstr "분석 완료"
+
+msgid "初回応答 平均 {} 秒"
+msgstr "첫 응답 평균 {}초"
+
+msgid "初回応答 平均 {} 秒 · {}"
+msgstr "첫 응답 평균 {}초 · {}"
+
+msgid "初期案"
+msgstr "첫 번째 초안"
+
+msgid "判断"
+msgstr "판단"
+
+msgid "別の場所で更新されています。再読み込みしてください"
+msgstr "다른 곳에서 업데이트되었습니다. 새로 고쳐 주세요"
+
+msgid "別名"
+msgstr "별칭"
+
+msgid "別名(任意)"
+msgstr "별칭 (선택)"
+
+msgid "別名と API キーを入力してください"
+msgstr "별칭과 API 키를 입력하세요"
+
+msgid "別名を入力してください"
+msgstr "별칭을 입력하세요"
+
+msgid "別名を変更"
+msgstr "별칭 변경"
+
+msgid "利用できません"
+msgstr "사용할 수 없음"
+
+msgid "利用可能"
+msgstr "사용 가능"
+
+msgid "利用可能なリセットはありません"
+msgstr "사용 가능한 초기화가 없습니다"
+
+msgid "利用枠の消費が増えます"
+msgstr "사용 한도 소비가 늘어납니다"
+
+msgid "利用枠の消費が速くなります"
+msgstr "사용 한도 소비가 빨라집니다"
+
+msgid "利用量リセット"
+msgstr "사용량 초기화"
+
+msgid "利用量リセットの履歴"
+msgstr "사용량 초기화 기록"
+
+msgid "利用量リセットの情報を取得できていません"
+msgstr "사용량 초기화 정보를 가져오지 못했습니다"
+
+msgid "削除"
+msgstr "삭제"
+
+msgid "削除する"
+msgstr "삭제"
+
+msgid "削除する(ログイン情報も消えます)"
+msgstr "삭제 (로그인 정보도 지워집니다)"
+
+msgid "削除する(設定から消えます)"
+msgstr "삭제 (설정에서 제거됩니다)"
+
+msgid "前のターンが実行中のため、そのターンに追加されました"
+msgstr "이전 턴이 실행 중이어서 그 턴에 추가되었습니다"
+
+msgid "却下"
+msgstr "거부"
+
+msgid "却下しています"
+msgstr "거부하는 중입니다"
+
+msgid "却下しました"
+msgstr "거부했습니다"
+
+msgid "却下する"
+msgstr "거부"
+
+msgid "却下できませんでした: {}"
+msgstr "거부할 수 없었습니다: {}"
+
+msgid "原因"
+msgstr "원인"
+
+msgid "原文"
+msgstr "원문"
+
+msgid "原文 · 自分"
+msgstr "원문 · 나"
+
+msgid "原文 · 自分 · #{}"
+msgstr "원문 · 나 · #{}"
+
+msgid "原文が見つかりません"
+msgstr "원문을 찾을 수 없습니다"
+
+msgid "原資料の本文に無い引用が {} 件あります"
+msgstr "원자료 본문에 없는 인용이 {}건 있습니다"
+
+msgid "取り消しました"
+msgstr "취소했습니다"
+
+msgid "取り消す"
+msgstr "취소"
+
+msgid "取り消すまで"
+msgstr "취소할 때까지"
+
+msgid "取得"
+msgstr "가져오기"
+
+msgid "取得できませんでした: {}"
+msgstr "가져오지 못했습니다: {}"
+
+msgid "取得失敗"
+msgstr "가져오기 실패"
+
+msgid "受信トレイ"
+msgstr "받은 편지함"
+
+msgid "受信トレイ  {}"
+msgstr "받은 편지함  {}"
+
+msgid "右パネル"
+msgstr "오른쪽 패널"
+
+msgid "右パネルに表示できるプラグインがインストールされていないか、無効になっています"
+msgstr "오른쪽 패널에 표시할 수 있는 플러그인이 설치되어 있지 않거나 비활성화되어 있습니다"
+
+msgid "右パネルの表示切り替え"
+msgstr "오른쪽 패널 표시 전환"
+
+msgid "合意"
+msgstr "합의"
+
+msgid "合意: {}"
+msgstr "합의: {}"
+
+msgid "合意した設計"
+msgstr "합의한 설계"
+
+msgid "合意せず終了"
+msgstr "합의하지 않고 종료"
+
+msgid "合意せず終了: {}"
+msgstr "합의하지 않고 종료: {}"
+
+msgid "同じ名前でも、プロバイダーによって性能や動作が異なる場合があります。"
+msgstr "이름이 같아도 프로바이더에 따라 성능이나 동작이 다를 수 있습니다."
+
+msgid "同じ名前のコンボがあります"
+msgstr "같은 이름의 콤보가 있습니다"
+
+msgid "同じ名前のプロバイダーがあります"
+msgstr "같은 이름의 프로바이더가 이미 있습니다"
+
+msgid "同じ名前のモデル"
+msgstr "이름이 같은 모델"
+
+msgid "同じ失敗"
+msgstr "같은 실패"
+
+msgid "同じ失敗の回数"
+msgstr "같은 실패 횟수"
+
+msgid "同じ操作の回数"
+msgstr "같은 작업 횟수"
+
+msgid "同じ操作の繰り返し"
+msgstr "같은 작업 반복"
+
+msgid "名前"
+msgstr "이름"
+
+msgid "名前、ベース URL、API キー(環境変数名か値)を入力してください"
+msgstr "이름, 기본 URL, API 키(환경 변수 이름 또는 값)를 입력하세요"
+
+msgid "名前とベース URL を入力してください"
+msgstr "이름과 기본 URL을 입력하세요"
+
+msgid "名前は英数字、ハイフン、アンダースコアで入力してください"
+msgstr "이름은 영문, 숫자, 하이픈(-), 밑줄(_)만 사용하여 입력하세요"
+
+msgid "名前を入力してください"
+msgstr "이름을 입력하세요"
+
+msgid "名前を変更"
+msgstr "이름 변경"
+
+msgid "回答"
+msgstr "응답"
+
+msgid "回答が出力の上限に達したため停止しました"
+msgstr "응답이 출력 한도에 도달하여 중지되었습니다"
+
+msgid "回答が必要です"
+msgstr "응답이 필요합니다"
+
+msgid "回答できませんでした: {}"
+msgstr "답할 수 없었습니다: {}"
+
+msgid "回答を送信できません: {}"
+msgstr "응답을 보낼 수 없습니다: {}"
+
+msgid "回避・予防"
+msgstr "회피·예방"
+
+msgid "圧縮"
+msgstr "압축"
+
+msgid "圧縮できません: {}"
+msgstr "압축할 수 없습니다: {}"
+
+msgid "圧縮と退避"
+msgstr "압축 및 보관"
+
+msgid "圧縮中…"
+msgstr "압축 중…"
+
+msgid "基準のバージョン"
+msgstr "기준 버전"
+
+msgid "変更"
+msgstr "변경"
+
+msgid "変更あり"
+msgstr "변경 있음"
+
+msgid "変更しています…"
+msgstr "변경하는 중…"
+
+msgid "変更できませんでした: {}"
+msgstr "변경하지 못했습니다: {}"
+
+msgid "変更はありません"
+msgstr "변경 사항이 없습니다"
+
+msgid "変更はサーバーの再起動後に反映されます"
+msgstr "변경 사항은 서버를 다시 시작한 후 적용됩니다"
+
+msgid "変更をレビューして問題を見つける(続けて指示も書ける)"
+msgstr "변경 사항을 검토하여 문제를 찾기(이어서 지시도 작성 가능)"
+
+msgid "変更を開く"
+msgstr "변경 사항 열기"
+
+msgid "変更前の本文"
+msgstr "이전 본문"
+
+msgid "外観"
+msgstr "외관"
+
+msgid "外部ファイルの編集やインターネットの利用について、常に確認を求めます"
+msgstr "외부 파일 편집이나 인터넷 사용 시 항상 확인을 요청합니다"
+
+msgid "大きな出力のディスク退避"
+msgstr "큰 출력을 디스크에 보관"
+
+msgid "失敗"
+msgstr "실패"
+
+msgid "失敗しました"
+msgstr "실패했습니다"
+
+msgid "失敗の記録"
+msgstr "실패 기록"
+
+msgid "失敗を記録しました"
+msgstr "실패를 기록했습니다"
+
+msgid "委任"
+msgstr "위임"
+
+msgid "安い順"
+msgstr "저렴한 순"
+
+msgid "安全でない可能性があると検出された操作についてのみ確認を求めます"
+msgstr "안전하지 않을 수 있다고 감지된 작업에 대해서만 확인을 요청합니다"
+
+msgid "完了"
+msgstr "완료"
+
+msgid "完了のイベント通知"
+msgstr "완료 이벤트 알림"
+
+msgid "実測"
+msgstr "실측"
+
+msgid "実行"
+msgstr "실행"
+
+msgid "実行: {}{}{}"
+msgstr "실행: {}{}{}"
+
+msgid "実行したこと"
+msgstr "실행한 내용"
+
+msgid "実行しました"
+msgstr "실행했습니다"
+
+msgid "実行するプログラム(サンドボックス外)"
+msgstr "실행할 프로그램 (샌드박스 밖)"
+
+msgid "実行できませんでした: {}"
+msgstr "실행하지 못했습니다: {}"
+
+msgid "実行中"
+msgstr "실행 중"
+
+msgid "実行中に送ったメッセージを、キューに追加するか、すぐ反映するか。"
+msgstr "실행 중에 보낸 메시지를 대기열에 추가할지, 바로 반영할지 선택하세요."
+
+msgid "実行中のエージェントはいません"
+msgstr "실행 중인 에이전트가 없습니다"
+
+msgid "実行中のターンがありません"
+msgstr "실행 중인 턴이 없습니다"
+
+msgid "実行中の作業はすべて中断されます。"
+msgstr "실행 중인 작업이 모두 중단됩니다."
+
+msgid "実行中は使えません"
+msgstr "실행 중에는 사용할 수 없습니다"
+
+msgid "対応しない"
+msgstr "대응하지 않음"
+
+msgid "対応中"
+msgstr "대응 중"
+
+msgid "対応待ち"
+msgstr "대응 대기"
+
+msgid "対応待ちの項目はありません"
+msgstr "대응 대기 항목이 없습니다"
+
+msgid "対応済み"
+msgstr "대응 완료"
+
+msgid "対象のターンが見つかりません"
+msgstr "대상 턴을 찾을 수 없습니다"
+
+msgid "対象の枠"
+msgstr "대상 칸"
+
+msgid "対象フォルダー: {}"
+msgstr "대상 폴더: {}"
+
+msgid "履歴のインポート"
+msgstr "기록 가져오기"
+
+msgid "履歴を取得できませんでした: {}"
+msgstr "기록을 가져오지 못했습니다: {}"
+
+msgid "常に許可"
+msgstr "항상 허용"
+
+msgid "常時表示の禁止リスト"
+msgstr "상시 표시 금지 목록"
+
+msgid "引き継ぎ"
+msgstr "인계"
+
+msgid "引数"
+msgstr "인수"
+
+msgid "引数: {}"
+msgstr "인수: {}"
+
+msgid "引数: {}\n"
+msgstr "인수: {}\n"
+
+msgid "引用"
+msgstr "인용"
+
+msgid "役割"
+msgstr "역할"
+
+msgid "役割ごとのモデル"
+msgstr "역할별 모델"
+
+msgid "往復"
+msgstr "왕복"
+
+msgid "往復の長さ"
+msgstr "왕복 길이"
+
+msgid "待機"
+msgstr "대기"
+
+msgid "待機が完了 ({} 件完了)"
+msgstr "대기 완료 ({}건 완료)"
+
+msgid "待機中"
+msgstr "대기 중"
+
+msgid "待機中 ({} 件実行中)"
+msgstr "대기 중 ({}건 실행 중)"
+
+msgid "応答できなかったため休止中"
+msgstr "응답하지 못해 일시 중지됨"
+
+msgid "応答の長さの目安(Responses API の text.verbosity)。"
+msgstr "응답 길이 기준(Responses API의 text.verbosity)."
+
+msgid "思考しています…"
+msgstr "생각하는 중…"
+
+msgid "思考しました"
+msgstr "생각 완료"
+
+msgid "思考量: {}"
+msgstr "생각량: {}"
+
+msgid "思考量を選ぶ"
+msgstr "생각량 선택"
+
+msgid "戻す位置"
+msgstr "되돌릴 위치"
+
+msgid "戻る"
+msgstr "뒤로"
+
+msgid "所有者"
+msgstr "소유자"
+
+msgid "手動"
+msgstr "수동"
+
+msgid "手動の切り替え"
+msgstr "수동 전환"
+
+msgid "手動順"
+msgstr "수동 순서"
+
+msgid "手順"
+msgstr "절차"
+
+msgid "承認"
+msgstr "승인"
+
+msgid "承認が必要です"
+msgstr "승인이 필요합니다"
+
+msgid "承認してインストール"
+msgstr "승인하고 설치"
+
+msgid "承認する"
+msgstr "승인"
+
+msgid "承認できませんでした: {}"
+msgstr "승인하지 못했습니다: {}"
+
+msgid "承認できる拒否はありません"
+msgstr "승인할 수 있는 거부가 없습니다"
+
+msgid "承認の審査"
+msgstr "승인 심사"
+
+msgid "承認または回答を待っています"
+msgstr "승인 또는 답변을 기다리는 중"
+
+msgid "承認を依頼"
+msgstr "승인 요청"
+
+msgid "承認を待っています"
+msgstr "승인을 기다리는 중"
+
+msgid "承認を求める"
+msgstr "승인 요구"
+
+msgid "承認待ち"
+msgstr "승인 대기"
+
+msgid "承諾"
+msgstr "승낙"
+
+msgid "折りたたむ"
+msgstr "접기"
+
+msgid "抽出"
+msgstr "추출"
+
+msgid "抽出しました: 失敗の教訓 {} 件、ルール {} 件、うまくいった手順 {} 件、プロジェクトの概要 {} 件。候補として保存され、確認するまで使用されません。"
+msgstr "추출했습니다: 실패 교훈 {}건, 규칙 {}건, 잘 된 절차 {}건, 프로젝트 개요 {}건. 후보로 남아 있으며 확인하기 전까지는 사용되지 않습니다."
+
+msgid "抽出しました。保存する項目はありませんでした。"
+msgstr "추출했습니다. 남길 항목이 없었습니다."
+
+msgid "抽出する"
+msgstr "추출"
+
+msgid "抽出できませんでした: {}。次にこのセッションを開いたときに、もう一度尋ねます。"
+msgstr "추출하지 못했습니다: {}. 다음에 이 세션을 열 때 다시 묻겠습니다."
+
+msgid "担当"
+msgstr "담당"
+
+msgid "拒否"
+msgstr "거부"
+
+msgid "拒否された"
+msgstr "거부됨"
+
+msgid "拒否された操作を承認しました"
+msgstr "거부된 작업을 승인했습니다"
+
+msgid "指定できる値: {}"
+msgstr "선택 가능한 값: {}"
+
+msgid "探索"
+msgstr "탐색"
+
+msgid "探索の上限"
+msgstr "탐색 한도"
+
+msgid "探索中…"
+msgstr "탐색 중…"
+
+msgid "接続"
+msgstr "연결"
+
+msgid "接続が切れたため、このメッセージが届いたか確認できませんでした"
+msgstr "연결이 끊겨 이 메시지가 도착했는지 확인할 수 없습니다"
+
+msgid "接続が切れたため、このメッセージは送信されませんでした"
+msgstr "연결이 끊겨 이 메시지를 보내지 못했습니다"
+
+msgid "接続が切れたため、結果を確認できません"
+msgstr "연결이 끊겨 결과를 확인할 수 없습니다"
+
+msgid "接続が閉じられました"
+msgstr "연결이 닫혔습니다"
+
+msgid "接続されたコネクターはありません"
+msgstr "연결된 커넥터가 없습니다"
+
+msgid "接続を許可するには、パスワードを設定してください。"
+msgstr "연결을 허용하려면 비밀번호를 설정하세요."
+
+msgid "接続中…"
+msgstr "연결 중…"
+
+msgid "接続中の MCP サーバーはありません"
+msgstr "연결된 MCP 서버가 없습니다"
+
+msgid "接続先"
+msgstr "연결 대상"
+
+msgid "接続先がありません"
+msgstr "연결할 PC가 없습니다"
+
+msgid "接続先なし"
+msgstr "연결 대상 없음"
+
+msgid "接続先の PC にあるファイルです: {}"
+msgstr "연결된 PC에 있는 파일입니다: {}"
+
+msgid "接続先を削除しますか？"
+msgstr "이 연결 대상을 삭제할까요?"
+
+msgid "接続先を編集"
+msgstr "연결 대상 편집"
+
+msgid "接続先を追加"
+msgstr "연결 대상 추가"
+
+msgid "接続済み"
+msgstr "연결됨"
+
+msgid "推論"
+msgstr "추론"
+
+msgid "推論の強さ"
+msgstr "추론 강도"
+
+msgid "推論の強さの段階はありません"
+msgstr "추론 강도 단계가 없습니다"
+
+msgid "推論の概要"
+msgstr "추론 요약"
+
+msgid "推論の要約の詳細度(Responses API の reasoning.summary)。"
+msgstr "추론 요약의 상세도(Responses API의 reasoning.summary)."
+
+msgid "撤回"
+msgstr "철회"
+
+msgid "操作に失敗しました: {}"
+msgstr "작업에 실패했습니다: {}"
+
+msgid "操作のガード"
+msgstr "작업 가드"
+
+msgid "改行"
+msgstr "줄바꿈"
+
+msgid "教訓"
+msgstr "교훈"
+
+msgid "数値を入力してください"
+msgstr "숫자를 입력하세요"
+
+msgid "整数を入力してください"
+msgstr "정수를 입력하세요"
+
+msgid "文書の検証"
+msgstr "문서 검증"
+
+msgid "文書を根拠と照合しました"
+msgstr "문서를 근거와 대조했습니다"
+
+msgid "文脈長"
+msgstr "컨텍스트 길이"
+
+msgid "料金"
+msgstr "요금"
+
+msgid "新しいセッション"
+msgstr "새 세션"
+
+msgid "新しいタブ"
+msgstr "새 탭"
+
+msgid "新しいチャット"
+msgstr "새 채팅"
+
+msgid "新しいチャットで始める"
+msgstr "새 채팅으로 시작"
+
+msgid "新しいチャットのモデルを決める方法です。始めたチャットは、そのモデルが応答できなくなるまで同じモデルを使います。"
+msgstr "새 채팅의 모델을 정하는 방식입니다. 시작한 채팅은 그 모델이 응답할 수 없게 될 때까지 같은 모델을 사용합니다."
+
+msgid "新しいバージョン {} を利用できます。"
+msgstr "새 버전 {}이(가) 있습니다."
+
+msgid "新しいバージョン {} を利用できます（設定 › このアプリについて）"
+msgstr "새 버전 {}이(가) 있습니다 (설정 › 이 앱에 대하여)"
+
+msgid "新しいブランチを作成して切り替え"
+msgstr "새 브랜치를 만들고 전환"
+
+msgid "新しいワークツリーを作成"
+msgstr "새 워크트리 만들기"
+
+msgid "新しい値で置き換える"
+msgstr "새 값으로 바꾸기"
+
+msgid "新規"
+msgstr "새로 만들기"
+
+msgid "新規セッション"
+msgstr "새 세션"
+
+msgid "新規セッションを開始"
+msgstr "새 세션 시작"
+
+msgid "方針"
+msgstr "방침"
+
+msgid "既定"
+msgstr "기본"
+
+msgid "既定: {}"
+msgstr "기본: {}"
+
+msgid "既定のプロバイダー"
+msgstr "기본 제공자"
+
+msgid "既定値に戻す"
+msgstr "기본값으로 되돌리기"
+
+msgid "既定値に設定"
+msgstr "기본값으로 설정"
+
+msgid "既読にする"
+msgstr "읽음으로 표시"
+
+msgid "日ごとの推移(5時間枠の消費と速度)"
+msgstr "일별 추이(5시간 한도 사용량과 속도)"
+
+msgid "旧規則(未移行)"
+msgstr "이전 규칙(미이전)"
+
+msgid "時間ごとの推移"
+msgstr "시간별 추이"
+
+msgid "時間切れです。もう一度ログインしてください"
+msgstr "시간이 초과되었습니다. 다시 로그인해 주세요"
+
+msgid "時間帯ごとの速度(tok/s)"
+msgstr "시간대별 속도(tok/s)"
+
+msgid "更新"
+msgstr "새로 고침"
+
+msgid "更新順"
+msgstr "최신순"
+
+msgid "書き込み"
+msgstr "쓰기"
+
+msgid "書き込み:"
+msgstr "쓰기:"
+
+msgid "書き込み: {}"
+msgstr "쓰기: {}"
+
+msgid "最大化"
+msgstr "최대화"
+
+msgid "最小"
+msgstr "최소"
+
+msgid "最小化"
+msgstr "최소화"
+
+msgid "最後: {}"
+msgstr "마지막: {}"
+
+msgid "最後の回答をコピー"
+msgstr "마지막 답변 복사"
+
+msgid "最後の探索"
+msgstr "마지막 탐색"
+
+msgid "最新バージョンです。"
+msgstr "최신 버전입니다."
+
+msgid "最終結果"
+msgstr "최종 결과"
+
+msgid "最近"
+msgstr "최근"
+
+msgid "最近の失敗の記録"
+msgstr "최근 실패 기록"
+
+msgid "有効"
+msgstr "활성"
+
+msgid "有効にする"
+msgstr "사용"
+
+msgid "有効期限 {}/{} {}:{}"
+msgstr "사용 기간 {}/{} {}:{}"
+
+msgid "期限が切れています"
+msgstr "기간이 만료되었습니다"
+
+msgid "期限まで"
+msgstr "기간까지"
+
+msgid "期限切れ"
+msgstr "만료됨"
+
+msgid "未"
+msgstr "미"
+
+msgid "未コミットの変更 (HEAD)"
+msgstr "커밋되지 않은 변경 (HEAD)"
+
+msgid "未ログイン"
+msgstr "로그인되지 않음"
+
+msgid "未作成のリンク"
+msgstr "만들어지지 않은 링크"
+
+msgid "未完了の項目 {} 件"
+msgstr "미완료 항목 {}건"
+
+msgid "未対応"
+msgstr "미지원"
+
+msgid "未接続"
+msgstr "연결 안 됨"
+
+msgid "未接続です"
+msgstr "연결되지 않음"
+
+msgid "未接続のため送信できません"
+msgstr "연결되지 않아 보낼 수 없습니다"
+
+msgid "未着手"
+msgstr "미착수"
+
+msgid "未設定"
+msgstr "미설정"
+
+msgid "未読"
+msgstr "안 읽음"
+
+msgid "未読にする"
+msgstr "안 읽음으로 표시"
+
+msgid "未起動"
+msgstr "미실행"
+
+msgid "未達成"
+msgstr "충족하지 않음"
+
+msgid "条件"
+msgstr "조건"
+
+msgid "条件に合うモデルはありません"
+msgstr "조건에 맞는 모델이 없습니다"
+
+msgid "枠"
+msgstr "한도"
+
+msgid "枠がリセットされた"
+msgstr "한도가 초기화됨"
+
+msgid "根拠"
+msgstr "근거"
+
+msgid "根拠を {} 件記録しました"
+msgstr "근거를 {}건 기록했습니다"
+
+msgid "根拠を検索しました"
+msgstr "근거를 검색했습니다"
+
+msgid "根拠を記録しました"
+msgstr "근거를 기록했습니다"
+
+msgid "根拠データベース"
+msgstr "근거 데이터베이스"
+
+msgid "検出"
+msgstr "감지"
+
+msgid "検出した作業"
+msgstr "감지된 작업"
+
+msgid "検出できませんでした: {}"
+msgstr "감지하지 못했습니다: {}"
+
+msgid "検索"
+msgstr "검색"
+
+msgid "検索結果"
+msgstr "검색 결과"
+
+msgid "極高"
+msgstr "최고"
+
+msgid "概要"
+msgstr "개요"
+
+msgid "概要への追記"
+msgstr "개요에 추가"
+
+msgid "構成"
+msgstr "구성"
+
+msgid "権限: {}"
+msgstr "권한: {}"
+
+msgid "権限: バックグラウンドプロセスの実行"
+msgstr "권한: 백그라운드 프로세스 실행"
+
+msgid "権限: ブラウザーの操作とページの読み取り"
+msgstr "권한: 브라우저를 조작하고 페이지를 읽기"
+
+msgid "権限: 会話全体と API キーの受け取り"
+msgstr "권한: 대화 전체와 API 키를 받기"
+
+msgid "権限: 次のタイミングでの停止と介入"
+msgstr "권한: 지정한 시점에 멈추거나 개입하기"
+
+msgid "機能"
+msgstr "기능"
+
+msgid "次の作業"
+msgstr "다음 작업"
+
+msgid "残り {}%"
+msgstr "남은 {}%"
+
+msgid "残高を取得できませんでした"
+msgstr "잔액을 읽을 수 없었습니다"
+
+msgid "比較: {}"
+msgstr "비교: {}"
+
+msgid "混在"
+msgstr "혼합"
+
+msgid "添付できるファイルは {} 個までです"
+msgstr "파일은 {}개까지 첨부할 수 있습니다"
+
+msgid "添付ファイルの合計が大きすぎます"
+msgstr "첨부 파일의 전체 크기가 너무 큽니다"
+
+msgid "済"
+msgstr "완료"
+
+msgid "減らす"
+msgstr "줄이기"
+
+msgid "測定"
+msgstr "측정"
+
+msgid "無効"
+msgstr "무효"
+
+msgid "無効にする"
+msgstr "무효화"
+
+msgid "無料"
+msgstr "무료"
+
+msgid "無料のみ"
+msgstr "무료만"
+
+msgid "状態"
+msgstr "상태"
+
+msgid "状態 {}"
+msgstr "상태 {}"
+
+msgid "状態を取得できません"
+msgstr "상태를 가져올 수 없습니다"
+
+msgid "理由"
+msgstr "이유"
+
+msgid "理由(モデルの主張): {}"
+msgstr "이유(모델 주장): {}"
+
+msgid "理由: {}"
+msgstr "이유: {}"
+
+msgid "理由（任意）"
+msgstr "이유 (선택)"
+
+msgid "環境"
+msgstr "환경"
+
+msgid "環境変数"
+msgstr "환경 변수"
+
+msgid "環境変数は KEY=VALUE の形で入力してください: {}"
+msgstr "환경 변수는 KEY=VALUE 형식으로 입력해 주세요: {}"
+
+msgid "環境設定"
+msgstr "환경 설정"
+
+msgid "画像のサイズが正しくありません"
+msgstr "이미지 크기가 올바르지 않습니다"
+
+msgid "画像を保存できません: {}"
+msgstr "이미지를 저장할 수 없습니다: {}"
+
+msgid "画像を表示: {}"
+msgstr "이미지 보기: {}"
+
+msgid "画像を貼り付けられません: {}"
+msgstr "이미지를 붙여넣을 수 없습니다: {}"
+
+msgid "画面"
+msgstr "화면"
+
+msgid "画面を開いてから実行してください"
+msgstr "화면을 연 뒤에 실행해 주세요"
+
+msgid "番号を取得しています…"
+msgstr "번호를 가져오는 중…"
+
+msgid "発動履歴"
+msgstr "발동 기록"
+
+msgid "発言 #{} で終了"
+msgstr "발언 #{}에서 종료"
+
+msgid "登録しました"
+msgstr "등록했습니다"
+
+msgid "目標"
+msgstr "목표"
+
+msgid "目標: {}"
+msgstr "목표: {}"
+
+msgid "目標の変更リクエスト"
+msgstr "목표 변경 요청"
+
+msgid "目標の完了記録"
+msgstr "목표 완료 기록"
+
+msgid "目標の達成判定"
+msgstr "목표 달성 판정"
+
+msgid "目標はありません"
+msgstr "목표가 없습니다"
+
+msgid "目標をクリアしました"
+msgstr "목표를 지웠습니다"
+
+msgid "目標を操作できませんでした: {}"
+msgstr "목표를 처리할 수 없었습니다: {}"
+
+msgid "目標を達成したかを確認します。"
+msgstr "목표를 달성했는지 확인합니다."
+
+msgid "直近3日"
+msgstr "최근 3일"
+
+msgid "直近7日間のリクエスト数が最も少ないモデルを使います。"
+msgstr "최근 7일간 요청 수가 가장 적은 모델을 사용합니다."
+
+msgid "直近の圧縮"
+msgstr "최근 압축"
+
+msgid "直近の操作:\n"
+msgstr "최근 작업:\n"
+
+msgid "知識を検索"
+msgstr "지식 검색"
+
+msgid "知識を検索しました"
+msgstr "지식을 검색했습니다"
+
+msgid "知識を読み込みました: {}"
+msgstr "지식을 읽었습니다: {}"
+
+msgid "知識データベース"
+msgstr "지식 데이터베이스"
+
+msgid "確認"
+msgstr "확인"
+
+msgid "確認しています…"
+msgstr "확인하는 중…"
+
+msgid "確認しました。完了を待っています…"
+msgstr "확인했습니다. 완료를 기다리는 중…"
+
+msgid "確認できませんでした: {}"
+msgstr "확인할 수 없었습니다: {}"
+
+msgid "確認の質問"
+msgstr "확인 질문"
+
+msgid "確認日"
+msgstr "확인일"
+
+msgid "禁止:"
+msgstr "금지:"
+
+msgid "禁止事項"
+msgstr "금지 사항"
+
+msgid "禁止事項を登録しました: {}"
+msgstr "금지 사항을 등록했습니다: {}"
+
+msgid "禁止事項を開く"
+msgstr "금지 사항 열기"
+
+msgid "種類"
+msgstr "종류"
+
+msgid "管理対象"
+msgstr "관리 대상"
+
+msgid "簡潔"
+msgstr "간결"
+
+msgid "約 {}"
+msgstr "약 {}"
+
+msgid "約 {} トークン"
+msgstr "약 {} 토큰"
+
+msgid "約 {} 万トークン"
+msgstr "약 {}만 토큰"
+
+msgid "約 {} 分 {} 秒"
+msgstr "약 {}분 {}초"
+
+msgid "約 {} 秒"
+msgstr "약 {}초"
+
+msgid "約束"
+msgstr "약속"
+
+msgid "累計 {} トークン"
+msgstr "누적 {} 토큰"
+
+msgid "終了"
+msgstr "종료"
+
+msgid "経過 {}"
+msgstr "경과 {}"
+
+msgid "経過 {} · 入力 {} · 出力 {} · 停滞 {}"
+msgstr "경과 {} · 입력 {} · 출력 {} · 정체 {}"
+
+msgid "経過時間"
+msgstr "경과 시간"
+
+msgid "結果"
+msgstr "결과"
+
+msgid "結果: {}\n"
+msgstr "결과: {}\n"
+
+msgid "結果を確認できていません"
+msgstr "결과를 확인하지 못했습니다"
+
+msgid "統合の所要時間(秒)"
+msgstr "통합 소요 시간(초)"
+
+msgid "統計"
+msgstr "통계"
+
+msgid "続ける"
+msgstr "계속"
+
+msgid "続行"
+msgstr "계속"
+
+msgid "総合"
+msgstr "종합"
+
+msgid "総合順位"
+msgstr "종합 순위"
+
+msgid "編集"
+msgstr "편집"
+
+msgid "緩和"
+msgstr "완화"
+
+msgid "緩和の履歴"
+msgstr "완화 이력"
+
+msgid "緩和中"
+msgstr "완화 중"
+
+msgid "緩和中 · {}"
+msgstr "완화 중 · {}"
+
+msgid "署名: {}\n"
+msgstr "서명: {}\n"
+
+msgid "翻訳された項目はありません。"
+msgstr "번역된 내용이 없습니다."
+
+msgid "翻訳しています: {} / {} 件"
+msgstr "번역 중: {} / {}개"
+
+msgid "翻訳できませんでした: {}"
+msgstr "번역할 수 없습니다: {}"
+
+msgid "翻訳に使うモデルを選んでください。"
+msgstr "번역에 사용할 모델을 선택해 주세요."
+
+msgid "翻訳を作成"
+msgstr "번역 만들기"
+
+msgid "考え中…"
+msgstr "생각하는 중…"
+
+msgid "自分"
+msgstr "본인"
+
+msgid "自動"
+msgstr "자동"
+
+msgid "自動で切り替える"
+msgstr "자동으로 전환"
+
+msgid "自動の承認モードで、ツールの呼び出しを審査します。"
+msgstr "자동 승인 모드에서 도구 호출을 검토합니다."
+
+msgid "自動圧縮"
+msgstr "자동 압축"
+
+msgid "自動圧縮を停止する連続失敗回数"
+msgstr "자동 압축을 멈추는 연속 실패 횟수"
+
+msgid "自動承認レビュー: 拒否されました(/approve で承認)"
+msgstr "자동 승인 검토: 거부되었습니다 (/approve로 승인)"
+
+msgid "自動承認レビュー: 時間切れでした"
+msgstr "자동 승인 검토: 시간 초과되었습니다"
+
+msgid "自動承認レビューが拒否した操作を承認する"
+msgstr "자동 승인 검토가 거부한 작업 승인"
+
+msgid "自己申告"
+msgstr "자기 신고"
+
+msgid "行き詰まり"
+msgstr "막다른 길"
+
+msgid "行コメントを追加"
+msgstr "줄 댓글 추가"
+
+msgid "表示"
+msgstr "표시"
+
+msgid "表示を減らす"
+msgstr "표시 줄이기"
+
+msgid "複数"
+msgstr "복수"
+
+msgid "複数にする速度向上の閾値"
+msgstr "복수로 바꾸는 속도 향상 임계값"
+
+msgid "複数のプロバイダーのモデルを、1つのモデルとして選択できます。"
+msgstr "여러 프로바이더의 모델을 하나의 모델로 선택할 수 있습니다."
+
+msgid "要約"
+msgstr "요약"
+
+msgid "見積もり"
+msgstr "견적"
+
+msgid "見積もる"
+msgstr "견적하다"
+
+msgid "言語"
+msgstr "언어"
+
+msgid "言語を入力してください。"
+msgstr "언어를 입력하세요."
+
+msgid "言語名または言語コード（例: Deutsch、fr、Español）を入力し、翻訳に使用するモデルを選択します。作成した翻訳は ~/.inocode/locales に保存され、すぐに選択できます。"
+msgstr "언어 이름이나 언어 코드(예: Deutsch, fr, Español)를 입력하고 번역에 쓸 모델을 고르세요. 완성된 번역은 ~/.inocode/locales에 저장되며 바로 선택할 수 있습니다."
+
+msgid "言語（例: Deutsch）"
+msgstr "언어(예: Deutsch)"
+
+msgid "計画を更新"
+msgstr "계획 업데이트"
+
+msgid "記録できなかったので、使われていない可能性があります。使用量を確認してください"
+msgstr "기록하지 못해 사용되지 않았을 수 있습니다. 사용량을 확인하세요"
+
+msgid "記録はまだありません"
+msgstr "아직 기록이 없습니다"
+
+msgid "記録を却下しました: {}"
+msgstr "기록을 무시했습니다: {}"
+
+msgid "記録を検索"
+msgstr "기록 검색"
+
+msgid "設定"
+msgstr "설정"
+
+msgid "設定の保存に失敗しました"
+msgstr "설정 저장에 실패했습니다"
+
+msgid "設定の既定（{}）"
+msgstr "설정 기본값({})"
+
+msgid "設定を保存できませんでした: {}"
+msgstr "설정을 저장할 수 없습니다: {}"
+
+msgid "設定を再読み込み"
+msgstr "설정 다시 불러오기"
+
+msgid "設定を変更できませんでした: {}"
+msgstr "설정을 변경할 수 없습니다: {}"
+
+msgid "設定済み"
+msgstr "설정됨"
+
+msgid "設計: {}"
+msgstr "설계: {}"
+
+msgid "許可"
+msgstr "허용"
+
+msgid "詳細"
+msgstr "상세"
+
+msgid "詳細を表示"
+msgstr "상세 보기"
+
+msgid "詳細を隠す"
+msgstr "상세 숨기기"
+
+msgid "認証"
+msgstr "인증"
+
+msgid "認証が必要"
+msgstr "인증 필요"
+
+msgid "認証が必要です (401)"
+msgstr "인증이 필요합니다 (401)"
+
+msgid "認証する"
+msgstr "인증하기"
+
+msgid "認証を開始できませんでした: {}"
+msgstr "인증을 시작할 수 없습니다: {}"
+
+msgid "誤検知"
+msgstr "오탐"
+
+msgid "誤検知として記録"
+msgstr "오탐으로 기록"
+
+msgid "読み取り"
+msgstr "읽기"
+
+msgid "読み取り:"
+msgstr "읽기:"
+
+msgid "読み取り: {}"
+msgstr "읽기: {}"
+
+msgid "読み込み"
+msgstr "불러오기"
+
+msgid "読み込み中…"
+msgstr "불러오는 중…"
+
+msgid "読み込めませんでした"
+msgstr "불러올 수 없습니다"
+
+msgid "読めません: {}"
+msgstr "읽을 수 없습니다: {}"
+
+msgid "調査"
+msgstr "조사"
+
+msgid "警告"
+msgstr "경고"
+
+msgid "警告: {}"
+msgstr "경고: {}"
+
+msgid "警告にする"
+msgstr "경고로 설정"
+
+msgid "議論"
+msgstr "논의"
+
+msgid "議論: {}"
+msgstr "논의: {}"
+
+msgid "議論に送信できませんでした: {}"
+msgstr "논의에 전달하지 못했습니다: {}"
+
+msgid "費用"
+msgstr "비용"
+
+msgid "貼り付けた画像"
+msgstr "붙여넣은 이미지"
+
+msgid "資料を検索"
+msgstr "자료 검색"
+
+msgid "資料ページ"
+msgstr "자료 페이지"
+
+msgid "質問"
+msgstr "질문"
+
+msgid "起動するプログラム"
+msgstr "시작할 프로그램"
+
+msgid "起動できませんでした"
+msgstr "시작할 수 없습니다"
+
+msgid "起動中"
+msgstr "실행 중"
+
+msgid "起動中のコマンドはありません"
+msgstr "실행 중인 명령이 없습니다"
+
+msgid "起動時"
+msgstr "시작 시"
+
+msgid "起動用コマンド"
+msgstr "시작 명령"
+
+msgid "起動用コマンドを入力してください"
+msgstr "시작 명령을 입력하세요"
+
+msgid "辞退"
+msgstr "사퇴"
+
+msgid "返信"
+msgstr "답장"
+
+msgid "返信に追加しました (チャットで送信)"
+msgstr "답장에 추가했습니다(채팅으로 전송)"
+
+msgid "追加"
+msgstr "추가"
+
+msgid "追加しています…"
+msgstr "추가하는 중…"
+
+msgid "追加する"
+msgstr "추가"
+
+msgid "追加できませんでした: {}"
+msgstr "추가할 수 없습니다: {}"
+
+msgid "追加の権限 {}"
+msgstr "추가 권한 {}"
+
+msgid "追加の権限を許可しますか？"
+msgstr "추가 권한을 허용하시겠습니까?"
+
+msgid "追記案"
+msgstr "추가 기록 초안"
+
+msgid "退避した出力"
+msgstr "보관된 출력"
+
+msgid "退避した出力のプレビュー(バイト)"
+msgstr "보관된 출력 미리보기(바이트)"
+
+msgid "送る内容が大きすぎます"
+msgstr "보낼 내용이 너무 큽니다"
+
+msgid "送信"
+msgstr "보내기"
+
+msgid "送信できませんでした"
+msgstr "보낼 수 없습니다"
+
+msgid "送信できませんでした: {}"
+msgstr "보낼 수 없습니다: {}"
+
+msgid "送信中"
+msgstr "전송 중"
+
+msgid "逐語:\n"
+msgstr "직역:\n"
+
+msgid "通信できませんでした。もう一度お試しください"
+msgstr "통신할 수 없습니다. 다시 시도해 주세요"
+
+msgid "通信先"
+msgstr "통신 대상"
+
+msgid "速さ"
+msgstr "속도"
+
+msgid "速度"
+msgstr "속도"
+
+msgid "速度: fast"
+msgstr "속도: fast"
+
+msgid "速度: standard"
+msgstr "속도: standard"
+
+msgid "速度の「実測」は、あなたが inocode でそのモデルを使ったときの中央値です。「公開」は OpenRouter で測られた値 (LLMBenchmark) で、実際の速度とずれることがあります。"
+msgstr "속도의 \"실측\"은 inocode에서 해당 모델을 사용했을 때의 중앙값입니다. \"공개\"는 OpenRouter에서 측정한 값(LLMBenchmark)이며 실제 속도와 다를 수 있습니다."
+
+msgid "速度を選ぶ(fast / standard)"
+msgstr "속도 선택(fast / standard)"
+
+msgid "速度向上"
+msgstr "속도 향상"
+
+msgid "連携"
+msgstr "연동"
+
+msgid "連続失敗"
+msgstr "연속 실패"
+
+msgid "週"
+msgstr "주"
+
+msgid "週あたりの利用制限"
+msgstr "주당 사용 한도"
+
+msgid "週枠"
+msgstr "주간 한도"
+
+msgid "週枠 ≤"
+msgstr "주간 ≤"
+
+msgid "進む"
+msgstr "진행"
+
+msgid "進捗なし"
+msgstr "진행 없음"
+
+msgid "進捗のない操作の回数"
+msgstr "진행 없는 작업 횟수"
+
+msgid "進捗の確認"
+msgstr "진행 상황 확인"
+
+msgid "進行中"
+msgstr "진행 중"
+
+msgid "過去の Codex の履歴をインポート"
+msgstr "과거 Codex 기록 가져오기"
+
+msgid "達成"
+msgstr "충족함"
+
+msgid "遮断"
+msgstr "차단"
+
+msgid "遵守"
+msgstr "지켰음"
+
+msgid "選び方"
+msgstr "선택 방법"
+
+msgid "選ぶ"
+msgstr "선택"
+
+msgid "選択"
+msgstr "선택"
+
+msgid "選択した {} 件をインポート"
+msgstr "선택한 {}개 가져오기"
+
+msgid "選択した {} 件を分析"
+msgstr "선택한 {}개 분석"
+
+msgid "選択範囲を引用"
+msgstr "선택 영역 인용"
+
+msgid "重み"
+msgstr "가중치"
+
+msgid "重みは1から100までの数字で入力してください"
+msgstr "가중치는 1부터 100까지의 숫자로 입력하세요"
+
+msgid "閉じる"
+msgstr "닫기"
+
+msgid "開く"
+msgstr "열기"
+
+msgid "開けません: {}"
+msgstr "열 수 없습니다: {}"
+
+msgid "開始中…"
+msgstr "시작 중…"
+
+msgid "非表示"
+msgstr "숨기기"
+
+msgid "項目"
+msgstr "항목"
+
+msgid "順序"
+msgstr "순서"
+
+msgid "順番に"
+msgstr "차례대로"
+
+msgid "高"
+msgstr "높음"
+
+msgid "（名前のない会話）"
+msgstr "(이름 없는 대화)"

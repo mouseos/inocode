@@ -1,0 +1,163 @@
+import { Theme } from "theme.slint";
+import { TaskPanel } from "panel.slint";
+import { GitState } from "git_panel.slint";
+import { TerminalView } from "side/terminal.slint";
+import { FilesView } from "side/files.slint";
+import { KbState, ChecklistPanel } from "tabs/kb.slint";
+import { SideChat } from "mock_data.slint";
+import { PluginViewTab } from "tabs/plugin_view.slint";
+
+export { TerminalState, TermRun, TermLine, TermTab } from "side/terminal.slint";
+export { FilesState, FileEntry } from "side/files.slint";
+
+// Tabs of the right-hand work area, the things looked at beside the chat: 0 overview, 1 terminal, 2 files, 3 changes,
+// 4 checklist (shown second), 5 side chat, 6 a plugin's frames view. Tabs that do not fit get narrower, as a browser's tabs do.
+// Rust: src/side_panel/mod.rs
+export global SidePanelState {
+    in-out property <int> tab: 0;
+    // Tab 6 is named after the plugin's view once it is found (src/tabs/plugin_view.rs).
+    in property <string> view-title: @tr("ブラウザー");
+    out property <[string]> titles: [@tr("概要"), @tr("ターミナル"), @tr("ファイル"), @tr("変更"), @tr("チェックリスト"), @tr("サイド質問"), root.view-title];
+    // The width the person dragged the area to; 0 until they do.
+    in-out property <length> width: 0px;
+    callback selected(int);
+    public function select(i: int) {
+        root.tab = i;
+        root.selected(i);
+    }
+}
+
+export component SidePanel inherits Rectangle {
+    in property <string> cwd;
+    in property <int> context-percent: 0;
+    in property <string> usage-text;
+    in property <string> rate-text;
+    // The widest the area may be dragged to: what the chat beside it leaves.
+    in property <length> limit: 720px;
+    // Shown over the chat of a narrow window, which sets its width
+    in property <bool> over: false;
+    background: Theme.surface;
+    preferred-width: SidePanelState.width > 0 ? SidePanelState.width : SidePanelState.tab == 0 ? Theme.panel-width : 460px;
+    min-width: 280px;
+    horizontal-stretch: 0;
+
+    Rectangle { x: 0px; width: 1px; background: Theme.border; }
+
+    VerticalLayout {
+        if root.over: Flickable {
+            height: max(36px, Theme.press-size);
+            content-width: strip.preferred-width;
+            strip := HorizontalLayout {
+                height: parent.height;
+                padding-left: 8px;
+                padding-right: 8px;
+                for tab-id in KbState.panel-order: Rectangle {
+                    width: max(name.preferred-width + 24px, Theme.press-size);
+                    border-radius: Theme.radius-row;
+                    background: SidePanelState.tab == tab-id ? Theme.selected : transparent;
+                    name := Text {
+                        text: SidePanelState.titles[tab-id];
+                        color: SidePanelState.tab == tab-id ? Theme.fg : Theme.fg-secondary;
+                        font-size: 13px;
+                        font-weight: SidePanelState.tab == tab-id ? 600 : 400;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { SidePanelState.select(tab-id); }
+                    }
+                }
+            }
+        }
+        if !root.over: HorizontalLayout {
+            height: max(32px, Theme.press-size);
+            padding-left: 8px;
+            padding-right: 8px;
+            padding-top: 4px;
+            padding-bottom: 2px;
+            spacing: 2px;
+                // Each tab gets the same share of the strip, at most its own width.
+                for tab-id[n] in KbState.panel-order: Rectangle {
+                    min-width: 24px;
+                    preferred-width: 24px;
+                    max-width: label.preferred-width + 20px;
+                    horizontal-stretch: 1;
+                    border-radius: Theme.radius-row;
+                    background: ta.pressed ? Theme.pressed
+                        : SidePanelState.tab == tab-id ? Theme.selected
+                        : ta.has-hover ? Theme.hover : transparent;
+                    label := Text {
+                        x: 6px;
+                        width: parent.width - 12px;
+                        overflow: elide;
+                        text: SidePanelState.titles[tab-id];
+                        color: SidePanelState.tab == tab-id ? Theme.fg : Theme.fg-secondary;
+                        font-size: 12px;
+                        font-weight: SidePanelState.tab == tab-id ? 600 : 400;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { SidePanelState.select(tab-id); }
+                    }
+                }
+                Rectangle { horizontal-stretch: 0; }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            if SidePanelState.tab == 0: TaskPanel {
+                width: parent.width;
+                height: parent.height;
+                cwd: root.cwd;
+                context-percent: root.context-percent;
+                usage-text: root.usage-text;
+                rate-text: root.rate-text;
+            }
+            if SidePanelState.tab == 4: ChecklistPanel {
+                width: parent.width;
+                height: parent.height;
+            }
+            if SidePanelState.tab == 5: SideChat {
+                width: parent.width;
+                height: parent.height;
+            }
+            if SidePanelState.tab == 1: TerminalView {
+                width: parent.width;
+                height: parent.height;
+            }
+            if SidePanelState.tab == 2: FilesView {
+                width: parent.width;
+                height: parent.height;
+            }
+            if SidePanelState.tab == 6: PluginViewTab {
+                width: parent.width;
+                height: parent.height;
+            }
+            if SidePanelState.tab == 3: Rectangle {
+                width: parent.width;
+                height: parent.height;
+                Rectangle {
+                    width: 180px;
+                    height: max(32px, Theme.press-size);
+                    border-radius: Theme.radius-row;
+                    background: ca.has-hover ? Theme.pressed : Theme.selected;
+                    Text { text: @tr("変更を開く"); color: Theme.fg; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+                    ca := TouchArea { mouse-cursor: pointer; clicked => { GitState.show(); } }
+                }
+            }
+        }
+    }
+    // Dragging the left edge sets the width.
+    if !root.over: TouchArea {
+        x: 0px;
+        width: 6px;
+        mouse-cursor: MouseCursor.ew-resize;
+        moved => {
+            if self.pressed {
+                SidePanelState.width = max(280px, min(root.width - (self.mouse-x - self.pressed-x), root.limit));
+            }
+        }
+    }
+}

@@ -508,7 +508,7 @@ mod tests {
 
     #[test]
     fn other_languages_and_documents_use_highlighting_grammars() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let ruby = dir.path().join("shape.rb");
         std::fs::write(
             &ruby,

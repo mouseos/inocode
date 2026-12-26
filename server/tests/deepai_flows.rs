@@ -18,7 +18,7 @@ use tokio::io::AsyncWriteExt;
 const NONCE: &str = "0123456789abcdef0123456789abcdef";
 
 fn store_path(name: &str) -> std::path::PathBuf {
-    std::env::temp_dir().join(format!(
+    crate::support::output().join(format!(
         "inocode-deepai-test-{name}-{}-{}.json",
         std::process::id(),
         std::time::SystemTime::now()
@@ -29,6 +29,11 @@ fn store_path(name: &str) -> std::path::PathBuf {
 }
 
 fn llm_for(mock: &MockApi, model: &str, name: &str) -> Llm {
+    client_of(mock, model, signed_in_store(name))
+}
+
+/// A temporary credential store signed in to DeepAI.
+fn signed_in_store(name: &str) -> std::path::PathBuf {
     let path = store_path(name);
     // Temporary stores in tests: no OS store entries, no passphrase.
     inocode_core::secrets::set_mode(inocode_core::secrets::StoreMode::Plaintext);
@@ -47,6 +52,10 @@ fn llm_for(mock: &MockApi, model: &str, name: &str) -> Llm {
             },
         )
         .expect("write the test store");
+    path
+}
+
+fn client_of(mock: &MockApi, model: &str, path: std::path::PathBuf) -> Llm {
     Llm::new(LlmConfig {
         provider: ProviderKind::OpenAi,
         auth: AuthKind::DeepAi,
@@ -153,6 +162,37 @@ async fn chat_checks_in_first_and_sends_the_lane_headers() {
         "no nonce has been received yet"
     );
     assert!(!requests[2].headers.contains_key("x-deepai-code-beacon"));
+}
+
+#[tokio::test]
+async fn the_clients_of_one_account_share_one_instance_and_check_in() {
+    let mock = start_mock(|request: &MockRequest| match request.path.as_str() {
+        "/v1/models" => catalog(),
+        "/v1/theos" => theos(600),
+        "/v1/chat/completions" => chat_reply(),
+        other => panic!("unexpected path {other}"),
+    })
+    .await;
+    let store = signed_in_store("shared");
+    let lead = client_of(&mock, "glm-5.3-flash", store.clone());
+    let member = client_of(&mock, "deepseek-v4.1-flash", store);
+    assert_eq!(with_timeout(collect(&lead)).await.expect("chat"), "hello");
+    assert_eq!(with_timeout(collect(&member)).await.expect("chat"), "hello");
+
+    assert_eq!(
+        paths(&mock),
+        [
+            "/v1/models",
+            "/v1/theos",
+            "/v1/chat/completions",
+            "/v1/chat/completions"
+        ]
+    );
+    let requests = mock.requests();
+    let instance = &requests[0].headers["x-deepai-code-instance"];
+    assert!(requests
+        .iter()
+        .all(|request| &request.headers["x-deepai-code-instance"] == instance));
 }
 
 #[tokio::test]
@@ -284,6 +324,29 @@ async fn refusals_are_reported_with_their_cause() {
     let llm = llm_for(&mock, "glm-5.3-flash", "no-check-in");
     let error = with_timeout(collect(&llm)).await.expect_err("fails");
     assert_eq!(error.code, "check_in_unavailable");
+}
+
+#[tokio::test]
+async fn an_empty_balance_does_not_ask_for_a_new_sign_in() {
+    let mock = start_mock(|request: &MockRequest| match request.path.as_str() {
+        "/v1/models" => catalog(),
+        "/v1/theos" => theos(600),
+        _ => MockReply::status(
+            403,
+            r#"{"error":{"message":"You have no Theos","code":"insufficient_theos"}}"#,
+        ),
+    })
+    .await;
+    let path = signed_in_store("no-theos");
+    let llm = client_of(&mock, "glm-5.3-flash", path.clone());
+    let error = with_timeout(collect(&llm)).await.expect_err("fails");
+    assert!(error.message.contains("HTTP 403"), "{}", error.message);
+    let accounts = Store::load(path).expect("load the store").accounts("deepai");
+    assert_eq!(accounts.len(), 1);
+    assert!(
+        accounts.iter().all(|account| !account.info.needs_reauth),
+        "a 403 is no verdict on the DeepAI sign-in"
+    );
 }
 
 #[tokio::test]

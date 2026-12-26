@@ -169,11 +169,28 @@ const MODES: &[&str] = &["ask", "on-request", "auto", "full"];
 const EFFORTS: &[&str] = &[
     "none", "minimal", "low", "medium", "high", "xhigh", "max", "default",
 ];
-const ROLES: &[&str] = &["review", "compact", "explore", "check", "colleague"];
+const ROLES: &[&str] = &[
+    "review",
+    "compact",
+    "explore",
+    "check",
+    "colleague",
+    "refused",
+];
 const ON_OFF: &[&str] = &["on", "off"];
 const STRATEGIES: &[&str] = &["quota", "round-robin", "fill-first", "reset-first"];
+const COMBO_STRATEGIES: &[&str] = &[
+    "failover",
+    "round-robin",
+    "random",
+    "least-used",
+    "reset-window",
+];
 const SERVICES: &[&str] = &["google", "edge", "firefox", "chromium"];
 const SPEECH: &[&str] = &["claude", "chatgpt", "google"];
+const BUCKETS: &[&str] = &["hour", "day"];
+/// The section `/pin` puts a thread in; the GUI pins by the same name.
+const PINNED: &str = "Pinned";
 
 /// The built-in commands. Their names and aliases cannot be taken by any
 /// other command.
@@ -297,8 +314,52 @@ pub const BUILTINS: &[Builtin] = &[
                 Now,
             ),
             sub("stop", "Stop the goal.", &[], Now),
+            sub(
+                "pause",
+                "Set the goal aside: no work goes on until it is resumed.",
+                &[],
+                Now,
+            ),
+            sub(
+                "resume",
+                "Take the paused goal up again; the next turn works on it.",
+                &[],
+                Now,
+            ),
         ],
         Some("status"),
+    ),
+    builtin(
+        "approve",
+        "Allow a call the reviewer refused in this thread; the model is told it may run it.",
+        &[form(
+            "Allow the latest refused call, or the one numbered.",
+            &[optional("number", Number)],
+            Now,
+        )],
+        None,
+    ),
+    builtin(
+        "pin",
+        "Pin this thread: put it in the section Pinned.",
+        &[form("Pin the thread.", &[], Now)],
+        None,
+    ),
+    builtin(
+        "unpin",
+        "Take this thread out of its section.",
+        &[form("Unpin the thread.", &[], Now)],
+        None,
+    ),
+    builtin(
+        "mark",
+        "Mark this thread read or unread.",
+        &[form(
+            "Mark the thread.",
+            &[arg("state", Of(&["read", "unread"]))],
+            Now,
+        )],
+        None,
     ),
     builtin(
         "plan",
@@ -382,6 +443,12 @@ pub const BUILTINS: &[Builtin] = &[
                 NUMBER,
                 Now,
             ),
+            sub(
+                "reset",
+                "Delete every lesson and method, in every project; it cannot be undone.",
+                &[arg("confirm", Of(&["confirm"]))],
+                Now,
+            ),
         ],
         Some("list"),
     ),
@@ -410,6 +477,80 @@ pub const BUILTINS: &[Builtin] = &[
             sub("off", "Stop using a rule; it is kept.", NUMBER, Now),
         ],
         Some("list"),
+    ),
+    builtin(
+        "kb",
+        "The project's knowledge base: overview, pages, checklists and relaxations.",
+        &[
+            sub(
+                "overview",
+                "The overview and what the knowledge base holds; with text, replace the overview.",
+                &[optional("text", Text)],
+                Now,
+            ),
+            sub(
+                "pages",
+                "The pages, or those containing the query.",
+                &[optional("query", Text)],
+                Now,
+            ),
+            sub(
+                "page",
+                "One page: its text, tags, links and versions.",
+                &[arg("title", Text)],
+                Now,
+            ),
+            sub(
+                "write",
+                "Write a page: the first line is its title, the rest its text.",
+                &[arg("text", Text)],
+                Now,
+            ),
+            sub("delete", "Move a page to the trash.", &[arg("title", Text)], Now),
+            sub("tags", "The pages' tags, most used first.", &[], Now),
+            sub(
+                "checklist",
+                "A role's checklist.",
+                &[optional("role", Text)],
+                Now,
+            ),
+            sub(
+                "add",
+                "Add an item to a role's checklist.",
+                &[arg("role", Text), arg("text", Text)],
+                Now,
+            ),
+            sub("remove", "Remove a checklist item.", NUMBER, Now),
+            sub("done", "Mark a checklist item done.", NUMBER, Now),
+            sub("undo", "Mark a checklist item not done.", NUMBER, Now),
+            sub(
+                "prohibit",
+                "Add a prohibition: the first line is its title, the rest the reason.",
+                &[arg("strength", Of(&["block", "warn"])), arg("text", Text)],
+                Now,
+            ),
+            sub(
+                "relax",
+                "Let calls containing the command past a rule, for this request, this thread or \
+                 until revoked.",
+                &[
+                    arg("rule", Number),
+                    arg("scope", Of(&["request", "session", "always"])),
+                    arg("command", Text),
+                ],
+                Now,
+            ),
+            sub("revoke", "Revoke a relaxation.", NUMBER, Now),
+            sub(
+                "candidates",
+                "What a model proposed, waiting for approval.",
+                &[],
+                Now,
+            ),
+            sub("approve", "Approve a candidate.", NUMBER, Now),
+            sub("reject", "Reject a candidate.", NUMBER, Now),
+        ],
+        Some("overview"),
     ),
     builtin(
         "colleague",
@@ -537,11 +678,79 @@ pub const BUILTINS: &[Builtin] = &[
         None,
     ),
     builtin(
+        "fast",
+        "Show or switch the provider's fast speed for this thread (Claude fast mode, \
+         ChatGPT's priority tier), where the model offers it.",
+        &[
+            form("Whether it is on.", &[], Now),
+            sub("on", "Ask for the fast speed.", &[], NextRequest),
+            sub("off", "Ask for the standard speed.", &[], NextRequest),
+        ],
+        None,
+    ),
+    builtin(
+        "daybreak",
+        "Show or switch the Daybreak cyber access program for this thread, where the \
+         ChatGPT model offers it.",
+        &[
+            form("Whether it is on.", &[], Now),
+            sub("on", "Ask for the model's Daybreak program.", &[], NextRequest),
+            sub("off", "Ask for no program.", &[], NextRequest),
+        ],
+        None,
+    ),
+    builtin(
+        "extract",
+        "Draw the lessons, rules, ways that worked and the overview from this thread, imported \
+         from another harness, as candidates to review.",
+        &[form(
+            "Draw them with the thread's model, or with provider/model or model.",
+            &[optional("model", Text)],
+            AfterTurn,
+        )],
+        None,
+    ),
+    builtin(
         "roles",
         "The models of the helper roles, or change one.",
         &[form(
             "The roles, or a role and its provider/model, model, or default.",
             &[optional("role", Of(ROLES)), optional("model", Text)],
+            Now,
+        )],
+        None,
+    ),
+    builtin(
+        "refused",
+        "Show or change the model that answers a turn this thread's model refused.",
+        &[form(
+            "The models, or provider/model, model, none, or default for that of the settings.",
+            &[optional("model", Text)],
+            Now,
+        )],
+        None,
+    ),
+    builtin(
+        "flags",
+        "The settings screen's switches: the colleague, the rule guard, lessons and notes in \
+         recall, notes of evidence, and the team screen's events.",
+        &[form(
+            "The switches, or turn one on or off.",
+            &[
+                optional("flag", Of(&crate::flags::FLAGS)),
+                optional("on", Of(ON_OFF)),
+            ],
+            Now,
+        )],
+        None,
+    ),
+    builtin(
+        "params",
+        "The settings screen's values: the colleague's model and thresholds, and the failed \
+         compactions after which a turn stops compacting by itself (0: no limit).",
+        &[form(
+            "The values with their defaults, or set one to a value or default.",
+            &[optional("param", Text), optional("value", Text)],
             Now,
         )],
         None,
@@ -553,8 +762,13 @@ pub const BUILTINS: &[Builtin] = &[
             sub("list", "The providers.", &[], Now),
             sub(
                 "add",
-                "Add a provider of a kind.",
-                &[arg("id", Text), arg("kind", Text)],
+                "Add a provider of a kind; openai with a base URL is any OpenAI-compatible \
+                 endpoint. Its key is stored with `inocode-server key set`.",
+                &[
+                    arg("id", Text),
+                    arg("kind", Text),
+                    optional("base_url", Text),
+                ],
                 Now,
             ),
             sub(
@@ -570,12 +784,61 @@ pub const BUILTINS: &[Builtin] = &[
     builtin(
         "models",
         "The models with prices, scores and measured speed.",
-        &[form(
-            "Every provider's models, or one provider's.",
-            &[optional("provider", Text)],
-            Now,
-        )],
+        &[
+            form(
+                "Every provider's models, or one provider's.",
+                &[optional("provider", Text)],
+                Now,
+            ),
+            sub(
+                "disable",
+                "Turn a model off: it is not listed and no thread, role or combo uses it.",
+                &[arg("provider", Text), arg("model", Text)],
+                Now,
+            ),
+            sub(
+                "enable",
+                "Turn a model on again.",
+                &[arg("provider", Text), arg("model", Text)],
+                Now,
+            ),
+        ],
         None,
+    ),
+    builtin(
+        "combos",
+        "Several providers' models used as one: /model combo/<name>.",
+        &[
+            sub("list", "The combos, their models and which of them rest.", &[], Now),
+            sub(
+                "set",
+                "Make a combo, or replace its models: provider/model separated by commas, each \
+                 with =weight when it should be used more often.",
+                &[arg("name", Text), arg("models", Text)],
+                Now,
+            ),
+            sub(
+                "strategy",
+                "How a new thread is placed on a combo's models.",
+                &[arg("name", Text), arg("strategy", Of(COMBO_STRATEGIES))],
+                Now,
+            ),
+            sub("remove", "Remove a combo.", &[arg("name", Text)], Now),
+            sub(
+                "suggest",
+                "The models several providers offer under the same name. The same name does not \
+                 mean the same model.",
+                &[],
+                Now,
+            ),
+            sub(
+                "merge",
+                "Make the suggested combo of a model.",
+                &[arg("model", Text)],
+                Now,
+            ),
+        ],
+        Some("list"),
     ),
     builtin(
         "login",
@@ -679,6 +942,19 @@ pub const BUILTINS: &[Builtin] = &[
                 &[optional("provider", Text)],
                 Now,
             ),
+            sub(
+                "reset-credit",
+                "Spend one rate-limit reset credit of a ChatGPT account: its usage windows start \
+                 anew.",
+                ACCOUNT,
+                Now,
+            ),
+            sub(
+                "reset-history",
+                "The reset credits a ChatGPT account has and those this app spent.",
+                ACCOUNT,
+                Now,
+            ),
         ],
         Some("list"),
     ),
@@ -691,12 +967,87 @@ pub const BUILTINS: &[Builtin] = &[
     builtin(
         "stats",
         "Measured speed and tokens per model.",
-        &[form(
-            "The last 30 days, or the days given.",
-            &[optional("days", Number)],
-            Now,
-        )],
+        &[
+            form(
+                "The last 30 days, or the days given.",
+                &[optional("days", Number)],
+                Now,
+            ),
+            sub(
+                "summary",
+                "Per model: tokens, speed and the share of the usage windows taken.",
+                &[optional("days", Number)],
+                Now,
+            ),
+            sub(
+                "daily",
+                "Each of the last 14 days, or the days given.",
+                &[optional("days", Number)],
+                Now,
+            ),
+            sub(
+                "hourly",
+                "Per model, the speed by hour of the day.",
+                &[optional("days", Number)],
+                Now,
+            ),
+            sub(
+                "turns",
+                "The speed of this thread's last 30 turns, or the number given.",
+                &[optional("limit", Number)],
+                Now,
+            ),
+            sub(
+                "estimate",
+                "What tokens would take of the usage windows on a model, and how long.",
+                &[
+                    arg("model", Text),
+                    arg("uncached", Number),
+                    arg("cached", Number),
+                    arg("output", Number),
+                ],
+                Now,
+            ),
+            sub(
+                "seed",
+                "Learn the figures from Codex's history (~/.codex, or the folder given), read only.",
+                &[optional("folder", File)],
+                Now,
+            ),
+        ],
         None,
+    ),
+    builtin(
+        "team",
+        "The members this thread delegated to, and the measures of the work.",
+        &[
+            sub("status", "The members and the messages between them.", &[], Now),
+            sub("messages", "The messages between this thread and its members.", &[], Now),
+            sub(
+                "metrics",
+                "The counters of the last day, or the days given.",
+                &[optional("days", Number)],
+                Now,
+            ),
+            sub(
+                "history",
+                "The counters per hour or day over the last day, or the days given.",
+                &[arg("bucket", Of(BUCKETS)), optional("days", Number)],
+                Now,
+            ),
+            sub("advisor", "The colleague's latest signs, advice and failures.", &[], Now),
+            sub("outputs", "The latest large tool outputs kept apart.", &[], Now),
+            sub("output", "One kept tool output.", &[arg("id", Text)], Now),
+            sub("compaction", "This thread's latest compaction and failures in a row.", &[], Now),
+            sub(
+                "false-positive",
+                "Mark a sign in this thread as wrong (advisor, or the source given).",
+                &[optional("source", Text)],
+                Now,
+            ),
+            sub("resolve", "The message #<turn>.<item> of this thread.", &[arg("ref", Text)], Now),
+        ],
+        Some("status"),
     ),
     builtin(
         "status",
@@ -829,13 +1180,80 @@ pub const BUILTINS: &[Builtin] = &[
                 &[arg("plugin", Text)],
                 Now,
             ),
+            sub(
+                "settings",
+                "The settings an inocode plugin declares, with their values, as name@catalog.",
+                &[arg("plugin", Text)],
+                Now,
+            ),
+            sub(
+                "set",
+                "Set a setting of an inocode plugin, as name@catalog: the value is read as JSON \
+                 (null removes it), else as text.",
+                &[arg("plugin", Text), arg("key", Text), arg("value", Text)],
+                Now,
+            ),
+            sub(
+                "run",
+                "Run a command an inocode plugin declares, as name@catalog and the command's id.",
+                &[arg("plugin", Text), arg("command", Text)],
+                Now,
+            ),
+            sub(
+                "waiting",
+                "The inocode plugins whose tools changed and wait to be approved again.",
+                &[],
+                Now,
+            ),
+            sub(
+                "approve",
+                "Approve again the changed tools of an inocode plugin, as name@catalog.",
+                &[arg("plugin", Text)],
+                Now,
+            ),
+        ],
+        Some("list"),
+    ),
+    builtin(
+        "catalogs",
+        "The plugin catalogs: list them with their plugins, add or remove one, fetch them again.",
+        &[
+            sub("list", "The catalogs and their plugins.", &[], Now),
+            sub(
+                "add",
+                "Add a catalog: a git repository URL or the absolute path of a folder.",
+                &[arg("source", Text)],
+                Now,
+            ),
+            sub(
+                "remove",
+                "Remove a catalog that was added; its plugins stay installed.",
+                &[arg("name", Text)],
+                Now,
+            ),
+            sub("update", "Fetch every catalog again.", &[], Now),
         ],
         Some("list"),
     ),
     builtin(
         "skills",
-        "The skills of the installed plugins.",
-        &[form("The skills.", &[], Now)],
+        "The skills of the installed plugins, the person and the project, and turning them off.",
+        &[
+            form("The skills.", &[], Now),
+            sub(
+                "disable",
+                "Turn a skill off, by its name or the path of its SKILL.md: it is no longer \
+                 offered to the model.",
+                &[arg("skill", Text)],
+                Now,
+            ),
+            sub(
+                "enable",
+                "Turn a skill back on, by its name or the path of its SKILL.md.",
+                &[arg("skill", Text)],
+                Now,
+            ),
+        ],
         None,
     ),
     builtin(
@@ -871,14 +1289,65 @@ pub const BUILTINS: &[Builtin] = &[
                 &[],
                 Now,
             ),
+            sub(
+                "add",
+                "Add a server to mcp.json, or replace the one of that name: an http(s) URL, or a \
+                 program and its arguments separated by spaces.",
+                &[arg("server", Text), arg("target", Text)],
+                Now,
+            ),
+            sub(
+                "remove",
+                "Remove a server from mcp.json.",
+                &[arg("server", Text)],
+                Now,
+            ),
+            sub(
+                "disable",
+                "Turn a server of mcp.json off without removing it.",
+                &[arg("server", Text)],
+                Now,
+            ),
+            sub(
+                "enable",
+                "Turn a server of mcp.json back on.",
+                &[arg("server", Text)],
+                Now,
+            ),
         ],
         None,
     ),
     builtin(
         "connectors",
-        "The Claude and ChatGPT connectors of the signed-in accounts.",
-        &[form("The connectors.", &[], Now)],
-        None,
+        "The Claude and ChatGPT connectors of the signed-in accounts, and turning one off or \
+         on for inocode only.",
+        &[
+            sub(
+                "list",
+                "The connectors, each with whether inocode uses it.",
+                &[],
+                Now,
+            ),
+            sub(
+                "add",
+                "The official pages where the accounts add connectors.",
+                &[],
+                Now,
+            ),
+            sub(
+                "off",
+                "Stop using a connector in inocode; the account keeps it.",
+                &[arg("name", Text)],
+                Now,
+            ),
+            sub(
+                "on",
+                "Use a connector turned off in inocode again.",
+                &[arg("name", Text)],
+                Now,
+            ),
+        ],
+        Some("list"),
     ),
     builtin(
         "init",
@@ -1038,6 +1507,13 @@ impl Custom {
         format!("{}:{}", self.origin.prefix(), self.name)
     }
 
+    /// Whether `full` is [`Self::full`], without making it.
+    fn has_full(&self, full: &str) -> bool {
+        full.strip_prefix(self.origin.prefix())
+            .and_then(|rest| rest.strip_prefix(':'))
+            == Some(self.name.as_str())
+    }
+
     /// The prompt it sends for `arguments`.
     fn prompt(&self, arguments: &str) -> Result<String, ErrorInfo> {
         if self.origin.is_skill() {
@@ -1150,6 +1626,8 @@ pub(crate) struct Registry {
     customs: Vec<Custom>,
     /// The prompts of the MCP servers, each `/mcp__<server>__<prompt>`.
     prompts: Vec<crate::mcp::PromptCommand>,
+    /// The `SKILL.md` files of the skills turned off.
+    off: std::collections::BTreeSet<PathBuf>,
 }
 
 /// What a typed name refers to.
@@ -1170,6 +1648,7 @@ impl Registry {
         Self {
             customs,
             prompts: Vec::new(),
+            off: Default::default(),
         }
     }
 
@@ -1189,11 +1668,12 @@ impl Registry {
 
     /// The commands of the installed plugins under `plugins`, and the
     /// person's and the project's commands and skills in `commands` and
-    /// `skills`.
+    /// `skills`; the skills whose `SKILL.md` is in `off` are turned off.
     pub(crate) fn load(
         plugins: &Path,
         commands: &crate::plugins::Folders,
         skills: &crate::plugins::Folders,
+        off: std::collections::BTreeSet<PathBuf>,
     ) -> Self {
         let mut customs = Vec::new();
         for plugin in crate::plugins::Installed::all(plugins) {
@@ -1224,7 +1704,8 @@ impl Registry {
         ] {
             for folder in folders {
                 for found in markdown_commands(folder, &origin) {
-                    if !own.iter().any(|kept| kept.full() == found.full()) {
+                    let full = found.full();
+                    if !own.iter().any(|kept| kept.has_full(&full)) {
                         own.push(found);
                     }
                 }
@@ -1248,13 +1729,23 @@ impl Registry {
             }
         }
         customs.extend(own);
-        Self::new(customs)
+        Self {
+            off,
+            ..Self::new(customs)
+        }
+    }
+
+    fn turned_off(&self, custom: &Custom) -> bool {
+        custom.origin.is_skill() && self.off.contains(&custom.path)
     }
 
     /// Why `custom` cannot be called at all, if it cannot.
     fn blocked(&self, custom: &Custom) -> Option<String> {
+        if self.turned_off(custom) {
+            return Some(format!("the skill {} is turned off", custom.full()));
+        }
         let full = custom.full();
-        let same = self.customs.iter().filter(|other| other.full() == full);
+        let same = self.customs.iter().filter(|other| other.has_full(&full));
         (same.count() > 1).then(|| format!("another command is also named /{full}"))
     }
 
@@ -1276,7 +1767,7 @@ impl Registry {
             let found: Vec<&Custom> = self
                 .customs
                 .iter()
-                .filter(|custom| custom.full() == name)
+                .filter(|custom| custom.has_full(name))
                 .collect();
             return match found.as_slice() {
                 [custom] => Ok(Target::Custom(custom)),
@@ -1345,6 +1836,7 @@ impl Registry {
             "plugin": plugin,
             "kind": kind,
             "path": custom.path,
+            "enabled": !self.turned_off(custom),
             "forms": [{
                 "sub": null,
                 "description": custom.description,
@@ -1511,6 +2003,12 @@ fn builtin_entry(command: &'static Builtin) -> Value {
         "available": command.unavailable.is_none(),
         "reason": command.unavailable,
     })
+}
+
+/// A plugin setting's value as typed: JSON when it reads as JSON, else the
+/// text itself.
+fn setting_value(text: &str) -> Value {
+    serde_json::from_str(text).unwrap_or_else(|_| Value::String(text.to_string()))
 }
 
 /// The values of `args` in `text`, in order: each takes one word, the last
@@ -1732,6 +2230,9 @@ fn summary_view(summary: &ThreadSummary) -> Value {
         "messages": summary.messages,
         "archived": summary.archived,
         "group_id": summary.group_id,
+        "unread": summary.unread,
+        "read_revision": summary.read_revision,
+        "section": summary.section.as_ref().map(|(id, name)| json!({ "section_id": id, "name": name })),
     })
 }
 
@@ -1828,7 +2329,9 @@ fn model_patch(settings: &crate::settings::Settings, text: &str) -> Value {
         return json!({"provider": null, "model": null});
     }
     match text.split_once('/') {
-        Some((provider, model)) if settings.provider(provider).is_some() => {
+        Some((provider, model))
+            if provider == crate::combo::PROVIDER || settings.provider(provider).is_some() =>
+        {
             json!({"provider": provider, "model": model})
         }
         _ => json!({"model": text}),
@@ -2035,10 +2538,12 @@ impl Core {
         let of =
             |kind| crate::plugins::Folders::of(kind, &data, home.as_deref(), project.as_deref());
         let (commands, skills) = (of("commands"), of("skills"));
-        let registry =
-            tokio::task::spawn_blocking(move || Registry::load(&plugins, &commands, &skills))
-                .await
-                .map_err(|error| ErrorInfo::new("internal", error.to_string()))?;
+        let registry = tokio::task::spawn_blocking(move || {
+            let off = crate::plugins::skills_off(&data);
+            Registry::load(&plugins, &commands, &skills, off)
+        })
+        .await
+        .map_err(|error| ErrorInfo::new("internal", error.to_string()))?;
         Ok(match prompts {
             Some(start) => registry
                 .with_prompts(crate::mcp::prompt_commands(store, project.as_deref(), start).await),
@@ -2154,26 +2659,109 @@ impl Core {
                     return Err(unavailable(reason));
                 }
                 allowed(form.when, running)?;
-                let ran = crate::pool::in_thread(
+                let mut ran = crate::pool::in_thread(
                     thread,
                     self.builtin(thread, command.name, form.sub, &values, &registry),
                 )
                 .await?;
-                Ok(match ran {
-                    Ran::Result(mut result) => {
-                        if let Some(fields) = result.as_object_mut() {
-                            fields.insert("command".into(), json!(command.name));
-                        }
-                        Ran::Result(result)
-                    }
-                    Ran::Turn(mut start) => {
-                        if let Some(fields) = start.result.as_object_mut() {
-                            fields.insert("command".into(), json!(command.name));
-                        }
-                        Ran::Turn(start)
-                    }
-                })
+                let result = match &mut ran {
+                    Ran::Result(result) => result,
+                    Ran::Turn(start) => &mut start.result,
+                };
+                if let Some(fields) = result.as_object_mut() {
+                    fields.insert("command".into(), json!(command.name));
+                }
+                Ok(ran)
             }
+        }
+    }
+
+    /// `/stats <sub>`: the figures of the stats screen.
+    async fn stats_command(
+        &self,
+        thread: SessionId,
+        sub: &str,
+        values: &[String],
+    ) -> Result<Value, ErrorInfo> {
+        let number = |index: usize| -> Result<Option<i64>, ErrorInfo> {
+            values
+                .get(index)
+                .map(|text| text.parse::<i64>().map_err(|_| invalid("not a number")))
+                .transpose()
+        };
+        match sub {
+            "summary" => self.stats_summary(&json!({ "days": number(0)? })).await,
+            "daily" => self.stats_daily(&json!({ "days": number(0)? })).await,
+            "hourly" => self.stats_hourly(&json!({ "days": number(0)? })).await,
+            "turns" => {
+                self.stats_turns(&json!({ "thread_id": thread.0, "limit": number(0)? }))
+                    .await
+            }
+            "estimate" => {
+                self.stats_estimate(&json!({
+                    "model": values.first(),
+                    "tokens": {
+                        "uncachedInput": number(1)?, "cachedInput": number(2)?,
+                        "output": number(3)?,
+                    },
+                }))
+                .await
+            }
+            _ => {
+                self.seed_codex_history_now(&json!({ "path": values.first() }))
+                    .await
+            }
+        }
+    }
+
+    /// `/team [sub]`: what the team screen shows of this thread.
+    async fn team_command(
+        &self,
+        thread: SessionId,
+        sub: Option<&str>,
+        values: &[String],
+    ) -> Result<Value, ErrorInfo> {
+        let of_thread = json!({ "thread_id": thread.0 });
+        let since = |index: usize| -> Result<String, ErrorInfo> {
+            let days = match values.get(index) {
+                Some(text) => text.parse::<i64>().map_err(|_| invalid("not a number"))?,
+                None => 1,
+            };
+            if !(1..=3_650).contains(&days) {
+                return Err(invalid("the days must be from 1 to 3650"));
+            }
+            let at = crate::store::now() - days * 86_400_000;
+            Ok(chrono::DateTime::from_timestamp_millis(at)
+                .unwrap_or_default()
+                .to_rfc3339())
+        };
+        match sub.unwrap_or("status") {
+            "messages" => self.messages_list(&of_thread).await,
+            "metrics" => self.metrics_summary(&json!({ "since": since(0)? })).await,
+            "history" => {
+                self.metrics_history(&json!({ "since": since(1)?, "bucket": values.first() }))
+                    .await
+            }
+            "advisor" => self.advisor_events(&json!({})).await,
+            "outputs" => self.tool_output_list(&json!({})).await,
+            "output" => {
+                self.tool_output_read(&json!({ "id": values.first() }))
+                    .await
+            }
+            "compaction" => self.compaction_state(&of_thread).await,
+            "false-positive" => {
+                self.mark_false_positive(&json!({
+                    "thread_id": thread.0,
+                    "source": values.first().map(String::as_str).unwrap_or("advisor"),
+                }))
+                .await?;
+                Ok(json!({ "marked": true }))
+            }
+            "resolve" => {
+                self.messages_resolve(&json!({ "thread_id": thread.0, "id": values.first() }))
+                    .await
+            }
+            _ => self.team_status(&of_thread).await,
         }
     }
 
@@ -2271,12 +2859,63 @@ impl Core {
                 }));
             }
             ("goal", Some("status")) => self.goal_status(thread).await?,
+            ("goal", Some("pause")) => json!({ "goal": self.pause_goal(thread).await? }),
+            ("goal", Some("resume")) => json!({ "goal": self.resume_goal(thread).await? }),
+            ("approve", _) => {
+                let number = match value(0) {
+                    Some(number) => Some(
+                        number
+                            .parse()
+                            .map_err(|_| invalid("give the refused call's number"))?,
+                    ),
+                    None => None,
+                };
+                self.approve_denied(thread, number).await?
+            }
+            ("pin", _) => {
+                let sections = store.sections().await?;
+                let pinned = match sections.into_iter().find(|section| section.name == PINNED) {
+                    Some(section) => section,
+                    None => store.create_section(PINNED).await?,
+                };
+                self.move_to_section(thread, Some(pinned.section_id))
+                    .await?
+            }
+            ("unpin", _) => self.move_to_section(thread, None).await?,
+            ("mark", _) => {
+                self.mark_read(thread, value(0) == Some("read"), None)
+                    .await?
+            }
+            ("catalogs", Some("add")) => self.add_catalog(value(0).unwrap_or_default()).await?,
+            ("catalogs", Some("remove")) => {
+                self.remove_catalog(value(0).unwrap_or_default()).await?
+            }
+            ("catalogs", Some("update")) => self.upgrade_catalogs().await?,
+            ("catalogs", _) => self.marketplaces().await?,
             ("goal", Some(_)) => json!({ "goal": self.stop_goal(thread).await? }),
             ("plan", Some(sub)) => {
                 let settings = self
                     .set_thread_settings(thread, &json!({ "plan": sub == "on" }))
                     .await?;
                 json!({ "plan": settings["plan"], "applies": When::NextRequest })
+            }
+            ("extract", _) => {
+                let choice = crate::history_lessons::Choice {
+                    extract: true,
+                    model: value(0).map(str::to_string),
+                };
+                self.extract_imported(thread, &choice).await?
+            }
+            (name @ ("fast" | "daybreak"), sub) => {
+                match sub {
+                    Some(sub) => {
+                        let settings = self
+                            .set_thread_settings(thread, &json!({ (name): sub == "on" }))
+                            .await?;
+                        json!({ (name): settings[name], "applies": When::NextRequest })
+                    }
+                    None => json!({ (name): self.thread_settings(thread).await?[name] }),
+                }
             }
             ("plan", None) => {
                 let items = match store.plan(thread).await? {
@@ -2321,6 +2960,7 @@ impl Core {
             }
             ("notes", sub) => self.notes(project, sub, values).await?,
             ("rules", sub) => self.rules(thread, project, sub, value(0)).await?,
+            ("kb", sub) => self.kb_command(thread, sub, values).await?,
             ("colleague", _) => self.colleague(thread).await?,
             ("members", sub) => self.members_command(thread, sub, values).await?,
             ("allow", sub) => self.allow_command(thread, sub, values).await?,
@@ -2387,16 +3027,82 @@ impl Core {
                             patch => json!({ "model": patch["model"] }),
                         },
                     };
+                    let chosen = match (role, chosen) {
+                        ("refused", chosen) if !chosen.is_null() => {
+                            let now = self.settings().await?.roles.refused.unwrap_or_default();
+                            json!({ "models": [chosen], "stay_after": now.stay_after })
+                        }
+                        (_, chosen) => chosen,
+                    };
                     let settings = self
                         .set_settings(&json!({ "roles": { role: chosen } }))
                         .await?;
                     json!({ "roles": settings["roles"], "applies": "next_turn" })
                 }
             },
+            ("refused", _) => {
+                let mut settings = self.thread_settings(thread).await?;
+                if let Some(model) = value(0) {
+                    let models = match model {
+                        "default" => Value::Null,
+                        "none" => json!([]),
+                        model => {
+                            let mut role = model_patch(&self.settings().await?, model);
+                            // The thread may move to another provider later.
+                            if role.get("provider").is_none() {
+                                role["provider"] = settings["provider"].clone();
+                            }
+                            json!([role])
+                        }
+                    };
+                    settings = self
+                        .set_thread_settings(thread, &json!({ "refused": models }))
+                        .await?;
+                }
+                let mut shown = json!({
+                    "refused": settings["refused"],
+                    "refused_default": settings["refused_default"],
+                });
+                if value(0).is_some() {
+                    shown["applies"] = json!("next_turn");
+                }
+                shown
+            }
+            ("flags", _) => match (value(0), value(1)) {
+                (None, _) => self.flags_read().await?,
+                (Some(_), None) => return Err(invalid("give on or off").into()),
+                (Some(flag), Some(on)) => {
+                    let mut flags = self
+                        .flags_write(&json!({ "key": flag, "value": on == "on" }))
+                        .await?;
+                    flags["applies"] = json!("next_turn");
+                    flags
+                }
+            },
+            ("params", _) => match (value(0), value(1)) {
+                (None, _) => self.params_read().await?,
+                (Some(_), None) => return Err(invalid("give the value, or default").into()),
+                (Some(param), Some(text)) => {
+                    let value = match text {
+                        "default" => Value::Null,
+                        text if param == crate::flags::MODEL => json!(text),
+                        text => text.parse::<u64>().map(Value::from).map_err(|_| {
+                            invalid(format!("{param} takes a whole number, or default"))
+                        })?,
+                    };
+                    let mut params = self
+                        .params_write(&json!({ "key": param, "value": value }))
+                        .await?;
+                    params["applies"] = json!("next_turn");
+                    params
+                }
+            },
             ("providers", Some("list")) => self.providers().await?,
             ("providers", Some("add")) => {
-                self.add_provider(&json!({ "id": value(0), "kind": value(1) }))
-                    .await?
+                self.add_provider(
+                    &json!({ "id": value(0), "kind": value(1), "base_url": value(2) }),
+                )
+                .await?
             }
             ("providers", Some("set")) => {
                 let field = value(1).unwrap_or_default();
@@ -2425,23 +3131,7 @@ impl Core {
             ("login", Some(_)) => self.login_cancel(&json!({ "login_id": value(0) })).await?,
             ("logout", _) => {
                 let provider = self.thread_provider(thread).await?;
-                let account = match value(0) {
-                    Some(account) => account.to_string(),
-                    None => self.accounts_list(&json!({ "provider": provider })).await?["accounts"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .find(|account| account["active"] == true)
-                        .and_then(|account| account["id"].as_str())
-                        .map(str::to_string)
-                        .ok_or_else(|| {
-                            invalid(format!(
-                                "{provider} uses no single account; name the account to sign out of"
-                            ))
-                        })?,
-                };
-                self.remove_account(&json!({ "provider": provider, "account": account }))
-                    .await?
+                self.logout(&provider, value(0)).await?
             }
             ("accounts", Some("list")) => {
                 self.accounts_list(&json!({ "provider": value(0) })).await?
@@ -2484,13 +3174,45 @@ impl Core {
             ("accounts", Some("status")) => {
                 self.pool_status(&json!({ "provider": value(0) })).await?
             }
+            ("accounts", Some("reset-credit")) => {
+                self.reset_credit_consume(&json!({ "provider": value(0), "id": value(1) }))
+                    .await?
+            }
+            ("accounts", Some("reset-history")) => {
+                self.reset_credit_history(&json!({ "provider": value(0), "id": value(1) }))
+                    .await?
+            }
             ("accounts", _) => {
                 self.remove_account(&json!({ "provider": value(0), "account": value(1) }))
                     .await?
             }
-            ("models", _) => self.model_catalog(value(0), false).await?,
+            ("models", Some(sub)) => {
+                self.set_model_enabled(&json!({
+                    "provider": value(0), "model": value(1), "enabled": sub == "enable",
+                }))
+                .await?
+            }
+            ("models", None) => self.model_catalog(value(0), false).await?,
+            ("combos", Some("set")) => {
+                let targets = crate::combo::parse_targets(value(1).unwrap_or_default())
+                    .map_err(invalid)?;
+                self.set_combo(&json!({ "name": value(0), "targets": targets }))
+                    .await?
+            }
+            ("combos", Some("strategy")) => {
+                self.set_combo(&json!({ "name": value(0), "strategy": value(1) }))
+                    .await?
+            }
+            ("combos", Some("remove")) => self.remove_combo(&json!({ "name": value(0) })).await?,
+            ("combos", Some("suggest")) => self.suggest_combos().await?,
+            ("combos", Some("merge")) => {
+                self.merge_same_model(value(0).unwrap_or_default()).await?
+            }
+            ("combos", _) => self.combos().await?,
             ("usage", _) => serde_json::to_value(self.usage().await?)
                 .map_err(|error| ErrorInfo::new("internal", error.to_string()))?,
+            ("stats", Some(sub)) => self.stats_command(thread, sub, values).await?,
+            ("team", sub) => self.team_command(thread, sub, values).await?,
             ("stats", _) => {
                 let days = value(0)
                     .and_then(|days| days.parse::<u64>().ok())
@@ -2569,8 +3291,41 @@ impl Core {
                 self.enable_plugin(value(0).unwrap_or_default(), sub == "enable")
                     .await?
             }
+            ("plugins", Some("settings")) => {
+                self.plugin_settings(value(0).unwrap_or_default()).await?
+            }
+            ("plugins", Some("set")) => {
+                self.set_plugin_setting(
+                    value(0).unwrap_or_default(),
+                    value(1).unwrap_or_default(),
+                    setting_value(value(2).unwrap_or_default()),
+                )
+                .await?
+            }
+            ("plugins", Some("run")) => {
+                self.run_plugin_command(value(0).unwrap_or_default(), value(1).unwrap_or_default())
+                    .await?
+            }
+            ("plugins", Some("waiting")) => self.waiting_plugins().await?,
+            ("plugins", Some("approve")) => {
+                self.approve_plugin(value(0).unwrap_or_default()).await?
+            }
             ("plugins", _) => self.install_plugin(value(0).unwrap_or_default()).await?,
-            ("skills", _) => {
+            ("skills", Some(sub)) => {
+                let named = value(0).unwrap_or_default().trim_start_matches('/');
+                let path = registry
+                    .customs
+                    .iter()
+                    .filter(|custom| custom.origin.is_skill())
+                    .find(|skill| skill.has_full(named) || skill.path == Path::new(named))
+                    .map(|skill| skill.path.clone())
+                    .ok_or_else(|| {
+                        invalid(format!("no skill is named {named}; /skills lists them"))
+                    })?;
+                self.skills_config_write(&json!({ "path": path, "enabled": sub == "enable" }))
+                    .await?
+            }
+            ("skills", None) => {
                 let skills: Vec<Value> = registry
                     .customs
                     .iter()
@@ -2579,6 +3334,7 @@ impl Core {
                         json!({
                             "name": skill.full(), "description": skill.description,
                             "path": skill.path, "command": format!("/{}", skill.full()),
+                            "enabled": !registry.turned_off(skill),
                         })
                     })
                     .collect();
@@ -2592,6 +3348,37 @@ impl Core {
                 store.forget_mcp().await;
                 json!({ "restarted": true })
             }
+            ("mcp", Some("add")) => {
+                let target = value(1).unwrap_or_default();
+                let settings = match target.starts_with("http://") || target.starts_with("https://")
+                {
+                    true => json!({ "url": target }),
+                    false => {
+                        let mut words = target.split_whitespace();
+                        json!({
+                            "command": words.next().unwrap_or_default(),
+                            "args": words.collect::<Vec<_>>(),
+                        })
+                    }
+                };
+                self.config_value_write(&json!({
+                    "keyPath": format!("mcp_servers.{}", value(0).unwrap_or_default()),
+                    "value": settings,
+                }))
+                .await?
+            }
+            ("mcp", Some(sub @ ("remove" | "enable" | "disable"))) => {
+                let server = value(0).unwrap_or_default();
+                let (key, value) = match sub {
+                    "remove" => (format!("mcp_servers.{server}"), Value::Null),
+                    on => (
+                        format!("mcp_servers.{server}.enabled"),
+                        json!(on == "enable"),
+                    ),
+                };
+                self.config_value_write(&json!({ "keyPath": key, "value": value }))
+                    .await?
+            }
             ("mcp", Some(sub)) => {
                 let (method, params) = match sub {
                     "login" => ("mcp/login/start", json!({ "server": value(0) })),
@@ -2603,24 +3390,12 @@ impl Core {
                     None => unreachable!("{method} is a sign-in request"),
                 }
             }
-            ("connectors", _) => {
-                let servers = crate::connectors::servers(
-                    &crate::connectors::store_beside(store),
-                    &crate::connectors::Hosts::default(),
-                )
-                .await;
-                let listed: Vec<Value> = servers
-                    .iter()
-                    .map(|server| {
-                        let account = match server.account {
-                            crate::connectors::Account::Claude => "claude",
-                            crate::connectors::Account::ChatGpt => "chatgpt",
-                        };
-                        json!({ "name": server.name, "url": server.url, "account": account })
-                    })
-                    .collect();
-                json!({ "connectors": listed })
+            ("connectors", Some(sub @ ("on" | "off"))) => {
+                self.set_connector(&json!({ "name": value(0), "enabled": sub == "on" }))
+                    .await?
             }
+            ("connectors", Some("add")) => self.connector_pages(),
+            ("connectors", _) => self.connectors().await?,
             ("init", _) => {
                 self.needs_folder(thread).await?;
                 return Ok(Ran::Turn(TurnStart {
@@ -2703,7 +3478,8 @@ impl Core {
         ));
         let compacted = async {
             let compactor =
-                self.role_client(&settings, &choice, settings.roles.compact.as_ref(), &main)?;
+                self.role_client(&settings, &choice, settings.roles.compact.as_ref(), &main)
+                    .await?;
             turn::compact_now(&main, compactor.as_deref(), self.store()?, thread, focus).await
         }
         .await;
@@ -2712,6 +3488,18 @@ impl Core {
             thread,
             crate::Activity::Event(turn::TurnEvent::CompactionEnded { seq: ended }),
         ));
+        if let Ok(store) = self.store() {
+            let record = self.tuning().await.map_or(true, |tuning| tuning.metrics);
+            crate::team::compaction_event(
+                store,
+                thread,
+                compacted.is_ok(),
+                false,
+                "/compact",
+                record,
+            )
+            .await;
+        }
         said.extend(
             self.run_hooks(
                 thread,
@@ -2931,6 +3719,7 @@ impl Core {
                 store.set_status(note.id, "retired").await?;
                 Ok(json!({ "id": note.id.0, "status": "retired" }))
             }
+            Some("reset") => Ok(json!({ "deleted": store.reset_memory().await? })),
             _ => {
                 let notes: Vec<Value> = store
                     .notes_of(project, kinds, 100)
@@ -2992,6 +3781,113 @@ impl Core {
                     rules.push(shown);
                 }
                 Ok(json!({ "rules": rules }))
+            }
+        }
+    }
+
+    /// `/kb`: the screen's knowledge base requests for the thread's
+    /// project (docs/evidence/kb-screens.md).
+    async fn kb_command(
+        &self,
+        thread: SessionId,
+        sub: Option<&str>,
+        values: &[String],
+    ) -> Result<Value, ErrorInfo> {
+        let cwd = self
+            .needs_folder(thread)
+            .await?
+            .to_string_lossy()
+            .into_owned();
+        let value = |index: usize| values.get(index).map(String::as_str).unwrap_or_default();
+        let given = |index: usize| values.get(index).map_or(Value::Null, |text| json!(text));
+        let kb = |method: &'static str, mut params: Value| {
+            params["cwd"] = json!(cwd);
+            async move { self.kb_request(method, &params).await }
+        };
+        // A title, or a prohibition's title, is the first line of the text.
+        let split = |text: &str| {
+            let (first, rest) = text.split_once('\n').unwrap_or((text, ""));
+            (first.trim().to_string(), rest.trim().to_string())
+        };
+        match sub {
+            Some("pages") => kb("kb/page/list", json!({ "query": given(0), "limit": 500 })).await,
+            Some("page") => kb("kb/page/read", json!({ "title": value(0) })).await,
+            Some("write") => {
+                let (title, body) = split(value(0));
+                let base = match kb("kb/page/read", json!({ "title": title })).await {
+                    Ok(page) => page["rev"].clone(),
+                    Err(_) => Value::Null,
+                };
+                let page = json!({ "title": title, "body": body, "baseRev": base,
+                                   "by": "user", "confirm": true });
+                kb("kb/page/write", page).await
+            }
+            Some("delete") => kb("kb/page/delete", json!({ "title": value(0) })).await,
+            Some("tags") => kb("kb/tag/list", json!({ "prefix": "" })).await,
+            Some("checklist") => kb("kb/checklist/list", json!({ "role": given(0) })).await,
+            Some("add") | Some("remove") => {
+                let items = self.kb_items(&cwd).await?;
+                let (role, removed) = match sub {
+                    Some("add") => (value(0).to_string(), ""),
+                    _ => {
+                        let item = items
+                            .iter()
+                            .find(|item| item["id"] == value(0))
+                            .ok_or_else(|| {
+                                invalid(format!("there is no checklist item {}", value(0)))
+                            })?;
+                        (
+                            item["role"].as_str().unwrap_or_default().to_string(),
+                            value(0),
+                        )
+                    }
+                };
+                let mut kept: Vec<Value> = items
+                    .into_iter()
+                    .filter(|item| item["role"] == role.as_str() && item["id"] != removed)
+                    .collect();
+                if sub == Some("add") {
+                    kept.push(
+                        json!({ "id": null, "text": value(1), "when": "beforeReport",
+                                      "check": "user" }),
+                    );
+                }
+                kb("kb/checklist/write", json!({ "role": role, "items": kept })).await
+            }
+            Some("done") | Some("undo") => {
+                let done = sub == Some("done");
+                kb(
+                    "kb/checklist/setDone",
+                    json!({ "itemId": value(0), "done": done }),
+                )
+                .await
+            }
+            Some("prohibit") => {
+                let (title, reason) = split(value(1));
+                let prohibition = json!({ "title": title, "reason": reason,
+                                          "strength": value(0) });
+                kb("kb/prohibition/write", prohibition).await
+            }
+            Some("relax") => {
+                let relaxation = json!({
+                    "prohibitionId": value(0), "scope": value(1), "effect": "allowOnly",
+                    "allow": { "commands": [value(2)] }, "by": "user-ui", "thread_id": thread.0,
+                });
+                kb("kb/relaxation/add", relaxation).await
+            }
+            Some("revoke") => kb("kb/relaxation/revoke", json!({ "relaxationId": value(0) })).await,
+            Some("candidates") => kb("kb/candidate/list", json!({})).await,
+            Some("approve") => kb("kb/candidate/approve", json!({ "id": value(0) })).await,
+            Some("reject") => kb("kb/candidate/reject", json!({ "id": value(0) })).await,
+            _ if !values.is_empty() => {
+                let current = kb("kb/overview/read", json!({})).await?;
+                let overview = json!({ "text": value(0), "baseRev": current["rev"] });
+                kb("kb/overview/write", overview).await
+            }
+            _ => {
+                let overview = kb("kb/overview/read", json!({})).await?;
+                let index = kb("kb/index/get", json!({})).await?;
+                Ok(json!({ "overview": overview, "index": index }))
             }
         }
     }
@@ -3310,7 +4206,7 @@ mod tests {
 
     #[test]
     fn markdown_commands_are_read_with_their_front_matter() {
-        let folder = tempfile::tempdir().expect("folder");
+        let folder = crate::test_output::tempdir().expect("folder");
         std::fs::write(
             folder.path().join("fix.md"),
             "---\ndescription: \"Fix an issue\"\nargument-hint: <issue>\n---\nFix issue $ARGUMENTS now.\n",
@@ -3334,7 +4230,7 @@ mod tests {
 
     #[test]
     fn own_commands_and_skills_are_read_from_inocode_then_claude_folders() {
-        let root = tempfile::tempdir().expect("root");
+        let root = crate::test_output::tempdir().expect("root");
         let write = |path: &str, text: &str| {
             let path = root.path().join(path);
             std::fs::create_dir_all(path.parent().expect("parent")).expect("folder");
@@ -3367,7 +4263,12 @@ mod tests {
                 Some(&root.path().join("project")),
             )
         };
-        let registry = Registry::load(&root.path().join("plugins"), &of("commands"), &of("skills"));
+        let registry = Registry::load(
+            &root.path().join("plugins"),
+            &of("commands"),
+            &of("skills"),
+            Default::default(),
+        );
         let names: Vec<(String, &str)> = registry
             .customs
             .iter()
@@ -3392,6 +4293,7 @@ mod tests {
         let rendered = crate::plugins::render_skills(
             &root.path().join("plugins"),
             &crate::plugins::own_skills(&of("skills")),
+            &Default::default(),
         )
         .expect("skills");
         assert!(
@@ -3400,6 +4302,52 @@ mod tests {
         );
         assert!(rendered.contains("- project:deploy: "), "{rendered}");
         assert!(!rendered.contains("the other deploy"), "{rendered}");
+    }
+
+    #[test]
+    fn a_skill_turned_off_is_listed_but_neither_offered_nor_run() {
+        let root = crate::test_output::tempdir().expect("temp");
+        let data = root.path().join("data");
+        let notes = data.join("skills").join("notes").join("SKILL.md");
+        std::fs::create_dir_all(notes.parent().expect("folder")).expect("folder");
+        std::fs::write(&notes, "---\ndescription: Keep notes\n---\nbody").expect("write");
+        let folders = crate::plugins::Folders::of("skills", &data, None, None);
+        let commands = crate::plugins::Folders::of("commands", &data, None, None);
+        assert!(crate::plugins::set_skill_enabled(&data, &notes, false).expect("off"));
+        assert!(!crate::plugins::set_skill_enabled(&data, &notes, false).expect("off again"));
+        let off = crate::plugins::skills_off(&data);
+        let registry = Registry::load(
+            &root.path().join("plugins"),
+            &commands,
+            &folders,
+            off.clone(),
+        );
+        let listed = registry.list();
+        let entry = listed
+            .iter()
+            .find(|entry| entry["name"] == "user:notes")
+            .expect("listed");
+        assert_eq!(entry["enabled"], false);
+        assert_eq!(entry["available"], false);
+        let Ok(Target::Custom(skill)) = registry.resolve("user:notes") else {
+            panic!("the skill resolves");
+        };
+        assert!(registry
+            .blocked(skill)
+            .expect("blocked")
+            .contains("turned off"));
+        let own = crate::plugins::own_skills(&folders);
+        assert_eq!(
+            crate::plugins::render_skills(&root.path().join("plugins"), &own, &off),
+            None
+        );
+        assert!(crate::plugins::set_skill_enabled(&data, &notes, true).expect("on"));
+        let off = crate::plugins::skills_off(&data);
+        let registry = Registry::load(&root.path().join("plugins"), &commands, &folders, off);
+        let Ok(Target::Custom(skill)) = registry.resolve("user:notes") else {
+            panic!("the skill resolves");
+        };
+        assert_eq!(registry.blocked(skill), None);
     }
 
     #[test]
@@ -3460,6 +4408,26 @@ mod tests {
     }
 
     #[test]
+    fn a_plugin_setting_is_set_with_json_or_text() {
+        let plugins = builtin_named("plugins").unwrap();
+        let (form, values) = choose(plugins, "set tool@x homePage about:blank").unwrap();
+        assert_eq!(form.sub, Some("set"));
+        assert_eq!(values, ["tool@x", "homePage", "about:blank"]);
+        assert!(choose(plugins, "set tool@x homePage").is_err());
+        let (form, values) = choose(plugins, "run tool@x tool.clearBrowsingData").unwrap();
+        assert_eq!((form.sub, values.len()), (Some("run"), 2));
+        assert_eq!(
+            choose(plugins, "settings tool@x").unwrap().0.sub,
+            Some("settings")
+        );
+        assert_eq!(setting_value("about:blank"), json!("about:blank"));
+        assert_eq!(setting_value("true"), json!(true));
+        assert_eq!(setting_value("[\"a.example\"]"), json!(["a.example"]));
+        assert_eq!(setting_value("null"), Value::Null);
+        assert_eq!(setting_value("two words"), json!("two words"));
+    }
+
+    #[test]
     fn goal_options_come_before_the_objective() {
         let options =
             goal_options("--check \"cargo test -p x\" --rounds 5 --tokens 9000 fix --rounds")
@@ -3491,6 +4459,7 @@ mod tests {
         for (name, text) in [
             ("notes", ""),
             ("plan", ""),
+            ("fast", ""),
             ("status", ""),
             ("issues", ""),
             ("goal", "status"),
@@ -3505,6 +4474,8 @@ mod tests {
             ("mode", "full"),
             ("plan", "on"),
             ("plan", "off"),
+            ("fast", "on"),
+            ("daybreak", "off"),
         ] {
             assert_eq!(when(name, text), When::NextRequest, "/{name} {text}");
         }

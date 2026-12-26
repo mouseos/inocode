@@ -1,0 +1,839 @@
+import { Theme, PopupLimit } from "theme.slint";
+import { Icon, Glyph } from "icons.slint";
+import { IconButton, Chip, HoldArea, WrapRow } from "widgets.slint";
+import { TriggerChip, IntelligenceMenu, PermMenu, LocationRow, IntelligenceState, PermState, ProjectState } from "pickers.slint";
+import { AppState, Message, Approval } from "state.slint";
+import { MessageActions } from "chat_actions.slint";
+import { ToolRow, Pulse } from "chat_items.slint";
+import { ShortcutState } from "shortcuts.slint";
+import { MetricsState } from "metrics.slint";
+import { SettingsPageState } from "settings_page.slint";
+import { AccountsState } from "accounts_page.slint";
+import { AttachState, AttachChips, SuggestList, SentPill } from "attach.slint";
+import { PromptState, QuestionCard, QueueList, ErrorBanner } from "prompts.slint";
+import { MarkdownView } from "markdown.slint";
+import { ReplyState, ReplyChips, RefChip } from "reply.slint";
+import { CardView } from "cards.slint";
+import { DebateView, DebateDetail, DebateState } from "debate.slint";
+import { GitState, GitChip, GitPanel } from "git_panel.slint";
+import { GoalState, GoalCards } from "goal.slint";
+import { ImportState, ImportBar } from "import_page.slint";
+
+component ApprovalButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    height: max(28px, Theme.press-size);
+    width: t.preferred-width + 24px;
+    border-radius: Theme.radius-row;
+    background: root.primary ? (ta.has-hover ? Theme.fg-secondary : Theme.fg)
+        : ta.pressed ? Theme.pressed : ta.has-hover ? Theme.selected : Theme.hover;
+    t := Text {
+        text: root.label;
+        font-size: 13px;
+        color: root.primary ? Theme.surface : Theme.fg;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Approval request card shown above the composer.
+component ApprovalCard inherits Rectangle {
+    in property <Approval> item;
+    // The body is open: all of it, scrolling when it is long.
+    in-out property <bool> open: false;
+    callback decide(string, string);
+    border-radius: Theme.radius-composer;
+    background: Theme.composer;
+    border-width: 1px;
+    border-color: Theme.border;
+    height: col.preferred-height;
+    col := VerticalLayout {
+        padding: 12px;
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 6px;
+            Icon { width: 18px; text: Glyph.shield; font-size: 16px; color: Theme.warning; }
+            Text { text: root.item.title; color: Theme.fg; font-size: 13px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        }
+        if root.item.detail != "": Text {
+            text: root.item.detail;
+            font-size: 12px;
+            color: Theme.fg-secondary;
+            min-width: 0px;
+            wrap: word-wrap;
+        }
+        if root.item.lines.length > 0: Rectangle {
+            border-radius: 8px;
+            background: Theme.hover;
+            height: body.preferred-height;
+            body := VerticalLayout {
+                padding: 8px;
+                spacing: 4px;
+                if root.item.summary != "" || root.item.long: HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: root.item.summary; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                    if root.item.long: Text {
+                        height: max(self.preferred-height, Theme.press-size);
+                        text: root.open ? @tr("折りたたむ") : @tr("すべて表示");
+                        color: Theme.accent;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.open = !root.open; } }
+                    }
+                }
+                Flickable {
+                    height: min(lines.preferred-height, root.open ? 320px : 112px);
+                    content-width: root.width - 44px;
+                    content-height: lines.preferred-height;
+                    lines := VerticalLayout {
+                        // The card's width less its paddings, so that long lines wrap.
+                        width: root.width - 44px;
+                        for ln in root.item.lines: Text {
+                            text: ln.text;
+                            font-family: Theme.font-mono;
+                            font-size: 12px;
+                            min-width: 0px;
+                            wrap: word-wrap;
+                            font-weight: ln.kind == 3 ? 600 : 400;
+                            color: ln.kind == 1 ? (Theme.dark ? #3fb950 : #1a7f37)
+                                : ln.kind == 2 ? Theme.danger
+                                : ln.kind == 3 ? Theme.fg
+                                : ln.kind == 4 ? Theme.fg-tertiary
+                                : Theme.fg-secondary;
+                        }
+                    }
+                }
+            }
+        }
+        WrapRow {
+            spacing: 6px;
+            alignment: end;
+            ApprovalButton { label: root.item.simple ? @tr("辞退") : @tr("拒否"); clicked => { root.decide(root.item.key, "decline"); } }
+            if !root.item.simple: ApprovalButton { label: @tr("このセッションで許可"); clicked => { root.decide(root.item.key, "session"); } }
+            if root.item.persist-always: ApprovalButton { label: @tr("常に許可"); clicked => { root.decide(root.item.key, "always"); } }
+            ApprovalButton { label: root.item.simple ? @tr("続行") : @tr("許可"); primary: true; clicked => { root.decide(root.item.key, "accept"); } }
+        }
+    }
+}
+
+// A one-line notice above the composer with up to two buttons (server not reachable, folder
+// not writable).
+component NoticeBar inherits Rectangle {
+    in property <string> text;
+    in property <string> action;
+    in property <string> dismiss;
+    // Two buttons beside the text leave it no width in a narrow window
+    property <bool> stacked: PopupLimit.narrow && root.action != "" && root.dismiss != "";
+    callback acted;
+    callback dismissed;
+    border-radius: Theme.radius-composer;
+    background: Theme.composer;
+    border-width: 1px;
+    border-color: Theme.border;
+    height: row.preferred-height;
+    row := VerticalLayout {
+        padding: 10px;
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 8px;
+            Text { text: root.text; color: Theme.fg; font-size: 12px; min-width: 0px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+            if root.action != "" && !root.stacked: ApprovalButton { label: root.action; primary: true; clicked => { root.acted(); } }
+            if root.dismiss != "" && !root.stacked: ApprovalButton { label: root.dismiss; clicked => { root.dismissed(); } }
+        }
+        if root.stacked: HorizontalLayout {
+            spacing: 8px;
+            alignment: end;
+            ApprovalButton { label: root.dismiss; clicked => { root.dismissed(); } }
+            ApprovalButton { label: root.action; primary: true; clicked => { root.acted(); } }
+        }
+    }
+}
+
+// Round button at the end of the composer: it sends, or stops the turn while nothing is typed.
+component SendButton inherits Rectangle {
+    in property <bool> stop: false;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: root.stop ? @tr("停止") : @tr("送信");
+    accessible-action-default => { root.clicked(); }
+    width: max(28px, Theme.press-size);
+    height: max(28px, Theme.press-size);
+    Rectangle {
+        width: Theme.touch ? 36px : 28px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Theme.fg;
+        if !root.stop: Icon {
+            text: Glyph.arrow-upward;
+            font-size: 18px;
+            color: Theme.surface;
+        }
+        if root.stop: Rectangle { width: 10px; height: 10px; border-radius: 2px; background: Theme.surface; }
+    }
+    TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Composer: input on top, toolbar below it (attach and permissions on the left; model,
+// effort and speed, voice or send on the right), like the desktop client. The location
+// and project pickers sit under the box on a new chat.
+component Composer inherits VerticalLayout {
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <IntelligenceState> intelligence;
+    in property <PermState> perm;
+    in property <ProjectState> project;
+    in property <bool> fresh: false;
+    in property <bool> busy: false;
+    callback submit(string);
+    callback interrupt;
+    callback search-model(string);
+    callback pick-effort(int);
+    callback picker-opened;
+    callback pick-sort(int);
+    callback pick-rail(int);
+    callback toggle-favorite(int);
+    callback pick-model(int);
+    callback reset-model;
+    callback toggle-fast(bool);
+    callback toggle-daybreak(bool);
+    callback pick-perm(int);
+    callback pick-project(int);
+    spacing: 8px;
+    property <length> tool-height: max(30px, Theme.press-size);
+    // Where the 28px (by finger 48px) controls of the toolbar sit
+    property <length> mid: (root.tool-height - max(28px, Theme.press-size)) / 2;
+    // A narrow box gives its side padding to the toolbar; the text keeps its own.
+    property <length> text-inset: PopupLimit.narrow ? 10px : 0px;
+    property <length> perm-widest: PopupLimit.narrow ? (AppState.plan-mode ? 64px : 112px) : 100000px;
+
+    Rectangle {
+        border-radius: Theme.radius-composer;
+        background: Theme.composer;
+        border-width: 1px;
+        border-color: Theme.border;
+        min-height: PopupLimit.low ? 0px : 84px;
+        drop-shadow-blur: 20px;
+        drop-shadow-color: #00000012;
+        drop-shadow-offset-y: 4px;
+
+        TouchArea {
+            mouse-cursor: MouseCursor.text;
+            clicked => { input.focus(); }
+        }
+
+        FocusScope {
+            capture-key-pressed(event) => {
+                // The suggestions above the composer: the arrows choose, Enter and Tab take, Esc closes.
+                if (AttachState.suggestions.length > 0 && input.preedit-text == "") {
+                    if (event.text == Key.DownArrow) {
+                        AttachState.suggest-index = min(AttachState.suggest-index + 1, AttachState.suggestions.length - 1);
+                        return accept;
+                    }
+                    if (event.text == Key.UpArrow) {
+                        AttachState.suggest-index = max(AttachState.suggest-index - 1, 0);
+                        return accept;
+                    }
+                    if (event.text == Key.Return && !event.modifiers.shift && !Theme.touch) {
+                        AttachState.pick-suggestion(AttachState.suggestions[min(AttachState.suggest-index, AttachState.suggestions.length - 1)].id);
+                        return accept;
+                    }
+                    if (event.text == Key.Tab) {
+                        AttachState.complete-suggestion(AttachState.suggestions[min(AttachState.suggest-index, AttachState.suggestions.length - 1)].id);
+                        return accept;
+                    }
+                    if (event.text == Key.Escape) {
+                        AttachState.text-changed(" ");
+                        return accept;
+                    }
+                }
+                // The keyboard of a phone has no Shift+Enter: there Enter is a new line.
+                if (event.text == Key.Return && !event.modifiers.shift && !Theme.touch && root.text != "" && input.preedit-text == "") {
+                    root.submit(root.text);
+                    return accept;
+                }
+                // A picture on the clipboard is attached; text is pasted by the text field.
+                if (event.text.to-lowercase() == "v" && event.modifiers.control && !event.modifiers.shift && AttachState.paste-image()) {
+                    return accept;
+                }
+                // Ctrl+Shift+M opens the model picker.
+                if (event.text.to-lowercase() == ShortcutState.model-key && event.modifiers.control == ShortcutState.model-ctrl
+                    && event.modifiers.shift == ShortcutState.model-shift && event.modifiers.alt == ShortcutState.model-alt) {
+                    picker.open();
+                    return accept;
+                }
+                reject
+            }
+
+            VerticalLayout {
+                padding: PopupLimit.low ? 2px : 10px;
+                padding-left: PopupLimit.narrow ? 4px : 14px;
+                padding-right: PopupLimit.narrow ? 4px : 10px;
+                spacing: PopupLimit.low ? 0px : 4px;
+
+                if ReplyState.chips.length > 0: ReplyChips { padding-left: root.text-inset; padding-right: root.text-inset; }
+                if AttachState.items.length > 0: AttachChips { inset: root.text-inset; }
+                Rectangle {
+                    min-height: PopupLimit.low ? root.tool-height : max(40px, input.preferred-height + 8px);
+                    max-height: PopupLimit.low ? root.tool-height : 240px;
+                    clip: PopupLimit.low;
+                    input := TextInput {
+                        selection-foreground-color: Theme.fg;
+                        x: root.text-inset;
+                        // One line in view there: the last one
+                        y: PopupLimit.low ? min(4px, parent.height - self.preferred-height - 4px) : 4px;
+                        width: parent.width - 2 * root.text-inset - (PopupLimit.low ? root.tool-height : 0px);
+                        text <=> root.text;
+                        wrap: word-wrap;
+                        single-line: false;
+                        color: Theme.fg;
+                        font-size: Theme.body-font;
+                        selection-background-color: #4d8ff566;
+                        edited => { AttachState.text-changed(self.text); }
+                    }
+                    if root.text == "" && input.preedit-text == "": Text {
+                        x: root.text-inset + 3px;
+                        y: 4px;
+                        width: parent.width - 2 * root.text-inset - 3px;
+                        text: root.placeholder;
+                        color: Theme.fg-tertiary;
+                        font-size: Theme.body-font;
+                        overflow: elide;
+                        wrap: no-wrap;
+                    }
+                    // The row of buttons has no room then; sending and stopping stay in reach.
+                    if PopupLimit.low && (root.text != "" || root.busy): SendButton {
+                        x: parent.width - self.width;
+                        stop: root.text == "";
+                        opacity: root.text != "" && root.intelligence.missing ? 0.4 : 1.0;
+                        clicked => { if (root.text == "") { root.interrupt(); } else { root.submit(root.text); } }
+                    }
+                }
+
+                HorizontalLayout {
+                    height: PopupLimit.low ? 0px : root.tool-height;
+                    visible: !PopupLimit.low;
+                    spacing: 2px;
+                    plus := IconButton {
+                        glyph: Glyph.add;
+                        box-size: 28px;
+                        icon-size: 20px;
+                        y: root.mid;
+                        clicked => { AttachState.open-plus(self.absolute-position.x, self.absolute-position.y); }
+                    }
+                    permchip := PermMenu {
+                        y: root.mid;
+                        widest: root.perm-widest;
+                        state: root.perm;
+                        pick(i) => { root.pick-perm(i); }
+                    }
+                    if AppState.plan-mode: TriggerChip {
+                        y: root.mid;
+                        widest: PopupLimit.narrow ? 64px : 100000px;
+                        label: @tr("プラン");
+                        glyph: "";
+                        tint: Theme.accent;
+                        clicked => { AppState.toggle-plan(); }
+                    }
+                    // A narrow window has no room for it: the side panel opens the same page.
+                    if GitState.branch != "" && !PopupLimit.narrow: GitChip { y: root.mid; height: max(28px, Theme.press-size); }
+                    Rectangle { horizontal-stretch: 1; }
+                    picker := IntelligenceMenu {
+                        y: root.mid;
+                        // What the box, the other controls and the send button leave
+                        widest: PopupLimit.narrow
+                            ? PopupLimit.window-width - 40px - 10px - plus.width - permchip.width - max(28px, Theme.press-size) - (AppState.plan-mode ? 66px : 0px)
+                            : 100000px;
+                        state: root.intelligence;
+                        search(q) => { root.search-model(q); }
+                        pick-effort(i) => { root.pick-effort(i); }
+                        opened => { root.picker-opened(); }
+                        pick-sort(i) => { root.pick-sort(i); }
+                        pick-rail(i) => { root.pick-rail(i); }
+                        toggle-favorite(i) => { root.toggle-favorite(i); }
+                        pick-model(i) => { root.pick-model(i); }
+                        reset => { root.reset-model(); }
+                        toggle-fast(on) => { root.toggle-fast(on); }
+                        toggle-daybreak(on) => { root.toggle-daybreak(on); }
+                    }
+                    if root.text == "" && root.busy: SendButton { y: root.mid; stop: true; clicked => { root.interrupt(); } }
+                    if root.text != "": SendButton { y: root.mid; opacity: root.intelligence.missing ? 0.4 : 1.0; clicked => { root.submit(root.text); } }
+                }
+            }
+        }
+    }
+
+    // What the thread has used so far.
+    if MetricsState.thread-text != "" && !root.fresh && !PopupLimit.low: Text {
+        text: MetricsState.thread-text;
+        color: Theme.fg-tertiary;
+        font-size: 11px;
+        overflow: elide;
+        horizontal-alignment: center;
+    }
+
+    if root.fresh && !PopupLimit.low: LocationRow {
+        height: max(28px, Theme.press-size);
+        state: root.project;
+        pick-project(i) => { root.pick-project(i); }
+        choose-folder => { AttachState.choose-folder(); }
+    }
+}
+
+component ActionRow inherits HorizontalLayout {
+    in property <bool> user;
+    in property <int> index;
+    // The answer is shown as plain text that can be selected.
+    in property <bool> selecting;
+    // The last message of the conversation: only its answer can be made again.
+    in property <bool> last;
+    // The number of the message (#<turn>.<item>); clicking it copies it.
+    in property <string> ref-id;
+    callback toggle-select;
+    // Copy shows a check mark for 1.2 s, as in Claude Desktop.
+    property <bool> copied: false;
+    property <bool> link-copied: false;
+    Timer {
+        interval: 1200ms;
+        running: root.link-copied;
+        triggered => { root.link-copied = false; }
+    }
+    spacing: 2px;
+    alignment: user ? LayoutAlignment.end : LayoutAlignment.start;
+    height: max(24px, Theme.press-size);
+    Timer {
+        interval: 1200ms;
+        running: root.copied;
+        triggered => { root.copied = false; }
+    }
+    IconButton {
+        glyph: root.copied ? "\u{e5ca}" : Glyph.copy;
+        box-size: 24px;
+        icon-size: 14px;
+        clicked => {
+            root.copied = true;
+            MessageActions.act("copy", root.index);
+        }
+    }
+    IconButton { glyph: "\u{e15e}"; label: @tr("返信"); box-size: 24px; icon-size: 14px; clicked => { MessageActions.act("reply", root.index); } }
+    IconButton {
+        glyph: root.link-copied ? "\u{e5ca}" : Glyph.link;
+        box-size: 24px;
+        icon-size: 14px;
+        clicked => {
+            root.link-copied = true;
+            MessageActions.act("copy-link", root.index);
+        }
+    }
+    if root.ref-id != "": Text {
+        text: root.ref-id;
+        color: Theme.fg-tertiary;
+        font-size: 11px;
+        vertical-alignment: center;
+        TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { MessageActions.act("copy-id", root.index); } }
+    }
+    if root.user: IconButton { glyph: Glyph.edit-note; box-size: 24px; icon-size: 14px; clicked => { MessageActions.act("edit", root.index); } }
+    if root.user: IconButton { glyph: Glyph.replay; box-size: 24px; icon-size: 14px; clicked => { MessageActions.act("rewind", root.index); } }
+    if root.last && !root.user: IconButton { glyph: "\u{e5d5}"; label: @tr("再生成"); box-size: 24px; icon-size: 14px; clicked => { MessageActions.act("regenerate", root.index); } }
+    if !root.user: IconButton { glyph: Glyph.branch; label: @tr("ここから分岐"); box-size: 24px; icon-size: 14px; clicked => { MessageActions.act("fork", root.index); } }
+    if !root.user: IconButton { glyph: "\u{e162}"; label: @tr("選ぶ"); selected: root.selecting; box-size: 24px; icon-size: 14px; clicked => { root.toggle-select(); } }
+}
+
+component ChatView inherits Rectangle {
+    in property <[Message]> messages;
+    // The row to bring to the top (-1: none).
+    property <int> goto: -1;
+    // The reader is at the end of the chat.
+    property <bool> at-bottom: true;
+    // A question or an approval came or went: its end is to be in sight, wherever the reader was.
+    property <bool> cards: PromptState.question-open || AppState.approvals.length > 0;
+    changed cards => { root.scroll-bottom(true); }
+    public function scroll-to(index: int) {
+        root.goto = -1;
+        root.goto = index;
+    }
+    // `force`: the reader asked for the end (a message was sent, a session was opened).
+    // Without it only a reader who is already at the end follows the answer as it is written;
+    // reading the height of the content lays out the whole chat, so it is not done for a reader
+    // who scrolled up.
+    public function scroll-bottom(force: bool) {
+        if (force || root.at-bottom) {
+            flick.content-y = min(0px, flick.height - content.preferred-height);
+        }
+    }
+
+    flick := Flickable {
+        content-height: content.preferred-height;
+        // Follow the end only when the reader was at the end: the position is kept as the reader
+        // scrolls (not when the height changes), and the height change reads what it was before.
+        changed viewport-y => { root.at-bottom = flick.viewport-y <= min(0px, flick.height - content.preferred-height) + 12px; }
+        changed height => { if (root.at-bottom) { root.scroll-bottom(true); } }
+        content := VerticalLayout {
+            width: parent.width;
+            padding: 16px;
+            padding-top: 8px;
+            spacing: 16px;
+            alignment: start;
+            for m[mi] in root.messages: HorizontalLayout {
+                property <bool> select-mode: false;
+                property <bool> target: root.goto == mi;
+                changed target => {
+                    if (self.target) {
+                        flick.content-y = -min(self.y, max(content.preferred-height - flick.height, 0px));
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                VerticalLayout {
+                    max-width: Theme.composer-max-width;
+                    // A long word in a row (a path) must not make the row wider than the chat.
+                    min-width: 0px;
+                    horizontal-stretch: 1000;
+                    spacing: 4px;
+
+                    if m.role == "user": HorizontalLayout {
+                        Rectangle { horizontal-stretch: 1; }
+                        Rectangle {
+                            max-width: 520px;
+                            border-radius: Theme.radius-bubble;
+                            background: Theme.bubble;
+                            HoldArea { mouse-cursor: MouseCursor.default; menu(x, y) => { MessageActions.context(mi, x, y); } }
+                            VerticalLayout {
+                                padding: 8px;
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                spacing: 4px;
+                                for r in m.refs: RefChip { item: r; }
+                                if m.images.length > 0: WrapRow {
+                                    for im in m.images: Rectangle {
+                                        width: 96px;
+                                        height: 96px;
+                                        border-radius: 10px;
+                                        clip: true;
+                                        background: Theme.hover;
+                                        Image { width: parent.width; height: parent.height; source: im; image-fit: ImageFit.cover; }
+                                        TouchArea { mouse-cursor: pointer; clicked => { AttachState.preview-image = im; AttachState.preview-open = true; } }
+                                    }
+                                }
+                                if m.files.length > 0: WrapRow {
+                                    for f in m.files: SentPill { label: f; }
+                                }
+                                if m.refs.length == 0 || m.shown != "": VerticalLayout {
+                                    spacing: 4px;
+                                    utxt := TextInput {
+                                        text: m.refs.length > 0 ? m.shown : m.text;
+                                        read-only: true;
+                                        wrap: word-wrap;
+                                        color: Theme.fg;
+                                        font-size: Theme.body-font;
+                                        selection-foreground-color: Theme.fg;
+                                        selection-background-color: #4d8ff566;
+                                    }
+                                    if utxt.anchor-position-byte-offset != utxt.cursor-position-byte-offset: HorizontalLayout {
+                                        alignment: end;
+                                        ApprovalButton {
+                                            label: @tr("選択範囲を引用");
+                                            clicked => {
+                                                MessageActions.reply-selection(mi, min(utxt.anchor-position-byte-offset, utxt.cursor-position-byte-offset), max(utxt.anchor-position-byte-offset, utxt.cursor-position-byte-offset));
+                                                utxt.clear-selection();
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    // The answer as blocks; "select" shows the plain text, which can be selected by dragging.
+                    if m.role == "assistant" && !select-mode && m.blocks.length > 0: Rectangle {
+                        height: md.preferred-height;
+                        HoldArea { mouse-cursor: MouseCursor.default; menu(x, y) => { MessageActions.context(mi, x, y); } }
+                        md := MarkdownView { rows: m.blocks; }
+                    }
+                    if m.role == "assistant" && !select-mode && m.blocks.length == 0 && m.text != "": Text {
+                        text: m.text;
+                        min-width: 0px;
+                        wrap: word-wrap;
+                        color: Theme.fg;
+                        font-size: Theme.body-font;
+                    }
+                    if m.role == "assistant" && select-mode: VerticalLayout {
+                        spacing: 4px;
+                        sel := TextInput {
+                            text: m.text;
+                            read-only: true;
+                            wrap: word-wrap;
+                            color: Theme.fg;
+                            font-size: Theme.body-font;
+                            selection-background-color: Theme.accent;
+                            selection-foreground-color: #ffffff;
+                        }
+                        if sel.anchor-position-byte-offset != sel.cursor-position-byte-offset: HorizontalLayout {
+                            alignment: start;
+                            ApprovalButton {
+                                label: @tr("選択範囲を引用");
+                                clicked => {
+                                    MessageActions.reply-selection(mi, min(sel.anchor-position-byte-offset, sel.cursor-position-byte-offset), max(sel.anchor-position-byte-offset, sel.cursor-position-byte-offset));
+                                    sel.clear-selection();
+                                }
+                            }
+                        }
+                    }
+                    if m.role == "card": CardView { card: m.card; index: mi; }
+                    if m.role == "debate": DebateView { debate: m.debate; }
+                    if m.role == "tool": ToolRow { text: m.text; detail: m.detail; diff: m.diff; running: m.running; blocks: m.blocks; index: mi; icon: m.icon; }
+                    if m.role == "tool" && m.blocks.length > 0 && AppState.plan-mode: HorizontalLayout {
+                        alignment: start;
+                        ApprovalButton { label: @tr("この計画で実行"); primary: true; clicked => { MessageActions.act("run-plan", mi); } }
+                    }
+                    if m.role != "tool" && m.role != "card": ActionRow {
+                        user: m.role == "user";
+                        index: mi;
+                        ref-id: m.ref-id;
+                        selecting: select-mode;
+                        last: mi == root.messages.length - 1;
+                        toggle-select => { select-mode = !select-mode; }
+                    }
+                    // Tokens and speed of each answer, under it.
+                    if m.role == "assistant" && m.stats != "": Text {
+                        text: m.stats;
+                        color: Theme.fg-tertiary;
+                        font-size: 11px;
+                        horizontal-alignment: right;
+                    }
+                    // Tokens and speed of the running turn, under the answer that is coming in.
+                    if AppState.busy && mi == root.messages.length - 1 && m.role == "assistant" && m.stats == "" && MetricsState.text != "": Text {
+                        text: MetricsState.text;
+                        color: Theme.fg-tertiary;
+                        font-size: 11px;
+                        horizontal-alignment: right;
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            // Nothing in the chat moves (a script that calls the tools shows no row of its own):
+            // the turn is still going on.
+            if AppState.busy && root.messages.length > 0 && (root.messages[root.messages.length - 1].role == "user" || (root.messages[root.messages.length - 1].role == "tool" && !root.messages[root.messages.length - 1].running)): HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    max-width: Theme.composer-max-width;
+                    horizontal-stretch: 1000;
+                    height: 22px;
+                    HorizontalLayout {
+                        spacing: 2px;
+                        // Waiting for you does not move.
+                        if AppState.approvals.length == 0: Pulse { }
+                        if AppState.approvals.length > 0: Rectangle {
+                            width: 14px;
+                            Rectangle { width: 6px; height: 6px; border-radius: 3px; background: Theme.warning; }
+                        }
+                        Text {
+                            text: AppState.approvals.length == 0 ? @tr("作業しています…") : @tr("承認を待っています");
+                            color: Theme.fg-secondary;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component Greeting inherits Text {
+    text: @tr("こんにちは、何を作りましょうか？");
+    font-size: 30px;
+    font-weight: 400;
+    font-family: Theme.font-serif;
+    color: Theme.fg;
+    vertical-alignment: center;
+}
+
+export component Home inherits Rectangle {
+    in-out property <string> prompt;
+    callback submit(string);
+    property <bool> chat-active: AppState.messages.length > 0;
+    property <bool> has-cards: AppState.approvals.length > 0 || GoalState.edit-open || GoalState.evidence-open || ImportState.ask
+        || AppState.disconnected || AppState.sandbox-notice != "" || AppState.plugin-notice != "" || AppState.signin-notice != ""
+        || PromptState.question-open || PromptState.banner-level != 0 || PromptState.queue.length > 0;
+    public function scroll-bottom(force: bool) { chat.scroll-bottom(force); }
+    public function scroll-to(index: int) { chat.scroll-to(index); }
+
+    background: Theme.surface;
+
+    // Files dragged onto the window are attached.
+    DropArea {
+        can-drop(event) => { DragAction.copy }
+        dropped(event) => {
+            AttachState.files-dropped(event.data);
+            DragAction.copy
+        }
+    }
+
+    VerticalLayout {
+        padding-bottom: PopupLimit.low ? 4px : 12px;
+
+        chat := ChatView {
+            visible: root.chat-active;
+            vertical-stretch: root.chat-active ? 1 : 0;
+            messages: AppState.messages;
+        }
+
+        // A new chat: the greeting in the middle of the empty chat, the composer at the bottom as in a chat.
+        if !root.chat-active && PopupLimit.low: Rectangle { vertical-stretch: 1; }
+        if !root.chat-active && !PopupLimit.low: VerticalLayout {
+            vertical-stretch: 1;
+            alignment: center;
+            spacing: 28px;
+
+            // Under 1100px the list and the side panel together leave less than the greeting's own width
+            if PopupLimit.window-width >= 1100px: HorizontalLayout {
+                alignment: center;
+                Greeting { }
+            }
+            if PopupLimit.window-width < 1100px: HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                Greeting { horizontal-alignment: center; wrap: word-wrap; }
+            }
+
+            // Not signed in: the three ways to start (ChatGPT, API key, another provider).
+            if !AppState.logged-in: WrapRow {
+                alignment: center;
+                spacing: 8px;
+                ApprovalButton { label: @tr("ChatGPT でログイン"); primary: true; clicked => { AccountsState.begin("chatgpt"); } }
+                ApprovalButton { label: @tr("Claude でログイン"); clicked => { AccountsState.begin("claude"); } }
+                ApprovalButton { label: @tr("API キーを入力"); clicked => { AccountsState.begin("key"); } }
+                ApprovalButton { label: @tr("プロバイダーを追加"); clicked => { SettingsPageState.open-providers(); } }
+            }
+        }
+
+        // The cards over the composer. They scroll where they would push it out of a low window.
+        Flickable {
+            height: root.has-cards ? min(cards.preferred-height, max(PopupLimit.low ? 0px : 80px, PopupLimit.window-height - PopupLimit.window-top - (PopupLimit.low ? 0px : Theme.chrome-height) - col.preferred-height - (PopupLimit.low ? 4px : 56px))) : 0px;
+            content-height: cards.preferred-height;
+            cards := VerticalLayout {
+                width: parent.width;
+                spacing: 28px;
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-bottom: 28px;
+
+                for a in AppState.approvals: ApprovalCard {
+                    item: a;
+                    max-width: Theme.composer-max-width;
+                    decide(k, d) => { AppState.decide(k, d); }
+                }
+                if GoalState.edit-open || GoalState.evidence-open: GoalCards { max-width: Theme.composer-max-width; }
+                if ImportState.ask: ImportBar { max-width: Theme.composer-max-width; }
+                if AppState.disconnected: NoticeBar {
+                    max-width: Theme.composer-max-width;
+                    text: @tr("サーバーに接続できません");
+                    action: @tr("再接続");
+                    acted => { AppState.reconnect(); }
+                }
+                if AppState.sandbox-notice != "": NoticeBar {
+                    max-width: Theme.composer-max-width;
+                    text: AppState.sandbox-notice;
+                    action: AppState.sandbox-action;
+                    dismiss: @tr("閉じる");
+                    acted => { AppState.sandbox-setup(); }
+                    dismissed => { AppState.sandbox-dismiss(); }
+                }
+                if AppState.plugin-notice != "": NoticeBar {
+                    max-width: Theme.composer-max-width;
+                    text: AppState.plugin-notice;
+                    action: @tr("承認する");
+                    dismiss: @tr("閉じる");
+                    acted => { AppState.plugin-approve(); }
+                    dismissed => { AppState.plugin-dismiss(); }
+                }
+                if AppState.signin-notice != "": NoticeBar {
+                    max-width: Theme.composer-max-width;
+                    text: AppState.signin-notice;
+                    action: @tr("再サインイン");
+                    dismiss: @tr("閉じる");
+                    acted => { AppState.signin-act(); }
+                    dismissed => { AppState.signin-dismiss(); }
+                }
+                if PromptState.question-open: QuestionCard { max-width: Theme.composer-max-width; }
+                if PromptState.banner-level != 0: ErrorBanner { max-width: Theme.composer-max-width; }
+                if PromptState.queue.length > 0: QueueList { max-width: Theme.composer-max-width; }
+            }
+        }
+
+        Rectangle {
+            height: col.preferred-height;
+            col := VerticalLayout {
+                spacing: 28px;
+                padding-left: 16px;
+                padding-right: 16px;
+
+                // Zero height: the list opens upward over the chat, the composer stays where it is.
+                if AttachState.suggestions.length > 0: Rectangle {
+                    max-width: Theme.composer-max-width;
+                    height: 0px;
+                    SuggestList { y: -self.height - 4px; width: parent.width; }
+                }
+
+                HorizontalLayout {
+                    Rectangle { horizontal-stretch: 1; }
+                    composer := Composer {
+                        max-width: Theme.composer-max-width;
+                        horizontal-stretch: 1000;
+                        text <=> root.prompt;
+                        busy: AppState.busy;
+                        intelligence: AppState.intelligence;
+                        perm: AppState.perm;
+                        project: AppState.project;
+                        fresh: !root.chat-active;
+                        search-model(q) => { AppState.search-model(q); }
+                        pick-effort(i) => { AppState.pick-effort(i); }
+                        picker-opened => { AppState.picker-opened(); }
+                        pick-sort(i) => { AppState.pick-sort(i); }
+                        pick-rail(i) => { AppState.pick-rail(i); }
+                        toggle-favorite(i) => { AppState.toggle-favorite(i); }
+                        pick-model(i) => { AppState.pick-model(i); }
+                        reset-model => { AppState.reset-model(); }
+                        toggle-fast(on) => { AppState.toggle-fast(on); }
+                        toggle-daybreak(on) => { AppState.toggle-daybreak(on); }
+                        pick-perm(i) => { AppState.pick-perm(i); }
+                        pick-project(i) => { AppState.pick-project(i); }
+                        interrupt => { AppState.interrupt(); }
+                        placeholder: AppState.busy ? @tr("処理中…") : Theme.touch ? @tr("Enter で改行、送信ボタンで送信") : @tr("Enter で送信、Shift+Enter で改行");
+                        submit(t) => { root.submit(t); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+            }
+        }
+    }
+
+    // Git of the working folder (over everything in the chat).
+    GitPanel {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
+
+    // A debate's whole talk, opened from its lines in the chat.
+    if DebateState.open: DebateDetail {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
+}

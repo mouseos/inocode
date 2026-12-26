@@ -806,6 +806,63 @@ async fn renewed(
     }
 }
 
+/// How long before its expiry [`refresh_expiring`] refreshes a sign-in.
+pub const REFRESH_AHEAD: Duration = Duration::from_secs(15 * 60);
+
+/// Refreshes each Claude and ChatGPT sign-in of the store at `path` that is
+/// neither paused nor waiting for a new sign-in and expires within `ahead`,
+/// so a sign-in left unused does not lapse between requests. `token_url`
+/// gives the token endpoint of each kind (`None`: the provider's own).
+/// Returns the accounts, as `(store name, account)`, whose refresh the token
+/// endpoint refused: they are now marked as needing a new sign-in. A
+/// refresh that fails otherwise is tried again at the next call.
+pub(crate) async fn refresh_expiring(
+    path: PathBuf,
+    ahead: Duration,
+    token_url: impl Fn(AuthKind) -> Option<String>,
+) -> Vec<(String, String)> {
+    let Ok(store) = Store::load(path.clone()) else {
+        return Vec::new();
+    };
+    let soon = now_ms().saturating_add(u64::try_from(ahead.as_millis()).unwrap_or(u64::MAX));
+    let mut refused = Vec::new();
+    for auth in [AuthKind::ClaudeOauth, AuthKind::GptOauth] {
+        let name = auth.store_name();
+        for account in store.accounts(name) {
+            if account.info.paused || account.info.needs_reauth {
+                continue;
+            }
+            let Some(credential) = store.account_credential(name, &account.id) else {
+                continue;
+            };
+            if credential.refresh.is_empty() || is_fresh(credential, soon) {
+                continue;
+            }
+            let url = token_url(auth);
+            let result = renewed(
+                path.clone(),
+                auth,
+                Some(&account.id),
+                Some(&credential.access),
+                url.as_deref(),
+            )
+            .await;
+            let marked = || {
+                Store::load(path.clone()).is_ok_and(|store| {
+                    store
+                        .accounts(name)
+                        .iter()
+                        .any(|now| now.id == account.id && now.info.needs_reauth)
+                })
+            };
+            if result.is_err() && marked() {
+                refused.push((name.to_string(), account.id.clone()));
+            }
+        }
+    }
+    refused
+}
+
 /// Whether the token endpoint refused the refresh token itself (HTTP 400,
 /// 401 or 403, as for `invalid_grant`), not just failed to answer: only
 /// then can a new sign-in alone fix it.
@@ -1942,15 +1999,7 @@ mod tests {
 
     #[test]
     fn store_redacts_credentials_in_debug_output() {
-        let mut path = std::env::temp_dir();
-        path.push(format!(
-            "inocode-store-test-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .expect("clock")
-                .as_nanos()
-        ));
+        let path = temp_store_path("test");
         let mut store = Store::load(path.clone()).expect("load the test store");
         store
             .save(
@@ -1980,14 +2029,9 @@ mod tests {
     }
 
     fn temp_store_path(tag: &str) -> PathBuf {
-        std::env::temp_dir().join(format!(
-            "inocode-store-{tag}-{}-{}",
-            std::process::id(),
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .expect("clock")
-                .as_nanos()
-        ))
+        let path = std::env::temp_dir().join(format!("inocode-store-{tag}"));
+        let _ = std::fs::remove_file(&path);
+        path
     }
 
     fn sample_credential(access: &str) -> Credential {

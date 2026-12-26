@@ -1,0 +1,234 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Icon, Glyph } from "icons.slint";
+import { IconButton } from "widgets.slint";
+import { Field } from "controls.slint";
+import { AppState } from "state.slint";
+
+// One machine whose inocode-server the window can work with.
+export struct HostRow {
+    id: string,
+    name: string,
+    // Empty for this machine
+    address: string,
+    current: bool,
+}
+
+// The machine the window works with, and the others it can switch to (src/hosts.rs).
+export global HostState {
+    // The name of the current machine, empty for this one
+    in property <string> name;
+    in property <bool> remote: false;
+    in property <[HostRow]> hosts;
+    // Opens the menu of machines at a window position
+    callback open-menu(length, length);
+
+    // The dialog that adds a machine or changes one
+    in-out property <bool> dialog-open: false;
+    in property <bool> editing: false;
+    in-out property <string> field-name;
+    in-out property <string> field-address;
+    in-out property <string> field-password;
+    in property <string> error;
+    // The other devices of the tailnet that are online; empty without Tailscale
+    in property <[HostRow]> found;
+    callback pick-found(int);
+    callback save();
+    callback remove();
+    callback cancel();
+
+    // The folders of the machine the window works with
+    in-out property <bool> folder-open: false;
+    in-out property <string> folder-path;
+    in property <[string]> folders;
+    in property <string> folder-error;
+    in property <bool> folder-up-enabled: false;
+    callback folder-go(string);
+    callback folder-enter(int);
+    callback folder-up();
+    callback folder-choose();
+    callback folder-cancel();
+}
+
+component DialogButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    in property <bool> danger: false;
+    callback clicked;
+    width: t.preferred-width + 28px;
+    height: max(30px, Theme.press-size);
+    border-radius: Theme.radius-row;
+    background: root.primary ? (ta.has-hover ? Theme.fg-secondary : Theme.fg)
+        : (ta.has-hover ? Theme.pressed : Theme.selected);
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    t := Text {
+        text: root.label;
+        color: root.primary ? Theme.surface : root.danger ? Theme.danger : Theme.fg;
+        font-size: 13px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component DialogRow inherits Rectangle {
+    in property <string> label;
+    in property <string> note;
+    in property <string> glyph;
+    callback clicked;
+    height: max(28px, Theme.press-size);
+    border-radius: Theme.radius-row;
+    background: ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 8px;
+        Icon { width: 16px; text: root.glyph; font-size: 15px; color: Theme.fg-secondary; }
+        Text { text: root.label; color: Theme.fg; font-size: 13px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+        if root.note != "": Text { text: root.note; color: Theme.fg-tertiary; font-size: 12px; vertical-alignment: center; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component DialogCard inherits Rectangle {
+    border-radius: 14px;
+    background: Theme.composer;
+    border-width: 1px;
+    border-color: Theme.border;
+    drop-shadow-blur: 30px;
+    drop-shadow-color: #00000066;
+}
+
+// The dialogs of the machines: adding or changing one, and choosing a folder of a remote one.
+export component HostOverlay inherits Rectangle {
+    if HostState.dialog-open: Rectangle {
+        background: #00000066;
+        TouchArea { }
+        DialogCard {
+            width: min(420px, root.width - 32px);
+            height: min(col.preferred-height, root.height - 16px);
+            Flickable {
+                content-height: col.preferred-height;
+                col := VerticalLayout {
+                    width: parent.width;
+                    padding: 20px;
+                    spacing: 12px;
+                    Text { text: HostState.editing ? @tr("接続先を編集") : @tr("接続先を追加"); color: Theme.fg; font-size: 16px; font-weight: 600; min-width: 0px; wrap: word-wrap; }
+                    if HostState.found.length > 0: VerticalLayout {
+                        Text { text: "Tailscale"; color: Theme.fg-secondary; font-size: 12px; }
+                        for row[i] in HostState.found: DialogRow {
+                            glyph: Glyph.computer;
+                            label: row.name;
+                            note: row.address;
+                            clicked => { HostState.pick-found(i); }
+                        }
+                    }
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text { text: @tr("名前"); color: Theme.fg-secondary; font-size: 12px; }
+                        Field { text <=> HostState.field-name; accepted => { HostState.save(); } }
+                    }
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text { text: @tr("アドレス"); color: Theme.fg-secondary; font-size: 12px; }
+                        Field { text <=> HostState.field-address; placeholder: "192.168.1.10:8788"; accepted => { HostState.save(); } }
+                    }
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text { text: @tr("パスワード"); color: Theme.fg-secondary; font-size: 12px; }
+                        Field {
+                            text <=> HostState.field-password;
+                            secret: true;
+                            placeholder: HostState.editing ? @tr("保存済み") : "";
+                            accepted => { HostState.save(); }
+                        }
+                    }
+                    if HostState.error != "": Text { text: HostState.error; color: Theme.danger; font-size: 12px; min-width: 0px; wrap: word-wrap; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        if HostState.editing: DialogButton { label: @tr("削除"); danger: true; clicked => { HostState.remove(); } }
+                        Rectangle { horizontal-stretch: 1; }
+                        DialogButton { label: @tr("キャンセル"); clicked => { HostState.cancel(); } }
+                        DialogButton { label: HostState.editing ? @tr("保存") : @tr("接続"); primary: true; clicked => { HostState.save(); } }
+                    }
+                }
+            }
+        }
+    }
+    if HostState.folder-open: Rectangle {
+        background: #00000066;
+        TouchArea { }
+        DialogCard {
+            width: min(420px, root.width - 32px);
+            height: min(520px, root.height - 32px);
+            VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+                Text { text: @tr("作業フォルダーを選択"); color: Theme.fg; font-size: 16px; font-weight: 600; wrap: word-wrap; }
+                HorizontalLayout {
+                    spacing: 4px;
+                    VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            glyph: Glyph.arrow-back;
+                            label: @tr("上のフォルダー");
+                            enabled: HostState.folder-up-enabled;
+                            clicked => { HostState.folder-up(); }
+                        }
+                    }
+                    Field { horizontal-stretch: 1; text <=> HostState.folder-path; accepted(t) => { HostState.folder-go(t); } }
+                }
+                if HostState.folder-error != "": Text { text: HostState.folder-error; color: Theme.danger; font-size: 12px; min-width: 0px; wrap: word-wrap; }
+                ListView {
+                    vertical-stretch: 1;
+                    for name[i] in HostState.folders: DialogRow {
+                        glyph: Glyph.folder;
+                        label: name;
+                        clicked => { HostState.folder-enter(i); }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    DialogButton { label: @tr("キャンセル"); clicked => { HostState.folder-cancel(); } }
+                    DialogButton { label: @tr("選択"); primary: true; clicked => { HostState.folder-choose(); } }
+                }
+            }
+        }
+    }
+}
+
+// The machine and the state of its connection, at the top of the session list of a narrow window.
+export component HostLine inherits Rectangle {
+    height: Theme.row-height;
+    border-radius: Theme.radius-row;
+    background: ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: t.text;
+    accessible-action-default => { ta.clicked(); }
+    HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 8px;
+        spacing: Theme.row-gap;
+        Icon { width: Theme.leading-slot; text: Glyph.computer; font-size: Theme.icon-size; color: Theme.fg; }
+        t := Text {
+            text: (HostState.name == "" ? @tr("この PC") : HostState.name) + " · " + AppState.status;
+            color: AppState.status-level == 3 ? Theme.danger
+                : AppState.status-level == 2 ? Theme.warning : Theme.fg;
+            font-size: Theme.row-font;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        Icon { width: 16px; text: Glyph.expand-more; font-size: 16px; color: Theme.fg-tertiary; }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { HostState.open-menu(root.absolute-position.x, root.absolute-position.y + root.height); }
+    }
+}

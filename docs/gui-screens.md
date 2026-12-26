@@ -24,7 +24,8 @@ GUI が今のプロトコルで何をどこまで作れるか、何が足りな�
 | --- | --- | --- | --- |
 | プロバイダーとアカウント | 追加・削除・ログイン・鍵・名前・一時停止・優先・使う | `providers/*`・`accounts/*`（`login/start`・`status`・`code`・`cancel`） | ○ |
 | アカウントの束 | 振り分けの設定、待ちの解除、状況 | `pool/get`・`pool/set`・`pool/status`・`pool/reset_affinity`・`accounts/clear_cooldown` | ○ |
-| モデル | 一覧、表示する・しない、カタログ、統計 | `models/list`・`models/catalog`・`models/visibility`・`stats/models` | ○ |
+| モデル | 一覧、表示する・しない、有効・無効、カタログ、統計 | `models/list`・`models/catalog`・`models/visibility`・`models/enabled`・`stats/models` | ○ |
+| コンボ | 一覧・作成・変更・削除、同じ名前のモデルの提案 | `combos/list`・`combos/set`・`combos/remove`・`combos/suggest` | ○ |
 | 既定と役 | `default`・`roles`（審査・圧縮・探索・判定・同僚・断られたとき）・圧縮 | `settings/get`・`settings/set`（`default`・`roles`・`compaction`） | ○ |
 | 許可の一覧 | 使ってよいモデル・リポジトリ | `allow/get`・`allow/set`・`allow/approve_repository` | ○ |
 | 会社 | 社員の追加・変更・削除 | `members/*` | ○ |
@@ -45,6 +46,7 @@ GUI が今のプロトコルで何をどこまで作れるか、何が足りな�
 | スレッドの操作 | 分ける・巻き戻す・名前・削除・書き出し・フォルダー・worktree | `thread/fork`・`thread/rewind`・`thread/rename`・`thread/delete`・`thread/export`・`thread/folder`・`thread/worktree` | ○ |
 | 取り込んだスレッド | どこから来たか、抜き出すか | `thread/read` の `imported`・`thread/extract` | ○ |
 | 断られたターン | 断ったモデルと答えたモデル、留まったか | `refused` の出来事 | ○ |
+| コンボのモデルの切り替え | 応答できなかったモデル、続けるモデル、理由 | `moved` の出来事 | ○ |
 | 初めての起動 | ログイン、既定のモデル、取り込みの案内 | `accounts/login/*`・`settings/set`・`import/history/list` | ○ |
 
 ## 足りないもの

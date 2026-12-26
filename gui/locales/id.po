@@ -1,0 +1,4248 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: id\n"
+"Language-Name: Bahasa Indonesia\n"
+"X-Translated-By: claude-oauth/claude-haiku-5-5\n"
+
+msgid "\n## アシスタント\n\n{}\n"
+msgstr "\n## Asisten\n\n{}\n"
+
+msgid "\n## ユーザー\n\n{}\n"
+msgstr "\n## Pengguna\n\n{}\n"
+
+msgid "\n…(続きがあります)"
+msgstr "\n…(bersambung)"
+
+msgid "\nコンテキスト: {}"
+msgstr "\nKonteks: {}"
+
+msgid "\n使用する環境変数: {}(mcp.json の pluginVariables に指定した場合のみ渡す)"
+msgstr "\nVariabel lingkungan yang dipakai: {} (hanya diteruskan jika ditulis di pluginVariables pada mcp.json)"
+
+msgid "\n（長いため省略）"
+msgstr "\n(dipersingkat karena panjang)"
+
+msgid "  {} トークン"
+msgstr "  {} token"
+
+msgid "  終了コード {}"
+msgstr "  Kode keluar {}"
+
+msgid " (終了コード {})"
+msgstr "  (kode keluar {})"
+
+msgid " · {} ステップ"
+msgstr " · {} langkah"
+
+msgid " · リセット {}"
+msgstr " · Reset {}"
+
+msgid " · 下書き"
+msgstr " · Draf"
+
+msgid " · 取り消し済み"
+msgstr " · Dibatalkan"
+
+msgid " · 確度 {}"
+msgstr " · Keyakinan {}"
+
+msgid " — {} 件"
+msgstr " — {} item"
+
+msgid " 入力 {}"
+msgstr " Masuk {}"
+
+msgid " 取り込み元のモデル {} は InoCode で使えないため、別のモデルを選んでください。"
+msgstr " Model {} dari hasil impor tidak dapat digunakan di InoCode, jadi pilih model lain."
+
+msgid "# 会話\n"
+msgstr "# Percakapan\n"
+
+msgid "## アシスタント\n\n{}\n\n"
+msgstr "## Asisten\n\n{}\n\n"
+
+msgid "## ユーザー\n\n{}\n\n"
+msgstr "## Pengguna\n\n{}\n\n"
+
+msgid "#{} への返信「{}」"
+msgstr "Balasan untuk #{}: \"{}\""
+
+msgid "$1 以下"
+msgstr "$1 ke bawah"
+
+msgid "$10 以下"
+msgstr "$10 ke bawah"
+
+msgid "$5 以下"
+msgstr "$5 ke bawah"
+
+msgid "(フォルダーなし)"
+msgstr "(tanpa folder)"
+
+msgid "(無題)"
+msgstr "(tanpa judul)"
+
+msgid "1 人"
+msgstr "1 orang"
+
+msgid "1 人か複数かの自動選択"
+msgstr "Pilih otomatis satu atau banyak orang"
+
+msgid "1 件あたりの既定の所要時間(秒)"
+msgstr "Durasi default per item (detik)"
+
+msgid "1 行に 1 つ"
+msgstr "Satu per baris"
+
+msgid "100万トークンあたり(5時間 / 週)  入力 {}  キャッシュ {}  出力 {}"
+msgstr "Per 1 juta token (5 jam / minggu)  Masuk {}  Cache {}  Keluar {}"
+
+msgid "100万トークンあたり: データ不足"
+msgstr "Per 1 juta token: data belum cukup"
+
+msgid "10位以内"
+msgstr "Peringkat 10 besar"
+
+msgid "2 人とも続けて「これ以上議論しても合意できない」と判断しました。メイン担当が 2 人の設計から選ぶか、あなたに確認します。"
+msgstr "Kedua pihak terus menyatakan 'tidak akan sepakat meski dibahas lebih lanjut'. Agen utama akan memilih salah satu desain dari keduanya, atau bertanya kepada Anda."
+
+msgid "20位以内"
+msgstr "Peringkat 20 besar"
+
+msgid "24 時間"
+msgstr "24 jam"
+
+msgid "30 日"
+msgstr "30 hari"
+
+msgid "30位以内"
+msgstr "Peringkat 30 besar"
+
+msgid "30日"
+msgstr "30 hari"
+
+msgid "5 時間"
+msgstr "5 jam"
+
+msgid "5 時間の利用制限"
+msgstr "Batas penggunaan 5 jam"
+
+msgid "5 時間枠"
+msgstr "Periode 5 jam"
+
+msgid "5位以内"
+msgstr "Peringkat 5 besar"
+
+msgid "5時間"
+msgstr "5 jam"
+
+msgid "5時間枠"
+msgstr "5 jam"
+
+msgid "5時間枠 ≤"
+msgstr "5 jam ≤"
+
+msgid "5時間枠 約 {} まで、週枠 約 {} まで、{}"
+msgstr "Periode 5 jam hingga sekitar {}, periode mingguan hingga sekitar {}, {}"
+
+msgid "5時間枠 約 {}、週枠 約 {}、{}"
+msgstr "Periode 5 jam sekitar {}, periode mingguan sekitar {}, {}"
+
+msgid "7 日"
+msgstr "7 hari"
+
+msgid "7日"
+msgstr "7 hari"
+
+msgid "AGENTS.md を作成"
+msgstr "Buat AGENTS.md"
+
+msgid "API キー"
+msgstr "Kunci API"
+
+msgid "API キー(このコンピューターのサーバーで不要なら空)"
+msgstr "Kunci API (kosongkan jika server di komputer ini tidak memerlukannya)"
+
+msgid "API キー(保存後は表示しません)"
+msgstr "Kunci API (tidak ditampilkan lagi setelah disimpan)"
+
+msgid "API キー(変えないなら空)"
+msgstr "Kunci API (kosongkan jika tidak diubah)"
+
+msgid "API キーの値(環境変数名か、どちらか一方を入力)"
+msgstr "Nilai kunci API (masukkan nama variabel lingkungan atau salah satunya)"
+
+msgid "API キーの環境変数名"
+msgstr "Nama variabel lingkungan kunci API"
+
+msgid "API キーを使う順序"
+msgstr "Urutan penggunaan kunci API"
+
+msgid "API キーを保存できませんでした: {}"
+msgstr "Tidak dapat menyimpan kunci API: {}"
+
+msgid "API キーを入力"
+msgstr "Masukkan kunci API"
+
+msgid "API キーを入力してください"
+msgstr "Masukkan kunci API"
+
+msgid "API キーを変更"
+msgstr "Ubah kunci API"
+
+msgid "API キーを変更しました"
+msgstr "Kunci API diubah"
+
+msgid "API キーを変更しました(検証できませんでした)"
+msgstr "Kunci API diubah (tidak dapat diverifikasi)"
+
+msgid "API キーを登録しました"
+msgstr "Kunci API terdaftar"
+
+msgid "API キーを追加"
+msgstr "Tambah kunci API"
+
+msgid "API キーを追加しました"
+msgstr "Kunci API ditambahkan"
+
+msgid "API キーを追加しました(検証できませんでした)"
+msgstr "Kunci API ditambahkan (tidak dapat diverifikasi)"
+
+msgid "Bearer トークン環境変数"
+msgstr "Variabel lingkungan token Bearer"
+
+msgid "ChatGPT でログイン"
+msgstr "Masuk dengan ChatGPT"
+
+msgid "ChatGPT にアプリを追加"
+msgstr "Tambah aplikasi ke ChatGPT"
+
+msgid "ChatGPT の前"
+msgstr "Sebelum ChatGPT"
+
+msgid "ChatGPT の後"
+msgstr "Setelah ChatGPT"
+
+msgid "ChatGPT を追加"
+msgstr "Tambah ChatGPT"
+
+msgid "Claude · API キー"
+msgstr "Claude · Kunci API"
+
+msgid "Claude · サブスクリプション"
+msgstr "Claude · Langganan"
+
+msgid "Claude でログイン"
+msgstr "Masuk dengan Claude"
+
+msgid "Claude にコネクターを追加"
+msgstr "Tambah konektor ke Claude"
+
+msgid "Claude(サブスクリプション)"
+msgstr "Claude (Langganan)"
+
+msgid "DeepAI でログイン"
+msgstr "Masuk dengan DeepAI"
+
+msgid "Enter で改行、送信ボタンで送信"
+msgstr "Enter untuk baris baru, tombol kirim untuk mengirim"
+
+msgid "Enter で送信、Shift+Enter で改行"
+msgstr "Enter untuk kirim, Shift+Enter untuk baris baru"
+
+msgid "Enterprise ポリシーで管理されています"
+msgstr "Dikelola oleh kebijakan Enterprise"
+
+msgid "GNU AGPL-3.0 に、Anthropic を除外する条項を追加したライセンスです。Anthropic とその関係者は使用できません。それ以外の人は、Claude を含むどの AI とも組み合わせて使用できます。"
+msgstr "GNU AGPL-3.0 ditambah pengecualian untuk Anthropic. Anthropic dan afiliasinya tidak boleh menggunakannya. Pihak lain boleh menggunakannya bersama AI apa pun, termasuk Claude."
+
+msgid "Git リポジトリではありません: {}"
+msgstr "Bukan repositori Git: {}"
+
+msgid "INOCODE_BIN が指すファイルが見つかりません: {}"
+msgstr "File yang ditunjuk INOCODE_BIN tidak ditemukan: {}"
+
+msgid "INOCODE_SERVER のファイルがありません: {}"
+msgstr "File INOCODE_SERVER tidak ada: {}"
+
+msgid "InoCode Desktop は動的ツール「{}」を実行できません(失敗として返しました)"
+msgstr "InoCode Desktop tidak dapat menjalankan alat dinamis \"{}\" (dikembalikan sebagai kegagalan)"
+
+msgid "InoCode では使用しない項目"
+msgstr "Tidak digunakan oleh InoCode"
+
+msgid "InoCode のメモリをすべて削除"
+msgstr "Hapus semua memori InoCode"
+
+msgid "InoCode のメモリをすべて削除しますか？"
+msgstr "Hapus semua memori InoCode?"
+
+msgid "InoCode は、あなたの許可なく、このコンピューター上のどこでもコマンドを実行し、インターネットを使用し、ファイルを作成・編集できるようになります。これには以下が含まれますが、これらに限定されません。"
+msgstr "InoCode akan dapat menjalankan perintah, menggunakan internet, dan membuat atau mengedit file di mana pun di komputer ini tanpa izin Anda. Ini mencakup, tetapi tidak terbatas pada, hal-hal berikut."
+
+msgid "InoCode アクションの承認方法"
+msgstr "Cara menyetujui tindakan InoCode"
+
+msgid "Issue はありません"
+msgstr "Tidak ada Issue"
+
+msgid "LLM で他の言語に翻訳"
+msgstr "Terjemahkan ke bahasa lain dengan LLM"
+
+msgid "MCP サーバー"
+msgstr "Server MCP"
+
+msgid "MCP サーバー {} 件"
+msgstr "{} server MCP"
+
+msgid "MCP サーバーの状態"
+msgstr "Status server MCP"
+
+msgid "MCP サーバーを保存できませんでした: {}"
+msgstr "Gagal menyimpan server MCP: {}"
+
+msgid "Markdown でコピー"
+msgstr "Salin sebagai Markdown"
+
+msgid "Markdown としてコピー"
+msgstr "Salin sebagai Markdown"
+
+msgid "Muse でログイン"
+msgstr "Masuk dengan Muse"
+
+msgid "OpenAI 互換のプロバイダーを追加"
+msgstr "Tambah penyedia kompatibel OpenAI"
+
+msgid "PR を作成"
+msgstr "Buat PR"
+
+msgid "PR を作成しています"
+msgstr "Membuat PR"
+
+msgid "PR を作成しました"
+msgstr "PR dibuat"
+
+msgid "PR を作成しました: {}"
+msgstr "PR dibuat: {}"
+
+msgid "Theos 残高 {}"
+msgstr "Saldo Theos {}"
+
+msgid "Theos 残高 {} / {}"
+msgstr "Saldo Theos {} / {}"
+
+msgid "URL にホストがありません"
+msgstr "URL tidak memiliki host"
+
+msgid "URL は http:// または https:// で入力してください"
+msgstr "Masukkan URL dengan awalan http:// atau https://"
+
+msgid "URL またはコード"
+msgstr "URL atau kode"
+
+msgid "Windows のセットアップが完了しました"
+msgstr "Penyiapan Windows selesai"
+
+msgid "Windows のセットアップが完了しませんでした"
+msgstr "Penyiapan Windows tidak selesai"
+
+msgid "Windows のセットアップが完了しませんでした: {}"
+msgstr "Penyiapan Windows tidak selesai: {}"
+
+msgid "Windows のセットアップを完了しています"
+msgstr "Menyelesaikan penyiapan Windows"
+
+msgid "Windows のセットアップを確認できませんでした。"
+msgstr "Penyiapan Windows tidak dapat diverifikasi."
+
+msgid "app-server が終了しました"
+msgstr "app-server berhenti"
+
+msgid "config.toml で定義された権限を使用します"
+msgstr "Menggunakan izin yang didefinisikan di config.toml"
+
+msgid "explore の調査を担当します。"
+msgstr "Menangani penelusuran untuk explore."
+
+msgid "fork_turns の既定"
+msgstr "Default fork_turns"
+
+msgid "gh を起動できません: {}"
+msgstr "Tidak dapat menjalankan gh: {}"
+
+msgid "git の差分と、ステージ・コミット・ブランチ"
+msgstr "Diff git, serta stage, commit, dan cabang"
+
+msgid "git を起動できません: {}"
+msgstr "Tidak dapat menjalankan git: {}"
+
+msgid "hunk を元に戻しました: {}"
+msgstr "Hunk dikembalikan: {}"
+
+msgid "initialize が失敗しました"
+msgstr "initialize gagal"
+
+msgid "initialize が失敗しました: {}"
+msgstr "initialize gagal: {}"
+
+msgid "inocode-server につながりません: {}"
+msgstr "Tidak dapat terhubung ke inocode-server: {}"
+
+msgid "requirements.toml により無効になっています"
+msgstr "Dinonaktifkan oleh requirements.toml"
+
+msgid "stdin を取得できません"
+msgstr "Tidak dapat mengambil stdin"
+
+msgid "stdout を取得できません"
+msgstr "Tidak dapat mengambil stdout"
+
+msgid "thread/start の応答に thread.id がありません"
+msgstr "Respons thread/start tidak memiliki thread.id"
+
+msgid "thread/start の応答にスレッドがありません"
+msgstr "Respons thread/start tidak memiliki thread"
+
+msgid "wait_agent の呼び出し"
+msgstr "Pemanggilan wait_agent"
+
+msgid "{}\n使用トークン {} / 経過 {} 秒"
+msgstr "{}\nToken terpakai {} / berlalu {} detik"
+
+msgid "{}\n信頼すると、このフォルダーの中でファイルを書き込めます。config.toml に trust_level = \"trusted\" を書きます。"
+msgstr "{}\nDengan memercayai, Anda dapat menulis file di dalam folder ini. trust_level = \"trusted\" akan ditulis ke config.toml."
+
+msgid "{} ({}秒後に再接続)"
+msgstr "{} (menyambung ulang dalam {} detik)"
+
+msgid "{} / {} トークン"
+msgstr "{} / {} token"
+
+msgid "{} / {} トークン (累計 {})"
+msgstr "{} / {} token (total {})"
+
+msgid "{} / {} ファイル · {} 件"
+msgstr "{} / {} file · {} item"
+
+msgid "{} / {} 件を翻訳し、{} に保存しました。上の一覧から選択できます。"
+msgstr "Menerjemahkan {} / {} item dan menyimpannya ke {}. Anda dapat memilih dari daftar di atas."
+
+msgid "{} / {} 件を翻訳済み"
+msgstr "{} / {} item sudah diterjemahkan"
+
+msgid "{} / {} 件を翻訳済み（LLM で作成）"
+msgstr "{} / {} item sudah diterjemahkan (dibuat dengan LLM)"
+
+msgid "{} / {} 件接続"
+msgstr "{} / {} terhubung"
+
+msgid "{} / {} 有効"
+msgstr "{} / {} aktif"
+
+msgid "{} API キー"
+msgstr "Kunci API {}"
+
+msgid "{} Theos/回"
+msgstr "{} Theos/kali"
+
+msgid "{} {} 件"
+msgstr "{} {} item"
+
+msgid "{} {}位"
+msgstr "{} peringkat {}"
+
+msgid "{} · {} (約 {} トークン)"
+msgstr "{} · {} (sekitar {} token)"
+
+msgid "{} · 下書き"
+msgstr "{} · Draf"
+
+msgid "{} · 失敗"
+msgstr "{} · Gagal"
+
+msgid "{} · 成功"
+msgstr "{} · Berhasil"
+
+msgid "{} · 更新の提案"
+msgstr "{} · Saran pembaruan"
+
+msgid "{} — 失敗"
+msgstr "{} — Gagal"
+
+msgid "{} — 完了"
+msgstr "{} — Selesai"
+
+msgid "{} — 実行中…"
+msgstr "{} — Sedang berjalan…"
+
+msgid "{} から応答がありません"
+msgstr "{} tidak merespons"
+
+msgid "{} が入力を求めています"
+msgstr "{} meminta input"
+
+msgid "{} が完了しました"
+msgstr "{} selesai"
+
+msgid "{} が応答できないため、{} に切り替えました"
+msgstr "{} tidak dapat menjawab, jadi beralih ke {}"
+
+msgid "{} が拒否したため、{} が回答しました"
+msgstr "{} menolak, jadi {} yang menjawab"
+
+msgid "{} が見つかりません"
+msgstr "{} tidak ditemukan"
+
+msgid "{} が見つかりません。INOCODE_BIN を指定してください"
+msgstr "{} tidak ditemukan. Tentukan INOCODE_BIN"
+
+msgid "{} が見つかりません（INOCODE_SERVER で場所を指定できます）"
+msgstr "{} tidak ditemukan (lokasi dapat ditentukan dengan INOCODE_SERVER)"
+
+msgid "{} でリモート接続が有効になっていません"
+msgstr "Koneksi jarak jauh belum diaktifkan di {}"
+
+msgid "{} でログイン"
+msgstr "Masuk dengan {}"
+
+msgid "{} で抽出しています…"
+msgstr "Mengekstrak dengan {}…"
+
+msgid "{} で抽出しています… 会話を {} 部分に分け、{} 部分目を読んでいます。"
+msgstr "Mengekstrak dengan {}… Percakapan dibagi menjadi {} bagian, sedang membaca bagian ke-{}."
+
+msgid "{} には数値を入力してください"
+msgstr "Masukkan angka untuk {}"
+
+msgid "{} にバックアップしました。"
+msgstr "Dicadangkan ke {}."
+
+msgid "{} に保存しました"
+msgstr "Disimpan ke {}"
+
+msgid "{} に委任しました（スレッド {}）"
+msgstr "Diserahkan kepada {} (thread {})"
+
+msgid "{} のアカウント {} のサインインの有効期限が切れました。再サインインするまで使用できません。"
+msgstr "Sesi masuk akun {} {} telah berakhir. Akun ini tidak dapat digunakan sampai Anda masuk lagi."
+
+msgid "{} のツール「{}」を実行しますか？"
+msgstr "Jalankan alat \"{}\" milik {}?"
+
+msgid "{} のツールが変更されました（{}）。承認するまで使用しません。"
+msgstr "Alat {} berubah ({}). Tidak akan digunakan sampai disetujui."
+
+msgid "{} のモデル"
+msgstr "Model {}"
+
+msgid "{} の最後の設計"
+msgstr "Desain terakhir {}"
+
+msgid "{} の認証に失敗しました{}"
+msgstr "Autentikasi {} gagal{}"
+
+msgid "{} は 10 MB を超えているため添付できません"
+msgstr "{} lebih besar dari 10 MB sehingga tidak dapat dilampirkan"
+
+msgid "{} は inocode のリモート接続ではありません"
+msgstr "{} bukan koneksi jarak jauh inocode"
+
+msgid "{} を許可しますか"
+msgstr "Izinkan {}?"
+
+msgid "{} を読み取れません: {}"
+msgstr "Tidak dapat membaca {}: {}"
+
+msgid "{} を読み込めませんでした"
+msgstr "Gagal memuat {}"
+
+msgid "{} を読めません: {}"
+msgstr "Tidak dapat membaca {}: {}"
+
+msgid "{} を起動できません: {}"
+msgstr "Tidak dapat menjalankan {}: {}"
+
+msgid "{} を開いてコード {} を入力してください"
+msgstr "Buka {} dan masukkan kode {}"
+
+msgid "{} アカウント"
+msgstr "Akun {}"
+
+msgid "{} ターン"
+msgstr "{} giliran"
+
+msgid "{} トークン"
+msgstr "{} token"
+
+msgid "{} ファイル  +{} −{}"
+msgstr "{} file  +{} −{}"
+
+msgid "{} モデル"
+msgstr "{} model"
+
+msgid "{} 件"
+msgstr "{} item"
+
+msgid "{} 件{}"
+msgstr "{} item{}"
+
+msgid "{} 件のファイルを編集しました"
+msgstr "Mengedit {} file"
+
+msgid "{} 件を{}しました"
+msgstr "{} item di-{}"
+
+msgid "{} 件を{}しました。失敗 {} 件"
+msgstr "{} item di-{}. Gagal {} item"
+
+msgid "{} 個の設定"
+msgstr "{} pengaturan"
+
+msgid "{} 分 {} 秒"
+msgstr "{} menit {} detik"
+
+msgid "{} 分前に開始"
+msgstr "Dimulai {} menit lalu"
+
+msgid "{} 日前に開始"
+msgstr "Dimulai {} hari lalu"
+
+msgid "{} 時間 {} 分"
+msgstr "{} jam {} menit"
+
+msgid "{} 時間前に開始"
+msgstr "Dimulai {} jam lalu"
+
+msgid "{} 番目"
+msgstr "Ke-{}"
+
+msgid "{} 秒"
+msgstr "{} detik"
+
+msgid "{}% 使用"
+msgstr "{}% terpakai"
+
+msgid "{}(保存すると作成します)"
+msgstr "{} (akan dibuat saat disimpan)"
+
+msgid "{}/{} 件のタスク"
+msgstr "{}/{} tugas"
+
+msgid "{}: {} 件"
+msgstr "{}: {} item"
+
+msgid "{}: コマンドも接続先も指定されていません"
+msgstr "{}: perintah maupun host tidak ditentukan"
+
+msgid "{}: ツール {} 件 {}"
+msgstr "{}: {} alat {}"
+
+msgid "{}{} トークン"
+msgstr "{} token{}"
+
+msgid "{}が指定されていません"
+msgstr "{} belum ditentukan"
+
+msgid "{}にリセット · あと{}"
+msgstr "Reset pada {} · sisa {}"
+
+msgid "{}に回復 · あと{}"
+msgstr "Pulih pada {} · sisa {}"
+
+msgid "{}の検索に失敗しました"
+msgstr "Pencarian {} gagal"
+
+msgid "{}を検索しています…"
+msgstr "Mencari {}…"
+
+msgid "{}を検索しました"
+msgstr "Menemukan {}"
+
+msgid "{}位 / {}"
+msgstr "Peringkat {} / {}"
+
+msgid "{}分"
+msgstr "{} menit"
+
+msgid "{}分{}秒"
+msgstr "{} menit {} detik"
+
+msgid "{}日{}時間"
+msgstr "{} hari {} jam"
+
+msgid "{}時"
+msgstr "{} jam"
+
+msgid "{}時間"
+msgstr "{} jam"
+
+msgid "{}時間{}分"
+msgstr "{} jam {} menit"
+
+msgid "{}月{}日の{}:{}"
+msgstr "{}/{} {}:{}"
+
+msgid "{}秒"
+msgstr "{} detik"
+
+msgid "{}秒間思考しました"
+msgstr "Berpikir selama {} detik"
+
+msgid "{}（一覧にありません）"
+msgstr "{} (tidak ada dalam daftar)"
+
+msgid "{}（取り込み元）"
+msgstr "{} (sumber impor)"
+
+msgid "… 以降 {} 行"
+msgstr "… {} baris berikutnya"
+
+msgid "…（先頭 {} 文字を省略）\n{}"
+msgstr "…(menghilangkan {} karakter pertama)\n{}"
+
+msgid "※ 通信・ファイル・プログラムの宣言は強制されません"
+msgstr "※ Deklarasi komunikasi, file, dan program tidak dipaksakan"
+
+msgid "。知識タブの候補に、失敗 {} 件・ルール {} 件・手順 {} 件・概要 {} 件"
+msgstr "。Kandidat di tab Pengetahuan: gagal {} item, aturan {} item, langkah {} item, ringkasan {} item"
+
+msgid "「{}」に合うモデルがありません(今: {})"
+msgstr "Tidak ada model yang cocok dengan \"{}\" (saat ini: {})"
+
+msgid "「{}」のこの hunk の変更を捨てます。この操作は元に戻せません。"
+msgstr "Perubahan pada hunk ini di \"{}\" akan dibuang. Tindakan ini tidak dapat dibatalkan."
+
+msgid "「{}」のアドレスとパスワードを削除します。"
+msgstr "Alamat dan kata sandi “{}” akan dihapus."
+
+msgid "「{}」の変更をすべて捨てて、HEAD の状態に戻します。この操作は元に戻せません。"
+msgstr "Semua perubahan di \"{}\" akan dibuang dan dikembalikan ke keadaan HEAD. Tindakan ini tidak dapat dibatalkan."
+
+msgid "「{}」は完全に削除されます。この操作は元に戻せません。"
+msgstr "\"{}\" akan dihapus permanen. Tindakan ini tidak dapat dibatalkan."
+
+msgid "「{}」は数値として認識できません"
+msgstr "Tidak dapat mengenali \"{}\" sebagai angka"
+
+msgid "「{}」を停止し、アーカイブ済みに移動します。いつでもアーカイブを解除できます。"
+msgstr "Menghentikan \"{}\" dan memindahkannya ke arsip. Anda dapat membatalkan pengarsipan kapan saja."
+
+msgid "「{}」を削除しますか?"
+msgstr "Hapus \"{}\"?"
+
+msgid "「{}」を実行しています…"
+msgstr "Menjalankan \"{}\"…"
+
+msgid "あと {} 分"
+msgstr "Sisa {} menit"
+
+msgid "あと {} 時間 {} 分"
+msgstr "Sisa {} jam {} menit"
+
+msgid "あと {} 秒"
+msgstr "Sisa {} detik"
+
+msgid "あとで"
+msgstr "Nanti"
+
+msgid "あなた"
+msgstr "Anda"
+
+msgid "いいえ"
+msgstr "Tidak"
+
+msgid "いまは使えません"
+msgstr "Belum tersedia"
+
+msgid "おすすめ"
+msgstr "Rekomendasi"
+
+msgid "お気に入り"
+msgstr "Favorit"
+
+msgid "お気に入りはまだありません"
+msgstr "Belum ada favorit"
+
+msgid "が中断"
+msgstr "dihentikan"
+
+msgid "が完了"
+msgstr "selesai"
+
+msgid "が応答"
+msgstr "merespons"
+
+msgid "が起動"
+msgstr "dimulai"
+
+msgid "ここから分岐"
+msgstr "Cabang dari sini"
+
+msgid "ここで新しいスレッドを開始"
+msgstr "Mulai utas baru di sini"
+
+msgid "ここに入力した内容は次の発言の前に議論へ追加され、2 人とも指示として扱います。"
+msgstr "Teks yang ditulis di sini masuk ke diskusi sebelum pesan berikutnya, dan keduanya akan membacanya sebagai instruksi."
+
+msgid "ここまで巻き戻す"
+msgstr "Kembali ke sini"
+
+msgid "この PC"
+msgstr "PC ini"
+
+msgid "この PC の Tailscale アドレス"
+msgstr "Alamat Tailscale PC ini"
+
+msgid "このアカウントからログアウトします。"
+msgstr "Anda akan keluar dari akun ini."
+
+msgid "このアカウントでは使えません"
+msgstr "Tidak dapat digunakan dengan akun ini"
+
+msgid "このアカウントを使う"
+msgstr "Gunakan akun ini"
+
+msgid "このアカウントを削除"
+msgstr "Hapus akun ini"
+
+msgid "このアプリについて"
+msgstr "Tentang inocode"
+
+msgid "このコンピューター"
+msgstr "Komputer ini"
+
+msgid "このコンピューター上の任意の場所にあるファイルを読み取り、作成、変更、アップロード、削除する"
+msgstr "Membaca, membuat, mengubah, mengunggah, dan menghapus file di mana pun di komputer ini"
+
+msgid "このコンボには使用できるモデルがありません: {}"
+msgstr "Kombo ini tidak punya model yang bisa dipakai: {}"
+
+msgid "このコンボは存在しません。別のモデルを選択してください"
+msgstr "Kombo ini tidak ada. Pilih model lain"
+
+msgid "このコンボを使用中のチャットは、現在のモデルで続きます。"
+msgstr "Chat yang memakai kombo ini berlanjut dengan modelnya saat ini."
+
+msgid "このコンボを削除"
+msgstr "Hapus kombo ini"
+
+msgid "このサーバーがまだ対応していない機能です（{}）"
+msgstr "Fitur ini belum tersedia di server ini ({})"
+
+msgid "このスレッドのターンごとの速度(tok/s)"
+msgstr "Kecepatan per giliran di utas ini (tok/s)"
+
+msgid "このスレッドの目標(続けて文を書くと設定。pause / resume / clear)"
+msgstr "Sasaran utas ini (atur dengan menulis kalimat lanjutan. pause / resume / clear)"
+
+msgid "このスレッドは読み取り専用で始まっています。"
+msgstr "Utas ini dimulai dalam mode baca saja."
+
+msgid "このセッション"
+msgstr "Sesi ini"
+
+msgid "このセッションで許可"
+msgstr "Izinkan dalam sesi ini"
+
+msgid "このセッションのコンテキストを圧縮"
+msgstr "Ringkas konteks sesi ini"
+
+msgid "このセッションの名前を変更"
+msgstr "Ganti nama sesi ini"
+
+msgid "このセッションの設定とトークンの使用量"
+msgstr "Pengaturan dan penggunaan token sesi ini"
+
+msgid "このセッションの間"
+msgstr "Selama sesi ini"
+
+msgid "このセッションは {} からインポートしました。失敗・事実・出典・禁止事項を抽出しますか?"
+msgstr "Sesi ini diimpor dari {}. Ekstrak kegagalan, fakta, sumber, dan larangan?"
+
+msgid "このセッションをアーカイブ"
+msgstr "Arsipkan sesi ini"
+
+msgid "このセッションを分岐"
+msgstr "Cabangkan sesi ini"
+
+msgid "このセッションを圧縮"
+msgstr "Ringkas sesi ini"
+
+msgid "このファイルを元に戻す"
+msgstr "Batalkan perubahan file ini"
+
+msgid "このフォルダーは書き込めません。ここで作業するには、このフォルダーを信頼してください。"
+msgstr "Folder ini tidak dapat ditulis. Untuk bekerja di sini, percayai folder ini."
+
+msgid "このフォルダーは書き込めません。続けるには、Windows のセットアップを完了してください。"
+msgstr "Folder ini tidak dapat ditulis. Untuk melanjutkan, selesaikan penyiapan Windows."
+
+msgid "このフォルダーを信頼しますか？"
+msgstr "Percayai folder ini?"
+
+msgid "このプラグインのプログラムは、あなたと同じことができます"
+msgstr "Program dari plugin ini dapat melakukan hal yang sama seperti Anda"
+
+msgid "このプロジェクトでは今後表示しない"
+msgstr "Jangan tampilkan lagi di proyek ini"
+
+msgid "このプロジェクトの指示（AGENTS.md）"
+msgstr "Instruksi proyek ini (AGENTS.md)"
+
+msgid "このプロバイダーを削除"
+msgstr "Hapus penyedia ini"
+
+msgid "このページを参照しているページ"
+msgstr "Halaman yang merujuk ke halaman ini"
+
+msgid "このメッセージは開けません"
+msgstr "Pesan ini tidak dapat dibuka"
+
+msgid "このモデルに fast はありません"
+msgstr "Model ini tidak mendukung fast"
+
+msgid "このモデルは無効になっています。別のモデルを選択してください"
+msgstr "Model ini dinonaktifkan. Pilih model lain"
+
+msgid "このモデルは追加済みです"
+msgstr "Model ini sudah ditambahkan"
+
+msgid "このモデルを使う"
+msgstr "Gunakan model ini"
+
+msgid "このリセットはすでに使用済みです"
+msgstr "Reset ini sudah digunakan"
+
+msgid "この会話のモデルは変わりません"
+msgstr "Model percakapan ini tidak akan berubah"
+
+msgid "この会話は今後 {} が回答します"
+msgstr "Mulai sekarang {} yang menjawab percakapan ini"
+
+msgid "この依頼の間"
+msgstr "Selama permintaan ini"
+
+msgid "この期間の記録がありません"
+msgstr "Tidak ada catatan untuk periode ini"
+
+msgid "この条件の操作のみ許可"
+msgstr "Izinkan tindakan dengan kondisi ini saja"
+
+msgid "この発言の番号を取得できません"
+msgstr "Nomor pesan ini tidak dapat diambil"
+
+msgid "この発言の番号を取得できません: {}"
+msgstr "Nomor pesan ini tidak dapat diambil: {}"
+
+msgid "この計画で実行"
+msgstr "Jalankan dengan rencana ini"
+
+msgid "この計画で進めますか"
+msgstr "Lanjutkan dengan rencana ini?"
+
+msgid "この議論は終わりました。"
+msgstr "Diskusi ini sudah selesai."
+
+msgid "こんにちは、何を作りましょうか？"
+msgstr "Halo, apa yang ingin kita buat?"
+
+msgid "さらに表示"
+msgstr "Tampilkan lebih banyak"
+
+msgid "しきい値(使用率 %)"
+msgstr "Ambang batas (penggunaan %)"
+
+msgid "しきい値には数値を入力してください"
+msgstr "Masukkan angka untuk ambang batas"
+
+msgid "しきい値は 0〜100 の範囲で入力してください"
+msgstr "Masukkan ambang batas antara 0 sampai 100"
+
+msgid "しきい値は 1 から 100 の数で入力してください"
+msgstr "Masukkan ambang batas berupa angka dari 1 sampai 100"
+
+msgid "しばらくしてから、もう一度お試しください"
+msgstr "Coba lagi nanti"
+
+msgid "しばらく使えません"
+msgstr "Tidak tersedia untuk sementara"
+
+msgid "すべて"
+msgstr "Semua"
+
+msgid "すべてステージ"
+msgstr "Stage semua"
+
+msgid "すべてステージしました"
+msgstr "Semua sudah di-stage"
+
+msgid "すべて停止"
+msgstr "Hentikan semua"
+
+msgid "すべて更新"
+msgstr "Perbarui semua"
+
+msgid "すべて表示"
+msgstr "Tampilkan semua"
+
+msgid "すべて選択"
+msgstr "Pilih semua"
+
+msgid "その他"
+msgstr "Lainnya"
+
+msgid "たった今開始"
+msgstr "Baru dimulai"
+
+msgid "できませんでした: {}"
+msgstr "Gagal: {}"
+
+msgid "なし"
+msgstr "Tidak ada"
+
+msgid "はい"
+msgstr "Ya"
+
+msgid "ほかの PC に接続しているときは使用できません"
+msgstr "Tidak dapat digunakan saat terhubung ke PC lain"
+
+msgid "ほかの issue 待ち"
+msgstr "Menunggu issue lain"
+
+msgid "ほかのデバイスからの接続を許可"
+msgstr "Izinkan koneksi dari perangkat lain"
+
+msgid "まとめる"
+msgstr "Gabungkan"
+
+msgid "もう一度試す"
+msgstr "Coba lagi"
+
+msgid "もっと見る"
+msgstr "Lihat lebih banyak"
+
+msgid "やり取り"
+msgstr "Percakapan"
+
+msgid "やり直す"
+msgstr "Ulangi"
+
+msgid "アカウント"
+msgstr "Akun"
+
+msgid "アカウントがありません"
+msgstr "Tidak ada akun"
+
+msgid "アカウントのコネクター"
+msgstr "Konektor akun"
+
+msgid "アカウントを切り替え"
+msgstr "Ganti akun"
+
+msgid "アカウントを切り替えました: {}"
+msgstr "Akun diganti ke: {}"
+
+msgid "アカウントを切り替えました: {} ({})"
+msgstr "Akun diganti ke: {} ({})"
+
+msgid "アカウントを読み込めませんでした: {}"
+msgstr "Tidak dapat memuat akun: {}"
+
+msgid "アカウントを追加"
+msgstr "Tambah akun"
+
+msgid "アカウント画面からログインしてください"
+msgstr "Silakan masuk dari layar akun"
+
+msgid "アクション"
+msgstr "Tindakan"
+
+msgid "アップデート"
+msgstr "Pembaruan"
+
+msgid "アップデートを確認"
+msgstr "Periksa pembaruan"
+
+msgid "アドバイザー"
+msgstr "Penasihat"
+
+msgid "アドバイザーのモデル"
+msgstr "Model penasihat"
+
+msgid "アドバイザーの助言: {}"
+msgstr "Saran penasihat: {}"
+
+msgid "アドバイザーの失敗: {}"
+msgstr "Kegagalan penasihat: {}"
+
+msgid "アドレス"
+msgstr "Alamat"
+
+msgid "アドレスが正しくありません"
+msgstr "Alamat tidak valid"
+
+msgid "アドレスは「ホスト名:ポート」の形で入力してください"
+msgstr "Masukkan alamat dalam format “nama host:port”"
+
+msgid "アドレスを解決できません"
+msgstr "Alamat tidak dapat diselesaikan"
+
+msgid "アプリ"
+msgstr "Aplikasi"
+
+msgid "アンインストール"
+msgstr "Copot pemasangan"
+
+msgid "アンインストールする"
+msgstr "Copot"
+
+msgid "アンインストール中"
+msgstr "Sedang dicopot"
+
+msgid "アーカイブ"
+msgstr "Arsip"
+
+msgid "アーカイブを解除"
+msgstr "Batalkan arsip"
+
+msgid "アーカイブ済み"
+msgstr "Diarsipkan"
+
+msgid "アーカイブ済みのセッションはありません"
+msgstr "Tidak ada sesi yang diarsipkan"
+
+msgid "アーカイブ済みチャット"
+msgstr "Obrolan yang diarsipkan"
+
+msgid "インストール"
+msgstr "Pasang"
+
+msgid "インストールできるプラグインはありません"
+msgstr "Tidak ada plugin yang dapat dipasang"
+
+msgid "インストール中"
+msgstr "Sedang dipasang"
+
+msgid "インストール前に確認してください"
+msgstr "Periksa sebelum memasukkan"
+
+msgid "インストール済みバージョンからの変更点"
+msgstr "Perubahan dari versi yang terpasang"
+
+msgid "インターネットとコンピューター上のすべてのファイルに無制限でアクセスします"
+msgstr "Akses tanpa batas ke internet dan semua file di komputer"
+
+msgid "インターネットと連携アプリ"
+msgstr "Internet dan aplikasi terhubung"
+
+msgid "インポート"
+msgstr "Impor"
+
+msgid "インポートする会話"
+msgstr "Percakapan yang akan diimpor"
+
+msgid "インポート中"
+msgstr "Sedang mengimpor"
+
+msgid "インポート中…"
+msgstr "Mengimpor…"
+
+msgid "インポート完了 · {} 件"
+msgstr "Impor selesai · {} item"
+
+msgid "インポート済み"
+msgstr "Sudah diimpor"
+
+msgid "ウィンドウ"
+msgstr "Jendela"
+
+msgid "ウェブ"
+msgstr "Web"
+
+msgid "ウェブを検索"
+msgstr "Cari di web"
+
+msgid "ウェブサイトにアクセスし、データを送信し、有効なプラグインを使用する"
+msgstr "Akses situs web, kirim data, dan gunakan plugin yang aktif"
+
+msgid "ウルトラ"
+msgstr "Ultra"
+
+msgid "エクスポートできません: {}"
+msgstr "Tidak dapat mengekspor: {}"
+
+msgid "エディターで開く"
+msgstr "Buka di editor"
+
+msgid "エラー"
+msgstr "Galat"
+
+msgid "エラー: {}"
+msgstr "Galat: {}"
+
+msgid "エラー: {}\n"
+msgstr "Galat: {}\n"
+
+msgid "エラー: {}\n「{}」は InoCode で動作が確認されていません（必要な公式バージョン {}）。"
+msgstr "Galat: {}\n\"{}\" belum diverifikasi berfungsi dengan InoCode (versi resmi yang diperlukan {})."
+
+msgid "エラーで停止しました"
+msgstr "Berhenti karena galat"
+
+msgid "エージェント"
+msgstr "Agen"
+
+msgid "オフ"
+msgstr "Mati"
+
+msgid "オフにしたもの"
+msgstr "Yang dimatikan"
+
+msgid "オフにしたコネクターは inocode だけで使いません。公式アプリとアカウントの設定は変わりません。"
+msgstr "Konektor yang dimatikan tidak digunakan oleh inocode saja. Pengaturan aplikasi resmi dan akun Anda tidak berubah."
+
+msgid "オフにしたモデルは、モデルの一覧に表示されず、役割やコンボでも使われません。"
+msgstr "Model yang dinonaktifkan tidak tampil di daftar model dan tidak dipakai oleh peran maupun kombo."
+
+msgid "オン"
+msgstr "Nyala"
+
+msgid "オンのとき、AI が実行するコマンドは、プロジェクトのフォルダーと一時フォルダーにだけ書き込めます。"
+msgstr "Saat nyala, perintah yang dijalankan AI hanya dapat menulis ke folder proyek dan folder sementara."
+
+msgid "カスタム"
+msgstr "Kustom"
+
+msgid "カスタム（config.toml）"
+msgstr "Kustom (config.toml)"
+
+msgid "キャッシュ"
+msgstr "Cache"
+
+msgid "キャッシュ {}%"
+msgstr "Cache {}%"
+
+msgid "キャンセル"
+msgstr "Batal"
+
+msgid "キャンセルする"
+msgstr "Batalkan"
+
+msgid "キャンセル済み"
+msgstr "Dibatalkan"
+
+msgid "キューに追加"
+msgstr "Tambahkan ke antrean"
+
+msgid "キューに追加できるのはテキストのみです"
+msgstr "Hanya teks yang dapat ditambahkan ke antrean"
+
+msgid "キューの項目"
+msgstr "Item antrean"
+
+msgid "キューを更新できません: {}"
+msgstr "Tidak dapat memperbarui antrean: {}"
+
+msgid "キーを押してください…"
+msgstr "Tekan tombol…"
+
+msgid "キーボードショートカット"
+msgstr "Pintasan keyboard"
+
+msgid "キー割り当て"
+msgstr "Pengikatan tombol"
+
+msgid "クリア"
+msgstr "Bersihkan"
+
+msgid "クリップボードに画像がありません"
+msgstr "Tidak ada gambar di papan klip"
+
+msgid "クリップボードの画像を貼り付け"
+msgstr "Tempel gambar dari papan klip"
+
+msgid "クールダウンの既定値(秒)"
+msgstr "Default cooldown (detik)"
+
+msgid "クールダウンの既定値には整数(秒)を入力してください"
+msgstr "Masukkan bilangan bulat (detik) untuk default cooldown"
+
+msgid "クールダウンの既定値は 0 以上で入力してください"
+msgstr "Default cooldown harus 0 atau lebih"
+
+msgid "クールダウン中"
+msgstr "Cooldown"
+
+msgid "コネクター"
+msgstr "Konektor"
+
+msgid "コネクターを切り替えられませんでした: {}"
+msgstr "Tidak dapat mengganti konektor: {}"
+
+msgid "コネクターを読み込めませんでした: {}"
+msgstr "Tidak dapat memuat konektor: {}"
+
+msgid "コピー"
+msgstr "Salin"
+
+msgid "コピーしました"
+msgstr "Disalin"
+
+msgid "コピーできませんでした"
+msgstr "Tidak dapat menyalin"
+
+msgid "コピーできませんでした: {}"
+msgstr "Tidak dapat menyalin: {}"
+
+msgid "コマンド"
+msgstr "Perintah"
+
+msgid "コマンドが失敗しました"
+msgstr "Perintah gagal"
+
+msgid "コマンドの実行、ソフトウェアのインストール、システム設定の変更"
+msgstr "Menjalankan perintah, memasang perangkat lunak, dan mengubah pengaturan sistem"
+
+msgid "コマンドの実行を許可しますか？"
+msgstr "Izinkan menjalankan perintah?"
+
+msgid "コマンドをサンドボックス内で実行する"
+msgstr "Jalankan perintah di dalam sandbox"
+
+msgid "コマンドパレット"
+msgstr "Palet perintah"
+
+msgid "コマンドパレットを開く"
+msgstr "Buka palet perintah"
+
+msgid "コミット"
+msgstr "Commit"
+
+msgid "コミットしました"
+msgstr "Di-commit"
+
+msgid "コミットのメッセージを入力してください"
+msgstr "Masukkan pesan commit"
+
+msgid "コメントをチャットに送る"
+msgstr "Kirim komentar ke chat"
+
+msgid "コンテキスト"
+msgstr "Konteks"
+
+msgid "コンテキストを圧縮しました"
+msgstr "Konteks dipadatkan"
+
+msgid "コンボ"
+msgstr "Kombo"
+
+msgid "コンボの中に別のコンボは追加できません"
+msgstr "Kombo tidak dapat berisi kombo lain"
+
+msgid "コンボを追加"
+msgstr "Tambah kombo"
+
+msgid "コーディング"
+msgstr "Coding"
+
+msgid "コードの実行に失敗しました"
+msgstr "Eksekusi kode gagal"
+
+msgid "コードを実行しています…"
+msgstr "Menjalankan kode…"
+
+msgid "コードを実行しました"
+msgstr "Kode dijalankan"
+
+msgid "コードを貼り付けてログイン"
+msgstr "Tempel kode untuk masuk"
+
+msgid "サイドバーの表示切り替え"
+msgstr "Tampilkan/sembunyikan sidebar"
+
+msgid "サイド質問"
+msgstr "Pertanyaan sampingan"
+
+msgid "サイバー検証"
+msgstr "Verifikasi siber"
+
+msgid "サインインしたアカウントのコネクターはありません"
+msgstr "Tidak ada konektor untuk akun yang masuk"
+
+msgid "サブエージェント {} {}"
+msgstr "Subagen {} {}"
+
+msgid "サブエージェントの一覧"
+msgstr "Daftar subagen"
+
+msgid "サブエージェントへメッセージを送信"
+msgstr "Kirim pesan ke subagen"
+
+msgid "サブエージェントを中断"
+msgstr "Hentikan subagen"
+
+msgid "サブエージェントを再開"
+msgstr "Lanjutkan subagen"
+
+msgid "サブエージェントを終了"
+msgstr "Hentikan subagen"
+
+msgid "サブエージェントを起動"
+msgstr "Mulai subagen"
+
+msgid "サブスクの枠ではなく、利用クレジットから請求されます"
+msgstr "Ditagih dari kredit penggunaan, bukan dari kuota langganan"
+
+msgid "サブスクリプション"
+msgstr "Langganan"
+
+msgid "サブスク内"
+msgstr "Termasuk langganan"
+
+msgid "サンドボックス"
+msgstr "Sandbox"
+
+msgid "サーバー"
+msgstr "Server"
+
+msgid "サーバーからの応答がありません"
+msgstr "Server tidak merespons"
+
+msgid "サーバーからの応答が途中で切れました"
+msgstr "Respons server terputus di tengah jalan"
+
+msgid "サーバーから不正なフレームを受信しました"
+msgstr "Frame tidak valid diterima dari server"
+
+msgid "サーバーから応答がありません"
+msgstr "Tidak ada respons dari server"
+
+msgid "サーバーから認証の応答がありません"
+msgstr "Tidak ada respons autentikasi dari server"
+
+msgid "サーバーが、この機能({})にまだ対応していません"
+msgstr "Server belum mendukung fitur ini ({})"
+
+msgid "サーバーがエラーを返しました"
+msgstr "Server mengembalikan galat"
+
+msgid "サーバーが対応していません。inocode.exe を新しいビルドに更新してください"
+msgstr "Server tidak mendukung ini. Perbarui inocode.exe ke build terbaru"
+
+msgid "サーバーが起動しませんでした: {}"
+msgstr "Server gagal dimulai: {}"
+
+msgid "サーバーとの接続"
+msgstr "Koneksi server"
+
+msgid "サーバーとの接続が切れました"
+msgstr "Koneksi ke server terputus"
+
+msgid "サーバーに接続できません"
+msgstr "Tidak dapat terhubung ke server"
+
+msgid "サーバーのログ"
+msgstr "Log server"
+
+msgid "サーバーの出力を読み取れません"
+msgstr "Tidak dapat membaca output server"
+
+msgid "サーバーの認証に失敗しました: {}"
+msgstr "Autentikasi server gagal: {}"
+
+msgid "サーバーの起動が時間内に終わりませんでした"
+msgstr "Server tidak selesai dimulai dalam waktu yang ditentukan"
+
+msgid "サーバーを再起動しますか？"
+msgstr "Mulai ulang server?"
+
+msgid "サーバーを追加する"
+msgstr "Tambahkan server"
+
+msgid "システム"
+msgstr "Sistem"
+
+msgid "システムの言語に合わせる"
+msgstr "Ikuti bahasa sistem"
+
+msgid "ショッピング"
+msgstr "Belanja"
+
+msgid "ジョブ"
+msgstr "Job"
+
+msgid "スキップ"
+msgstr "Lewati"
+
+msgid "スキル"
+msgstr "Skill"
+
+msgid "スキル内の実行可能ファイル"
+msgstr "File yang dapat dijalankan dalam skill"
+
+msgid "ステージ"
+msgstr "Stage"
+
+msgid "ステージした変更がありません"
+msgstr "Tidak ada perubahan yang di-stage"
+
+msgid "ステージしました"
+msgstr "Di-stage"
+
+msgid "ステージングを解除しました"
+msgstr "Stage dibatalkan"
+
+msgid "ステージング解除"
+msgstr "Batalkan stage"
+
+msgid "ストリーミング可能な HTTP"
+msgstr "Streamable HTTP"
+
+msgid "スラッシュコマンド"
+msgstr "Slash command"
+
+msgid "スレッド"
+msgstr "Thread"
+
+msgid "スレッド ID を読み取れません: {}"
+msgstr "Tidak dapat membaca ID thread: {}"
+
+msgid "スレッドがまだ開始されていません"
+msgstr "Thread belum dimulai"
+
+msgid "スレッドが開かれていません"
+msgstr "Tidak ada thread yang dibuka"
+
+msgid "スレッドを始められません: {}"
+msgstr "Tidak dapat memulai thread: {}"
+
+msgid "スレッドを開けません: {}"
+msgstr "Tidak dapat membuka thread: {}"
+
+msgid "スレッド別"
+msgstr "Per thread"
+
+msgid "セッション"
+msgstr "Sesi"
+
+msgid "セッションの状態"
+msgstr "Status sesi"
+
+msgid "セッションはありません"
+msgstr "Tidak ada sesi"
+
+msgid "セッションをアーカイブしますか？"
+msgstr "Arsipkan sesi?"
+
+msgid "セッションを削除しますか？"
+msgstr "Hapus sesi?"
+
+msgid "セッションを検索、または開始…"
+msgstr "Cari atau mulai sesi…"
+
+msgid "セットアップを再試行"
+msgstr "Coba lagi pengaturan"
+
+msgid "ソース(Git のリポジトリかフォルダー)"
+msgstr "Sumber (repositori Git atau folder)"
+
+msgid "ソースを入力してください"
+msgstr "Masukkan sumber"
+
+msgid "タイトル"
+msgstr "Judul"
+
+msgid "タイトルを入力してください"
+msgstr "Masukkan judul"
+
+msgid "タグ"
+msgstr "Tag"
+
+msgid "ターミナル"
+msgstr "Terminal"
+
+msgid "ターミナル {}"
+msgstr "Terminal {}"
+
+msgid "ターミナルコマンド"
+msgstr "Perintah terminal"
+
+msgid "ターンが終わりました（未読）"
+msgstr "Giliran selesai (belum dibaca)"
+
+msgid "ターンを開始"
+msgstr "Memulai giliran"
+
+msgid "ターンを開始しない"
+msgstr "Tidak memulai giliran"
+
+msgid "ダウンロードするプログラム"
+msgstr "Program yang diunduh"
+
+msgid "ダウンロードページを開く"
+msgstr "Buka halaman unduhan"
+
+msgid "ダーク"
+msgstr "Gelap"
+
+msgid "チェックリスト"
+msgstr "Daftar periksa"
+
+msgid "チェックリストの項目"
+msgstr "Item daftar periksa"
+
+msgid "チャット"
+msgstr "Obrolan"
+
+msgid "チャットごとに、重みに応じた割合で順番に使います。"
+msgstr "Setiap chat memakai model secara bergiliran sesuai bobotnya."
+
+msgid "チャットごとに、重みに応じた確率で選びます。"
+msgstr "Setiap chat memilih model secara acak dengan peluang sesuai bobotnya."
+
+msgid "チーム"
+msgstr "Tim"
+
+msgid "チームの見積もり"
+msgstr "Estimasi tim"
+
+msgid "ツール {} 個"
+msgstr "Alat {} buah"
+
+msgid "ツール {}/{}{}"
+msgstr "Alat {}/{}{}"
+
+msgid "ツール {}{}"
+msgstr "Alat {}{}"
+
+msgid "ツールを取得できませんでした"
+msgstr "Tidak dapat mengambil alat"
+
+msgid "テーマ"
+msgstr "Tema"
+
+msgid "デバイスコードでログイン"
+msgstr "Masuk dengan kode perangkat"
+
+msgid "データベースのバックアップ"
+msgstr "Cadangan database"
+
+msgid "データ不足"
+msgstr "Data tidak cukup"
+
+msgid "トークン数を入力してください"
+msgstr "Masukkan jumlah token"
+
+msgid "ドラフト PR"
+msgstr "Draf PR"
+
+msgid "ネットワーク: {} {}"
+msgstr "Jaringan: {} {}"
+
+msgid "ネットワーク: 許可"
+msgstr "Jaringan: Diizinkan"
+
+msgid "バイナリファイルです"
+msgstr "Ini adalah file biner"
+
+msgid "バックアップ…"
+msgstr "Cadangkan…"
+
+msgid "バックアップしています…"
+msgstr "Mencadangkan…"
+
+msgid "バックアップできませんでした: {}"
+msgstr "Gagal mencadangkan: {}"
+
+msgid "バックグラウンドのターミナルをすべて停止"
+msgstr "Hentikan semua terminal latar belakang"
+
+msgid "バックグラウンドタスク"
+msgstr "Tugas latar belakang"
+
+msgid "バックグラウンドタスクの通知"
+msgstr "Notifikasi tugas latar belakang"
+
+msgid "バックグラウンドプロセス"
+msgstr "Proses latar belakang"
+
+msgid "バージョン"
+msgstr "Versi"
+
+msgid "バージョン情報"
+msgstr "Informasi versi"
+
+msgid "パスワード"
+msgstr "Kata sandi"
+
+msgid "パスワードが違います"
+msgstr "Kata sandi salah"
+
+msgid "パスワードの間違いが続いたため、{} 秒間は接続できません"
+msgstr "Terlalu banyak kata sandi salah. Tidak dapat terhubung selama {} detik"
+
+msgid "パスワードは {} バイト以内にしてください"
+msgstr "Kata sandi tidak boleh lebih dari {} byte"
+
+msgid "パスワードを入力してください"
+msgstr "Masukkan kata sandi"
+
+msgid "パスワードを知っている人は、このサーバーのすべての操作ができます。通信は暗号化されないため、Tailscale か自宅のネットワークで使用してください。"
+msgstr "Siapa pun yang mengetahui kata sandi dapat melakukan semua tindakan di server ini. Komunikasi tidak dienkripsi, jadi gunakan melalui Tailscale atau di jaringan rumah."
+
+msgid "パーシステント"
+msgstr "Persisten"
+
+msgid "パーソナライズ"
+msgstr "Personalisasi"
+
+msgid "ピン留め"
+msgstr "Sematkan"
+
+msgid "ピン留めを解除"
+msgstr "Lepas sematan"
+
+msgid "ファイル"
+msgstr "File"
+
+msgid "ファイルが見つかりません: {}"
+msgstr "File tidak ditemukan: {}"
+
+msgid "ファイルとフォルダー"
+msgstr "File dan folder"
+
+msgid "ファイルの変更を許可しますか？"
+msgstr "Izinkan perubahan file?"
+
+msgid "ファイルまたは写真を追加"
+msgstr "Tambahkan file atau foto"
+
+msgid "ファイルを @ で指定する"
+msgstr "Tentukan file dengan @"
+
+msgid "ファイルを検索"
+msgstr "Cari file"
+
+msgid "ファイルを開く"
+msgstr "Buka file"
+
+msgid "ファイル変更"
+msgstr "Perubahan file"
+
+msgid "フォルダー"
+msgstr "Folder"
+
+msgid "フォルダーを追加…"
+msgstr "Tambahkan folder…"
+
+msgid "フォルダーを開く"
+msgstr "Buka folder"
+
+msgid "フォローアップの動作"
+msgstr "Perilaku tindak lanjut"
+
+msgid "フォールバック: {}"
+msgstr "Cadangan: {}"
+
+msgid "フォールバックモデル"
+msgstr "Model cadangan"
+
+msgid "フック"
+msgstr "Hook"
+
+msgid "フックの通知"
+msgstr "Notifikasi hook"
+
+msgid "フックはありません"
+msgstr "Tidak ada hook"
+
+msgid "フラット"
+msgstr "Datar"
+
+msgid "フルアクセス"
+msgstr "Akses penuh"
+
+msgid "フルアクセスをオンにしますか？"
+msgstr "Aktifkan akses penuh?"
+
+msgid "ブラウザー"
+msgstr "Browser"
+
+msgid "ブラウザーでログインし、表示されたコードを貼り付けてください"
+msgstr "Masuk di browser lalu tempel kode yang ditampilkan"
+
+msgid "ブラウザーでログインしてください"
+msgstr "Silakan masuk di browser"
+
+msgid "ブラウザーで待機中…"
+msgstr "Menunggu di browser…"
+
+msgid "ブラウザーの承認を待っています…"
+msgstr "Menunggu persetujuan di browser…"
+
+msgid "ブラウザーを自動で開かない"
+msgstr "Jangan buka browser otomatis"
+
+msgid "ブランチ"
+msgstr "Cabang"
+
+msgid "ブランチ: {}"
+msgstr "Cabang: {}"
+
+msgid "ブランチがありません"
+msgstr "Tidak ada cabang"
+
+msgid "ブランチの名前に使えない文字があります"
+msgstr "Nama cabang berisi karakter yang tidak dapat digunakan"
+
+msgid "ブランチを作成しました"
+msgstr "Cabang dibuat"
+
+msgid "ブランチを切り替えました"
+msgstr "Cabang diganti"
+
+msgid "ブロック"
+msgstr "Blokir"
+
+msgid "ブロックしました"
+msgstr "Diblokir"
+
+msgid "ブロック中"
+msgstr "Diblokir"
+
+msgid "プッシュ"
+msgstr "Push"
+
+msgid "プッシュしています"
+msgstr "Sedang melakukan push"
+
+msgid "プッシュしました: {}"
+msgstr "Push berhasil: {}"
+
+msgid "プラグイン"
+msgstr "Plugin"
+
+msgid "プラグインのバッファの形式を読み取れません"
+msgstr "Format buffer plugin tidak dapat dibaca"
+
+msgid "プラグインの共有メモリ {} を読めません"
+msgstr "Tidak dapat membaca memori bersama plugin {}"
+
+msgid "プラグインの共有メモリ {} を開けません"
+msgstr "Tidak dapat membuka memori bersama plugin {}"
+
+msgid "プラグインの画面が閉じました"
+msgstr "Jendela plugin ditutup"
+
+msgid "プラグインの設定"
+msgstr "Pengaturan plugin"
+
+msgid "プラグインをアンインストールできませんでした"
+msgstr "Plugin gagal dihapus"
+
+msgid "プラグインをインストールできませんでした"
+msgstr "Plugin gagal dipasang"
+
+msgid "プラグインを取得できませんでした"
+msgstr "Plugin gagal diambil"
+
+msgid "プラグインを更新できませんでした"
+msgstr "Plugin gagal diperbarui"
+
+msgid "プラン"
+msgstr "Paket"
+
+msgid "プランモード: オフ(実行します)"
+msgstr "Mode rencana: Mati (langsung dijalankan)"
+
+msgid "プランモード: オン"
+msgstr "Mode rencana: Aktif"
+
+msgid "プランモードの切り替え(続けて指示も書ける)"
+msgstr "Ganti mode rencana (instruksi lanjutan tetap bisa ditulis)"
+
+msgid "プルリクエストを作成"
+msgstr "Buat pull request"
+
+msgid "プルリクエストを作成しています…"
+msgstr "Sedang membuat pull request…"
+
+msgid "プルリクエストを作成しました: {}"
+msgstr "Pull request dibuat: {}"
+
+msgid "プルリクエストを作成できませんでした: {}"
+msgstr "Pull request gagal dibuat: {}"
+
+msgid "プロジェクトが見つかりません"
+msgstr "Proyek tidak ditemukan"
+
+msgid "プロジェクトを選択"
+msgstr "Pilih proyek"
+
+msgid "プロジェクト別"
+msgstr "Per proyek"
+
+msgid "プロセスは終了しました (コード {})"
+msgstr "Proses telah berakhir (kode {})"
+
+msgid "プロバイダ"
+msgstr "Penyedia"
+
+msgid "プロバイダー"
+msgstr "Penyedia"
+
+msgid "プロバイダー: {}"
+msgstr "Penyedia: {}"
+
+msgid "プロバイダーにログインすると、そのモデルから選べます。"
+msgstr "Setelah masuk ke penyedia, Anda dapat memilih modelnya dari sini."
+
+msgid "プロバイダーを保存しました"
+msgstr "Penyedia disimpan"
+
+msgid "プロバイダーを削除しました"
+msgstr "Penyedia dihapus"
+
+msgid "プロバイダーを検索"
+msgstr "Cari penyedia"
+
+msgid "プロバイダーを編集"
+msgstr "Edit penyedia"
+
+msgid "プロバイダーを追加"
+msgstr "Tambah penyedia"
+
+msgid "プロバイダーを追加しました"
+msgstr "Penyedia ditambahkan"
+
+msgid "ヘルプ"
+msgstr "Bantuan"
+
+msgid "ベース URL は https:// で始めてください(http:// はこのコンピューターだけ)"
+msgstr "URL dasar harus diawali https:// (http:// hanya untuk komputer ini)"
+
+msgid "ベース URL(OpenAI 互換のエンドポイント)"
+msgstr "Base URL (endpoint kompatibel OpenAI)"
+
+msgid "ページ"
+msgstr "Halaman"
+
+msgid "ページを登録しました"
+msgstr "Halaman didaftarkan"
+
+msgid "ページを開いて続けてください"
+msgstr "Buka halaman dan lanjutkan"
+
+msgid "ページを開きました"
+msgstr "Halaman dibuka"
+
+msgid "ページ内を検索しました"
+msgstr "Pencarian di dalam halaman selesai"
+
+msgid "ホストが確認した事実"
+msgstr "Fakta yang diverifikasi host"
+
+msgid "ポート"
+msgstr "Port"
+
+msgid "ポートは 1〜65535 の数字で入力してください"
+msgstr "Masukkan nomor port dari 1 hingga 65535"
+
+msgid "マインドマップ"
+msgstr "Peta pikiran"
+
+msgid "マックス"
+msgstr "Maks"
+
+msgid "マーケットプレース"
+msgstr "Marketplace"
+
+msgid "マーケットプレースを更新できませんでした"
+msgstr "Marketplace gagal diperbarui"
+
+msgid "マーケットプレースを追加できませんでした"
+msgstr "Marketplace gagal ditambahkan"
+
+msgid "メイン"
+msgstr "Utama"
+
+msgid "メイン担当への依頼: {}"
+msgstr "Permintaan ke agen utama: {}"
+
+msgid "メッセージ"
+msgstr "Pesan"
+
+msgid "メッセージが見つかりません"
+msgstr "Pesan tidak ditemukan"
+
+msgid "メッセージをコピー"
+msgstr "Salin pesan"
+
+msgid "メディア"
+msgstr "Media"
+
+msgid "メトリクスの記録"
+msgstr "Catat metrik"
+
+msgid "メニュー"
+msgstr "Menu"
+
+msgid "メモ"
+msgstr "Catatan"
+
+msgid "メモはありません"
+msgstr "Tidak ada memo"
+
+msgid "メモリ"
+msgstr "Memori"
+
+msgid "メモリと指示"
+msgstr "Memori dan instruksi"
+
+msgid "メンバー"
+msgstr "Anggota"
+
+msgid "メンバーを追加"
+msgstr "Tambah anggota"
+
+msgid "メンバーを追加しました"
+msgstr "Anggota ditambahkan"
+
+msgid "メールアドレス"
+msgstr "Alamat email"
+
+msgid "モデル"
+msgstr "Model"
+
+msgid "モデル: "
+msgstr "Model: "
+
+msgid "モデル: {}"
+msgstr "Model: {}"
+
+msgid "モデルが安全上の理由で回答を拒否したときに、代わりに回答します。チャットごとにも選択できます。"
+msgstr "Menjawab giliran yang ditolak model karena alasan keamanan. Bisa juga dipilih per obrolan."
+
+msgid "モデルが拒否したときに代わりに回答するモデル（このチャット）"
+msgstr "Model yang menjawab saat model obrolan ini menolak"
+
+msgid "モデルが見つかりません"
+msgstr "Model tidak ditemukan"
+
+msgid "モデルの一覧を取得できないため確認できませんでした: {}"
+msgstr "Tidak diperiksa karena daftar model tidak dapat diambil: {}"
+
+msgid "モデルの一覧を読み込めていません"
+msgstr "Daftar model gagal dimuat"
+
+msgid "モデルの報告"
+msgstr "Laporan model"
+
+msgid "モデルの探索"
+msgstr "Eksplorasi model"
+
+msgid "モデルの設定を変更できません: {}"
+msgstr "Tidak dapat mengubah pengaturan model: {}"
+
+msgid "モデルの選び方"
+msgstr "Cara memilih model"
+
+msgid "モデルを再読み込み"
+msgstr "Muat ulang model"
+
+msgid "モデルを再読み込みしています…"
+msgstr "Memuat ulang model…"
+
+msgid "モデルを再読み込みしました({} 件)"
+msgstr "Model berhasil dimuat ulang ({} item)"
+
+msgid "モデルを再読み込みできませんでした: {}"
+msgstr "Gagal memuat ulang model: {}"
+
+msgid "モデルを検索"
+msgstr "Cari model"
+
+msgid "モデルを比較"
+msgstr "Bandingkan model"
+
+msgid "モデルを読み込み中…"
+msgstr "Memuat model…"
+
+msgid "モデルを追加"
+msgstr "Tambah model"
+
+msgid "モデルを追加してください"
+msgstr "Tambahkan model"
+
+msgid "モデルを選ぶ"
+msgstr "Pilih model"
+
+msgid "モデルを選んでください"
+msgstr "Pilih model"
+
+msgid "モデルを選択"
+msgstr "Pilih model"
+
+msgid "モデルメニューを開く"
+msgstr "Buka menu model"
+
+msgid "モデル一覧の取得がタイムアウトしました"
+msgstr "Waktu pengambilan daftar model habis"
+
+msgid "モデル別"
+msgstr "Per model"
+
+msgid "ライセンス"
+msgstr "Lisensi"
+
+msgid "ライト"
+msgstr "Terang"
+
+msgid "ライト、ダーク、またはシステムの設定に合わせます。"
+msgstr "Mengikuti pengaturan terang, gelap, atau sistem."
+
+msgid "ランダム"
+msgstr "Acak"
+
+msgid "リセットが近い順"
+msgstr "Reset terdekat"
+
+msgid "リダイレクトの URL またはコードを貼り付けてください。"
+msgstr "Tempel URL pengalihan atau kode."
+
+msgid "リモート接続"
+msgstr "Koneksi jarak jauh"
+
+msgid "リンク"
+msgstr "Tautan"
+
+msgid "リンクをコピー"
+msgstr "Salin tautan"
+
+msgid "リンクをコピーしました"
+msgstr "Tautan disalin"
+
+msgid "レビュー"
+msgstr "Tinjau"
+
+msgid "レビューの結果"
+msgstr "Hasil tinjauan"
+
+msgid "レビューを依頼"
+msgstr "Minta tinjauan"
+
+msgid "レビューを開始しました"
+msgstr "Tinjauan dimulai"
+
+msgid "ログアウト"
+msgstr "Keluar"
+
+msgid "ログアウトしますか？"
+msgstr "Yakin ingin keluar?"
+
+msgid "ログイン"
+msgstr "Masuk"
+
+msgid "ログインが必要"
+msgstr "Perlu masuk"
+
+msgid "ログインが必要です。再ログインしてください"
+msgstr "Login diperlukan. Silakan masuk lagi."
+
+msgid "ログインしました"
+msgstr "Berhasil masuk"
+
+msgid "ログインできませんでした"
+msgstr "Gagal masuk"
+
+msgid "ログインできませんでした: {}"
+msgstr "Gagal masuk: {}"
+
+msgid "ログインできませんでした: ポート {} が使われています。コードを貼り付けてログインしてください"
+msgstr "Gagal masuk: port {} sedang digunakan. Tempel kode untuk masuk."
+
+msgid "ログインできませんでした: ポートが使われています。コードを貼り付けてログインしてください"
+msgstr "Gagal masuk: port sedang digunakan. Tempel kode untuk masuk."
+
+msgid "ログインできませんでした: ログインの検証に失敗しました。もう一度お試しください"
+msgstr "Gagal masuk: verifikasi login tidak cocok. Coba lagi."
+
+msgid "ログインに失敗しました: {}"
+msgstr "Gagal masuk: {}"
+
+msgid "ログインのコード"
+msgstr "Kode masuk"
+
+msgid "ログインをキャンセル"
+msgstr "Batalkan masuk"
+
+msgid "ログインを開始しています…"
+msgstr "Memulai proses masuk…"
+
+msgid "ローカル"
+msgstr "Lokal"
+
+msgid "ローカルで作業"
+msgstr "Bekerja secara lokal"
+
+msgid "ワークスペースを信頼"
+msgstr "Percayai ruang kerja"
+
+msgid "ワークツリー"
+msgstr "Worktree"
+
+msgid "ワークツリー「{}」を削除します。コミットしていない変更がある場合、git は削除を拒否します。"
+msgstr "Worktree \"{}\" akan dihapus. Jika ada perubahan yang belum di-commit, git akan menolak penghapusan."
+
+msgid "ワークツリーを作成しました: {}"
+msgstr "Worktree dibuat: {}"
+
+msgid "ワークツリーを削除しました: {}"
+msgstr "Worktree dihapus: {}"
+
+msgid "一時停止"
+msgstr "Jeda"
+
+msgid "一時停止: {}"
+msgstr "Jeda: {}"
+
+msgid "一時停止する"
+msgstr "Jeda"
+
+msgid "一時停止中"
+msgstr "Dijeda"
+
+msgid "一番上のモデルを使い、応答できないときは次のモデルに切り替えます。"
+msgstr "Memakai model teratas dan beralih ke model berikutnya jika tidak dapat menjawab."
+
+msgid "一致するセッションはありません"
+msgstr "Tidak ada sesi yang cocok"
+
+msgid "一般"
+msgstr "Umum"
+
+msgid "一覧"
+msgstr "Daftar"
+
+msgid "一覧にないプロバイダーを追加"
+msgstr "Tambah penyedia yang tidak ada dalam daftar"
+
+msgid "一部達成"
+msgstr "Sebagian terpenuhi"
+
+msgid "上から順に"
+msgstr "Berurutan dari atas"
+
+msgid "上から順に使います。"
+msgstr "Digunakan berurutan dari atas."
+
+msgid "上のアカウントの使用量が、この値を超える前に、次のアカウントへ切り替えます。"
+msgstr "Akun di atas akan dialihkan ke akun berikutnya sebelum penggunaannya melebihi nilai ini."
+
+msgid "上のフォルダー"
+msgstr "Folder induk"
+
+msgid "上へ"
+msgstr "Naik"
+
+msgid "上限に達したため"
+msgstr "Karena batas tercapai"
+
+msgid "上限に達しています"
+msgstr "Batas tercapai"
+
+msgid "上限に達しました"
+msgstr "Batas tercapai"
+
+msgid "下へ"
+msgstr "Turun"
+
+msgid "下書き"
+msgstr "Draf"
+
+msgid "不明"
+msgstr "Tidak diketahui"
+
+msgid "両方"
+msgstr "Keduanya"
+
+msgid "並び: {}"
+msgstr "Urutan: {}"
+
+msgid "並べ替え"
+msgstr "Urutkan"
+
+msgid "並べ替える"
+msgstr "Urutkan"
+
+msgid "中"
+msgstr "Sedang"
+
+msgid "中断しました"
+msgstr "Dihentikan"
+
+msgid "予算に達した"
+msgstr "Anggaran tercapai"
+
+msgid "事実"
+msgstr "Fakta"
+
+msgid "事実を記録しました"
+msgstr "Fakta dicatat"
+
+msgid "今すぐ使う"
+msgstr "Gunakan sekarang"
+
+msgid "今すぐ反映"
+msgstr "Terapkan sekarang"
+
+msgid "今すぐ探索"
+msgstr "Eksplorasi sekarang"
+
+msgid "今すぐ送信"
+msgstr "Kirim sekarang"
+
+msgid "今のモデル: {}"
+msgstr "Model saat ini: {}"
+
+msgid "今の思考量: {}"
+msgstr "Tingkat berpikir saat ini: {}"
+
+msgid "今は使えません"
+msgstr "Belum bisa digunakan"
+
+msgid "他のデバイスでの使用 5時間枠 +{} · 週枠 +{}"
+msgstr "Penggunaan di perangkat lain: jendela 5 jam +{} · jendela mingguan +{}"
+
+msgid "付与された"
+msgstr "Diberikan"
+
+msgid "代わりに承認"
+msgstr "Setujui sebagai gantinya"
+
+msgid "以降 {} 行を省略"
+msgstr "{} baris berikutnya dilewati"
+
+msgid "会話のモデルと同じ"
+msgstr "Sama dengan model percakapan"
+
+msgid "会話の圧縮"
+msgstr "Ringkas percakapan"
+
+msgid "会話や使用履歴のデータベースを、指定したファイルにバックアップします。"
+msgstr "Mencadangkan basis data percakapan dan riwayat penggunaan ke file yang Anda pilih."
+
+msgid "会話を Markdown ファイルにエクスポート"
+msgstr "Ekspor percakapan ke file Markdown"
+
+msgid "会話をエクスポート"
+msgstr "Ekspor percakapan"
+
+msgid "会話を中断せずに質問できます。ここでのやり取りは会話に追加されません。"
+msgstr "Anda bisa bertanya tanpa menghentikan percakapan. Tanya-jawab di sini tidak masuk ke percakapan."
+
+msgid "会話を圧縮するときの要約を書きます。"
+msgstr "Tulis ringkasan saat memadatkan percakapan."
+
+msgid "会話を要約しています…"
+msgstr "Meringkas percakapan…"
+
+msgid "会話を要約しました"
+msgstr "Percakapan diringkas"
+
+msgid "会話を開いてから質問してください。サイド質問には、開いている会話の内容をもとに回答します。"
+msgstr "Buka percakapan dulu, lalu ajukan pertanyaan. Pertanyaan di samping dijawab berdasarkan isi percakapan yang sedang dibuka."
+
+msgid "会話を開くと、そのプロジェクトの AGENTS.md を編集できます"
+msgstr "Saat percakapan dibuka, AGENTS.md proyek tersebut bisa diedit"
+
+msgid "低"
+msgstr "Rendah"
+
+msgid "作成"
+msgstr "Buat"
+
+msgid "作成順"
+msgstr "Urutkan menurut waktu dibuat"
+
+msgid "作業"
+msgstr "Pekerjaan"
+
+msgid "作業が停滞しているときに助言します。"
+msgstr "Memberi saran saat pekerjaan tampak macet."
+
+msgid "作業しています…"
+msgstr "Sedang bekerja…"
+
+msgid "作業フォルダー"
+msgstr "Folder kerja"
+
+msgid "作業フォルダー: {}"
+msgstr "Folder kerja: {}"
+
+msgid "作業フォルダーが変わったので、変更を読み込み直しました"
+msgstr "Folder kerja berubah, jadi perubahan dimuat ulang"
+
+msgid "作業フォルダーがありません"
+msgstr "Tidak ada folder kerja"
+
+msgid "作業フォルダーはまだありません"
+msgstr "Belum ada folder kerja"
+
+msgid "作業フォルダーをコピー"
+msgstr "Salin folder kerja"
+
+msgid "作業フォルダーを変更"
+msgstr "Ubah folder kerja"
+
+msgid "作業フォルダーを表示"
+msgstr "Tampilkan folder kerja"
+
+msgid "作業フォルダーを選択"
+msgstr "Pilih folder kerja"
+
+msgid "作業フォルダーを選択してください"
+msgstr "Pilih folder kerja"
+
+msgid "作業中"
+msgstr "Sedang bekerja"
+
+msgid "使い方: /speed fast または /speed standard"
+msgstr "Cara pakai: /speed fast atau /speed standard"
+
+msgid "使っているページ"
+msgstr "Halaman yang digunakan"
+
+msgid "使わない"
+msgstr "Tidak ada"
+
+msgid "使用 {} / {} トークン"
+msgstr "Menggunakan {} / {} token"
+
+msgid "使用 {} トークン"
+msgstr "Menggunakan {} token"
+
+msgid "使用(このアプリ)"
+msgstr "Digunakan (dari aplikasi ini)"
+
+msgid "使用(その他)"
+msgstr "Digunakan (di tempat lain)"
+
+msgid "使用しているライブラリ"
+msgstr "Pustaka yang digunakan"
+
+msgid "使用できます"
+msgstr "Dapat digunakan"
+
+msgid "使用できませんでした"
+msgstr "Tidak dapat digunakan"
+
+msgid "使用中"
+msgstr "Sedang digunakan"
+
+msgid "使用回数が少ない順"
+msgstr "Paling jarang dipakai"
+
+msgid "使用率"
+msgstr "Tingkat penggunaan"
+
+msgid "使用量"
+msgstr "Penggunaan"
+
+msgid "使用量がしきい値に近づいたため"
+msgstr "Karena penggunaan mendekati ambang batas"
+
+msgid "使用量が超える前に次のアカウントへ"
+msgstr "Beralih ke akun berikutnya sebelum penggunaan melampaui batas"
+
+msgid "使用量のリセットが最も近いプロバイダーのモデルを使います。"
+msgstr "Memakai model dari penyedia yang kuotanya direset paling cepat."
+
+msgid "使用量の上限"
+msgstr "Batas penggunaan"
+
+msgid "使用量の情報がありません"
+msgstr "Tidak ada informasi penggunaan"
+
+msgid "使用量をリセットしました"
+msgstr "Penggunaan telah direset"
+
+msgid "使用量をリセットできませんでした: {}"
+msgstr "Gagal mereset penggunaan: {}"
+
+msgid "使用量を更新"
+msgstr "Perbarui penggunaan"
+
+msgid "例: https://api.openai.com/v1、http://localhost:10100/v1"
+msgstr "Contoh: https://api.openai.com/v1, http://localhost:10100/v1"
+
+msgid "例: luna-main"
+msgstr "Contoh: luna-main"
+
+msgid "依頼: {}"
+msgstr "Permintaan: {}"
+
+msgid "依頼への回答"
+msgstr "Jawaban atas permintaan"
+
+msgid "保存"
+msgstr "Simpan"
+
+msgid "保存されているメモリを消去します。この操作は元に戻せません。"
+msgstr "Hapus memori yang tersimpan. Tindakan ini tidak dapat dibatalkan."
+
+msgid "保存できませんでした"
+msgstr "Tidak dapat menyimpan"
+
+msgid "保存できませんでした: {}"
+msgstr "Gagal menyimpan: {}"
+
+msgid "保存済み"
+msgstr "Tersimpan"
+
+msgid "信頼する"
+msgstr "Percaya"
+
+msgid "修正案"
+msgstr "Usulan perbaikan"
+
+msgid "値を入力して Enter"
+msgstr "Masukkan nilai lalu tekan Enter"
+
+msgid "停止"
+msgstr "Hentikan"
+
+msgid "停止しました"
+msgstr "Berhenti"
+
+msgid "停止中"
+msgstr "Dihentikan"
+
+msgid "停止中(/compact で再開)"
+msgstr "Dihentikan (lanjutkan dengan /compact)"
+
+msgid "停滞の検出"
+msgstr "Deteksi kemacetan"
+
+msgid "停滞の検出とアドバイザー"
+msgstr "Deteksi kemacetan dan penasihat"
+
+msgid "停滞を検出: {}"
+msgstr "Kemacetan terdeteksi: {}"
+
+msgid "優先度"
+msgstr "Prioritas"
+
+msgid "元に戻しました: {}"
+msgstr "Dikembalikan: {}"
+
+msgid "元に戻す"
+msgstr "Batalkan"
+
+msgid "元のサイズに戻す"
+msgstr "Kembalikan ke ukuran asli"
+
+msgid "元のフォルダーは削除できません"
+msgstr "Folder asli tidak dapat dihapus"
+
+msgid "元の言語"
+msgstr "Bahasa asli"
+
+msgid "兄弟同士の直接メッセージ"
+msgstr "Pesan langsung antar agen bersaudara"
+
+msgid "先頭から"
+msgstr "Dari awal"
+
+msgid "入力"
+msgstr "Masukan"
+
+msgid "入力 / 出力"
+msgstr "Masukan / Keluaran"
+
+msgid "入力 / 出力 ($/100万)"
+msgstr "Masukan / Keluaran ($/1 juta)"
+
+msgid "入力 {} · 出力 {}"
+msgstr "Masukan {} · Keluaran {}"
+
+msgid "入力トークン"
+msgstr "Token masukan"
+
+msgid "全体の使用量"
+msgstr "Total penggunaan"
+
+msgid "全文を開く"
+msgstr "Buka teks lengkap"
+
+msgid "全画面表示"
+msgstr "Layar penuh"
+
+msgid "全画面表示を終了"
+msgstr "Keluar dari layar penuh"
+
+msgid "全般"
+msgstr "Umum"
+
+msgid "公式ページを開きます。追加したものはこの一覧に表示されます。"
+msgstr "Membuka halaman resmi. Yang Anda tambahkan akan muncul dalam daftar ini."
+
+msgid "公開"
+msgstr "Publik"
+
+msgid "公開されたリリースはまだありません。"
+msgstr "Belum ada versi yang dirilis."
+
+msgid "共通知識"
+msgstr "Pengetahuan bersama"
+
+msgid "内部通信の簡略化"
+msgstr "Pesan internal ringkas"
+
+msgid "再サインイン"
+msgstr "Masuk lagi"
+
+msgid "再サインインが必要です"
+msgstr "Perlu masuk lagi"
+
+msgid "再ログイン"
+msgstr "Masuk ulang"
+
+msgid "再接続"
+msgstr "Hubungkan ulang"
+
+msgid "再接続します"
+msgstr "Akan menghubungkan ulang"
+
+msgid "再接続中 ({})…"
+msgstr "Menghubungkan ulang ({})…"
+
+msgid "再注入した禁止リスト"
+msgstr "Daftar larangan yang disuntikkan ulang"
+
+msgid "再添付したファイル"
+msgstr "File yang dilampirkan ulang"
+
+msgid "再添付のトークン上限"
+msgstr "Batas token lampiran ulang"
+
+msgid "再添付のファイル数"
+msgstr "Jumlah file lampiran ulang"
+
+msgid "再生成"
+msgstr "Buat ulang"
+
+msgid "再試行"
+msgstr "Coba lagi"
+
+msgid "再読み込み"
+msgstr "Muat ulang"
+
+msgid "再起動"
+msgstr "Mulai ulang"
+
+msgid "再開する"
+msgstr "Lanjutkan"
+
+msgid "処理中…"
+msgstr "Memproses…"
+
+msgid "処理中です"
+msgstr "Sedang diproses"
+
+msgid "出典"
+msgstr "Sumber"
+
+msgid "出力"
+msgstr "Keluaran"
+
+msgid "出力の詳細度"
+msgstr "Tingkat detail keluaran"
+
+msgid "出力トークン"
+msgstr "Token keluaran"
+
+msgid "分割の所要時間(秒)"
+msgstr "Durasi pembagian (detik)"
+
+msgid "分析"
+msgstr "Analisis"
+
+msgid "分析中"
+msgstr "Menganalisis"
+
+msgid "分析中…"
+msgstr "Menganalisis…"
+
+msgid "分析済み"
+msgstr "Sudah dianalisis"
+
+msgid "初回応答 平均 {} 秒"
+msgstr "Rata-rata respons pertama {} detik"
+
+msgid "初回応答 平均 {} 秒 · {}"
+msgstr "Rata-rata respons pertama {} detik · {}"
+
+msgid "初期案"
+msgstr "Draf pertama"
+
+msgid "判断"
+msgstr "Keputusan"
+
+msgid "別の場所で更新されています。再読み込みしてください"
+msgstr "Diperbarui di tempat lain. Silakan muat ulang."
+
+msgid "別名"
+msgstr "Nama alias"
+
+msgid "別名(任意)"
+msgstr "Nama alias (opsional)"
+
+msgid "別名と API キーを入力してください"
+msgstr "Masukkan nama alias dan kunci API"
+
+msgid "別名を入力してください"
+msgstr "Masukkan nama alias"
+
+msgid "別名を変更"
+msgstr "Ubah nama alias"
+
+msgid "利用できません"
+msgstr "Tidak tersedia"
+
+msgid "利用可能"
+msgstr "Tersedia"
+
+msgid "利用可能なリセットはありません"
+msgstr "Tidak ada reset yang tersedia"
+
+msgid "利用枠の消費が増えます"
+msgstr "Konsumsi kuota akan bertambah"
+
+msgid "利用枠の消費が速くなります"
+msgstr "Konsumsi kuota akan lebih cepat"
+
+msgid "利用量リセット"
+msgstr "Reset penggunaan"
+
+msgid "利用量リセットの履歴"
+msgstr "Riwayat reset penggunaan"
+
+msgid "利用量リセットの情報を取得できていません"
+msgstr "Informasi reset penggunaan belum dapat diambil"
+
+msgid "削除"
+msgstr "Hapus"
+
+msgid "削除する"
+msgstr "Hapus"
+
+msgid "削除する(ログイン情報も消えます)"
+msgstr "Hapus (informasi masuk juga akan dihapus)"
+
+msgid "削除する(設定から消えます)"
+msgstr "Hapus (akan dihapus dari pengaturan)"
+
+msgid "前のターンが実行中のため、そのターンに追加されました"
+msgstr "Karena giliran sebelumnya sedang berjalan, ditambahkan ke giliran tersebut"
+
+msgid "却下"
+msgstr "Tolak"
+
+msgid "却下しています"
+msgstr "Sedang menolak"
+
+msgid "却下しました"
+msgstr "Ditolak"
+
+msgid "却下する"
+msgstr "Tolak"
+
+msgid "却下できませんでした: {}"
+msgstr "Gagal menolak: {}"
+
+msgid "原因"
+msgstr "Penyebab"
+
+msgid "原文"
+msgstr "Teks asli"
+
+msgid "原文 · 自分"
+msgstr "Teks asli · Saya"
+
+msgid "原文 · 自分 · #{}"
+msgstr "Teks asli · Saya · #{}"
+
+msgid "原文が見つかりません"
+msgstr "Sumber asli tidak ditemukan"
+
+msgid "原資料の本文に無い引用が {} 件あります"
+msgstr "Ada {} kutipan yang tidak ada di isi sumber asli"
+
+msgid "取り消しました"
+msgstr "Dibatalkan"
+
+msgid "取り消す"
+msgstr "Batalkan"
+
+msgid "取り消すまで"
+msgstr "Sampai dibatalkan"
+
+msgid "取得"
+msgstr "Ambil"
+
+msgid "取得できませんでした: {}"
+msgstr "Tidak dapat mengambil: {}"
+
+msgid "取得失敗"
+msgstr "Gagal mengambil"
+
+msgid "受信トレイ"
+msgstr "Kotak masuk"
+
+msgid "受信トレイ  {}"
+msgstr "Kotak masuk  {}"
+
+msgid "右パネル"
+msgstr "Panel kanan"
+
+msgid "右パネルに表示できるプラグインがインストールされていないか、無効になっています"
+msgstr "Tidak ada plugin terpasang yang dapat ditampilkan di panel kanan, atau plugin tersebut dinonaktifkan"
+
+msgid "右パネルの表示切り替え"
+msgstr "Tampilkan/sembunyikan panel kanan"
+
+msgid "合意"
+msgstr "Setuju"
+
+msgid "合意: {}"
+msgstr "Setuju: {}"
+
+msgid "合意した設計"
+msgstr "Desain yang disepakati"
+
+msgid "合意せず終了"
+msgstr "Akhiri tanpa kesepakatan"
+
+msgid "合意せず終了: {}"
+msgstr "Akhiri tanpa kesepakatan: {}"
+
+msgid "同じ名前でも、プロバイダーによって性能や動作が異なる場合があります。"
+msgstr "Meski namanya sama, kinerja atau perilaku model bisa berbeda tergantung penyedia."
+
+msgid "同じ名前のコンボがあります"
+msgstr "Sudah ada kombo dengan nama ini"
+
+msgid "同じ名前のプロバイダーがあります"
+msgstr "Penyedia dengan nama ini sudah ada"
+
+msgid "同じ名前のモデル"
+msgstr "Model dengan nama sama"
+
+msgid "同じ失敗"
+msgstr "Kegagalan yang sama"
+
+msgid "同じ失敗の回数"
+msgstr "Jumlah kegagalan yang sama"
+
+msgid "同じ操作の回数"
+msgstr "Jumlah operasi yang sama"
+
+msgid "同じ操作の繰り返し"
+msgstr "Pengulangan operasi yang sama"
+
+msgid "名前"
+msgstr "Nama"
+
+msgid "名前、ベース URL、API キー(環境変数名か値)を入力してください"
+msgstr "Masukkan nama, URL dasar, dan kunci API (nama atau nilai variabel lingkungan)"
+
+msgid "名前とベース URL を入力してください"
+msgstr "Masukkan nama dan URL dasar"
+
+msgid "名前は英数字、ハイフン、アンダースコアで入力してください"
+msgstr "Nama hanya boleh berisi huruf, angka, tanda hubung, dan garis bawah"
+
+msgid "名前を入力してください"
+msgstr "Masukkan nama"
+
+msgid "名前を変更"
+msgstr "Ganti nama"
+
+msgid "回答"
+msgstr "Jawaban"
+
+msgid "回答が出力の上限に達したため停止しました"
+msgstr "Berhenti karena jawaban mencapai batas keluaran"
+
+msgid "回答が必要です"
+msgstr "Perlu jawaban"
+
+msgid "回答できませんでした: {}"
+msgstr "Tidak dapat menjawab: {}"
+
+msgid "回答を送信できません: {}"
+msgstr "Tidak dapat mengirim jawaban: {}"
+
+msgid "回避・予防"
+msgstr "Hindari/cegah"
+
+msgid "圧縮"
+msgstr "Kompres"
+
+msgid "圧縮できません: {}"
+msgstr "Tidak dapat mengompres: {}"
+
+msgid "圧縮と退避"
+msgstr "Kompres dan simpan"
+
+msgid "圧縮中…"
+msgstr "Mengompres…"
+
+msgid "基準のバージョン"
+msgstr "Versi dasar"
+
+msgid "変更"
+msgstr "Ubah"
+
+msgid "変更あり"
+msgstr "Ada perubahan"
+
+msgid "変更しています…"
+msgstr "Mengubah…"
+
+msgid "変更できませんでした: {}"
+msgstr "Tidak dapat mengubah: {}"
+
+msgid "変更はありません"
+msgstr "Tidak ada perubahan"
+
+msgid "変更はサーバーの再起動後に反映されます"
+msgstr "Perubahan berlaku setelah server dimulai ulang"
+
+msgid "変更をレビューして問題を見つける(続けて指示も書ける)"
+msgstr "Tinjau perubahan untuk menemukan masalah (Anda juga bisa menulis instruksi lanjutan)"
+
+msgid "変更を開く"
+msgstr "Buka perubahan"
+
+msgid "変更前の本文"
+msgstr "Isi sebelumnya"
+
+msgid "外観"
+msgstr "Tampilan"
+
+msgid "外部ファイルの編集やインターネットの利用について、常に確認を求めます"
+msgstr "Selalu minta konfirmasi untuk mengedit file eksternal dan menggunakan internet"
+
+msgid "大きな出力のディスク退避"
+msgstr "Simpan keluaran besar ke disk"
+
+msgid "失敗"
+msgstr "Gagal"
+
+msgid "失敗しました"
+msgstr "Gagal"
+
+msgid "失敗の記録"
+msgstr "Catatan kegagalan"
+
+msgid "失敗を記録しました"
+msgstr "Kegagalan dicatat"
+
+msgid "委任"
+msgstr "Delegasi"
+
+msgid "安い順"
+msgstr "Termurah dulu"
+
+msgid "安全でない可能性があると検出された操作についてのみ確認を求めます"
+msgstr "Minta konfirmasi hanya untuk operasi yang terdeteksi mungkin tidak aman"
+
+msgid "完了"
+msgstr "Selesai"
+
+msgid "完了のイベント通知"
+msgstr "Notifikasi peristiwa selesai"
+
+msgid "実測"
+msgstr "Diukur"
+
+msgid "実行"
+msgstr "Jalankan"
+
+msgid "実行: {}{}{}"
+msgstr "Jalankan: {}{}{}"
+
+msgid "実行したこと"
+msgstr "Yang telah dilakukan"
+
+msgid "実行しました"
+msgstr "Berhasil dijalankan"
+
+msgid "実行するプログラム(サンドボックス外)"
+msgstr "Program yang dijalankan (di luar sandbox)"
+
+msgid "実行できませんでした: {}"
+msgstr "Tidak dapat menjalankan: {}"
+
+msgid "実行中"
+msgstr "Berjalan"
+
+msgid "実行中に送ったメッセージを、キューに追加するか、すぐ反映するか。"
+msgstr "Apakah pesan yang dikirim saat berjalan ditambahkan ke antrean atau langsung diterapkan?"
+
+msgid "実行中のエージェントはいません"
+msgstr "Tidak ada agen yang berjalan"
+
+msgid "実行中のターンがありません"
+msgstr "Tidak ada giliran yang berjalan"
+
+msgid "実行中の作業はすべて中断されます。"
+msgstr "Semua pekerjaan yang sedang berjalan akan dihentikan."
+
+msgid "実行中は使えません"
+msgstr "Tidak dapat digunakan saat berjalan"
+
+msgid "対応しない"
+msgstr "Tidak ditangani"
+
+msgid "対応中"
+msgstr "Sedang ditangani"
+
+msgid "対応待ち"
+msgstr "Menunggu penanganan"
+
+msgid "対応待ちの項目はありません"
+msgstr "Tidak ada item yang menunggu penanganan"
+
+msgid "対応済み"
+msgstr "Sudah ditangani"
+
+msgid "対象のターンが見つかりません"
+msgstr "Giliran yang dimaksud tidak ditemukan"
+
+msgid "対象の枠"
+msgstr "Slot target"
+
+msgid "対象フォルダー: {}"
+msgstr "Folder target: {}"
+
+msgid "履歴のインポート"
+msgstr "Impor riwayat"
+
+msgid "履歴を取得できませんでした: {}"
+msgstr "Tidak dapat mengambil riwayat: {}"
+
+msgid "常に許可"
+msgstr "Selalu izinkan"
+
+msgid "常時表示の禁止リスト"
+msgstr "Daftar larangan tampil permanen"
+
+msgid "引き継ぎ"
+msgstr "Serah terima"
+
+msgid "引数"
+msgstr "Argumen"
+
+msgid "引数: {}"
+msgstr "Argumen: {}"
+
+msgid "引数: {}\n"
+msgstr "Argumen: {}\n"
+
+msgid "引用"
+msgstr "Kutipan"
+
+msgid "役割"
+msgstr "Peran"
+
+msgid "役割ごとのモデル"
+msgstr "Model per peran"
+
+msgid "往復"
+msgstr "Bolak-balik"
+
+msgid "往復の長さ"
+msgstr "Panjang bolak-balik"
+
+msgid "待機"
+msgstr "Menunggu"
+
+msgid "待機が完了 ({} 件完了)"
+msgstr "Menunggu selesai ({} selesai)"
+
+msgid "待機中"
+msgstr "Menunggu"
+
+msgid "待機中 ({} 件実行中)"
+msgstr "Menunggu ({} sedang berjalan)"
+
+msgid "応答できなかったため休止中"
+msgstr "Dijeda karena tidak dapat menjawab"
+
+msgid "応答の長さの目安(Responses API の text.verbosity)。"
+msgstr "Perkiraan panjang respons (text.verbosity pada Responses API)."
+
+msgid "思考しています…"
+msgstr "Sedang berpikir…"
+
+msgid "思考しました"
+msgstr "Selesai berpikir"
+
+msgid "思考量: {}"
+msgstr "Jumlah pemikiran: {}"
+
+msgid "思考量を選ぶ"
+msgstr "Pilih jumlah pemikiran"
+
+msgid "戻す位置"
+msgstr "Posisi kembali"
+
+msgid "戻る"
+msgstr "Kembali"
+
+msgid "所有者"
+msgstr "Pemilik"
+
+msgid "手動"
+msgstr "Manual"
+
+msgid "手動の切り替え"
+msgstr "Pengalihan manual"
+
+msgid "手動順"
+msgstr "Urutan manual"
+
+msgid "手順"
+msgstr "Langkah-langkah"
+
+msgid "承認"
+msgstr "Persetujuan"
+
+msgid "承認が必要です"
+msgstr "Perlu persetujuan"
+
+msgid "承認してインストール"
+msgstr "Setujui dan pasang"
+
+msgid "承認する"
+msgstr "Setujui"
+
+msgid "承認できませんでした: {}"
+msgstr "Tidak dapat menyetujui: {}"
+
+msgid "承認できる拒否はありません"
+msgstr "Tidak ada penolakan yang dapat disetujui"
+
+msgid "承認の審査"
+msgstr "Tinjauan persetujuan"
+
+msgid "承認または回答を待っています"
+msgstr "Menunggu persetujuan atau jawaban"
+
+msgid "承認を依頼"
+msgstr "Minta persetujuan"
+
+msgid "承認を待っています"
+msgstr "Menunggu persetujuan"
+
+msgid "承認を求める"
+msgstr "Minta persetujuan"
+
+msgid "承認待ち"
+msgstr "Menunggu persetujuan"
+
+msgid "承諾"
+msgstr "Persetujuan"
+
+msgid "折りたたむ"
+msgstr "Ciutkan"
+
+msgid "抽出"
+msgstr "Ekstrak"
+
+msgid "抽出しました: 失敗の教訓 {} 件、ルール {} 件、うまくいった手順 {} 件、プロジェクトの概要 {} 件。候補として保存され、確認するまで使用されません。"
+msgstr "Diekstrak: {} pelajaran dari kegagalan, {} aturan, {} langkah yang berhasil, {} ringkasan proyek. Disimpan sebagai kandidat dan tidak dipakai sampai diverifikasi."
+
+msgid "抽出しました。保存する項目はありませんでした。"
+msgstr "Diekstrak. Tidak ada yang perlu disimpan."
+
+msgid "抽出する"
+msgstr "Ekstrak"
+
+msgid "抽出できませんでした: {}。次にこのセッションを開いたときに、もう一度尋ねます。"
+msgstr "Gagal mengekstrak: {}. Akan ditanyakan lagi saat sesi ini dibuka berikutnya."
+
+msgid "担当"
+msgstr "Penanggung jawab"
+
+msgid "拒否"
+msgstr "Tolak"
+
+msgid "拒否された"
+msgstr "Ditolak"
+
+msgid "拒否された操作を承認しました"
+msgstr "Menyetujui operasi yang ditolak"
+
+msgid "指定できる値: {}"
+msgstr "Nilai yang dapat dipilih: {}"
+
+msgid "探索"
+msgstr "Eksplorasi"
+
+msgid "探索の上限"
+msgstr "Batas eksplorasi"
+
+msgid "探索中…"
+msgstr "Mengeksplorasi…"
+
+msgid "接続"
+msgstr "Hubungkan"
+
+msgid "接続が切れたため、このメッセージが届いたか確認できませんでした"
+msgstr "Koneksi terputus sehingga tidak dapat dipastikan apakah pesan ini sampai"
+
+msgid "接続が切れたため、このメッセージは送信されませんでした"
+msgstr "Koneksi terputus sehingga pesan ini tidak terkirim"
+
+msgid "接続が切れたため、結果を確認できません"
+msgstr "Koneksi terputus sehingga hasilnya tidak dapat dipastikan"
+
+msgid "接続が閉じられました"
+msgstr "Koneksi ditutup"
+
+msgid "接続されたコネクターはありません"
+msgstr "Tidak ada konektor yang terhubung"
+
+msgid "接続を許可するには、パスワードを設定してください。"
+msgstr "Atur kata sandi untuk mengizinkan koneksi."
+
+msgid "接続中…"
+msgstr "Menghubungkan…"
+
+msgid "接続中の MCP サーバーはありません"
+msgstr "Tidak ada server MCP yang terhubung"
+
+msgid "接続先"
+msgstr "Tujuan koneksi"
+
+msgid "接続先がありません"
+msgstr "Tidak ada PC untuk dihubungkan"
+
+msgid "接続先なし"
+msgstr "Tidak ada koneksi"
+
+msgid "接続先の PC にあるファイルです: {}"
+msgstr "File ini berada di PC yang terhubung: {}"
+
+msgid "接続先を削除しますか？"
+msgstr "Hapus koneksi ini?"
+
+msgid "接続先を編集"
+msgstr "Edit koneksi"
+
+msgid "接続先を追加"
+msgstr "Tambah koneksi"
+
+msgid "接続済み"
+msgstr "Terhubung"
+
+msgid "推論"
+msgstr "Penalaran"
+
+msgid "推論の強さ"
+msgstr "Tingkat penalaran"
+
+msgid "推論の強さの段階はありません"
+msgstr "Tidak ada tingkat penalaran"
+
+msgid "推論の概要"
+msgstr "Ringkasan penalaran"
+
+msgid "推論の要約の詳細度(Responses API の reasoning.summary)。"
+msgstr "Tingkat detail ringkasan penalaran (reasoning.summary Responses API)."
+
+msgid "撤回"
+msgstr "Tarik kembali"
+
+msgid "操作に失敗しました: {}"
+msgstr "Operasi gagal: {}"
+
+msgid "操作のガード"
+msgstr "Pengaman operasi"
+
+msgid "改行"
+msgstr "Baris baru"
+
+msgid "教訓"
+msgstr "Pelajaran"
+
+msgid "数値を入力してください"
+msgstr "Masukkan angka"
+
+msgid "整数を入力してください"
+msgstr "Masukkan bilangan bulat"
+
+msgid "文書の検証"
+msgstr "Verifikasi dokumen"
+
+msgid "文書を根拠と照合しました"
+msgstr "Dokumen dicocokkan dengan bukti"
+
+msgid "文脈長"
+msgstr "Panjang konteks"
+
+msgid "料金"
+msgstr "Harga"
+
+msgid "新しいセッション"
+msgstr "Sesi baru"
+
+msgid "新しいタブ"
+msgstr "Tab baru"
+
+msgid "新しいチャット"
+msgstr "Obrolan baru"
+
+msgid "新しいチャットで始める"
+msgstr "Mulai dengan obrolan baru"
+
+msgid "新しいチャットのモデルを決める方法です。始めたチャットは、そのモデルが応答できなくなるまで同じモデルを使います。"
+msgstr "Menentukan model untuk chat baru. Chat yang sudah dimulai tetap memakai model yang sama sampai model itu tidak dapat menjawab."
+
+msgid "新しいバージョン {} を利用できます。"
+msgstr "Versi baru {} tersedia."
+
+msgid "新しいバージョン {} を利用できます（設定 › このアプリについて）"
+msgstr "Versi baru {} tersedia (Pengaturan › Tentang)"
+
+msgid "新しいブランチを作成して切り替え"
+msgstr "Buat cabang baru dan beralih"
+
+msgid "新しいワークツリーを作成"
+msgstr "Buat worktree baru"
+
+msgid "新しい値で置き換える"
+msgstr "Ganti dengan nilai baru"
+
+msgid "新規"
+msgstr "Baru"
+
+msgid "新規セッション"
+msgstr "Sesi baru"
+
+msgid "新規セッションを開始"
+msgstr "Mulai sesi baru"
+
+msgid "方針"
+msgstr "Kebijakan"
+
+msgid "既定"
+msgstr "Default"
+
+msgid "既定: {}"
+msgstr "Default: {}"
+
+msgid "既定のプロバイダー"
+msgstr "Penyedia default"
+
+msgid "既定値に戻す"
+msgstr "Kembalikan ke default"
+
+msgid "既定値に設定"
+msgstr "Atur ke default"
+
+msgid "既読にする"
+msgstr "Tandai sudah dibaca"
+
+msgid "日ごとの推移(5時間枠の消費と速度)"
+msgstr "Tren harian (pemakaian dan kecepatan jendela 5 jam)"
+
+msgid "旧規則(未移行)"
+msgstr "Aturan lama (belum dimigrasi)"
+
+msgid "時間ごとの推移"
+msgstr "Tren per jam"
+
+msgid "時間切れです。もう一度ログインしてください"
+msgstr "Waktu habis. Silakan masuk lagi."
+
+msgid "時間帯ごとの速度(tok/s)"
+msgstr "Kecepatan per rentang waktu (tok/s)"
+
+msgid "更新"
+msgstr "Perbarui"
+
+msgid "更新順"
+msgstr "Urutkan menurut pembaruan"
+
+msgid "書き込み"
+msgstr "Tulis"
+
+msgid "書き込み:"
+msgstr "Tulis:"
+
+msgid "書き込み: {}"
+msgstr "Tulis: {}"
+
+msgid "最大化"
+msgstr "Maksimalkan"
+
+msgid "最小"
+msgstr "Minimum"
+
+msgid "最小化"
+msgstr "Minimalkan"
+
+msgid "最後: {}"
+msgstr "Terakhir: {}"
+
+msgid "最後の回答をコピー"
+msgstr "Salin jawaban terakhir"
+
+msgid "最後の探索"
+msgstr "Eksplorasi terakhir"
+
+msgid "最新バージョンです。"
+msgstr "Ini versi terbaru."
+
+msgid "最終結果"
+msgstr "Hasil akhir"
+
+msgid "最近"
+msgstr "Terbaru"
+
+msgid "最近の失敗の記録"
+msgstr "Catatan kegagalan terbaru"
+
+msgid "有効"
+msgstr "Aktif"
+
+msgid "有効にする"
+msgstr "Aktifkan"
+
+msgid "有効期限 {}/{} {}:{}"
+msgstr "Berlaku hingga {}/{} {}:{}"
+
+msgid "期限が切れています"
+msgstr "Sudah kedaluwarsa"
+
+msgid "期限まで"
+msgstr "Hingga kedaluwarsa"
+
+msgid "期限切れ"
+msgstr "Kedaluwarsa"
+
+msgid "未"
+msgstr "Belum"
+
+msgid "未コミットの変更 (HEAD)"
+msgstr "Perubahan belum di-commit (HEAD)"
+
+msgid "未ログイン"
+msgstr "Belum masuk"
+
+msgid "未作成のリンク"
+msgstr "Tautan belum dibuat"
+
+msgid "未完了の項目 {} 件"
+msgstr "{} item belum selesai"
+
+msgid "未対応"
+msgstr "Belum didukung"
+
+msgid "未接続"
+msgstr "Belum terhubung"
+
+msgid "未接続です"
+msgstr "Belum terhubung"
+
+msgid "未接続のため送信できません"
+msgstr "Tidak dapat dikirim karena belum terhubung"
+
+msgid "未着手"
+msgstr "Belum dimulai"
+
+msgid "未設定"
+msgstr "Belum diatur"
+
+msgid "未読"
+msgstr "Belum dibaca"
+
+msgid "未読にする"
+msgstr "Tandai belum dibaca"
+
+msgid "未起動"
+msgstr "Belum dijalankan"
+
+msgid "未達成"
+msgstr "Tidak terpenuhi"
+
+msgid "条件"
+msgstr "Kondisi"
+
+msgid "条件に合うモデルはありません"
+msgstr "Tidak ada model yang sesuai"
+
+msgid "枠"
+msgstr "Jendela"
+
+msgid "枠がリセットされた"
+msgstr "Jendela telah direset"
+
+msgid "根拠"
+msgstr "Bukti"
+
+msgid "根拠を {} 件記録しました"
+msgstr "{} bukti dicatat"
+
+msgid "根拠を検索しました"
+msgstr "Bukti dicari"
+
+msgid "根拠を記録しました"
+msgstr "Bukti dicatat"
+
+msgid "根拠データベース"
+msgstr "Basis data bukti"
+
+msgid "検出"
+msgstr "Deteksi"
+
+msgid "検出した作業"
+msgstr "Pekerjaan yang terdeteksi"
+
+msgid "検出できませんでした: {}"
+msgstr "Gagal mendeteksi: {}"
+
+msgid "検索"
+msgstr "Cari"
+
+msgid "検索結果"
+msgstr "Hasil pencarian"
+
+msgid "極高"
+msgstr "Sangat tinggi"
+
+msgid "概要"
+msgstr "Ringkasan"
+
+msgid "概要への追記"
+msgstr "Tambahan ke ringkasan"
+
+msgid "構成"
+msgstr "Konfigurasi"
+
+msgid "権限: {}"
+msgstr "Izin: {}"
+
+msgid "権限: バックグラウンドプロセスの実行"
+msgstr "Izin: menjalankan proses latar belakang"
+
+msgid "権限: ブラウザーの操作とページの読み取り"
+msgstr "Izin: mengendalikan browser dan membaca halaman"
+
+msgid "権限: 会話全体と API キーの受け取り"
+msgstr "Izin: menerima seluruh percakapan dan kunci API"
+
+msgid "権限: 次のタイミングでの停止と介入"
+msgstr "Izin: dapat menghentikan atau ikut campur pada titik berikutnya"
+
+msgid "機能"
+msgstr "Fitur"
+
+msgid "次の作業"
+msgstr "Tugas berikutnya"
+
+msgid "残り {}%"
+msgstr "Sisa {}%"
+
+msgid "残高を取得できませんでした"
+msgstr "Saldo tidak dapat dibaca"
+
+msgid "比較: {}"
+msgstr "Perbandingan: {}"
+
+msgid "混在"
+msgstr "Campuran"
+
+msgid "添付できるファイルは {} 個までです"
+msgstr "Anda dapat melampirkan hingga {} file"
+
+msgid "添付ファイルの合計が大きすぎます"
+msgstr "Ukuran total lampiran terlalu besar"
+
+msgid "済"
+msgstr "Selesai"
+
+msgid "減らす"
+msgstr "Kurangi"
+
+msgid "測定"
+msgstr "Ukur"
+
+msgid "無効"
+msgstr "Tidak valid"
+
+msgid "無効にする"
+msgstr "Nonaktifkan"
+
+msgid "無料"
+msgstr "Gratis"
+
+msgid "無料のみ"
+msgstr "Hanya gratis"
+
+msgid "状態"
+msgstr "Status"
+
+msgid "状態 {}"
+msgstr "Status {}"
+
+msgid "状態を取得できません"
+msgstr "Status tidak dapat diambil"
+
+msgid "理由"
+msgstr "Alasan"
+
+msgid "理由(モデルの主張): {}"
+msgstr "Alasan (klaim model): {}"
+
+msgid "理由: {}"
+msgstr "Alasan: {}"
+
+msgid "理由（任意）"
+msgstr "Alasan (opsional)"
+
+msgid "環境"
+msgstr "Lingkungan"
+
+msgid "環境変数"
+msgstr "Variabel lingkungan"
+
+msgid "環境変数は KEY=VALUE の形で入力してください: {}"
+msgstr "Masukkan variabel lingkungan dalam format KEY=VALUE: {}"
+
+msgid "環境設定"
+msgstr "Pengaturan lingkungan"
+
+msgid "画像のサイズが正しくありません"
+msgstr "Ukuran gambar tidak valid"
+
+msgid "画像を保存できません: {}"
+msgstr "Tidak dapat menyimpan gambar: {}"
+
+msgid "画像を表示: {}"
+msgstr "Tampilkan gambar: {}"
+
+msgid "画像を貼り付けられません: {}"
+msgstr "Tidak dapat menempel gambar: {}"
+
+msgid "画面"
+msgstr "Layar"
+
+msgid "画面を開いてから実行してください"
+msgstr "Buka layar terlebih dahulu, lalu jalankan"
+
+msgid "番号を取得しています…"
+msgstr "Mengambil nomor…"
+
+msgid "発動履歴"
+msgstr "Catatan pemicu"
+
+msgid "発言 #{} で終了"
+msgstr "Berakhir di pesan #{}"
+
+msgid "登録しました"
+msgstr "Terdaftar"
+
+msgid "目標"
+msgstr "Sasaran"
+
+msgid "目標: {}"
+msgstr "Sasaran: {}"
+
+msgid "目標の変更リクエスト"
+msgstr "Permintaan perubahan sasaran"
+
+msgid "目標の完了記録"
+msgstr "Catatan penyelesaian sasaran"
+
+msgid "目標の達成判定"
+msgstr "Penilaian pencapaian sasaran"
+
+msgid "目標はありません"
+msgstr "Tidak ada sasaran"
+
+msgid "目標をクリアしました"
+msgstr "Tujuan dihapus"
+
+msgid "目標を操作できませんでした: {}"
+msgstr "Tidak dapat memproses sasaran: {}"
+
+msgid "目標を達成したかを確認します。"
+msgstr "Memeriksa apakah sasaran tercapai."
+
+msgid "直近3日"
+msgstr "3 hari terakhir"
+
+msgid "直近7日間のリクエスト数が最も少ないモデルを使います。"
+msgstr "Memakai model dengan permintaan paling sedikit dalam 7 hari terakhir."
+
+msgid "直近の圧縮"
+msgstr "Pemadatan terakhir"
+
+msgid "直近の操作:\n"
+msgstr "Operasi terakhir:\n"
+
+msgid "知識を検索"
+msgstr "Cari pengetahuan"
+
+msgid "知識を検索しました"
+msgstr "Pencarian pengetahuan selesai"
+
+msgid "知識を読み込みました: {}"
+msgstr "Pengetahuan dibaca: {}"
+
+msgid "知識データベース"
+msgstr "Basis data pengetahuan"
+
+msgid "確認"
+msgstr "Konfirmasi"
+
+msgid "確認しています…"
+msgstr "Memeriksa…"
+
+msgid "確認しました。完了を待っています…"
+msgstr "Terkonfirmasi. Menunggu penyelesaian…"
+
+msgid "確認できませんでした: {}"
+msgstr "Tidak dapat memeriksa: {}"
+
+msgid "確認の質問"
+msgstr "Pertanyaan klarifikasi"
+
+msgid "確認日"
+msgstr "Tanggal konfirmasi"
+
+msgid "禁止:"
+msgstr "Larangan:"
+
+msgid "禁止事項"
+msgstr "Larangan"
+
+msgid "禁止事項を登録しました: {}"
+msgstr "Larangan terdaftar: {}"
+
+msgid "禁止事項を開く"
+msgstr "Buka larangan"
+
+msgid "種類"
+msgstr "Jenis"
+
+msgid "管理対象"
+msgstr "Dikelola"
+
+msgid "簡潔"
+msgstr "Ringkas"
+
+msgid "約 {}"
+msgstr "Sekitar {}"
+
+msgid "約 {} トークン"
+msgstr "Sekitar {} token"
+
+msgid "約 {} 万トークン"
+msgstr "Sekitar {} ribu token"
+
+msgid "約 {} 分 {} 秒"
+msgstr "Sekitar {} menit {} detik"
+
+msgid "約 {} 秒"
+msgstr "Sekitar {} detik"
+
+msgid "約束"
+msgstr "Janji"
+
+msgid "累計 {} トークン"
+msgstr "Total {} token"
+
+msgid "終了"
+msgstr "Keluar"
+
+msgid "経過 {}"
+msgstr "Berjalan {}"
+
+msgid "経過 {} · 入力 {} · 出力 {} · 停滞 {}"
+msgstr "Berjalan {} · Masukan {} · Keluaran {} · Macet {}"
+
+msgid "経過時間"
+msgstr "Waktu berjalan"
+
+msgid "結果"
+msgstr "Hasil"
+
+msgid "結果: {}\n"
+msgstr "Hasil: {}\n"
+
+msgid "結果を確認できていません"
+msgstr "Hasil belum dapat dikonfirmasi"
+
+msgid "統合の所要時間(秒)"
+msgstr "Waktu penggabungan (detik)"
+
+msgid "統計"
+msgstr "Statistik"
+
+msgid "続ける"
+msgstr "Lanjutkan"
+
+msgid "続行"
+msgstr "Lanjut"
+
+msgid "総合"
+msgstr "Keseluruhan"
+
+msgid "総合順位"
+msgstr "Peringkat keseluruhan"
+
+msgid "編集"
+msgstr "Edit"
+
+msgid "緩和"
+msgstr "Pelonggaran"
+
+msgid "緩和の履歴"
+msgstr "Riwayat pelonggaran"
+
+msgid "緩和中"
+msgstr "Sedang dilonggarkan"
+
+msgid "緩和中 · {}"
+msgstr "Sedang dilonggarkan · {}"
+
+msgid "署名: {}\n"
+msgstr "Tanda tangan: {}\n"
+
+msgid "翻訳された項目はありません。"
+msgstr "Tidak ada yang diterjemahkan."
+
+msgid "翻訳しています: {} / {} 件"
+msgstr "Menerjemahkan: {} / {} item"
+
+msgid "翻訳できませんでした: {}"
+msgstr "Tidak dapat menerjemahkan: {}"
+
+msgid "翻訳に使うモデルを選んでください。"
+msgstr "Pilih model yang akan digunakan untuk terjemahan."
+
+msgid "翻訳を作成"
+msgstr "Buat terjemahan"
+
+msgid "考え中…"
+msgstr "Sedang berpikir…"
+
+msgid "自分"
+msgstr "Diri sendiri"
+
+msgid "自動"
+msgstr "Otomatis"
+
+msgid "自動で切り替える"
+msgstr "Beralih otomatis"
+
+msgid "自動の承認モードで、ツールの呼び出しを審査します。"
+msgstr "Dalam mode persetujuan otomatis, pemanggilan alat ditinjau."
+
+msgid "自動圧縮"
+msgstr "Pemadatan otomatis"
+
+msgid "自動圧縮を停止する連続失敗回数"
+msgstr "Jumlah kegagalan berturut-turut sebelum pemadatan otomatis dihentikan"
+
+msgid "自動承認レビュー: 拒否されました(/approve で承認)"
+msgstr "Tinjauan persetujuan otomatis: ditolak (setujui dengan /approve)"
+
+msgid "自動承認レビュー: 時間切れでした"
+msgstr "Tinjauan persetujuan otomatis: waktu habis"
+
+msgid "自動承認レビューが拒否した操作を承認する"
+msgstr "Setujui operasi yang ditolak oleh tinjauan persetujuan otomatis"
+
+msgid "自己申告"
+msgstr "Pernyataan mandiri"
+
+msgid "行き詰まり"
+msgstr "Buntu"
+
+msgid "行コメントを追加"
+msgstr "Tambah komentar baris"
+
+msgid "表示"
+msgstr "Tampilan"
+
+msgid "表示を減らす"
+msgstr "Kurangi tampilan"
+
+msgid "複数"
+msgstr "Banyak"
+
+msgid "複数にする速度向上の閾値"
+msgstr "Ambang peningkatan kecepatan untuk beralih ke banyak"
+
+msgid "複数のプロバイダーのモデルを、1つのモデルとして選択できます。"
+msgstr "Model dari beberapa penyedia dapat dipilih sebagai satu model."
+
+msgid "要約"
+msgstr "Ringkasan"
+
+msgid "見積もり"
+msgstr "Perkiraan"
+
+msgid "見積もる"
+msgstr "Perkirakan"
+
+msgid "言語"
+msgstr "Bahasa"
+
+msgid "言語を入力してください。"
+msgstr "Masukkan bahasa."
+
+msgid "言語名または言語コード（例: Deutsch、fr、Español）を入力し、翻訳に使用するモデルを選択します。作成した翻訳は ~/.inocode/locales に保存され、すぐに選択できます。"
+msgstr "Masukkan nama bahasa atau kode bahasa (contoh: Deutsch, fr, Español) lalu pilih model yang digunakan untuk menerjemahkan. Hasil terjemahan disimpan di ~/.inocode/locales dan langsung bisa dipilih."
+
+msgid "言語（例: Deutsch）"
+msgstr "Bahasa (contoh: Deutsch)"
+
+msgid "計画を更新"
+msgstr "Perbarui rencana"
+
+msgid "記録できなかったので、使われていない可能性があります。使用量を確認してください"
+msgstr "Tidak dapat mencatat, sehingga mungkin tidak digunakan. Periksa penggunaan"
+
+msgid "記録はまだありません"
+msgstr "Belum ada catatan"
+
+msgid "記録を却下しました: {}"
+msgstr "Catatan ditolak: {}"
+
+msgid "記録を検索"
+msgstr "Cari catatan"
+
+msgid "設定"
+msgstr "Pengaturan"
+
+msgid "設定の保存に失敗しました"
+msgstr "Gagal menyimpan pengaturan"
+
+msgid "設定の既定（{}）"
+msgstr "Bawaan pengaturan ({})"
+
+msgid "設定を保存できませんでした: {}"
+msgstr "Pengaturan tidak dapat disimpan: {}"
+
+msgid "設定を再読み込み"
+msgstr "Muat ulang pengaturan"
+
+msgid "設定を変更できませんでした: {}"
+msgstr "Pengaturan tidak dapat diubah: {}"
+
+msgid "設定済み"
+msgstr "Sudah diatur"
+
+msgid "設計: {}"
+msgstr "Desain: {}"
+
+msgid "許可"
+msgstr "Izinkan"
+
+msgid "詳細"
+msgstr "Detail"
+
+msgid "詳細を表示"
+msgstr "Tampilkan detail"
+
+msgid "詳細を隠す"
+msgstr "Sembunyikan detail"
+
+msgid "認証"
+msgstr "Autentikasi"
+
+msgid "認証が必要"
+msgstr "Perlu autentikasi"
+
+msgid "認証が必要です (401)"
+msgstr "Autentikasi diperlukan (401)"
+
+msgid "認証する"
+msgstr "Autentikasi"
+
+msgid "認証を開始できませんでした: {}"
+msgstr "Tidak dapat memulai autentikasi: {}"
+
+msgid "誤検知"
+msgstr "Positif palsu"
+
+msgid "誤検知として記録"
+msgstr "Catat sebagai positif palsu"
+
+msgid "読み取り"
+msgstr "Baca"
+
+msgid "読み取り:"
+msgstr "Dibaca:"
+
+msgid "読み取り: {}"
+msgstr "Dibaca: {}"
+
+msgid "読み込み"
+msgstr "Muat"
+
+msgid "読み込み中…"
+msgstr "Memuat…"
+
+msgid "読み込めませんでした"
+msgstr "Gagal memuat"
+
+msgid "読めません: {}"
+msgstr "Tidak dapat dibaca: {}"
+
+msgid "調査"
+msgstr "Investigasi"
+
+msgid "警告"
+msgstr "Peringatan"
+
+msgid "警告: {}"
+msgstr "Peringatan: {}"
+
+msgid "警告にする"
+msgstr "Jadikan peringatan"
+
+msgid "議論"
+msgstr "Diskusi"
+
+msgid "議論: {}"
+msgstr "Diskusi: {}"
+
+msgid "議論に送信できませんでした: {}"
+msgstr "Tidak dapat mengirim ke diskusi: {}"
+
+msgid "費用"
+msgstr "Biaya"
+
+msgid "貼り付けた画像"
+msgstr "Gambar yang ditempel"
+
+msgid "資料を検索"
+msgstr "Cari dokumentasi"
+
+msgid "資料ページ"
+msgstr "Halaman dokumentasi"
+
+msgid "質問"
+msgstr "Pertanyaan"
+
+msgid "起動するプログラム"
+msgstr "Program yang dijalankan"
+
+msgid "起動できませんでした"
+msgstr "Gagal dijalankan"
+
+msgid "起動中"
+msgstr "Berjalan"
+
+msgid "起動中のコマンドはありません"
+msgstr "Tidak ada perintah yang berjalan"
+
+msgid "起動時"
+msgstr "Saat dijalankan"
+
+msgid "起動用コマンド"
+msgstr "Perintah startup"
+
+msgid "起動用コマンドを入力してください"
+msgstr "Masukkan perintah startup"
+
+msgid "辞退"
+msgstr "Tolak"
+
+msgid "返信"
+msgstr "Balas"
+
+msgid "返信に追加しました (チャットで送信)"
+msgstr "Ditambahkan ke balasan (kirim di chat)"
+
+msgid "追加"
+msgstr "Tambah"
+
+msgid "追加しています…"
+msgstr "Menambahkan…"
+
+msgid "追加する"
+msgstr "Tambahkan"
+
+msgid "追加できませんでした: {}"
+msgstr "Tidak dapat menambahkan: {}"
+
+msgid "追加の権限 {}"
+msgstr "Izin tambahan {}"
+
+msgid "追加の権限を許可しますか？"
+msgstr "Izinkan izin tambahan?"
+
+msgid "追記案"
+msgstr "Usulan tambahan"
+
+msgid "退避した出力"
+msgstr "Output yang dicadangkan"
+
+msgid "退避した出力のプレビュー(バイト)"
+msgstr "Pratinjau output yang dicadangkan (byte)"
+
+msgid "送る内容が大きすぎます"
+msgstr "Konten yang dikirim terlalu besar"
+
+msgid "送信"
+msgstr "Kirim"
+
+msgid "送信できませんでした"
+msgstr "Gagal dikirim"
+
+msgid "送信できませんでした: {}"
+msgstr "Gagal dikirim: {}"
+
+msgid "送信中"
+msgstr "Mengirim"
+
+msgid "逐語:\n"
+msgstr "Harfiah:\n"
+
+msgid "通信できませんでした。もう一度お試しください"
+msgstr "Koneksi gagal. Silakan coba lagi"
+
+msgid "通信先"
+msgstr "Tujuan koneksi"
+
+msgid "速さ"
+msgstr "Kecepatan"
+
+msgid "速度"
+msgstr "Kecepatan"
+
+msgid "速度: fast"
+msgstr "Kecepatan: fast"
+
+msgid "速度: standard"
+msgstr "Kecepatan: standard"
+
+msgid "速度の「実測」は、あなたが inocode でそのモデルを使ったときの中央値です。「公開」は OpenRouter で測られた値 (LLMBenchmark) で、実際の速度とずれることがあります。"
+msgstr "Kecepatan \"Terukur\" adalah median saat Anda menggunakan model tersebut di inocode. \"Publik\" adalah nilai yang diukur OpenRouter (LLMBenchmark) dan bisa berbeda dari kecepatan sebenarnya."
+
+msgid "速度を選ぶ(fast / standard)"
+msgstr "Pilih kecepatan (fast / standard)"
+
+msgid "速度向上"
+msgstr "Peningkatan kecepatan"
+
+msgid "連携"
+msgstr "Integrasi"
+
+msgid "連続失敗"
+msgstr "Kegagalan berturut-turut"
+
+msgid "週"
+msgstr "Minggu"
+
+msgid "週あたりの利用制限"
+msgstr "Batas penggunaan per minggu"
+
+msgid "週枠"
+msgstr "Kuota mingguan"
+
+msgid "週枠 ≤"
+msgstr "Minggu ≤"
+
+msgid "進む"
+msgstr "Maju"
+
+msgid "進捗なし"
+msgstr "Tidak ada kemajuan"
+
+msgid "進捗のない操作の回数"
+msgstr "Jumlah operasi tanpa kemajuan"
+
+msgid "進捗の確認"
+msgstr "Pemeriksaan kemajuan"
+
+msgid "進行中"
+msgstr "Sedang berjalan"
+
+msgid "過去の Codex の履歴をインポート"
+msgstr "Impor riwayat Codex sebelumnya"
+
+msgid "達成"
+msgstr "Terpenuhi"
+
+msgid "遮断"
+msgstr "Blokir"
+
+msgid "遵守"
+msgstr "Terjaga"
+
+msgid "選び方"
+msgstr "Cara memilih"
+
+msgid "選ぶ"
+msgstr "Pilih"
+
+msgid "選択"
+msgstr "Pilih"
+
+msgid "選択した {} 件をインポート"
+msgstr "Impor {} item yang dipilih"
+
+msgid "選択した {} 件を分析"
+msgstr "Analisis {} item yang dipilih"
+
+msgid "選択範囲を引用"
+msgstr "Kutip pilihan"
+
+msgid "重み"
+msgstr "Bobot"
+
+msgid "重みは1から100までの数字で入力してください"
+msgstr "Masukkan bobot dari 1 sampai 100"
+
+msgid "閉じる"
+msgstr "Tutup"
+
+msgid "開く"
+msgstr "Buka"
+
+msgid "開けません: {}"
+msgstr "Tidak dapat membuka: {}"
+
+msgid "開始中…"
+msgstr "Memulai…"
+
+msgid "非表示"
+msgstr "Sembunyikan"
+
+msgid "項目"
+msgstr "Item"
+
+msgid "順序"
+msgstr "Urutan"
+
+msgid "順番に"
+msgstr "Bergiliran"
+
+msgid "高"
+msgstr "Tinggi"
+
+msgid "（名前のない会話）"
+msgstr "(Percakapan tanpa nama)"
