@@ -672,7 +672,7 @@ msgid "{}日{}時間"
 msgstr "{} d {} h"
 
 msgid "{}時"
-msgstr "{}:00"
+msgstr "{} o'clock"
 
 msgid "{}時間"
 msgstr "{} h"
@@ -4161,7 +4161,7 @@ msgid "週あたりの利用制限"
 msgstr "Weekly usage limit"
 
 msgid "週枠"
-msgstr "Weekly quota"
+msgstr "Weekly"
 
 msgid "週枠 ≤"
 msgstr "Weekly ≤"

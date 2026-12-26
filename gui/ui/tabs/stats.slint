@@ -99,10 +99,12 @@ component EstimateField inherits HorizontalLayout {
 component Bars inherits Rectangle {
     in property <[StatsBar]> bars;
     in property <length> plot: 90px;
+    // What one bar and its figures need
+    in property <length> bar: 30px;
     height: root.plot + 54px;
     Flickable {
     // Narrower than this the figures over the bars are cut: the chart scrolls sideways.
-    content-width: max(root.width, SettingsFit.stacked ? root.bars.length * 30px : 0px);
+    content-width: max(root.width, root.width < 600px ? root.bars.length * root.bar : 0px);
     HorizontalLayout {
         width: parent.content-width;
         spacing: 3px;
@@ -242,7 +244,7 @@ export component StatsPage inherits Rectangle {
 
             Rectangle { height: 8px; }
             Heading { text: @tr("日ごとの推移(5時間枠の消費と速度)") + (StatsState.selected-model == "" ? "" : " · " + StatsState.selected-model); }
-            Bars { bars: StatsState.days; }
+            Bars { bar: 48px; bars: StatsState.days; }
 
             Rectangle { height: 8px; }
             Heading { text: @tr("見積もり"); }
