@@ -227,6 +227,7 @@ pub struct MockRequest {
     pub authorization: Option<String>,
     /// All request headers with lowercased names (duplicates keep the last).
     pub headers: std::collections::HashMap<String, String>,
+    /// The JSON of the body; its text when it is no JSON, as a form's.
     pub body: Value,
 }
 
@@ -415,7 +416,10 @@ async fn read_request(stream: &mut TcpStream) -> io::Result<MockRequest> {
         path,
         authorization,
         headers,
-        body: serde_json::from_slice(&body).unwrap_or(Value::Null),
+        body: serde_json::from_slice(&body).unwrap_or_else(|_| {
+            let text = String::from_utf8_lossy(&body);
+            if text.is_empty() { Value::Null } else { Value::String(text.into()) }
+        }),
     })
 }
 

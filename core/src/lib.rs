@@ -31,6 +31,8 @@ pub mod files;
 mod find;
 mod flags;
 mod git;
+pub mod github;
+mod github_sync;
 pub mod goal;
 mod gui_requests;
 mod gui_thread;
@@ -1019,6 +1021,7 @@ pub struct Core {
     started: Started,
     /// Sign-ins started over the protocol.
     logins: accounts::Logins,
+    github: github_sync::GitHub,
     /// Which account of a sign-in provider each request uses.
     pool: Arc<pool::Pool>,
     /// The providers' models passed over by the combos for now.
@@ -1066,6 +1069,7 @@ impl Core {
             clients: Mutex::new(HashMap::new()),
             started: Started::default(),
             logins: accounts::Logins::new(accounts::LoginEndpoints::default()),
+            github: github_sync::GitHub::default(),
             pool: Arc::new(pool::Pool::new(None)),
             rests: Arc::default(),
             activity: tokio::sync::broadcast::channel(ACTIVITY_KEPT).0,

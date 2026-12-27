@@ -794,6 +794,10 @@ async fn dispatch(
         | "combos/set"
         | "combos/remove"
         | "combos/suggest"
+        | "github/status"
+        | "github/login"
+        | "github/logout"
+        | "github/settings"
         | "thread/settings"
         | "settings/get"
         | "settings/set"
@@ -1164,6 +1168,10 @@ async fn settings_request(
             "combos/set" => core.set_combo(&params).await,
             "combos/remove" => core.remove_combo(&params).await,
             "combos/suggest" => core.suggest_combos().await,
+            "github/status" => core.github_status().await,
+            "github/login" => core.github_login().await,
+            "github/logout" => core.github_logout().await,
+            "github/settings" => core.github_settings(&params).await,
             "accounts/list" => core.accounts_list(&params).await,
             "accounts/login/start" => core.login_start(&params).await,
             "accounts/login/code" => core.login_code(&params).await,

@@ -841,6 +841,22 @@ pub const BUILTINS: &[Builtin] = &[
         Some("list"),
     ),
     builtin(
+        "github",
+        "Share the settings between your machines through your private repository inocode-sync.",
+        &[
+            sub("status", "The account, the repository and the sign-in.", &[], Now),
+            sub("login", "Show a code to enter on GitHub's page.", &[], Now),
+            sub("logout", "Forget the sign-in on this machine.", &[], Now),
+            sub(
+                "settings",
+                "Send or take the settings; when both sides changed, say which to use.",
+                &[optional("use", Of(&["here", "there"]))],
+                Now,
+            ),
+        ],
+        Some("status"),
+    ),
+    builtin(
         "login",
         "Sign in to a provider; a second account of the same provider is added beside the first.",
         &[
@@ -3209,6 +3225,12 @@ impl Core {
                 self.merge_same_model(value(0).unwrap_or_default()).await?
             }
             ("combos", _) => self.combos().await?,
+            ("github", Some("login")) => self.github_login().await?,
+            ("github", Some("logout")) => self.github_logout().await?,
+            ("github", Some("settings")) => {
+                self.github_settings(&json!({ "use": value(0) })).await?
+            }
+            ("github", _) => self.github_status().await?,
             ("usage", _) => serde_json::to_value(self.usage().await?)
                 .map_err(|error| ErrorInfo::new("internal", error.to_string()))?,
             ("stats", Some(sub)) => self.stats_command(thread, sub, values).await?,

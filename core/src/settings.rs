@@ -1237,6 +1237,64 @@ pub async fn set_sections(path: &Path, patch: &Value) -> Result<Settings, String
     .await
 }
 
+/// The sections the person's machines share (docs/evidence/github-sync.md).
+/// `server` is this machine's own.
+pub(crate) const SHARED: [&str; 5] = ["providers", "default", "roles", "compaction", "combos"];
+
+/// Leaves out what names something only this machine has.
+fn without_accounts(providers: &mut Value) {
+    for provider in providers.as_object_mut().into_iter().flatten() {
+        if let Some(provider) = provider.1.as_object_mut() {
+            provider.remove("active_account");
+        }
+    }
+}
+
+/// The shared sections as this machine wrote them.
+pub(crate) async fn shared(path: &Path) -> Result<Value, String> {
+    let file = read(path).await?;
+    let mut shared = Map::new();
+    for name in SHARED {
+        if let Some(section) = file.get(name).filter(|section| !section.is_null()) {
+            shared.insert(name.into(), section.clone());
+        }
+    }
+    if let Some(providers) = shared.get_mut("providers") {
+        without_accounts(providers);
+    }
+    Ok(Value::Object(shared))
+}
+
+/// Puts the shared sections of another machine in place of this one's. A
+/// provider keeps the account it prefers here.
+pub(crate) async fn set_shared(path: &Path, shared: &Value) -> Result<(), String> {
+    edit_settings(path, |file| {
+        let accounts: Vec<(String, Value)> = file
+            .get("providers")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+            .filter_map(|(id, provider)| Some((id.clone(), provider.get("active_account")?.clone())))
+            .collect();
+        for name in SHARED {
+            match shared.get(name) {
+                Some(section) => file.insert(name.into(), section.clone()),
+                None => file.remove(name),
+            };
+        }
+        if let Some(providers) = file.get_mut("providers") {
+            without_accounts(providers);
+            for (id, account) in accounts {
+                if let Some(provider) = providers.get_mut(&id).and_then(Value::as_object_mut) {
+                    provider.insert("active_account".into(), account);
+                }
+            }
+        }
+        Ok(())
+    })
+    .await
+}
+
 /// Gives the file a `providers` section the first time the server starts:
 /// the providers that worked before it had one. That is Logfare's
 /// OpenAI-compatible endpoint when its key is stored, and each sign-in kind

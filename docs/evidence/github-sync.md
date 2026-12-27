@@ -1,6 +1,7 @@
 # GitHub での設定の共有・チャット履歴のバックアップ・別の PC の操作
 
 - **対象と範囲：** GitHub へのサインイン、非公開リポジトリでの設定の共有、チャット履歴の暗号化バックアップと復元、PC の登録、LLM が別の PC に命令するツール。範囲外：独自の中継サーバー（通信は Tailscale に任せる）、公開リポジトリ、サインイン情報（`auth.json`）・受け口のパスワード・ポート・遠隔のオンオフの共有。
+- **関連コード：** `core/src/github.rs`（サインインと API）、`core/src/github_sync.rs`（設定の共有）、`core/src/settings.rs`（`SHARED`・`shared`・`set_shared`）、`core/src/commands.rs`（`/github`）、`server/tests/github_tcp.rs`
 - **根拠の状態：** `UNSUPPORTED_APPROVED`
 
 ## 依頼と承認（ユーザーの判断）
@@ -30,4 +31,10 @@
 
 ## 実装・検証の状況
 
-未実装。
+- サインインと設定の共有を、要求 `github/status`・`github/login`・`github/logout`・`github/settings` とコマンド `/github` に実装した。GUI の画面は未実装。
+- 共有するのは `providers`・`default`・`roles`・`compaction`・`combos`。`server` と、プロバイダーの `active_account`（その PC にだけある項目）は送らず、受け取るときも手元の値を残す。
+- 前回そろえた内容を `github-settings.json` に残し、片方だけが変わったときは送るか受け取り、両方が変わったときと初めてつないだときは、違う項目を示して本人が選ぶ。
+- 送るたびに、リポジトリが非公開かを確かめる。
+- 偽の GitHub に対する結合テスト 2 件：コードの表示と承認待ち、期限切れのトークンの更新、2 台の間の送信・受け取り・衝突、公開・未設定のリポジトリとサインイン前の拒否、サインアウト。
+- 本物の GitHub では未確認（GitHub App の登録待ち）。
+- 履歴のバックアップ、PC の登録、LLM のツールは未実装。
