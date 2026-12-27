@@ -319,13 +319,17 @@ impl Api {
         })
     }
 
-    /// The repository the app was installed on. Nothing is read from or
-    /// written to one that is public.
+    /// The person's own repository the app was installed on. GitHub also
+    /// lists those of others they were invited to: nothing is read from or
+    /// written to one that another account owns, or that is public.
     pub async fn repository(&self) -> Result<Repository, Error> {
         let get = |path: String| async move {
             self.call(reqwest::Method::GET, &path, None, LIST_MAX_BYTES)
                 .await
         };
+        let person = get("/user".into()).await?["id"]
+            .as_u64()
+            .ok_or_else(|| Error::Other("GitHub did not say who is signed in".into()))?;
         let installations = get("/user/installations?per_page=100".into()).await?;
         for id in installations["installations"]
             .as_array()
@@ -340,9 +344,10 @@ impl Api {
                 .await?;
                 let list = found["repositories"].as_array().cloned().unwrap_or_default();
                 if let Some(repository) = list.iter().find(|one| {
-                    one["name"]
-                        .as_str()
-                        .is_some_and(|name| name.eq_ignore_ascii_case(REPOSITORY))
+                    one["owner"]["id"].as_u64() == Some(person)
+                        && one["name"]
+                            .as_str()
+                            .is_some_and(|name| name.eq_ignore_ascii_case(REPOSITORY))
                 }) {
                     if repository["private"] != json!(true) {
                         return Err(Error::Public);
