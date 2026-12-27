@@ -122,13 +122,14 @@ impl Core {
     /// `github/status`: who is signed in, the sign-in in progress, and
     /// whether the app may use the repository.
     pub async fn github_status(&self) -> Result<Value, ErrorInfo> {
-        let accounts = oauth::Store::load(self.credentials_path()?)
-            .map_err(|error| ErrorInfo::new("provider_config", error))?
-            .accounts(github::STORE);
+        let store = oauth::Store::load(self.credentials_path()?)
+            .map_err(|error| ErrorInfo::new("provider_config", error))?;
+        let accounts = store.accounts(github::STORE);
         let mut view = json!({
             "account": accounts.first().and_then(|account| account.account_id.clone()),
             "available": !self.github.endpoints.client_id.is_empty(),
             "sign_in": self.github_sign_in(),
+            "passphrase_set": store.credential(crate::github_history::KEY_STORE).is_some(),
         });
         if !accounts.is_empty() {
             match self.github_repository().await {

@@ -24,7 +24,7 @@ const KEY_FILE: &str = "chats/key.json";
 const FOLDER: &str = "chats/";
 const ENDING: &str = ".enc";
 /// The name of the key in the credential store.
-const KEY_STORE: &str = "github-chats";
+pub(crate) const KEY_STORE: &str = "github-chats";
 /// `imports.source` of a restored chat.
 const SOURCE: &str = "github";
 /// Whoever gets the repository can try passphrases without end.

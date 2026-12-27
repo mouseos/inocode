@@ -247,6 +247,7 @@ impl Core {
             .iter()
             .map(|machine| {
                 let mut view = json!(machine);
+                view["endpoint"] = json!(machine.endpoint());
                 view["here"] = json!(machine.id == state.here);
                 view["password_set"] =
                     json!(passwords.credential(&machine.password_store()).is_some());

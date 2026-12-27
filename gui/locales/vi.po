@@ -104,6 +104,9 @@ msgstr "Trên mỗi 1 triệu token: chưa đủ dữ liệu"
 msgid "10位以内"
 msgstr "Trong top 10"
 
+msgid "12 文字以上。忘れるとバックアップを復元できません。"
+msgstr "Ít nhất 12 ký tự. Nếu quên, không thể khôi phục bản sao lưu."
+
 msgid "2 人とも続けて「これ以上議論しても合意できない」と判断しました。メイン担当が 2 人の設計から選ぶか、あなたに確認します。"
 msgstr "Cả hai người đều nói tiếp tục bàn luận sẽ không đi đến đồng thuận. Tác nhân chính sẽ chọn một trong hai thiết kế hoặc hỏi bạn."
 
@@ -260,6 +263,36 @@ msgstr "GNU AGPL-3.0 có thêm ngoại lệ dành cho Anthropic. Anthropic và c
 msgid "Git リポジトリではありません: {}"
 msgstr "Không phải kho Git: {}"
 
+msgid "GitHub でこのコードを入力してください"
+msgstr "Nhập mã này trên GitHub"
+
+msgid "GitHub で作成"
+msgstr "Tạo trên GitHub"
+
+msgid "GitHub で許可"
+msgstr "Cho phép trên GitHub"
+
+msgid "GitHub で非公開に変更してから確認してください。公開の間は何も送りません。"
+msgstr "Hãy chuyển sang riêng tư trên GitHub rồi kiểm tra lại. Không gửi gì khi còn công khai."
+
+msgid "GitHub に接続できませんでした"
+msgstr "Không thể kết nối với GitHub"
+
+msgid "GitHub の設定を使う"
+msgstr "Dùng cài đặt trên GitHub"
+
+msgid "GitHub の設定を反映しました"
+msgstr "Đã áp dụng cài đặt từ GitHub"
+
+msgid "GitHub を開く"
+msgstr "Mở GitHub"
+
+msgid "GitHub アカウント"
+msgstr "Tài khoản GitHub"
+
+msgid "GitHub 同期"
+msgstr "Đồng bộ GitHub"
+
 msgid "INOCODE_BIN が指すファイルが見つかりません: {}"
 msgstr "Không tìm thấy tệp mà INOCODE_BIN trỏ tới: {}"
 
@@ -268,6 +301,9 @@ msgstr "Không có tệp cho INOCODE_SERVER: {}"
 
 msgid "InoCode Desktop は動的ツール「{}」を実行できません(失敗として返しました)"
 msgstr "InoCode Desktop không thể chạy công cụ động \"{}\" (đã trả về lỗi)"
+
+msgid "InoCode Sync にアクセスを許可"
+msgstr "Cho phép InoCode Sync truy cập"
 
 msgid "InoCode では使用しない項目"
 msgstr "InoCode không dùng"
@@ -388,6 +424,12 @@ msgstr "initialize thất bại: {}"
 
 msgid "inocode-server につながりません: {}"
 msgstr "Không kết nối được tới inocode-server: {}"
+
+msgid "inocode-sync が公開になっています"
+msgstr "inocode-sync đang công khai"
+
+msgid "inocode-sync だけを選んでください。ほかのリポジトリには入れません。"
+msgstr "Chỉ chọn inocode-sync. Ứng dụng không thể truy cập các kho khác."
 
 msgid "requirements.toml により無効になっています"
 msgstr "Bị vô hiệu hóa bởi requirements.toml"
@@ -590,11 +632,23 @@ msgstr "{} mục{}"
 msgid "{} 件のファイルを編集しました"
 msgstr "Đã chỉnh sửa {} tệp"
 
+msgid "{} 件は大きすぎるため送れませんでした"
+msgstr "{} mục quá lớn, không gửi được"
+
+msgid "{} 件は復元できませんでした"
+msgstr "{} mục không khôi phục được"
+
 msgid "{} 件を{}しました"
 msgstr "Đã {} {} mục"
 
 msgid "{} 件を{}しました。失敗 {} 件"
 msgstr "Đã {} {} mục. Thất bại {} mục"
+
+msgid "{} 件を復元、{} 件に続きを追加しました"
+msgstr "Đã khôi phục {}, bổ sung tiếp {}"
+
+msgid "{} 件を送りました"
+msgstr "Đã gửi {}"
 
 msgid "{} 個の設定"
 msgstr "{} cài đặt"
@@ -695,6 +749,9 @@ msgstr "{} (không có trong danh sách)"
 msgid "{}（取り込み元）"
 msgstr "{} (nguồn nhập)"
 
+msgid "{}（非公開）"
+msgstr "{} (riêng tư)"
+
 msgid "… 以降 {} 行"
 msgstr "… Từ đó trở đi còn {} dòng"
 
@@ -791,8 +848,20 @@ msgstr "Quay lại đến đây"
 msgid "この PC"
 msgstr "PC này"
 
+msgid "この PC で使っていない接続先があります"
+msgstr "Có địa chỉ chưa dùng trên PC này"
+
 msgid "この PC の Tailscale アドレス"
 msgstr "Địa chỉ Tailscale của PC này"
+
+msgid "この PC の設定を使う"
+msgstr "Dùng cài đặt của PC này"
+
+msgid "この PC の設定を送りました"
+msgstr "Đã gửi cài đặt của PC này"
+
+msgid "この PC を登録"
+msgstr "Đăng ký PC này"
 
 msgid "このアカウントからログアウトします。"
 msgstr "Đăng xuất khỏi tài khoản này."
@@ -923,6 +992,12 @@ msgstr "Từ giờ {} sẽ trả lời cuộc trò chuyện này"
 msgid "この依頼の間"
 msgstr "Trong suốt yêu cầu này"
 
+msgid "この接続先を使う"
+msgstr "Dùng các địa chỉ này"
+
+msgid "この接続先を使わない"
+msgstr "Không dùng các địa chỉ này"
+
 msgid "この期間の記録がありません"
 msgstr "Không có bản ghi cho khoảng thời gian này"
 
@@ -1007,6 +1082,9 @@ msgstr "Có"
 msgid "ほかの PC に接続しているときは使用できません"
 msgstr "Không dùng được khi đang kết nối với PC khác"
 
+msgid "ほかの PC の一覧に表示されます。リモート接続はオンになりません。"
+msgstr "Hiển thị trong danh sách trên các PC khác. Kết nối từ xa không được bật."
+
 msgid "ほかの issue 待ち"
 msgstr "Chờ issue khác"
 
@@ -1015,6 +1093,9 @@ msgstr "Cho phép kết nối từ thiết bị khác"
 
 msgid "まとめる"
 msgstr "Gộp"
+
+msgid "もう一度サインインしてください"
+msgstr "Hãy đăng nhập lại"
 
 msgid "もう一度試す"
 msgstr "Thử lại"
@@ -1367,8 +1448,20 @@ msgstr "Hỏi bên lề"
 msgid "サイバー検証"
 msgstr "Kiểm chứng an ninh mạng"
 
+msgid "サインアウト"
+msgstr "Đăng xuất"
+
+msgid "サインイン"
+msgstr "Đăng nhập"
+
 msgid "サインインしたアカウントのコネクターはありません"
 msgstr "Không có connector nào cho tài khoản đã đăng nhập"
+
+msgid "サインインできませんでした"
+msgstr "Không thể đăng nhập"
+
+msgid "サインイン情報、パスワード、ポートは送りません。"
+msgstr "Không gửi thông tin đăng nhập, mật khẩu và cổng."
 
 msgid "サブエージェント {} {}"
 msgstr "Subagent {} {}"
@@ -1601,6 +1694,9 @@ msgstr "Mỗi cuộc trò chuyện lần lượt dùng các mô hình theo tỷ 
 msgid "チャットごとに、重みに応じた確率で選びます。"
 msgstr "Mỗi cuộc trò chuyện chọn mô hình ngẫu nhiên với xác suất theo trọng số."
 
+msgid "チャットのバックアップ"
+msgstr "Sao lưu cuộc trò chuyện"
+
 msgid "チーム"
 msgstr "Nhóm"
 
@@ -1646,6 +1742,9 @@ msgstr "Mạng: Cho phép"
 msgid "バイナリファイルです"
 msgstr "Đây là tệp nhị phân"
 
+msgid "バックアップ"
+msgstr "Sao lưu"
+
 msgid "バックアップ…"
 msgstr "Sao lưu…"
 
@@ -1673,6 +1772,15 @@ msgstr "Phiên bản"
 msgid "バージョン情報"
 msgstr "Thông tin phiên bản"
 
+msgid "パスフレーズ"
+msgstr "Cụm mật khẩu"
+
+msgid "パスフレーズが違います"
+msgstr "Sai cụm mật khẩu"
+
+msgid "パスフレーズは 12 文字以上で入力してください"
+msgstr "Nhập cụm mật khẩu ít nhất 12 ký tự"
+
 msgid "パスワード"
 msgstr "Mật khẩu"
 
@@ -1690,6 +1798,12 @@ msgstr "Nhập mật khẩu"
 
 msgid "パスワードを知っている人は、このサーバーのすべての操作ができます。通信は暗号化されないため、Tailscale か自宅のネットワークで使用してください。"
 msgstr "Người biết mật khẩu có thể thực hiện mọi thao tác trên máy chủ này. Kết nối không được mã hóa, vì vậy hãy dùng qua Tailscale hoặc trong mạng gia đình."
+
+msgid "パスワード保存済み"
+msgstr "Đã lưu mật khẩu"
+
+msgid "パスワード未設定"
+msgstr "Chưa đặt mật khẩu"
 
 msgid "パーシステント"
 msgstr "Cố định"
@@ -1894,6 +2008,9 @@ msgstr "Nhà cung cấp"
 
 msgid "プロバイダー: {}"
 msgstr "Nhà cung cấp: {}"
+
+msgid "プロバイダー、モデル、役割、コンボ"
+msgstr "Nhà cung cấp, mô hình, vai trò, tổ hợp"
 
 msgid "プロバイダーにログインすると、そのモデルから選べます。"
 msgstr "Đăng nhập vào nhà cung cấp để chọn các mô hình của họ."
@@ -2381,11 +2498,11 @@ msgstr "Thư mục làm việc"
 msgid "作業フォルダー: {}"
 msgstr "Thư mục làm việc: {}"
 
-msgid "作業フォルダーが変わったので、変更を読み込み直しました"
-msgstr "Thư mục làm việc đã thay đổi nên các thay đổi đã được tải lại"
-
 msgid "作業フォルダーがありません"
 msgstr "Chưa có thư mục làm việc"
+
+msgid "作業フォルダーが変わったので、変更を読み込み直しました"
+msgstr "Thư mục làm việc đã thay đổi nên các thay đổi đã được tải lại"
 
 msgid "作業フォルダーはまだありません"
 msgstr "Chưa có thư mục làm việc nào"
@@ -2410,6 +2527,9 @@ msgstr "Đang làm việc"
 
 msgid "使い方: /speed fast または /speed standard"
 msgstr "Cách dùng: /speed fast hoặc /speed standard"
+
+msgid "使うと、この PC の API キーやサインイン情報が上の接続先に送られます。覚えのない接続先は使わないでください。"
+msgstr "Nếu dùng, khóa API và thông tin đăng nhập của PC này sẽ được gửi đến các địa chỉ trên. Đừng dùng địa chỉ lạ."
 
 msgid "使っているページ"
 msgstr "Trang đang dùng"
@@ -2492,6 +2612,9 @@ msgstr "Lưu"
 msgid "保存されているメモリを消去します。この操作は元に戻せません。"
 msgstr "Xóa bộ nhớ đã lưu. Thao tác này không thể hoàn tác."
 
+msgid "保存しました"
+msgstr "Đã lưu"
+
 msgid "保存できませんでした"
 msgstr "Không thể lưu"
 
@@ -2552,6 +2675,9 @@ msgstr "Ngôn ngữ gốc"
 msgid "兄弟同士の直接メッセージ"
 msgstr "Tin nhắn trực tiếp giữa các agent cùng cấp"
 
+msgid "先にパスフレーズを設定してください"
+msgstr "Hãy đặt cụm mật khẩu trước"
+
 msgid "先頭から"
 msgstr "Từ đầu"
 
@@ -2566,6 +2692,9 @@ msgstr "Nhập / Xuất ($/1 triệu)"
 
 msgid "入力 {} · 出力 {}"
 msgstr "Vào {} · Ra {}"
+
+msgid "入力が終わると、自動で次に進みます。"
+msgstr "Tự động tiếp tục sau khi nhập mã."
 
 msgid "入力トークン"
 msgstr "Token đầu vào"
@@ -2852,11 +2981,17 @@ msgstr "Số lần cùng một thao tác"
 msgid "同じ操作の繰り返し"
 msgstr "Lặp lại cùng một thao tác"
 
+msgid "同期"
+msgstr "Đồng bộ"
+
 msgid "名前"
 msgstr "Tên"
 
 msgid "名前、ベース URL、API キー(環境変数名か値)を入力してください"
 msgstr "Nhập tên, base URL và API key (tên biến môi trường hoặc giá trị)"
+
+msgid "名前と「非公開」が入力済みのページが開きます。"
+msgstr "Mở trang đã điền sẵn tên và \"Riêng tư\"."
 
 msgid "名前とベース URL を入力してください"
 msgstr "Nhập tên và URL cơ sở"
@@ -2990,6 +3125,9 @@ msgstr "Không chạy được: {}"
 msgid "実行中"
 msgstr "Đang chạy"
 
+msgid "実行中…"
+msgstr "Đang thực hiện…"
+
 msgid "実行中に送ったメッセージを、キューに追加するか、すぐ反映するか。"
 msgstr "Tin nhắn gửi trong khi đang chạy sẽ được xếp vào hàng đợi hay áp dụng ngay?"
 
@@ -3079,6 +3217,9 @@ msgstr "Đang chờ"
 
 msgid "待機中 ({} 件実行中)"
 msgstr "Đang chờ ({} mục đang chạy)"
+
+msgid "復元"
+msgstr "Khôi phục"
 
 msgid "応答できなかったため休止中"
 msgstr "Tạm dừng vì không thể trả lời"
@@ -3353,6 +3494,9 @@ msgstr "Mặc định: {}"
 msgid "既定のプロバイダー"
 msgstr "Nhà cung cấp mặc định"
 
+msgid "既定のモデル"
+msgstr "Mô hình mặc định"
+
 msgid "既定値に戻す"
 msgstr "Khôi phục mặc định"
 
@@ -3376,6 +3520,9 @@ msgstr "Hết thời gian. Vui lòng đăng nhập lại"
 
 msgid "時間帯ごとの速度(tok/s)"
 msgstr "Tốc độ theo khung giờ (tok/s)"
+
+msgid "暗号化してから、変更のあったチャットだけを送ります。"
+msgstr "Chỉ gửi các cuộc trò chuyện đã thay đổi, sau khi mã hóa."
 
 msgid "更新"
 msgstr "Cập nhật"
@@ -3659,6 +3806,9 @@ msgstr "Bản ghi kích hoạt"
 msgid "発言 #{} で終了"
 msgstr "Kết thúc ở phát biểu #{}"
 
+msgid "登録"
+msgstr "Đăng ký"
+
 msgid "登録しました"
 msgstr "Đã đăng ký"
 
@@ -3773,6 +3923,9 @@ msgstr "Lời hứa"
 msgid "累計 {} トークン"
 msgstr "Tổng cộng {} token"
 
+msgid "終わったら確認してください"
+msgstr "Kiểm tra khi hoàn tất"
+
 msgid "終了"
 msgstr "Kết thúc"
 
@@ -3850,6 +4003,9 @@ msgstr "Đang suy nghĩ…"
 
 msgid "自分"
 msgstr "Bản thân"
+
+msgid "自分のアカウントの非公開リポジトリで、設定の共有とチャットのバックアップをします。"
+msgstr "Chia sẻ cài đặt và sao lưu trò chuyện trong kho riêng tư của chính tài khoản bạn."
 
 msgid "自動"
 msgstr "Tự động"
@@ -3938,11 +4094,20 @@ msgstr "Tìm bản ghi"
 msgid "設定"
 msgstr "Cài đặt"
 
+msgid "設定が両方で変更されています"
+msgstr "Cài đặt đã thay đổi ở cả hai phía"
+
 msgid "設定の保存に失敗しました"
 msgstr "Lưu cài đặt thất bại"
 
+msgid "設定の共有"
+msgstr "Chia sẻ cài đặt"
+
 msgid "設定の既定（{}）"
 msgstr "Mặc định trong cài đặt ({})"
+
+msgid "設定は同じです"
+msgstr "Cài đặt giống nhau"
 
 msgid "設定を保存できませんでした: {}"
 msgstr "Không thể lưu cài đặt: {}"
@@ -4190,6 +4355,9 @@ msgstr "Nhập lịch sử Codex trước đây"
 msgid "達成"
 msgstr "Đã đáp ứng"
 
+msgid "違う項目：{}"
+msgstr "Khác nhau: {}"
+
 msgid "遮断"
 msgstr "Chặn"
 
@@ -4231,6 +4399,9 @@ msgstr "Không thể mở: {}"
 
 msgid "開始中…"
 msgstr "Đang bắt đầu…"
+
+msgid "非公開リポジトリ inocode-sync を作成"
+msgstr "Tạo kho riêng tư inocode-sync"
 
 msgid "非表示"
 msgstr "Ẩn"

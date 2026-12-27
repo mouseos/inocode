@@ -104,6 +104,9 @@ msgstr "100만 토큰당: 데이터 부족"
 msgid "10位以内"
 msgstr "10위 이내"
 
+msgid "12 文字以上。忘れるとバックアップを復元できません。"
+msgstr "12자 이상. 잊어버리면 백업을 복원할 수 없습니다."
+
 msgid "2 人とも続けて「これ以上議論しても合意できない」と判断しました。メイン担当が 2 人の設計から選ぶか、あなたに確認します。"
 msgstr "두 사람 모두 연속으로 \"더 이야기해도 합의되지 않는다\"고 말했습니다. 주 담당자가 두 설계 중에서 고르거나 사용자에게 물어봅니다."
 
@@ -260,6 +263,36 @@ msgstr "GNU AGPL-3.0에 Anthropic 제외 조항을 추가한 라이선스입니�
 msgid "Git リポジトリではありません: {}"
 msgstr "Git 저장소가 아닙니다: {}"
 
+msgid "GitHub でこのコードを入力してください"
+msgstr "GitHub에서 이 코드를 입력하세요"
+
+msgid "GitHub で作成"
+msgstr "GitHub에서 만들기"
+
+msgid "GitHub で許可"
+msgstr "GitHub에서 허용"
+
+msgid "GitHub で非公開に変更してから確認してください。公開の間は何も送りません。"
+msgstr "GitHub에서 비공개로 변경한 후 확인하세요. 공개 상태에서는 아무것도 보내지 않습니다."
+
+msgid "GitHub に接続できませんでした"
+msgstr "GitHub에 연결할 수 없습니다"
+
+msgid "GitHub の設定を使う"
+msgstr "GitHub의 설정 사용"
+
+msgid "GitHub の設定を反映しました"
+msgstr "GitHub의 설정을 적용했습니다"
+
+msgid "GitHub を開く"
+msgstr "GitHub 열기"
+
+msgid "GitHub アカウント"
+msgstr "GitHub 계정"
+
+msgid "GitHub 同期"
+msgstr "GitHub 동기화"
+
 msgid "INOCODE_BIN が指すファイルが見つかりません: {}"
 msgstr "INOCODE_BIN이 가리키는 파일을 찾을 수 없습니다: {}"
 
@@ -268,6 +301,9 @@ msgstr "INOCODE_SERVER 파일이 없습니다: {}"
 
 msgid "InoCode Desktop は動的ツール「{}」を実行できません(失敗として返しました)"
 msgstr "InoCode Desktop은 동적 도구 「{}」을(를) 실행할 수 없습니다(실패로 반환함)"
+
+msgid "InoCode Sync にアクセスを許可"
+msgstr "InoCode Sync에 접근 허용"
 
 msgid "InoCode では使用しない項目"
 msgstr "InoCode에서 사용하지 않는 항목"
@@ -388,6 +424,12 @@ msgstr "initialize에 실패했습니다: {}"
 
 msgid "inocode-server につながりません: {}"
 msgstr "inocode-server에 연결할 수 없습니다: {}"
+
+msgid "inocode-sync が公開になっています"
+msgstr "inocode-sync가 공개 상태입니다"
+
+msgid "inocode-sync だけを選んでください。ほかのリポジトリには入れません。"
+msgstr "inocode-sync만 선택하세요. 다른 저장소에는 접근할 수 없습니다."
 
 msgid "requirements.toml により無効になっています"
 msgstr "requirements.toml에 의해 비활성화되어 있습니다"
@@ -590,11 +632,23 @@ msgstr "{} 건{}"
 msgid "{} 件のファイルを編集しました"
 msgstr "{} 개의 파일을 편집했습니다"
 
+msgid "{} 件は大きすぎるため送れませんでした"
+msgstr "{}개는 너무 커서 보내지 못했습니다"
+
+msgid "{} 件は復元できませんでした"
+msgstr "{}개는 복원하지 못했습니다"
+
 msgid "{} 件を{}しました"
 msgstr "{} 건을 {}했습니다"
 
 msgid "{} 件を{}しました。失敗 {} 件"
 msgstr "{} 건을 {}했습니다. 실패 {} 건"
+
+msgid "{} 件を復元、{} 件に続きを追加しました"
+msgstr "{}개 복원, {}개에 이어서 추가했습니다"
+
+msgid "{} 件を送りました"
+msgstr "{}개를 보냈습니다"
 
 msgid "{} 個の設定"
 msgstr "{}개의 설정"
@@ -695,6 +749,9 @@ msgstr "{} (목록에 없음)"
 msgid "{}（取り込み元）"
 msgstr "{} (가져온 원본)"
 
+msgid "{}（非公開）"
+msgstr "{}(비공개)"
+
 msgid "… 以降 {} 行"
 msgstr "… 이후 {}행"
 
@@ -791,8 +848,20 @@ msgstr "여기까지 되돌리기"
 msgid "この PC"
 msgstr "이 PC"
 
+msgid "この PC で使っていない接続先があります"
+msgstr "이 PC에서 사용하지 않는 연결 주소가 있습니다"
+
 msgid "この PC の Tailscale アドレス"
 msgstr "이 PC의 Tailscale 주소"
+
+msgid "この PC の設定を使う"
+msgstr "이 PC의 설정 사용"
+
+msgid "この PC の設定を送りました"
+msgstr "이 PC의 설정을 보냈습니다"
+
+msgid "この PC を登録"
+msgstr "이 PC 등록"
 
 msgid "このアカウントからログアウトします。"
 msgstr "이 계정에서 로그아웃합니다."
@@ -923,6 +992,12 @@ msgstr "앞으로 이 대화는 {}이(가) 답합니다"
 msgid "この依頼の間"
 msgstr "이 요청 동안"
 
+msgid "この接続先を使う"
+msgstr "이 주소 사용"
+
+msgid "この接続先を使わない"
+msgstr "이 주소 사용 안 함"
+
 msgid "この期間の記録がありません"
 msgstr "이 기간의 기록이 없습니다"
 
@@ -1007,6 +1082,9 @@ msgstr "예"
 msgid "ほかの PC に接続しているときは使用できません"
 msgstr "다른 PC에 연결되어 있을 때는 사용할 수 없습니다"
 
+msgid "ほかの PC の一覧に表示されます。リモート接続はオンになりません。"
+msgstr "다른 PC의 목록에 표시됩니다. 원격 연결은 켜지지 않습니다."
+
 msgid "ほかの issue 待ち"
 msgstr "다른 issue 대기"
 
@@ -1015,6 +1093,9 @@ msgstr "다른 기기의 연결 허용"
 
 msgid "まとめる"
 msgstr "합치기"
+
+msgid "もう一度サインインしてください"
+msgstr "다시 로그인하세요"
 
 msgid "もう一度試す"
 msgstr "다시 시도"
@@ -1367,8 +1448,20 @@ msgstr "사이드 질문"
 msgid "サイバー検証"
 msgstr "사이버 검증"
 
+msgid "サインアウト"
+msgstr "로그아웃"
+
+msgid "サインイン"
+msgstr "로그인"
+
 msgid "サインインしたアカウントのコネクターはありません"
 msgstr "로그인한 계정의 커넥터가 없습니다"
+
+msgid "サインインできませんでした"
+msgstr "로그인하지 못했습니다"
+
+msgid "サインイン情報、パスワード、ポートは送りません。"
+msgstr "로그인 정보, 비밀번호, 포트는 보내지 않습니다."
 
 msgid "サブエージェント {} {}"
 msgstr "서브 에이전트 {} {}"
@@ -1601,6 +1694,9 @@ msgstr "채팅마다 가중치에 따른 비율로 차례대로 사용합니다.
 msgid "チャットごとに、重みに応じた確率で選びます。"
 msgstr "채팅마다 가중치에 따른 확률로 선택합니다."
 
+msgid "チャットのバックアップ"
+msgstr "채팅 백업"
+
 msgid "チーム"
 msgstr "팀"
 
@@ -1646,6 +1742,9 @@ msgstr "네트워크: 허용"
 msgid "バイナリファイルです"
 msgstr "바이너리 파일입니다"
 
+msgid "バックアップ"
+msgstr "백업"
+
 msgid "バックアップ…"
 msgstr "백업…"
 
@@ -1673,6 +1772,15 @@ msgstr "버전"
 msgid "バージョン情報"
 msgstr "버전 정보"
 
+msgid "パスフレーズ"
+msgstr "암호 문구"
+
+msgid "パスフレーズが違います"
+msgstr "암호 문구가 다릅니다"
+
+msgid "パスフレーズは 12 文字以上で入力してください"
+msgstr "암호 문구를 12자 이상 입력하세요"
+
 msgid "パスワード"
 msgstr "비밀번호"
 
@@ -1690,6 +1798,12 @@ msgstr "비밀번호를 입력하세요"
 
 msgid "パスワードを知っている人は、このサーバーのすべての操作ができます。通信は暗号化されないため、Tailscale か自宅のネットワークで使用してください。"
 msgstr "비밀번호를 아는 사람은 이 서버의 모든 작업을 할 수 있습니다. 통신이 암호화되지 않으므로 Tailscale이나 집 네트워크에서 사용하세요."
+
+msgid "パスワード保存済み"
+msgstr "비밀번호 저장됨"
+
+msgid "パスワード未設定"
+msgstr "비밀번호 미설정"
 
 msgid "パーシステント"
 msgstr "퍼시스턴트"
@@ -1894,6 +2008,9 @@ msgstr "프로바이더"
 
 msgid "プロバイダー: {}"
 msgstr "제공자: {}"
+
+msgid "プロバイダー、モデル、役割、コンボ"
+msgstr "프로바이더, 모델, 역할, 콤보"
 
 msgid "プロバイダーにログインすると、そのモデルから選べます。"
 msgstr "프로바이더에 로그인하면 해당 모델을 선택할 수 있습니다."
@@ -2381,11 +2498,11 @@ msgstr "작업 폴더"
 msgid "作業フォルダー: {}"
 msgstr "작업 폴더: {}"
 
-msgid "作業フォルダーが変わったので、変更を読み込み直しました"
-msgstr "작업 폴더가 바뀌어 변경 사항을 다시 불러왔습니다"
-
 msgid "作業フォルダーがありません"
 msgstr "작업 폴더가 없습니다"
+
+msgid "作業フォルダーが変わったので、変更を読み込み直しました"
+msgstr "작업 폴더가 바뀌어 변경 사항을 다시 불러왔습니다"
 
 msgid "作業フォルダーはまだありません"
 msgstr "작업 폴더가 아직 없습니다"
@@ -2410,6 +2527,9 @@ msgstr "작업 중"
 
 msgid "使い方: /speed fast または /speed standard"
 msgstr "사용법: /speed fast 또는 /speed standard"
+
+msgid "使うと、この PC の API キーやサインイン情報が上の接続先に送られます。覚えのない接続先は使わないでください。"
+msgstr "사용하면 이 PC의 API 키와 로그인 정보가 위 주소로 전송됩니다. 모르는 주소는 사용하지 마세요."
 
 msgid "使っているページ"
 msgstr "사용 중인 페이지"
@@ -2492,6 +2612,9 @@ msgstr "저장"
 msgid "保存されているメモリを消去します。この操作は元に戻せません。"
 msgstr "저장된 메모리를 지웁니다. 이 작업은 되돌릴 수 없습니다."
 
+msgid "保存しました"
+msgstr "저장했습니다"
+
 msgid "保存できませんでした"
 msgstr "저장하지 못했습니다"
 
@@ -2552,6 +2675,9 @@ msgstr "원래 언어"
 msgid "兄弟同士の直接メッセージ"
 msgstr "형제 에이전트 간 직접 메시지"
 
+msgid "先にパスフレーズを設定してください"
+msgstr "먼저 암호 문구를 설정하세요"
+
 msgid "先頭から"
 msgstr "처음부터"
 
@@ -2566,6 +2692,9 @@ msgstr "입력 / 출력 ($/백만 토큰)"
 
 msgid "入力 {} · 出力 {}"
 msgstr "입력 {} · 출력 {}"
+
+msgid "入力が終わると、自動で次に進みます。"
+msgstr "입력이 끝나면 자동으로 다음으로 넘어갑니다."
 
 msgid "入力トークン"
 msgstr "입력 토큰"
@@ -2852,11 +2981,17 @@ msgstr "같은 작업 횟수"
 msgid "同じ操作の繰り返し"
 msgstr "같은 작업 반복"
 
+msgid "同期"
+msgstr "동기화"
+
 msgid "名前"
 msgstr "이름"
 
 msgid "名前、ベース URL、API キー(環境変数名か値)を入力してください"
 msgstr "이름, 기본 URL, API 키(환경 변수 이름 또는 값)를 입력하세요"
+
+msgid "名前と「非公開」が入力済みのページが開きます。"
+msgstr "이름과 '비공개'가 입력된 페이지가 열립니다."
 
 msgid "名前とベース URL を入力してください"
 msgstr "이름과 기본 URL을 입력하세요"
@@ -2990,6 +3125,9 @@ msgstr "실행하지 못했습니다: {}"
 msgid "実行中"
 msgstr "실행 중"
 
+msgid "実行中…"
+msgstr "실행 중…"
+
 msgid "実行中に送ったメッセージを、キューに追加するか、すぐ反映するか。"
 msgstr "실행 중에 보낸 메시지를 대기열에 추가할지, 바로 반영할지 선택하세요."
 
@@ -3079,6 +3217,9 @@ msgstr "대기 중"
 
 msgid "待機中 ({} 件実行中)"
 msgstr "대기 중 ({}건 실행 중)"
+
+msgid "復元"
+msgstr "복원"
 
 msgid "応答できなかったため休止中"
 msgstr "응답하지 못해 일시 중지됨"
@@ -3353,6 +3494,9 @@ msgstr "기본: {}"
 msgid "既定のプロバイダー"
 msgstr "기본 제공자"
 
+msgid "既定のモデル"
+msgstr "기본 모델"
+
 msgid "既定値に戻す"
 msgstr "기본값으로 되돌리기"
 
@@ -3376,6 +3520,9 @@ msgstr "시간이 초과되었습니다. 다시 로그인해 주세요"
 
 msgid "時間帯ごとの速度(tok/s)"
 msgstr "시간대별 속도(tok/s)"
+
+msgid "暗号化してから、変更のあったチャットだけを送ります。"
+msgstr "암호화한 후 변경된 채팅만 보냅니다."
 
 msgid "更新"
 msgstr "새로 고침"
@@ -3659,6 +3806,9 @@ msgstr "발동 기록"
 msgid "発言 #{} で終了"
 msgstr "발언 #{}에서 종료"
 
+msgid "登録"
+msgstr "등록"
+
 msgid "登録しました"
 msgstr "등록했습니다"
 
@@ -3773,6 +3923,9 @@ msgstr "약속"
 msgid "累計 {} トークン"
 msgstr "누적 {} 토큰"
 
+msgid "終わったら確認してください"
+msgstr "끝나면 확인하세요"
+
 msgid "終了"
 msgstr "종료"
 
@@ -3850,6 +4003,9 @@ msgstr "생각하는 중…"
 
 msgid "自分"
 msgstr "본인"
+
+msgid "自分のアカウントの非公開リポジトリで、設定の共有とチャットのバックアップをします。"
+msgstr "본인 계정의 비공개 저장소로 설정을 공유하고 채팅을 백업합니다."
 
 msgid "自動"
 msgstr "자동"
@@ -3938,11 +4094,20 @@ msgstr "기록 검색"
 msgid "設定"
 msgstr "설정"
 
+msgid "設定が両方で変更されています"
+msgstr "양쪽에서 설정이 변경되었습니다"
+
 msgid "設定の保存に失敗しました"
 msgstr "설정 저장에 실패했습니다"
 
+msgid "設定の共有"
+msgstr "설정 공유"
+
 msgid "設定の既定（{}）"
 msgstr "설정 기본값({})"
+
+msgid "設定は同じです"
+msgstr "설정이 같습니다"
 
 msgid "設定を保存できませんでした: {}"
 msgstr "설정을 저장할 수 없습니다: {}"
@@ -4190,6 +4355,9 @@ msgstr "과거 Codex 기록 가져오기"
 msgid "達成"
 msgstr "충족함"
 
+msgid "違う項目：{}"
+msgstr "다른 항목: {}"
+
 msgid "遮断"
 msgstr "차단"
 
@@ -4231,6 +4399,9 @@ msgstr "열 수 없습니다: {}"
 
 msgid "開始中…"
 msgstr "시작 중…"
+
+msgid "非公開リポジトリ inocode-sync を作成"
+msgstr "비공개 저장소 inocode-sync 만들기"
 
 msgid "非表示"
 msgstr "숨기기"

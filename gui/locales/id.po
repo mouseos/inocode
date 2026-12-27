@@ -104,6 +104,9 @@ msgstr "Per 1 juta token: data belum cukup"
 msgid "10位以内"
 msgstr "Peringkat 10 besar"
 
+msgid "12 文字以上。忘れるとバックアップを復元できません。"
+msgstr "Minimal 12 karakter. Jika lupa, cadangan tidak dapat dipulihkan."
+
 msgid "2 人とも続けて「これ以上議論しても合意できない」と判断しました。メイン担当が 2 人の設計から選ぶか、あなたに確認します。"
 msgstr "Kedua pihak terus menyatakan 'tidak akan sepakat meski dibahas lebih lanjut'. Agen utama akan memilih salah satu desain dari keduanya, atau bertanya kepada Anda."
 
@@ -260,6 +263,36 @@ msgstr "GNU AGPL-3.0 ditambah pengecualian untuk Anthropic. Anthropic dan afilia
 msgid "Git リポジトリではありません: {}"
 msgstr "Bukan repositori Git: {}"
 
+msgid "GitHub でこのコードを入力してください"
+msgstr "Masukkan kode ini di GitHub"
+
+msgid "GitHub で作成"
+msgstr "Buat di GitHub"
+
+msgid "GitHub で許可"
+msgstr "Izinkan di GitHub"
+
+msgid "GitHub で非公開に変更してから確認してください。公開の間は何も送りません。"
+msgstr "Jadikan privat di GitHub, lalu periksa lagi. Tidak ada yang dikirim selama masih publik."
+
+msgid "GitHub に接続できませんでした"
+msgstr "Tidak dapat terhubung ke GitHub"
+
+msgid "GitHub の設定を使う"
+msgstr "Gunakan pengaturan GitHub"
+
+msgid "GitHub の設定を反映しました"
+msgstr "Pengaturan dari GitHub telah diterapkan"
+
+msgid "GitHub を開く"
+msgstr "Buka GitHub"
+
+msgid "GitHub アカウント"
+msgstr "Akun GitHub"
+
+msgid "GitHub 同期"
+msgstr "Sinkronisasi GitHub"
+
 msgid "INOCODE_BIN が指すファイルが見つかりません: {}"
 msgstr "File yang ditunjuk INOCODE_BIN tidak ditemukan: {}"
 
@@ -268,6 +301,9 @@ msgstr "File INOCODE_SERVER tidak ada: {}"
 
 msgid "InoCode Desktop は動的ツール「{}」を実行できません(失敗として返しました)"
 msgstr "InoCode Desktop tidak dapat menjalankan alat dinamis \"{}\" (dikembalikan sebagai kegagalan)"
+
+msgid "InoCode Sync にアクセスを許可"
+msgstr "Izinkan akses InoCode Sync"
 
 msgid "InoCode では使用しない項目"
 msgstr "Tidak digunakan oleh InoCode"
@@ -388,6 +424,12 @@ msgstr "initialize gagal: {}"
 
 msgid "inocode-server につながりません: {}"
 msgstr "Tidak dapat terhubung ke inocode-server: {}"
+
+msgid "inocode-sync が公開になっています"
+msgstr "inocode-sync bersifat publik"
+
+msgid "inocode-sync だけを選んでください。ほかのリポジトリには入れません。"
+msgstr "Pilih hanya inocode-sync. Aplikasi tidak dapat mengakses repositori lain."
 
 msgid "requirements.toml により無効になっています"
 msgstr "Dinonaktifkan oleh requirements.toml"
@@ -590,11 +632,23 @@ msgstr "{} item{}"
 msgid "{} 件のファイルを編集しました"
 msgstr "Mengedit {} file"
 
+msgid "{} 件は大きすぎるため送れませんでした"
+msgstr "{} terlalu besar untuk dikirim"
+
+msgid "{} 件は復元できませんでした"
+msgstr "{} tidak dapat dipulihkan"
+
 msgid "{} 件を{}しました"
 msgstr "{} item di-{}"
 
 msgid "{} 件を{}しました。失敗 {} 件"
 msgstr "{} item di-{}. Gagal {} item"
+
+msgid "{} 件を復元、{} 件に続きを追加しました"
+msgstr "{} dipulihkan, {} dilanjutkan"
+
+msgid "{} 件を送りました"
+msgstr "{} terkirim"
 
 msgid "{} 個の設定"
 msgstr "{} pengaturan"
@@ -695,6 +749,9 @@ msgstr "{} (tidak ada dalam daftar)"
 msgid "{}（取り込み元）"
 msgstr "{} (sumber impor)"
 
+msgid "{}（非公開）"
+msgstr "{} (privat)"
+
 msgid "… 以降 {} 行"
 msgstr "… {} baris berikutnya"
 
@@ -791,8 +848,20 @@ msgstr "Kembali ke sini"
 msgid "この PC"
 msgstr "PC ini"
 
+msgid "この PC で使っていない接続先があります"
+msgstr "Ada alamat yang tidak digunakan di PC ini"
+
 msgid "この PC の Tailscale アドレス"
 msgstr "Alamat Tailscale PC ini"
+
+msgid "この PC の設定を使う"
+msgstr "Gunakan pengaturan PC ini"
+
+msgid "この PC の設定を送りました"
+msgstr "Pengaturan PC ini telah dikirim"
+
+msgid "この PC を登録"
+msgstr "Daftarkan PC ini"
 
 msgid "このアカウントからログアウトします。"
 msgstr "Anda akan keluar dari akun ini."
@@ -923,6 +992,12 @@ msgstr "Mulai sekarang {} yang menjawab percakapan ini"
 msgid "この依頼の間"
 msgstr "Selama permintaan ini"
 
+msgid "この接続先を使う"
+msgstr "Gunakan alamat ini"
+
+msgid "この接続先を使わない"
+msgstr "Jangan gunakan alamat ini"
+
 msgid "この期間の記録がありません"
 msgstr "Tidak ada catatan untuk periode ini"
 
@@ -1007,6 +1082,9 @@ msgstr "Ya"
 msgid "ほかの PC に接続しているときは使用できません"
 msgstr "Tidak dapat digunakan saat terhubung ke PC lain"
 
+msgid "ほかの PC の一覧に表示されます。リモート接続はオンになりません。"
+msgstr "Ditampilkan dalam daftar di PC lain. Koneksi jarak jauh tidak diaktifkan."
+
 msgid "ほかの issue 待ち"
 msgstr "Menunggu issue lain"
 
@@ -1015,6 +1093,9 @@ msgstr "Izinkan koneksi dari perangkat lain"
 
 msgid "まとめる"
 msgstr "Gabungkan"
+
+msgid "もう一度サインインしてください"
+msgstr "Silakan masuk lagi"
 
 msgid "もう一度試す"
 msgstr "Coba lagi"
@@ -1367,8 +1448,20 @@ msgstr "Pertanyaan sampingan"
 msgid "サイバー検証"
 msgstr "Verifikasi siber"
 
+msgid "サインアウト"
+msgstr "Keluar"
+
+msgid "サインイン"
+msgstr "Masuk"
+
 msgid "サインインしたアカウントのコネクターはありません"
 msgstr "Tidak ada konektor untuk akun yang masuk"
+
+msgid "サインインできませんでした"
+msgstr "Tidak dapat masuk"
+
+msgid "サインイン情報、パスワード、ポートは送りません。"
+msgstr "Info masuk, kata sandi, dan port tidak dikirim."
 
 msgid "サブエージェント {} {}"
 msgstr "Subagen {} {}"
@@ -1601,6 +1694,9 @@ msgstr "Setiap chat memakai model secara bergiliran sesuai bobotnya."
 msgid "チャットごとに、重みに応じた確率で選びます。"
 msgstr "Setiap chat memilih model secara acak dengan peluang sesuai bobotnya."
 
+msgid "チャットのバックアップ"
+msgstr "Cadangan obrolan"
+
 msgid "チーム"
 msgstr "Tim"
 
@@ -1646,6 +1742,9 @@ msgstr "Jaringan: Diizinkan"
 msgid "バイナリファイルです"
 msgstr "Ini adalah file biner"
 
+msgid "バックアップ"
+msgstr "Cadangkan"
+
 msgid "バックアップ…"
 msgstr "Cadangkan…"
 
@@ -1673,6 +1772,15 @@ msgstr "Versi"
 msgid "バージョン情報"
 msgstr "Informasi versi"
 
+msgid "パスフレーズ"
+msgstr "Frasa sandi"
+
+msgid "パスフレーズが違います"
+msgstr "Frasa sandi salah"
+
+msgid "パスフレーズは 12 文字以上で入力してください"
+msgstr "Masukkan frasa sandi minimal 12 karakter"
+
 msgid "パスワード"
 msgstr "Kata sandi"
 
@@ -1690,6 +1798,12 @@ msgstr "Masukkan kata sandi"
 
 msgid "パスワードを知っている人は、このサーバーのすべての操作ができます。通信は暗号化されないため、Tailscale か自宅のネットワークで使用してください。"
 msgstr "Siapa pun yang mengetahui kata sandi dapat melakukan semua tindakan di server ini. Komunikasi tidak dienkripsi, jadi gunakan melalui Tailscale atau di jaringan rumah."
+
+msgid "パスワード保存済み"
+msgstr "Kata sandi tersimpan"
+
+msgid "パスワード未設定"
+msgstr "Kata sandi belum diatur"
 
 msgid "パーシステント"
 msgstr "Persisten"
@@ -1894,6 +2008,9 @@ msgstr "Penyedia"
 
 msgid "プロバイダー: {}"
 msgstr "Penyedia: {}"
+
+msgid "プロバイダー、モデル、役割、コンボ"
+msgstr "Penyedia, model, peran, dan kombo"
 
 msgid "プロバイダーにログインすると、そのモデルから選べます。"
 msgstr "Setelah masuk ke penyedia, Anda dapat memilih modelnya dari sini."
@@ -2381,11 +2498,11 @@ msgstr "Folder kerja"
 msgid "作業フォルダー: {}"
 msgstr "Folder kerja: {}"
 
-msgid "作業フォルダーが変わったので、変更を読み込み直しました"
-msgstr "Folder kerja berubah, jadi perubahan dimuat ulang"
-
 msgid "作業フォルダーがありません"
 msgstr "Tidak ada folder kerja"
+
+msgid "作業フォルダーが変わったので、変更を読み込み直しました"
+msgstr "Folder kerja berubah, jadi perubahan dimuat ulang"
 
 msgid "作業フォルダーはまだありません"
 msgstr "Belum ada folder kerja"
@@ -2410,6 +2527,9 @@ msgstr "Sedang bekerja"
 
 msgid "使い方: /speed fast または /speed standard"
 msgstr "Cara pakai: /speed fast atau /speed standard"
+
+msgid "使うと、この PC の API キーやサインイン情報が上の接続先に送られます。覚えのない接続先は使わないでください。"
+msgstr "Jika digunakan, kunci API dan info masuk PC ini dikirim ke alamat di atas. Jangan gunakan alamat yang tidak Anda kenal."
 
 msgid "使っているページ"
 msgstr "Halaman yang digunakan"
@@ -2492,6 +2612,9 @@ msgstr "Simpan"
 msgid "保存されているメモリを消去します。この操作は元に戻せません。"
 msgstr "Hapus memori yang tersimpan. Tindakan ini tidak dapat dibatalkan."
 
+msgid "保存しました"
+msgstr "Tersimpan"
+
 msgid "保存できませんでした"
 msgstr "Tidak dapat menyimpan"
 
@@ -2552,6 +2675,9 @@ msgstr "Bahasa asli"
 msgid "兄弟同士の直接メッセージ"
 msgstr "Pesan langsung antar agen bersaudara"
 
+msgid "先にパスフレーズを設定してください"
+msgstr "Atur frasa sandi terlebih dahulu"
+
 msgid "先頭から"
 msgstr "Dari awal"
 
@@ -2566,6 +2692,9 @@ msgstr "Masukan / Keluaran ($/1 juta)"
 
 msgid "入力 {} · 出力 {}"
 msgstr "Masukan {} · Keluaran {}"
+
+msgid "入力が終わると、自動で次に進みます。"
+msgstr "Lanjut otomatis setelah kode dimasukkan."
 
 msgid "入力トークン"
 msgstr "Token masukan"
@@ -2852,11 +2981,17 @@ msgstr "Jumlah operasi yang sama"
 msgid "同じ操作の繰り返し"
 msgstr "Pengulangan operasi yang sama"
 
+msgid "同期"
+msgstr "Sinkronkan"
+
 msgid "名前"
 msgstr "Nama"
 
 msgid "名前、ベース URL、API キー(環境変数名か値)を入力してください"
 msgstr "Masukkan nama, URL dasar, dan kunci API (nama atau nilai variabel lingkungan)"
+
+msgid "名前と「非公開」が入力済みのページが開きます。"
+msgstr "Membuka halaman dengan nama dan \"Privat\" yang sudah terisi."
 
 msgid "名前とベース URL を入力してください"
 msgstr "Masukkan nama dan URL dasar"
@@ -2990,6 +3125,9 @@ msgstr "Tidak dapat menjalankan: {}"
 msgid "実行中"
 msgstr "Berjalan"
 
+msgid "実行中…"
+msgstr "Sedang berjalan…"
+
 msgid "実行中に送ったメッセージを、キューに追加するか、すぐ反映するか。"
 msgstr "Apakah pesan yang dikirim saat berjalan ditambahkan ke antrean atau langsung diterapkan?"
 
@@ -3079,6 +3217,9 @@ msgstr "Menunggu"
 
 msgid "待機中 ({} 件実行中)"
 msgstr "Menunggu ({} sedang berjalan)"
+
+msgid "復元"
+msgstr "Pulihkan"
 
 msgid "応答できなかったため休止中"
 msgstr "Dijeda karena tidak dapat menjawab"
@@ -3353,6 +3494,9 @@ msgstr "Default: {}"
 msgid "既定のプロバイダー"
 msgstr "Penyedia default"
 
+msgid "既定のモデル"
+msgstr "Model default"
+
 msgid "既定値に戻す"
 msgstr "Kembalikan ke default"
 
@@ -3376,6 +3520,9 @@ msgstr "Waktu habis. Silakan masuk lagi."
 
 msgid "時間帯ごとの速度(tok/s)"
 msgstr "Kecepatan per rentang waktu (tok/s)"
+
+msgid "暗号化してから、変更のあったチャットだけを送ります。"
+msgstr "Hanya obrolan yang berubah yang dikirim, setelah dienkripsi."
 
 msgid "更新"
 msgstr "Perbarui"
@@ -3659,6 +3806,9 @@ msgstr "Catatan pemicu"
 msgid "発言 #{} で終了"
 msgstr "Berakhir di pesan #{}"
 
+msgid "登録"
+msgstr "Daftarkan"
+
 msgid "登録しました"
 msgstr "Terdaftar"
 
@@ -3773,6 +3923,9 @@ msgstr "Janji"
 msgid "累計 {} トークン"
 msgstr "Total {} token"
 
+msgid "終わったら確認してください"
+msgstr "Periksa setelah selesai"
+
 msgid "終了"
 msgstr "Keluar"
 
@@ -3850,6 +4003,9 @@ msgstr "Sedang berpikir…"
 
 msgid "自分"
 msgstr "Diri sendiri"
+
+msgid "自分のアカウントの非公開リポジトリで、設定の共有とチャットのバックアップをします。"
+msgstr "Berbagi pengaturan dan mencadangkan obrolan di repositori privat akun Anda sendiri."
 
 msgid "自動"
 msgstr "Otomatis"
@@ -3938,11 +4094,20 @@ msgstr "Cari catatan"
 msgid "設定"
 msgstr "Pengaturan"
 
+msgid "設定が両方で変更されています"
+msgstr "Pengaturan berubah di kedua sisi"
+
 msgid "設定の保存に失敗しました"
 msgstr "Gagal menyimpan pengaturan"
 
+msgid "設定の共有"
+msgstr "Berbagi pengaturan"
+
 msgid "設定の既定（{}）"
 msgstr "Bawaan pengaturan ({})"
+
+msgid "設定は同じです"
+msgstr "Pengaturannya sama"
 
 msgid "設定を保存できませんでした: {}"
 msgstr "Pengaturan tidak dapat disimpan: {}"
@@ -4190,6 +4355,9 @@ msgstr "Impor riwayat Codex sebelumnya"
 msgid "達成"
 msgstr "Terpenuhi"
 
+msgid "違う項目：{}"
+msgstr "Berbeda: {}"
+
 msgid "遮断"
 msgstr "Blokir"
 
@@ -4231,6 +4399,9 @@ msgstr "Tidak dapat membuka: {}"
 
 msgid "開始中…"
 msgstr "Memulai…"
+
+msgid "非公開リポジトリ inocode-sync を作成"
+msgstr "Buat repositori privat inocode-sync"
 
 msgid "非表示"
 msgstr "Sembunyikan"

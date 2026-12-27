@@ -104,6 +104,9 @@ msgstr "每百萬 token: 資料不足"
 msgid "10位以内"
 msgstr "前 10 名以內"
 
+msgid "12 文字以上。忘れるとバックアップを復元できません。"
+msgstr "至少 12 個字元。忘記後將無法還原備份。"
+
 msgid "2 人とも続けて「これ以上議論しても合意できない」と判断しました。メイン担当が 2 人の設計から選ぶか、あなたに確認します。"
 msgstr "兩人都接連表示「再討論也不會達成共識」。主要負責人會從兩人的設計中選擇，或向您詢問。"
 
@@ -260,6 +263,36 @@ msgstr "GNU AGPL-3.0 加上 Anthropic 的排除條款。Anthropic 及其關係�
 msgid "Git リポジトリではありません: {}"
 msgstr "不是 Git 儲存庫: {}"
 
+msgid "GitHub でこのコードを入力してください"
+msgstr "請在 GitHub 上輸入此代碼"
+
+msgid "GitHub で作成"
+msgstr "在 GitHub 上建立"
+
+msgid "GitHub で許可"
+msgstr "在 GitHub 上授權"
+
+msgid "GitHub で非公開に変更してから確認してください。公開の間は何も送りません。"
+msgstr "請先在 GitHub 上改為私人，再進行檢查。公開期間不會傳送任何內容。"
+
+msgid "GitHub に接続できませんでした"
+msgstr "無法連線到 GitHub"
+
+msgid "GitHub の設定を使う"
+msgstr "使用 GitHub 的設定"
+
+msgid "GitHub の設定を反映しました"
+msgstr "已套用 GitHub 的設定"
+
+msgid "GitHub を開く"
+msgstr "開啟 GitHub"
+
+msgid "GitHub アカウント"
+msgstr "GitHub 帳戶"
+
+msgid "GitHub 同期"
+msgstr "GitHub 同步"
+
 msgid "INOCODE_BIN が指すファイルが見つかりません: {}"
 msgstr "找不到 INOCODE_BIN 指向的檔案: {}"
 
@@ -268,6 +301,9 @@ msgstr "INOCODE_SERVER 的檔案不存在: {}"
 
 msgid "InoCode Desktop は動的ツール「{}」を実行できません(失敗として返しました)"
 msgstr "InoCode Desktop 無法執行動態工具「{}」（已回傳失敗）"
+
+msgid "InoCode Sync にアクセスを許可"
+msgstr "授權 InoCode Sync 存取"
 
 msgid "InoCode では使用しない項目"
 msgstr "InoCode 不使用的項目"
@@ -388,6 +424,12 @@ msgstr "initialize 失敗: {}"
 
 msgid "inocode-server につながりません: {}"
 msgstr "無法連線到 inocode-server: {}"
+
+msgid "inocode-sync が公開になっています"
+msgstr "inocode-sync 目前是公開的"
+
+msgid "inocode-sync だけを選んでください。ほかのリポジトリには入れません。"
+msgstr "請只選擇 inocode-sync。應用程式無法存取其他儲存庫。"
 
 msgid "requirements.toml により無効になっています"
 msgstr "已因 requirements.toml 而停用"
@@ -590,11 +632,23 @@ msgstr "{} 筆{}"
 msgid "{} 件のファイルを編集しました"
 msgstr "已編輯 {} 個檔案"
 
+msgid "{} 件は大きすぎるため送れませんでした"
+msgstr "{} 個因過大而無法傳送"
+
+msgid "{} 件は復元できませんでした"
+msgstr "{} 個無法還原"
+
 msgid "{} 件を{}しました"
 msgstr "已{} {} 筆"
 
 msgid "{} 件を{}しました。失敗 {} 件"
 msgstr "已{} {} 筆，失敗 {} 筆"
+
+msgid "{} 件を復元、{} 件に続きを追加しました"
+msgstr "已還原 {} 個，已接續 {} 個"
+
+msgid "{} 件を送りました"
+msgstr "已傳送 {} 個"
 
 msgid "{} 個の設定"
 msgstr "{} 項設定"
@@ -695,6 +749,9 @@ msgstr "{}（不在清單中）"
 msgid "{}（取り込み元）"
 msgstr "{}（匯入來源）"
 
+msgid "{}（非公開）"
+msgstr "{}（私人）"
+
 msgid "… 以降 {} 行"
 msgstr "… 之後共 {} 行"
 
@@ -791,8 +848,20 @@ msgstr "倒退至此"
 msgid "この PC"
 msgstr "這台電腦"
 
+msgid "この PC で使っていない接続先があります"
+msgstr "有此電腦未使用的連線位址"
+
 msgid "この PC の Tailscale アドレス"
 msgstr "這台電腦的 Tailscale 位址"
+
+msgid "この PC の設定を使う"
+msgstr "使用此電腦的設定"
+
+msgid "この PC の設定を送りました"
+msgstr "已傳送此電腦的設定"
+
+msgid "この PC を登録"
+msgstr "註冊此電腦"
 
 msgid "このアカウントからログアウトします。"
 msgstr "將登出此帳號。"
@@ -923,6 +992,12 @@ msgstr "此對話今後由 {} 回答"
 msgid "この依頼の間"
 msgstr "在此請求期間"
 
+msgid "この接続先を使う"
+msgstr "使用這些位址"
+
+msgid "この接続先を使わない"
+msgstr "不使用這些位址"
+
 msgid "この期間の記録がありません"
 msgstr "此期間沒有紀錄"
 
@@ -1007,6 +1082,9 @@ msgstr "是"
 msgid "ほかの PC に接続しているときは使用できません"
 msgstr "連線到其他電腦時無法使用"
 
+msgid "ほかの PC の一覧に表示されます。リモート接続はオンになりません。"
+msgstr "將顯示在其他電腦的清單中。不會開啟遠端連線。"
+
 msgid "ほかの issue 待ち"
 msgstr "等待其他 issue"
 
@@ -1015,6 +1093,9 @@ msgstr "允許其他裝置連線"
 
 msgid "まとめる"
 msgstr "合併"
+
+msgid "もう一度サインインしてください"
+msgstr "請重新登入"
 
 msgid "もう一度試す"
 msgstr "再試一次"
@@ -1367,8 +1448,20 @@ msgstr "旁側提問"
 msgid "サイバー検証"
 msgstr "網路安全驗證"
 
+msgid "サインアウト"
+msgstr "登出"
+
+msgid "サインイン"
+msgstr "登入"
+
 msgid "サインインしたアカウントのコネクターはありません"
 msgstr "沒有已登入帳戶的連接器"
+
+msgid "サインインできませんでした"
+msgstr "登入失敗"
+
+msgid "サインイン情報、パスワード、ポートは送りません。"
+msgstr "不會傳送登入資訊、密碼和連接埠。"
 
 msgid "サブエージェント {} {}"
 msgstr "子代理程式 {} {}"
@@ -1601,6 +1694,9 @@ msgstr "每個聊天依權重比例輪流使用各模型。"
 msgid "チャットごとに、重みに応じた確率で選びます。"
 msgstr "每個聊天依權重機率隨機選擇。"
 
+msgid "チャットのバックアップ"
+msgstr "聊天備份"
+
 msgid "チーム"
 msgstr "團隊"
 
@@ -1646,6 +1742,9 @@ msgstr "網路：允許"
 msgid "バイナリファイルです"
 msgstr "這是二進位檔案"
 
+msgid "バックアップ"
+msgstr "備份"
+
 msgid "バックアップ…"
 msgstr "備份…"
 
@@ -1673,6 +1772,15 @@ msgstr "版本"
 msgid "バージョン情報"
 msgstr "關於"
 
+msgid "パスフレーズ"
+msgstr "密碼短語"
+
+msgid "パスフレーズが違います"
+msgstr "密碼短語不正確"
+
+msgid "パスフレーズは 12 文字以上で入力してください"
+msgstr "請輸入至少 12 個字元的密碼短語"
+
 msgid "パスワード"
 msgstr "密碼"
 
@@ -1690,6 +1798,12 @@ msgstr "請輸入密碼"
 
 msgid "パスワードを知っている人は、このサーバーのすべての操作ができます。通信は暗号化されないため、Tailscale か自宅のネットワークで使用してください。"
 msgstr "知道密碼的人可以在此伺服器上執行所有操作。通訊未加密，請透過 Tailscale 或在家用網路中使用。"
+
+msgid "パスワード保存済み"
+msgstr "密碼已儲存"
+
+msgid "パスワード未設定"
+msgstr "未設定密碼"
 
 msgid "パーシステント"
 msgstr "持續性"
@@ -1894,6 +2008,9 @@ msgstr "供應商"
 
 msgid "プロバイダー: {}"
 msgstr "提供者:{}"
+
+msgid "プロバイダー、モデル、役割、コンボ"
+msgstr "供應商、模型、角色、組合"
 
 msgid "プロバイダーにログインすると、そのモデルから選べます。"
 msgstr "登入供應商後，即可從其模型中選擇。"
@@ -2381,11 +2498,11 @@ msgstr "工作資料夾"
 msgid "作業フォルダー: {}"
 msgstr "工作資料夾:{}"
 
-msgid "作業フォルダーが変わったので、変更を読み込み直しました"
-msgstr "工作資料夾已變更，已重新載入變更"
-
 msgid "作業フォルダーがありません"
 msgstr "沒有工作資料夾"
+
+msgid "作業フォルダーが変わったので、変更を読み込み直しました"
+msgstr "工作資料夾已變更，已重新載入變更"
 
 msgid "作業フォルダーはまだありません"
 msgstr "尚未有工作資料夾"
@@ -2410,6 +2527,9 @@ msgstr "工作中"
 
 msgid "使い方: /speed fast または /speed standard"
 msgstr "用法:/speed fast 或 /speed standard"
+
+msgid "使うと、この PC の API キーやサインイン情報が上の接続先に送られます。覚えのない接続先は使わないでください。"
+msgstr "使用後，此電腦的 API 金鑰和登入資訊將傳送到上述位址。請勿使用不認識的位址。"
 
 msgid "使っているページ"
 msgstr "使用中的頁面"
@@ -2492,6 +2612,9 @@ msgstr "儲存"
 msgid "保存されているメモリを消去します。この操作は元に戻せません。"
 msgstr "將清除已儲存的記憶。此操作無法復原。"
 
+msgid "保存しました"
+msgstr "已儲存"
+
 msgid "保存できませんでした"
 msgstr "無法儲存"
 
@@ -2552,6 +2675,9 @@ msgstr "原始語言"
 msgid "兄弟同士の直接メッセージ"
 msgstr "同層級代理之間的直接訊息"
 
+msgid "先にパスフレーズを設定してください"
+msgstr "請先設定密碼短語"
+
 msgid "先頭から"
 msgstr "從開頭"
 
@@ -2566,6 +2692,9 @@ msgstr "輸入 / 輸出 ($/100萬)"
 
 msgid "入力 {} · 出力 {}"
 msgstr "輸入 {} · 輸出 {}"
+
+msgid "入力が終わると、自動で次に進みます。"
+msgstr "輸入完成後將自動繼續。"
 
 msgid "入力トークン"
 msgstr "輸入 token"
@@ -2852,11 +2981,17 @@ msgstr "相同操作的次數"
 msgid "同じ操作の繰り返し"
 msgstr "重複相同的操作"
 
+msgid "同期"
+msgstr "同步"
+
 msgid "名前"
 msgstr "名稱"
 
 msgid "名前、ベース URL、API キー(環境変数名か値)を入力してください"
 msgstr "請輸入名稱、基礎 URL 和 API 金鑰(環境變數名稱或值)"
+
+msgid "名前と「非公開」が入力済みのページが開きます。"
+msgstr "將開啟已填好名稱和「私人」的頁面。"
 
 msgid "名前とベース URL を入力してください"
 msgstr "請輸入名稱和基礎 URL"
@@ -2990,6 +3125,9 @@ msgstr "無法執行: {}"
 msgid "実行中"
 msgstr "執行中"
 
+msgid "実行中…"
+msgstr "正在執行…"
+
 msgid "実行中に送ったメッセージを、キューに追加するか、すぐ反映するか。"
 msgstr "執行中送出的訊息要加入佇列,還是立即套用。"
 
@@ -3079,6 +3217,9 @@ msgstr "待機中"
 
 msgid "待機中 ({} 件実行中)"
 msgstr "待機中 ({} 項執行中)"
+
+msgid "復元"
+msgstr "還原"
 
 msgid "応答できなかったため休止中"
 msgstr "因無法回應而暫停"
@@ -3353,6 +3494,9 @@ msgstr "預設:{}"
 msgid "既定のプロバイダー"
 msgstr "預設提供者"
 
+msgid "既定のモデル"
+msgstr "預設模型"
+
 msgid "既定値に戻す"
 msgstr "還原預設值"
 
@@ -3376,6 +3520,9 @@ msgstr "登入已逾時,請重新登入"
 
 msgid "時間帯ごとの速度(tok/s)"
 msgstr "各時段速度(tok/s)"
+
+msgid "暗号化してから、変更のあったチャットだけを送ります。"
+msgstr "加密後，僅傳送有變更的聊天。"
 
 msgid "更新"
 msgstr "更新"
@@ -3659,6 +3806,9 @@ msgstr "觸發紀錄"
 msgid "発言 #{} で終了"
 msgstr "於第 {} 則發言結束"
 
+msgid "登録"
+msgstr "註冊"
+
 msgid "登録しました"
 msgstr "已登錄"
 
@@ -3773,6 +3923,9 @@ msgstr "約定"
 msgid "累計 {} トークン"
 msgstr "累計 {} 個 token"
 
+msgid "終わったら確認してください"
+msgstr "完成後請檢查"
+
 msgid "終了"
 msgstr "結束"
 
@@ -3850,6 +4003,9 @@ msgstr "思考中…"
 
 msgid "自分"
 msgstr "自己"
+
+msgid "自分のアカウントの非公開リポジトリで、設定の共有とチャットのバックアップをします。"
+msgstr "在您自己帳戶的私人儲存庫中共用設定並備份聊天。"
 
 msgid "自動"
 msgstr "自動"
@@ -3938,11 +4094,20 @@ msgstr "搜尋紀錄"
 msgid "設定"
 msgstr "設定"
 
+msgid "設定が両方で変更されています"
+msgstr "雙方的設定都已變更"
+
 msgid "設定の保存に失敗しました"
 msgstr "儲存設定失敗"
 
+msgid "設定の共有"
+msgstr "共用設定"
+
 msgid "設定の既定（{}）"
 msgstr "設定中的預設值（{}）"
+
+msgid "設定は同じです"
+msgstr "設定相同"
 
 msgid "設定を保存できませんでした: {}"
 msgstr "無法儲存設定：{}"
@@ -4190,6 +4355,9 @@ msgstr "匯入過去的 Codex 紀錄"
 msgid "達成"
 msgstr "已滿足"
 
+msgid "違う項目：{}"
+msgstr "不同的項目：{}"
+
 msgid "遮断"
 msgstr "封鎖"
 
@@ -4231,6 +4399,9 @@ msgstr "無法開啟：{}"
 
 msgid "開始中…"
 msgstr "開始中…"
+
+msgid "非公開リポジトリ inocode-sync を作成"
+msgstr "建立私人儲存庫 inocode-sync"
 
 msgid "非表示"
 msgstr "隱藏"

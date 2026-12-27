@@ -1,7 +1,7 @@
 # GitHub での設定の共有・チャット履歴のバックアップ・別の PC の操作
 
 - **対象と範囲：** GitHub へのサインイン、非公開リポジトリでの設定の共有、チャット履歴の暗号化バックアップと復元、PC の登録、LLM が別の PC に命令するツール。範囲外：独自の中継サーバー（通信は Tailscale に任せる）、公開リポジトリ、サインイン情報（`auth.json`）・受け口のパスワード・ポート・遠隔のオンオフの共有。
-- **関連コード：** `core/src/github.rs`（サインインと API）、`core/src/github_sync.rs`（設定の共有）、`core/src/github_history.rs`（履歴のバックアップ）、`core/src/machines.rs`（PC の登録とツール）、`core/src/code_transfer.rs`（コードの受け渡し）、`core/src/remote_client.rs`（別の PC への接続）、`core/src/settings.rs`（`SHARED`・`shared`・`set_shared`）、`core/src/commands.rs`（`/github`）、`server/tests/github_tcp.rs`
+- **関連コード：** `core/src/github.rs`（サインインと API）、`core/src/github_sync.rs`（設定の共有）、`core/src/github_history.rs`（履歴のバックアップ）、`core/src/machines.rs`（PC の登録とツール）、`core/src/code_transfer.rs`（コードの受け渡し）、`core/src/remote_client.rs`（別の PC への接続）、`core/src/settings.rs`（`SHARED`・`shared`・`set_shared`）、`core/src/commands.rs`（`/github`）、`gui/src/settings_github.rs`（設定の画面）、`server/tests/github_tcp.rs`
 - **根拠の状態：** `UNSUPPORTED_APPROVED`
 
 ## 依頼と承認（ユーザーの判断）
@@ -9,6 +9,7 @@
 - 依頼：「次だが設定共有機能が欲しい。githubログイン機能をつけてレポジトリで管理はどうだろうか？また自分自身のリモートコントロールネットワークを作っておいてPCからも別のinocode PC操作可能にしてほしいし、llmから命令もできるようにして windows機からlinux機でマルチプラットフォームビルドできるのか検証したりする。チャット履歴もgithubバックアップが欲しい。レポジトリは非公開で」
 - `gh` を使う案への指摘：「ｇｈなしでoauthじゃできないのか？スマホでgh動かすの？」。`gh` は使わない。
 - 承認（2026-12-27）：下の設計案を示し、「この案で作る」（履歴は合言葉で暗号化）と「暗号化なしで作る」から「この案で作る」が選ばれた。
+- 画面の承認（2026-12-27）：設定の「GitHub 同期」の見本を示し、「の見本で実装してよい」と返答があった。
 - 適用できる学術研究は確認できていない。研究で裏付けられた機能ではない。
 
 ## 設計
@@ -31,7 +32,7 @@
 
 ## 実装・検証の状況
 
-- サインインと設定の共有を、要求 `github/status`・`github/login`・`github/logout`・`github/settings` とコマンド `/github` に実装した。GUI の画面は未実装。
+- サインインと設定の共有を、要求 `github/status`・`github/login`・`github/logout`・`github/settings` とコマンド `/github` に実装した。
 - 共有するのは `providers`・`default`・`roles`・`compaction`・`combos`。`server` と、プロバイダーの `active_account`（その PC にだけある項目）は送らず、受け取るときも手元の値を残す。
 - 前回そろえた内容を `github-settings.json` に残し、片方だけが変わったときは送るか受け取り、両方が変わったときと初めてつないだときは、違う項目を示して本人が選ぶ。
 - 送るたびに、リポジトリが非公開かを確かめる。
@@ -69,5 +70,8 @@
   - 停止した後にコマンドを始めることはないが、相手の PC で動き始めたコマンドは、手元の `shell` と同じく動き続ける。
   - 受け取ったフォルダは会話ごとに同じ場所を使い、続きからビルドできる。そこで変えられていた内容は `git stash` に残す。
   - 結合テスト 1 件（同じ PC の中の 2 つのサーバー：登録、違うパスワード、初回の承認、コマンド、作業の依頼、住所が変わったときの再承認）と、コードの受け渡しの単体テスト 3 件（手元のリポジトリ）で確認した。別の PC と、本物の GitHub を通したコードの受け渡しは未確認。
+- GUI の設定に「GitHub 同期」を実装した。サインイン、リポジトリの作成と許可の案内、設定の共有、バックアップと復元、PC の登録とパスワードを扱う。承認された見本に無いのは、受け取る設定に使っていない接続先があるときの確認だけ（上の取り込み前の確認に要る）。
+  - サーバーのプログラムと偽の GitHub につないだ GUI の画像で確認した（2026-12-27、Windows）：幅 1280 の日本語で、サインイン前、コードの入力待ち、リポジトリなし、サインイン後、両方で変更、使っていない接続先、パスフレーズの保存、バックアップ、登録、設定の送信。幅 360 の日本語・英語・タイ語で主な状態。
+  - 復元、PC のパスワードの保存、GUI からの本物の GitHub へのサインインは、画面では未確認。
 - GitHub Actions（2026-12-27、`b17f038`、<https://github.com/mouseos/inocode/actions/runs/52081727343>）で、Clippy・リリースビルド・全テストが 3 つの OS で通った：Windows 1,064 件、Linux 1,059 件、macOS 1,061 件。実 API のテストは実行していない。
 - 実装後にもう一度、別のサブエージェントが点検した（2026-12-27）。見つかった 12 件（プロジェクトの外のファイルの送信、アドレスの差し替え、古いデータベースからの上書きなど）と、遅い回線での大きな送信の時間切れを直した。鍵の行き先、アカウントの切り替え、画像の消失、古いデータベース、巻き戻した会話、合言葉の変更、外側のフォルダ、住所の検査は回帰テストで確かめた。ssh の入力待ち、Tailscale の応答待ち、フックによる初回の承認、遅い回線は、コードの確認だけ。

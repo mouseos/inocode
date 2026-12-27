@@ -45,6 +45,7 @@ mod projects;
 mod prompts;
 mod refused_model;
 mod reply;
+mod settings_github;
 mod settings_mcp;
 mod settings_page;
 mod settings_plugin_options;

@@ -144,6 +144,14 @@ cargo run --release -p inocode-server -- run --json --mode full "…"       # �
 | `thread/settings` | `{thread_id, provider?, model?, effort?, summary?, mode?, refused?}`。変える項目が無ければ読むだけ。`null` で `default` に戻す。`refused` は断られたターンに答えるモデルの一覧 `[{provider, model, effort}]`（空なら使わない、`null` なら `roles.refused` に従う） | `{thread_id, provider, model, effort, summary, mode, refused, refused_default}` |
 | `settings/get` | なし | `{default, roles, server}` |
 | `settings/set` | `{default?, roles?, server?}`。各項目を 1 段だけ上書き、`null` で消す | `{default, roles, server}`。`providers` は `providers/*` で変える |
+| `github/status` | なし | `{account, available, sign_in, passphrase_set, repository?, error?}`。`sign_in` は進行中のサインイン（表示するコードと URL、状態） |
+| `github/login`・`github/logout` | なし | サインインは `{url, user_code}`。利用者が GitHub の画面でコードを入力する |
+| `github/settings` | `{use?, confirm?}` | `{outcome}`。`same`・`sent`・`taken`・`conflict`（`sections` を示し、`use` で選ぶ）・`addresses`（この PC で使っていない接続先。`confirm` を返すと取り込む） |
+| `github/passphrase` | `{passphrase}`。12 文字以上 | `{first}`。最初の設定なら `true` |
+| `github/backup`・`github/restore` | なし | `{sent, unchanged, too_large}`・`{restored, extended, errors}` |
+| `github/register` | `{name?, address?}` | `{machines}`。この PC を一覧に載せる。リモート接続はオンにならない |
+| `github/machines` | なし | `{machines}`。登録した PC。`here` はこの PC、`password_set` はパスワードを保存済みか |
+| `github/machines/password` | `{machine, password, endpoint?}`。つながることを確かめてから、この PC にだけ保存する。`endpoint` を書くと、住所が変わっていれば断る | `{machine, password_set}` |
 
 - 会話のプロバイダーやモデルを変えると、次のモデルへの要求から使う（ターンの途中でも）。プロバイダーだけ変えると、モデルはそのプロバイダーの既定になる。
 - `mode` は、`turn/start` が `mode` を書かないときの承認モード。

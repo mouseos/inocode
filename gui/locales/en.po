@@ -104,6 +104,9 @@ msgstr "Per 1M tokens: insufficient data"
 msgid "10位以内"
 msgstr "Top 10"
 
+msgid "12 文字以上。忘れるとバックアップを復元できません。"
+msgstr "At least 12 characters. Without it the backup cannot be restored."
+
 msgid "2 人とも続けて「これ以上議論しても合意できない」と判断しました。メイン担当が 2 人の設計から選ぶか、あなたに確認します。"
 msgstr "Both of them said in turn, \"Further discussion will not lead to agreement.\" The main agent will choose between the two designs, or ask you."
 
@@ -260,6 +263,36 @@ msgstr "GNU AGPL-3.0 with an added exclusion for Anthropic. Anthropic and its af
 msgid "Git リポジトリではありません: {}"
 msgstr "Not a Git repository: {}"
 
+msgid "GitHub でこのコードを入力してください"
+msgstr "Enter this code on GitHub"
+
+msgid "GitHub で作成"
+msgstr "Create on GitHub"
+
+msgid "GitHub で許可"
+msgstr "Allow on GitHub"
+
+msgid "GitHub で非公開に変更してから確認してください。公開の間は何も送りません。"
+msgstr "Make it private on GitHub, then check again. Nothing is sent while it is public."
+
+msgid "GitHub に接続できませんでした"
+msgstr "Could not connect to GitHub"
+
+msgid "GitHub の設定を使う"
+msgstr "Use GitHub's settings"
+
+msgid "GitHub の設定を反映しました"
+msgstr "The settings from GitHub were applied"
+
+msgid "GitHub を開く"
+msgstr "Open GitHub"
+
+msgid "GitHub アカウント"
+msgstr "GitHub account"
+
+msgid "GitHub 同期"
+msgstr "GitHub sync"
+
 msgid "INOCODE_BIN が指すファイルが見つかりません: {}"
 msgstr "File pointed to by INOCODE_BIN not found: {}"
 
@@ -268,6 +301,9 @@ msgstr "INOCODE_SERVER file not found: {}"
 
 msgid "InoCode Desktop は動的ツール「{}」を実行できません(失敗として返しました)"
 msgstr "InoCode Desktop can't run dynamic tool \"{}\" (returned as a failure)"
+
+msgid "InoCode Sync にアクセスを許可"
+msgstr "Allow access to InoCode Sync"
 
 msgid "InoCode では使用しない項目"
 msgstr "Not used by InoCode"
@@ -388,6 +424,12 @@ msgstr "initialize failed: {}"
 
 msgid "inocode-server につながりません: {}"
 msgstr "Can't connect to inocode-server: {}"
+
+msgid "inocode-sync が公開になっています"
+msgstr "inocode-sync is public"
+
+msgid "inocode-sync だけを選んでください。ほかのリポジトリには入れません。"
+msgstr "Choose only inocode-sync. The app cannot reach your other repositories."
 
 msgid "requirements.toml により無効になっています"
 msgstr "Disabled by requirements.toml"
@@ -590,11 +632,23 @@ msgstr "{} items{}"
 msgid "{} 件のファイルを編集しました"
 msgstr "Edited {} files"
 
+msgid "{} 件は大きすぎるため送れませんでした"
+msgstr "{} too large to send"
+
+msgid "{} 件は復元できませんでした"
+msgstr "{} could not be restored"
+
 msgid "{} 件を{}しました"
 msgstr "{} {} items"
 
 msgid "{} 件を{}しました。失敗 {} 件"
 msgstr "{} {} items. {} failed"
+
+msgid "{} 件を復元、{} 件に続きを追加しました"
+msgstr "Restored {}, continued {}"
+
+msgid "{} 件を送りました"
+msgstr "Sent {}"
 
 msgid "{} 個の設定"
 msgstr "{} settings"
@@ -695,6 +749,9 @@ msgstr "{} (not in the list)"
 msgid "{}（取り込み元）"
 msgstr "{} (import source)"
 
+msgid "{}（非公開）"
+msgstr "{} (private)"
+
 msgid "… 以降 {} 行"
 msgstr "… {} more lines"
 
@@ -791,8 +848,20 @@ msgstr "Rewind to here"
 msgid "この PC"
 msgstr "This PC"
 
+msgid "この PC で使っていない接続先があります"
+msgstr "Some addresses are not used on this PC"
+
 msgid "この PC の Tailscale アドレス"
 msgstr "Tailscale address of this PC"
+
+msgid "この PC の設定を使う"
+msgstr "Use this PC's settings"
+
+msgid "この PC の設定を送りました"
+msgstr "This PC's settings were sent"
+
+msgid "この PC を登録"
+msgstr "Register this PC"
 
 msgid "このアカウントからログアウトします。"
 msgstr "Log out of this account."
@@ -923,6 +992,12 @@ msgstr "{} will answer this conversation from now on"
 msgid "この依頼の間"
 msgstr "During this request"
 
+msgid "この接続先を使う"
+msgstr "Use these addresses"
+
+msgid "この接続先を使わない"
+msgstr "Do not use them"
+
 msgid "この期間の記録がありません"
 msgstr "No records for this period"
 
@@ -1007,6 +1082,9 @@ msgstr "Yes"
 msgid "ほかの PC に接続しているときは使用できません"
 msgstr "Not available while connected to another PC"
 
+msgid "ほかの PC の一覧に表示されます。リモート接続はオンになりません。"
+msgstr "Shown in the list on your other PCs. Remote connections are not turned on."
+
 msgid "ほかの issue 待ち"
 msgstr "Waiting on other issues"
 
@@ -1015,6 +1093,9 @@ msgstr "Allow connections from other devices"
 
 msgid "まとめる"
 msgstr "Combine"
+
+msgid "もう一度サインインしてください"
+msgstr "Sign in again"
 
 msgid "もう一度試す"
 msgstr "Try again"
@@ -1367,8 +1448,20 @@ msgstr "Side question"
 msgid "サイバー検証"
 msgstr "Cyber verification"
 
+msgid "サインアウト"
+msgstr "Sign out"
+
+msgid "サインイン"
+msgstr "Sign in"
+
 msgid "サインインしたアカウントのコネクターはありません"
 msgstr "No connectors for the signed-in account"
+
+msgid "サインインできませんでした"
+msgstr "Could not sign in"
+
+msgid "サインイン情報、パスワード、ポートは送りません。"
+msgstr "Sign-ins, passwords and ports are not sent."
 
 msgid "サブエージェント {} {}"
 msgstr "Subagent {} {}"
@@ -1601,6 +1694,9 @@ msgstr "Chats take the models in turn, in proportion to their weights."
 msgid "チャットごとに、重みに応じた確率で選びます。"
 msgstr "Each chat gets a model at random, with odds set by the weights."
 
+msgid "チャットのバックアップ"
+msgstr "Chat backup"
+
 msgid "チーム"
 msgstr "Team"
 
@@ -1646,6 +1742,9 @@ msgstr "Network: Allowed"
 msgid "バイナリファイルです"
 msgstr "This is a binary file"
 
+msgid "バックアップ"
+msgstr "Back up"
+
 msgid "バックアップ…"
 msgstr "Back up…"
 
@@ -1673,6 +1772,15 @@ msgstr "Version"
 msgid "バージョン情報"
 msgstr "About"
 
+msgid "パスフレーズ"
+msgstr "Passphrase"
+
+msgid "パスフレーズが違います"
+msgstr "Wrong passphrase"
+
+msgid "パスフレーズは 12 文字以上で入力してください"
+msgstr "Enter a passphrase of at least 12 characters"
+
 msgid "パスワード"
 msgstr "Password"
 
@@ -1690,6 +1798,12 @@ msgstr "Enter the password"
 
 msgid "パスワードを知っている人は、このサーバーのすべての操作ができます。通信は暗号化されないため、Tailscale か自宅のネットワークで使用してください。"
 msgstr "Anyone who knows the password can do everything on this server. The connection is not encrypted, so use it over Tailscale or on your home network."
+
+msgid "パスワード保存済み"
+msgstr "Password saved"
+
+msgid "パスワード未設定"
+msgstr "No password set"
 
 msgid "パーシステント"
 msgstr "Persistent"
@@ -1894,6 +2008,9 @@ msgstr "Provider"
 
 msgid "プロバイダー: {}"
 msgstr "Provider: {}"
+
+msgid "プロバイダー、モデル、役割、コンボ"
+msgstr "Providers, models, roles and combos"
 
 msgid "プロバイダーにログインすると、そのモデルから選べます。"
 msgstr "Log in to a provider to choose from its models."
@@ -2381,11 +2498,11 @@ msgstr "Work folder"
 msgid "作業フォルダー: {}"
 msgstr "Work folder: {}"
 
-msgid "作業フォルダーが変わったので、変更を読み込み直しました"
-msgstr "The work folder changed, so the changes were reloaded"
-
 msgid "作業フォルダーがありません"
 msgstr "No work folder"
+
+msgid "作業フォルダーが変わったので、変更を読み込み直しました"
+msgstr "The work folder changed, so the changes were reloaded"
 
 msgid "作業フォルダーはまだありません"
 msgstr "No work folder yet"
@@ -2410,6 +2527,9 @@ msgstr "Working"
 
 msgid "使い方: /speed fast または /speed standard"
 msgstr "Usage: /speed fast or /speed standard"
+
+msgid "使うと、この PC の API キーやサインイン情報が上の接続先に送られます。覚えのない接続先は使わないでください。"
+msgstr "If used, this PC's API keys and sign-ins are sent to the addresses above. Do not use addresses you do not know."
 
 msgid "使っているページ"
 msgstr "Pages in use"
@@ -2492,6 +2612,9 @@ msgstr "Save"
 msgid "保存されているメモリを消去します。この操作は元に戻せません。"
 msgstr "This will clear the saved memory. This action cannot be undone."
 
+msgid "保存しました"
+msgstr "Saved"
+
 msgid "保存できませんでした"
 msgstr "Could not save"
 
@@ -2552,6 +2675,9 @@ msgstr "Original language"
 msgid "兄弟同士の直接メッセージ"
 msgstr "Direct messages between siblings"
 
+msgid "先にパスフレーズを設定してください"
+msgstr "Set the passphrase first"
+
 msgid "先頭から"
 msgstr "From the beginning"
 
@@ -2566,6 +2692,9 @@ msgstr "Input / Output ($/1M)"
 
 msgid "入力 {} · 出力 {}"
 msgstr "Input {} · Output {}"
+
+msgid "入力が終わると、自動で次に進みます。"
+msgstr "Continues by itself once the code is entered."
 
 msgid "入力トークン"
 msgstr "Input tokens"
@@ -2852,11 +2981,17 @@ msgstr "Same operation count"
 msgid "同じ操作の繰り返し"
 msgstr "Repeated same operation"
 
+msgid "同期"
+msgstr "Sync"
+
 msgid "名前"
 msgstr "Name"
 
 msgid "名前、ベース URL、API キー(環境変数名か値)を入力してください"
 msgstr "Enter a name, base URL, and API key (environment variable name or value)"
+
+msgid "名前と「非公開」が入力済みのページが開きます。"
+msgstr "Opens a page with the name and \"Private\" already filled in."
 
 msgid "名前とベース URL を入力してください"
 msgstr "Enter a name and a base URL"
@@ -2990,6 +3125,9 @@ msgstr "Could not run: {}"
 msgid "実行中"
 msgstr "Running"
 
+msgid "実行中…"
+msgstr "Working…"
+
 msgid "実行中に送ったメッセージを、キューに追加するか、すぐ反映するか。"
 msgstr "Whether to queue messages sent during a run or apply them immediately."
 
@@ -3079,6 +3217,9 @@ msgstr "Waiting"
 
 msgid "待機中 ({} 件実行中)"
 msgstr "Waiting ({} running)"
+
+msgid "復元"
+msgstr "Restore"
 
 msgid "応答できなかったため休止中"
 msgstr "Paused because it could not answer"
@@ -3353,6 +3494,9 @@ msgstr "Default: {}"
 msgid "既定のプロバイダー"
 msgstr "Default provider"
 
+msgid "既定のモデル"
+msgstr "Default model"
+
 msgid "既定値に戻す"
 msgstr "Reset to default"
 
@@ -3376,6 +3520,9 @@ msgstr "Session timed out. Please log in again"
 
 msgid "時間帯ごとの速度(tok/s)"
 msgstr "Speed by time of day (tok/s)"
+
+msgid "暗号化してから、変更のあったチャットだけを送ります。"
+msgstr "Only changed chats are sent, encrypted first."
 
 msgid "更新"
 msgstr "Update"
@@ -3659,6 +3806,9 @@ msgstr "Activation log"
 msgid "発言 #{} で終了"
 msgstr "Ended at message #{}"
 
+msgid "登録"
+msgstr "Register"
+
 msgid "登録しました"
 msgstr "Registered"
 
@@ -3773,6 +3923,9 @@ msgstr "Commitment"
 msgid "累計 {} トークン"
 msgstr "Total {} tokens"
 
+msgid "終わったら確認してください"
+msgstr "Confirm when you are done"
+
 msgid "終了"
 msgstr "Exit"
 
@@ -3850,6 +4003,9 @@ msgstr "Thinking…"
 
 msgid "自分"
 msgstr "Self"
+
+msgid "自分のアカウントの非公開リポジトリで、設定の共有とチャットのバックアップをします。"
+msgstr "Shares settings and backs up chats in a private repository of your own account."
 
 msgid "自動"
 msgstr "Auto"
@@ -3938,11 +4094,20 @@ msgstr "Search records"
 msgid "設定"
 msgstr "Settings"
 
+msgid "設定が両方で変更されています"
+msgstr "The settings changed on both sides"
+
 msgid "設定の保存に失敗しました"
 msgstr "Failed to save settings"
 
+msgid "設定の共有"
+msgstr "Shared settings"
+
 msgid "設定の既定（{}）"
 msgstr "Settings default ({})"
+
+msgid "設定は同じです"
+msgstr "The settings are the same"
 
 msgid "設定を保存できませんでした: {}"
 msgstr "Could not save settings: {}"
@@ -4190,6 +4355,9 @@ msgstr "Import past Codex history"
 msgid "達成"
 msgstr "Met"
 
+msgid "違う項目：{}"
+msgstr "Different: {}"
+
 msgid "遮断"
 msgstr "Block"
 
@@ -4231,6 +4399,9 @@ msgstr "Cannot open: {}"
 
 msgid "開始中…"
 msgstr "Starting…"
+
+msgid "非公開リポジトリ inocode-sync を作成"
+msgstr "Create the private repository inocode-sync"
 
 msgid "非表示"
 msgstr "Hide"

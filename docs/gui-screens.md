@@ -26,6 +26,7 @@ GUI が今のプロトコルで何をどこまで作れるか、何が足りな�
 | アカウントの束 | 振り分けの設定、待ちの解除、状況 | `pool/get`・`pool/set`・`pool/status`・`pool/reset_affinity`・`accounts/clear_cooldown` | ○ |
 | モデル | 一覧、表示する・しない、有効・無効、カタログ、統計 | `models/list`・`models/catalog`・`models/visibility`・`models/enabled`・`stats/models` | ○ |
 | コンボ | 一覧・作成・変更・削除、同じ名前のモデルの提案 | `combos/list`・`combos/set`・`combos/remove`・`combos/suggest` | ○ |
+| GitHub 同期 | サインイン、設定の共有、チャットのバックアップと復元、PC の登録とパスワード | `github/*` | ○ |
 | 既定と役 | `default`・`roles`（審査・圧縮・探索・判定・同僚・断られたとき）・圧縮 | `settings/get`・`settings/set`（`default`・`roles`・`compaction`） | ○ |
 | 許可の一覧 | 使ってよいモデル・リポジトリ | `allow/get`・`allow/set`・`allow/approve_repository` | ○ |
 | 会社 | 社員の追加・変更・削除 | `members/*` | ○ |

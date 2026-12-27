@@ -26,6 +26,7 @@ enum S {
     Combos,
     Hooks,
     Remote,
+    GitHub,
     Plugins,
     Skills,
     Mcp,
@@ -50,6 +51,7 @@ fn nav() -> Vec<(S, String)> {
         (S::Head, crate::i18n::tr("このコンピューター")),
         (S::Hooks, crate::i18n::tr("フック")),
         (S::Remote, crate::i18n::tr("リモート接続")),
+        (S::GitHub, crate::i18n::tr("GitHub 同期")),
         (S::Head, crate::i18n::tr("連携")),
         (S::Plugins, crate::i18n::tr("プラグイン")),
         (S::Skills, crate::i18n::tr("スキル")),
@@ -76,6 +78,7 @@ fn glyph_of(s: S) -> &'static str {
         S::Combos => "\u{e53b}",
         S::Hooks => "\u{e86f}",
         S::Remote => "\u{e30a}",
+        S::GitHub => "\u{e627}",
         S::Plugins => "\u{e1bd}",
         S::Skills => "\u{e87b}",
         S::Mcp => "\u{e9f4}",
@@ -250,6 +253,15 @@ pub(crate) fn mcp_shown(app: &AppWindow) -> bool {
         DATA.with(|d| d.borrow().section),
     );
     open && nav().get(section).map(|s| s.0) == Some(S::Mcp)
+}
+
+/// Whether the page of the GitHub repository is the one open.
+pub(crate) fn github_shown(app: &AppWindow) -> bool {
+    let (open, section) = (
+        app.global::<SettingsPageState>().get_open(),
+        DATA.with(|d| d.borrow().section),
+    );
+    open && nav().get(section).map(|s| s.0) == Some(S::GitHub)
 }
 
 /// Whether the page of remote access is the one open.
@@ -605,6 +617,7 @@ fn load(app: &AppWindow, section: i32) {
             rpc("spage.hooks", "hooks/list", json!({ "cwds": [cwd] }));
         }
         S::Remote => crate::settings_remote::open(app),
+        S::GitHub => crate::settings_github::open(),
         S::Skills => {
             let cwd = STATE.with(|st| st.borrow().active_cwd.clone());
             rpc("spage.skills", "skills/list", json!({ "cwds": [cwd] }));
@@ -836,6 +849,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         match id.as_str() {
             "mcp-reload" => rpc("spage.mcp.reload", "config/mcpServer/reload", json!({})),
             a if crate::settings_remote::action(&app, a) => {}
+            a if crate::settings_github::action(&app, a) => {}
             a if crate::settings_mcp::action(&app, a) => {}
             a if crate::settings_plugins::action(&app, a) => {}
             a if crate::settings_plugin_options::action(&app, a) => {}
@@ -891,7 +905,9 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     st.on_row_choose(move |id, index| {
         let Some(app) = weak.upgrade() else { return };
         let index = index as usize;
-        if crate::settings_mcp::choose(&app, id.as_str(), index) {
+        if crate::settings_mcp::choose(&app, id.as_str(), index)
+            || crate::settings_github::choose(&app, id.as_str(), index)
+        {
             return;
         }
         if crate::settings_plugin_options::choose(id.as_str(), index) {
@@ -914,6 +930,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     st.on_row_text(move |id, text| {
         let Some(app) = weak.upgrade() else { return };
         let _ = crate::settings_remote::text(&app, id.as_str(), text.as_str())
+            || crate::settings_github::text(&app, id.as_str(), text.as_str())
             || crate::settings_mcp::text(id.as_str(), text.as_str())
             || crate::settings_plugins::text(id.as_str(), text.as_str())
             || crate::settings_plugin_options::text(&app, id.as_str(), text.as_str());
@@ -987,6 +1004,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
     }
     if on_far_agents(app, tag, result)
         || crate::settings_remote::on_rpc(app, tag, result)
+        || crate::settings_github::on_rpc(app, tag, result)
         || crate::import_page::on_rpc(app, tag, result)
         || crate::settings_roles::on_rpc(app, tag, result)
         || crate::combos_page::on_rpc(app, tag, result)
@@ -1237,6 +1255,7 @@ pub(crate) fn machine_changed(app: &AppWindow) {
     AGENTS.with(|a| *a.borrow_mut() = None);
     set_rows(app, Vec::new());
     crate::settings_remote::machine_changed();
+    crate::settings_github::machine_changed();
     crate::settings_mcp::machine_changed();
     crate::settings_plugins::machine_changed();
     crate::settings_plugin_options::machine_changed();
