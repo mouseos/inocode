@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde_json::{json, Map, Value};
+use sha2::{Digest, Sha256};
 
 use crate::github::{self, Api, Endpoints, Error, Repository};
 use crate::{oauth, settings, Core, ErrorInfo};
@@ -85,6 +86,30 @@ fn differing(a: &Value, b: &Value) -> Vec<String> {
         .filter(|name| a.get(**name) != b.get(**name))
         .map(|name| name.to_string())
         .collect()
+}
+
+/// The providers of `there` whose own address is not the one used here, and
+/// a mark of just these. Keys and sign-ins stay on each machine and would go
+/// to a new address, which whoever can write the repository can put there.
+fn new_addresses(here: &Value, there: &Value) -> Option<(Value, String)> {
+    let mut found = Map::new();
+    for (id, provider) in there["providers"].as_object().into_iter().flatten() {
+        let own = &here["providers"][id];
+        let (address, kind) = (&provider["base_url"], &provider["kind"]);
+        if !address.is_null() && (address, kind) != (&own["base_url"], &own["kind"]) {
+            let change = json!({ "kind": kind, "here": own["base_url"], "there": address });
+            found.insert(id.clone(), change);
+        }
+    }
+    if found.is_empty() {
+        return None;
+    }
+    let found = Value::Object(found);
+    let mark = Sha256::digest(found.to_string())[..12]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    Some((found, mark))
 }
 
 impl Core {
@@ -192,10 +217,12 @@ impl Core {
         Ok(self.settings_path()?.with_file_name(AGREED_FILE))
     }
 
-    /// `github/settings {use?}`: sends the settings when only this machine
+    /// `github/settings {use?, confirm?}`: sends the settings when only this machine
     /// changed them, takes them when only the repository did, and reports
     /// the sections that differ when both did. `use` is `"here"` or
-    /// `"there"`, the side the person chose.
+    /// `"there"`, the side the person chose. Provider addresses that are new
+    /// here are reported first and taken with the `confirm` that came with
+    /// them.
     pub async fn github_settings(&self, params: &Value) -> Result<Value, ErrorInfo> {
         let chosen = match params.get("use").and_then(Value::as_str) {
             None => None,
@@ -228,13 +255,17 @@ impl Core {
         let agreed: Option<Value> = tokio::fs::read(&agreed_path)
             .await
             .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+            // What was agreed on with another account's repository says
+            // nothing about this one.
+            .filter(|agreed| agreed["repository"] == json!(repository.id))
+            .map(|mut agreed| agreed["shared"].take());
         let send = match &there {
             None => true,
             Some(there) => {
                 let sections = differing(&here, there);
                 if sections.is_empty() {
-                    self.agree(&agreed_path, &here).await?;
+                    self.agree(&agreed_path, &repository, &here).await?;
                     return Ok(json!({ "outcome": "same" }));
                 }
                 let unchanged = |side: &Value| {
@@ -255,19 +286,32 @@ impl Core {
                 .map_err(|error| ErrorInfo::new("internal", error.to_string()))?;
             let changes = BTreeMap::from([(SETTINGS_FILE.to_string(), Some(text + "\n"))]);
             repository.write(&tree, &changes, "Settings").await?;
-            self.agree(&agreed_path, &here).await?;
+            self.agree(&agreed_path, &repository, &here).await?;
             return Ok(json!({ "outcome": "sent" }));
         }
         let there = there.unwrap_or_else(|| Value::Object(Map::new()));
+        if let Some((providers, mark)) = new_addresses(&here, &there) {
+            if params.get("confirm").and_then(Value::as_str) != Some(&mark) {
+                return Ok(json!({
+                    "outcome": "addresses", "providers": providers, "confirm": mark,
+                }));
+            }
+        }
         settings::set_shared(&path, &there, &here)
             .await
             .map_err(invalid)?;
-        self.agree(&agreed_path, &there).await?;
+        self.agree(&agreed_path, &repository, &there).await?;
         Ok(json!({ "outcome": "taken" }))
     }
 
-    async fn agree(&self, path: &Path, shared: &Value) -> Result<(), ErrorInfo> {
-        tokio::fs::write(path, shared.to_string())
+    async fn agree(
+        &self,
+        path: &Path,
+        repository: &Repository,
+        shared: &Value,
+    ) -> Result<(), ErrorInfo> {
+        let agreed = json!({ "repository": repository.id, "shared": shared });
+        tokio::fs::write(path, agreed.to_string())
             .await
             .map_err(|error| ErrorInfo::new("internal", format!("{}: {error}", path.display())))
     }

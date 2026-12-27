@@ -313,7 +313,7 @@ async fn command(words: Vec<String>, flags: Flags, server: settings::Server) -> 
                 println!("Password of the remote access of {machine} at {endpoint}:");
                 let password = inocode_core::hidden_input::read_line_hidden()?;
                 core.github_machine_password(&serde_json::json!({
-                        "machine": machine, "password": password
+                        "machine": machine, "password": password, "endpoint": endpoint
                     }))
                     .await
                     .map_err(|error| io::Error::other(error.message))?;

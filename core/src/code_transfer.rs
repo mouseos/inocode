@@ -64,9 +64,14 @@ async fn network(repository: &Path, arguments: &[&str]) -> Result<String, String
         .args(arguments)
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GCM_INTERACTIVE", "never")
+        // ssh asks on the terminal of the server otherwise, and waits.
+        .env("SSH_ASKPASS_REQUIRE", "force")
         .current_dir(repository)
         .stdin(Stdio::null())
         .kill_on_drop(true);
+    if std::env::var_os("SSH_ASKPASS").is_none() {
+        command.env("SSH_ASKPASS", "false");
+    }
     #[cfg(windows)]
     command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     run(command, NETWORK).await
@@ -112,6 +117,28 @@ pub(crate) async fn origin(folder: &Path) -> Result<String, String> {
     }
 }
 
+fn real(path: &Path) -> Result<PathBuf, String> {
+    std::fs::canonicalize(path).map_err(|error| format!("{}: {error}", path.display()))
+}
+
+/// Refuses a top folder that is not the one the repository is in: the
+/// project's settings can name any folder as the place of its files.
+fn check_top(top: &Path, git_dir: &Path) -> Result<(), String> {
+    let entry = top.join(".git");
+    let named = match std::fs::read_to_string(&entry) {
+        Ok(text) => text
+            .trim()
+            .strip_prefix("gitdir:")
+            .map(|path| top.join(path.trim())),
+        Err(_) => Some(entry),
+    };
+    let there = named.and_then(|path| std::fs::canonicalize(path).ok());
+    match there == Some(real(git_dir)?) {
+        true => Ok(()),
+        false => Err("the repository's files are not where the project is".into()),
+    }
+}
+
 /// Puts the files of `folder` that git tracks, as they are now, on a new
 /// branch of `url`. Nothing of the person's branches, index or files
 /// changes. `own` is a folder for inocode's repositories.
@@ -124,12 +151,16 @@ pub(crate) async fn send(folder: &Path, url: &str, own: &Path) -> Result<Sent, S
         .await
         .map(PathBuf::from)
     };
-    let real = |path: &Path| {
-        std::fs::canonicalize(path).map_err(|error| format!("{}: {error}", path.display()))
-    };
     let top = PathBuf::from(local(folder, &["rev-parse", "--show-toplevel"]).await?);
+    let git_dir = local(
+        folder,
+        &["rev-parse", "--path-format=absolute", "--git-dir"],
+    )
+    .await?;
+    check_top(&top, Path::new(&git_dir))?;
+    let real_top = real(&top)?;
     let inside = real(folder)?
-        .strip_prefix(real(&top)?)
+        .strip_prefix(&real_top)
         .map_err(|_| "the repository's files are not where the project is".to_string())?
         .to_string_lossy()
         .replace('\\', "/");
@@ -208,8 +239,16 @@ pub(crate) async fn send(folder: &Path, url: &str, own: &Path) -> Result<Sent, S
             command
         };
         let tracked = run(own_git(&["ls-files", "--stage", "-z"]), LOCAL).await?;
-        for entry in tracked.split('\0') {
+        let mut checked = std::collections::BTreeSet::new();
+        for entry in tracked.split('\0').filter(|entry| !entry.is_empty()) {
             let (about, file) = entry.split_once('\t').unwrap_or_default();
+            // git follows a junction of Windows out of the project.
+            let parent = top.join(file).parent().map(Path::to_path_buf);
+            if let Some(parent) = parent.filter(|parent| checked.insert(parent.clone())) {
+                if std::fs::canonicalize(&parent).is_ok_and(|real| !real.starts_with(&real_top)) {
+                    return Err(format!("{file} is not in the project's folder"));
+                }
+            }
             if about.starts_with("160000") {
                 // git would look into it, with the settings it has there.
                 return Err(format!(
@@ -527,6 +566,16 @@ mod tests {
             .await
             .expect_err("another folder");
         assert!(!ran.exists());
+        // A folder around the project holds files that are not its own.
+        std::fs::write(dir.path().join("secret"), "words\n").expect("file");
+        local(
+            &project,
+            &["config", "core.worktree", &dir.path().to_string_lossy()],
+        )
+        .await
+        .expect("config");
+        let error = send(&project, &url, &own).await.expect_err("around it");
+        assert!(error.contains("not where the project is"), "{error}");
         // With the project's own settings the program does run.
         local(&nested, &["add", "a.txt"]).await.expect("add");
         assert!(ran.exists());

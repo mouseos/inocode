@@ -849,8 +849,13 @@ pub const BUILTINS: &[Builtin] = &[
             sub("logout", "Forget the sign-in on this machine.", &[], Now),
             sub(
                 "settings",
-                "Send or take the settings; when both sides changed, say which to use.",
-                &[optional("use", Of(&["here", "there"]))],
+                "Send or take the settings; when both sides changed, say which to use. New \
+                 provider addresses are shown first and taken with there and the confirm value \
+                 shown.",
+                &[
+                    optional("use", Of(&["here", "there"])),
+                    optional("confirm", Text),
+                ],
                 Now,
             ),
             sub(
@@ -3242,7 +3247,8 @@ impl Core {
             ("github", Some("login")) => self.github_login().await?,
             ("github", Some("logout")) => self.github_logout().await?,
             ("github", Some("settings")) => {
-                self.github_settings(&json!({ "use": value(0) })).await?
+                self.github_settings(&json!({ "use": value(0), "confirm": value(1) }))
+                    .await?
             }
             ("github", Some("backup")) => self.github_backup().await?,
             ("github", Some("restore")) => self.github_restore().await?,

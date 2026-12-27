@@ -144,9 +144,24 @@ fn open(key: &Key, path: &str, sealed: &[u8]) -> Result<Vec<u8>, String> {
 struct State {
     /// Tells this machine's files from those of the others.
     machine: String,
-    /// The hash of what each file held when it was sent.
-    sent: BTreeMap<String, String>,
+    /// The salt of the key the files were encrypted with.
+    key: String,
+    files: BTreeMap<String, Sent>,
+    /// The files being sent: whether they arrived is not known yet.
+    sending: BTreeMap<String, Sent>,
     restored: BTreeMap<String, Restored>,
+}
+
+/// One file as this machine sent it.
+#[derive(Clone, Serialize, Deserialize)]
+struct Sent {
+    thread: i64,
+    /// Of what the file held; empty when it has to be sent again.
+    hash: String,
+    /// The hash of the ids of its messages.
+    ids: String,
+    /// The file in the repository; empty until it was seen there.
+    blob: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -154,8 +169,11 @@ struct Restored {
     thread: i64,
     /// The file it was read from.
     blob: String,
-    /// How many messages the file held; a longer chat was continued here.
+    /// How many messages the thread had then.
     messages: usize,
+    /// The hash of the ids of the file's messages; a thread with others went
+    /// on here.
+    ids: String,
 }
 
 impl State {
@@ -184,6 +202,98 @@ impl State {
             self.machine, thread.id.0, thread.created
         )
     }
+
+    /// Compares the files of this machine with the repository. When one is
+    /// not as it was sent from here, this database is an older copy, or a
+    /// second machine began with a copy of it. Then all files so far count
+    /// as another machine's: they are restored and never written over.
+    async fn settle(
+        &mut self,
+        store: &Store,
+        repository: &Repository,
+        tree: &Tree,
+        (key, salt): (&Key, &str),
+    ) -> Result<(), ErrorInfo> {
+        if self.key != salt {
+            for one in self.files.values_mut() {
+                one.hash.clear();
+            }
+            self.key = salt.to_string();
+        }
+        let own = format!("{FOLDER}{}-", self.machine);
+        let held: Vec<(&String, &String)> = tree
+            .files
+            .iter()
+            .filter(|(path, _)| path.starts_with(&own))
+            .collect();
+        let mut foreign = false;
+        for (path, blob) in &held {
+            let known = self.files.get(*path);
+            if known.is_some_and(|one| one.blob == **blob) {
+                continue;
+            }
+            let candidates: Vec<Sent> = known
+                .into_iter()
+                .chain(self.sending.get(*path))
+                .cloned()
+                .collect();
+            let mut arrived = None;
+            if !candidates.is_empty() {
+                let sealed = repository.read(blob).await?;
+                let hash = Chat::unpack(key, path, &sealed).and_then(|chat| chat.hash());
+                arrived = candidates
+                    .into_iter()
+                    .find(|one| hash.as_ref() == Ok(&one.hash));
+            }
+            match arrived {
+                Some(one) => {
+                    let blob = blob.to_string();
+                    self.files.insert(path.to_string(), Sent { blob, ..one });
+                }
+                None => {
+                    foreign = true;
+                    break;
+                }
+            }
+        }
+        self.sending.clear();
+        if foreign {
+            let threads: BTreeMap<String, ThreadSummary> = store
+                .sessions(None, None, i64::MAX as usize)
+                .await?
+                .into_iter()
+                .map(|thread| (self.path_of(&thread), thread))
+                .collect();
+            let mut files = std::mem::take(&mut self.files);
+            for (path, _) in held {
+                let (thread, blob, ids) = match (files.remove(path), threads.get(path)) {
+                    (Some(one), _) => (one.thread, one.blob, one.ids),
+                    (None, Some(thread)) => (thread.id.0, String::new(), String::new()),
+                    (None, None) => continue,
+                };
+                let messages = store
+                    .since(SessionId(thread), 0, i64::MAX as usize)
+                    .await?
+                    .len();
+                let restored = Restored {
+                    thread,
+                    blob,
+                    messages,
+                    ids,
+                };
+                self.restored.insert(path.clone(), restored);
+            }
+            self.machine = random_id().map_err(failed)?;
+        }
+        self.save(store).await
+    }
+}
+
+fn digest(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 /// One chat as its file holds it.
@@ -240,11 +350,18 @@ impl Chat {
     }
 
     fn hash(&self) -> Result<String, String> {
-        let plain = serde_json::to_vec(self).map_err(|error| error.to_string())?;
-        Ok(Sha256::digest(plain)
+        serde_json::to_vec(self)
+            .map(|plain| digest(&plain))
+            .map_err(|error| error.to_string())
+    }
+
+    fn ids(&self) -> String {
+        let ids: Vec<&str> = self
+            .messages
             .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect())
+            .map(|line| line.message.id.as_str())
+            .collect();
+        digest(ids.join("\n").as_bytes())
     }
 
     /// Writes the pictures into `folder` and names them there. Only the
@@ -260,10 +377,7 @@ impl Chat {
                 Some(ending @ ("png" | "jpg" | "jpeg" | "gif" | "webp")) => ending.to_string(),
                 _ => "img".into(),
             };
-            let name: String = Sha256::digest(&bytes)
-                .iter()
-                .map(|byte| format!("{byte:02x}"))
-                .collect();
+            let name = digest(&bytes);
             tokio::fs::create_dir_all(folder)
                 .await
                 .map_err(|error| error.to_string())?;
@@ -295,7 +409,9 @@ fn wrong_passphrase() -> ErrorInfo {
     )
 }
 
-async fn chat(store: &Store, thread: &ThreadSummary) -> Result<Chat, ErrorInfo> {
+/// The chat of `thread`, and the pictures of it that cannot be read.
+async fn chat(store: &Store, thread: &ThreadSummary) -> Result<(Chat, Vec<String>), ErrorInfo> {
+    let mut gone = Vec::new();
     let mut messages = Vec::new();
     let mut found = BTreeMap::new();
     for mut stored in store.since(thread.id, 0, i64::MAX as usize).await? {
@@ -303,9 +419,11 @@ async fn chat(store: &Store, thread: &ThreadSummary) -> Result<Chat, ErrorInfo> 
             if found.contains_key(&image.path) {
                 continue;
             }
-            // A picture that is gone is gone in the chat too.
-            if let Ok(bytes) = tokio::fs::read(&image.path).await {
-                found.insert(image.path.clone(), STANDARD.encode(bytes));
+            match tokio::fs::read(&image.path).await {
+                Ok(bytes) => {
+                    found.insert(image.path.clone(), STANDARD.encode(bytes));
+                }
+                Err(_) => gone.push(image.path.clone()),
             }
         }
         messages.push(Line {
@@ -313,7 +431,7 @@ async fn chat(store: &Store, thread: &ThreadSummary) -> Result<Chat, ErrorInfo> 
             message: stored.message,
         });
     }
-    Ok(Chat {
+    let chat = Chat {
         version: 1,
         project: thread.project.clone(),
         title: thread.title.clone(),
@@ -321,7 +439,27 @@ async fn chat(store: &Store, thread: &ThreadSummary) -> Result<Chat, ErrorInfo> 
         archived: thread.archived,
         messages,
         images: found,
-    })
+    };
+    Ok((chat, gone))
+}
+
+/// Sends `changes`, the files `sending`, and records them.
+async fn deliver(
+    store: &Store,
+    repository: &Repository,
+    state: &mut State,
+    changes: &mut BTreeMap<String, Option<String>>,
+    sending: BTreeMap<String, Sent>,
+) -> Result<(), ErrorInfo> {
+    state.sending = sending;
+    state.save(store).await?;
+    send(repository, changes).await?;
+    let tree = repository.tree().await?;
+    for (path, one) in std::mem::take(&mut state.sending) {
+        let blob = tree.files.get(&path).cloned().unwrap_or_default();
+        state.files.insert(path, Sent { blob, ..one });
+    }
+    state.save(store).await
 }
 
 /// Sends `changes` on top of what the repository holds now. No two machines
@@ -358,8 +496,12 @@ impl Core {
             .map_err(|error| failed(format!("{KEY_FILE}: {error}")))
     }
 
-    /// The key kept here, when it is the one of the repository.
-    async fn chats_key(&self, repository: &Repository, tree: &Tree) -> Result<Key, ErrorInfo> {
+    /// The key kept here, when it is the one of the repository, and its salt.
+    async fn chats_key(
+        &self,
+        repository: &Repository,
+        tree: &Tree,
+    ) -> Result<(Key, String), ErrorInfo> {
         let kept = oauth::Store::load(self.credentials_path()?)
             .map_err(|error| ErrorInfo::new("provider_config", error))?
             .credential(KEY_STORE)
@@ -367,7 +509,7 @@ impl Core {
             .and_then(|bytes| <[u8; 32]>::try_from(bytes).ok())
             .map(Zeroizing::new);
         match (kept, self.key_file(repository, tree).await?) {
-            (Some(key), Some(file)) if file.fits(&key) => Ok(key),
+            (Some(key), Some(file)) if file.fits(&key) => Ok((key, file.salt)),
             (Some(_), Some(_)) => Err(wrong_passphrase()),
             _ => Err(ErrorInfo::new(
                 "github_passphrase",
@@ -428,25 +570,47 @@ impl Core {
         let mut state = State::load(store).await?;
         let repository = self.github_repository().await?;
         let tree = repository.tree().await?;
-        let key = self.chats_key(&repository, &tree).await?;
-        let copies: BTreeMap<i64, usize> = state
+        let (key, salt) = self.chats_key(&repository, &tree).await?;
+        state
+            .settle(store, &repository, &tree, (&key, &salt))
+            .await?;
+        let copies: BTreeMap<i64, (String, String)> = state
             .restored
-            .values()
-            .map(|one| (one.thread, one.messages))
+            .iter()
+            .map(|(path, one)| (one.thread, (path.clone(), one.ids.clone())))
             .collect();
         let (mut sent, mut unchanged, mut too_large) = (0, 0, Vec::new());
-        let (mut changes, mut hashes, mut bytes) = (BTreeMap::new(), Vec::new(), 0);
+        let (mut changes, mut sending, mut bytes) = (BTreeMap::new(), BTreeMap::new(), 0);
         for thread in store.sessions(None, None, i64::MAX as usize).await? {
-            let as_restored = copies
-                .get(&thread.id.0)
-                .is_some_and(|count| thread.messages as usize <= *count);
-            if thread.messages == 0 || as_restored {
+            if thread.messages == 0 {
                 continue;
             }
             let path = state.path_of(&thread);
-            let chat = chat(store, &thread).await?;
+            let (mut chat, gone) = chat(store, &thread).await?;
+            let ids = chat.ids();
+            let copy = copies.get(&thread.id.0);
+            if copy.is_some_and(|(_, restored)| *restored == ids) {
+                continue;
+            }
+            // A picture lost here stays in the backup.
+            if !gone.is_empty() {
+                for before in std::iter::once(&path).chain(copy.map(|(path, _)| path)) {
+                    let Some(blob) = tree.files.get(before) else {
+                        continue;
+                    };
+                    let sealed = repository.read(blob).await?;
+                    if let Ok(mut earlier) = Chat::unpack(&key, before, &sealed) {
+                        for picture in &gone {
+                            if let Some(data) = earlier.images.remove(picture) {
+                                chat.images.insert(picture.clone(), data);
+                            }
+                        }
+                    }
+                }
+            }
             let hash = chat.hash().map_err(failed)?;
-            if tree.files.contains_key(&path) && state.sent.get(&path) == Some(&hash) {
+            let as_sent = state.files.get(&path).is_some_and(|one| one.hash == hash);
+            if tree.files.contains_key(&path) && as_sent {
                 unchanged += 1;
                 continue;
             }
@@ -457,20 +621,23 @@ impl Core {
             }
             bytes += sealed.len();
             changes.insert(path.clone(), Some(sealed));
-            hashes.push((path, hash));
+            let one = Sent {
+                thread: thread.id.0,
+                hash,
+                ids,
+                blob: String::new(),
+            };
+            sending.insert(path, one);
             if bytes >= COMMIT_BYTES {
-                send(&repository, &mut changes).await?;
-                sent += hashes.len();
-                state.sent.extend(hashes.drain(..));
-                state.save(store).await?;
+                sent += sending.len();
+                let sending = std::mem::take(&mut sending);
+                deliver(store, &repository, &mut state, &mut changes, sending).await?;
                 bytes = 0;
             }
         }
         if !changes.is_empty() {
-            send(&repository, &mut changes).await?;
-            sent += hashes.len();
-            state.sent.extend(hashes);
-            state.save(store).await?;
+            sent += sending.len();
+            deliver(store, &repository, &mut state, &mut changes, sending).await?;
         }
         Ok(json!({ "sent": sent, "unchanged": unchanged, "too_large": too_large }))
     }
@@ -484,7 +651,10 @@ impl Core {
         let mut state = State::load(store).await?;
         let repository = self.github_repository().await?;
         let tree = repository.tree().await?;
-        let key = self.chats_key(&repository, &tree).await?;
+        let (key, salt) = self.chats_key(&repository, &tree).await?;
+        state
+            .settle(store, &repository, &tree, (&key, &salt))
+            .await?;
         let imported: BTreeMap<String, SessionId> = store
             .imported_threads()
             .await?
@@ -494,8 +664,8 @@ impl Core {
             .collect();
         let (mut restored, mut extended, mut errors) = (0, 0, Vec::new());
         for (path, blob) in &tree.files {
-            if !path.starts_with(FOLDER) || !path.ends_with(ENDING) || state.sent.contains_key(path)
-            {
+            let own = state.files.contains_key(path);
+            if !path.starts_with(FOLDER) || !path.ends_with(ENDING) || own {
                 continue;
             }
             let known = match state.restored.get(path) {
@@ -518,7 +688,7 @@ impl Core {
             }
             let sealed = repository.read(blob).await?;
             match take(store, &key, (path, blob), &sealed, known).await {
-                Ok((thread, messages)) => {
+                Ok((thread, messages, ids)) => {
                     match known {
                         Some((before, _)) if before == thread => extended += 1,
                         _ => restored += 1,
@@ -529,6 +699,7 @@ impl Core {
                             thread: thread.0,
                             blob: blob.clone(),
                             messages,
+                            ids,
                         },
                     );
                     state.save(store).await?;
@@ -549,8 +720,9 @@ async fn take(
     (path, blob): (&str, &str),
     sealed: &[u8],
     known: Option<(SessionId, usize)>,
-) -> Result<(SessionId, usize), String> {
+) -> Result<(SessionId, usize, String), String> {
     let mut chat = Chat::unpack(key, path, sealed)?;
+    let ids = chat.ids();
     chat.place_images(&store.files_folder().join("images"))
         .await?;
     let count = chat.messages.len();
@@ -576,7 +748,7 @@ async fn take(
                 .extend_thread(thread, lines.split_off(had))
                 .await
                 .map_err(told)?;
-            return Ok((thread, count));
+            return Ok((thread, count, ids));
         }
     }
     // The folder of another machine is a project here only when it is here.
@@ -602,7 +774,7 @@ async fn take(
     if chat.archived {
         store.set_archived(thread, true).await.map_err(told)?;
     }
-    Ok((thread, count))
+    Ok((thread, count, ids))
 }
 
 #[cfg(test)]

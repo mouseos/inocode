@@ -155,6 +155,9 @@ fn own_id(store: &Store) -> Result<String, String> {
     Ok(State::load(store).here)
 }
 
+/// The longest `tailscale` is waited for.
+const TAILSCALE: std::time::Duration = std::time::Duration::from_secs(10);
+
 async fn read_all(repository: &Repository) -> Result<Vec<Machine>, ErrorInfo> {
     let tree = repository.tree().await?;
     let mut machines = Vec::new();
@@ -179,24 +182,30 @@ async fn read_all(repository: &Repository) -> Result<Vec<Machine>, ErrorInfo> {
 
 /// This machine's name and address in the tailnet; none when Tailscale is
 /// not here or not running.
-fn tailscale() -> Option<(String, String)> {
+async fn tailscale() -> Option<(String, String)> {
     let programs = [
         "tailscale",
         r"C:\Program Files\Tailscale\tailscale.exe",
         "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
     ];
-    let output = programs.iter().find_map(|program| {
-        let mut command = std::process::Command::new(program);
+    let mut said = None;
+    for program in programs {
+        let mut command = tokio::process::Command::new(program);
         command
             .args(["status", "--json", "--peers=false"])
-            .stdin(std::process::Stdio::null());
+            .stdin(std::process::Stdio::null())
+            .kill_on_drop(true);
         #[cfg(windows)]
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        if let Ok(output) = tokio::time::timeout(TAILSCALE, command.output())
+            .await
+            .ok()?
         {
-            use std::os::windows::process::CommandExt;
-            command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+            said = Some(output);
+            break;
         }
-        command.output().ok()
-    })?;
+    }
+    let output = said?;
     let status: Value = serde_json::from_slice(&output.stdout).ok()?;
     if status["BackendState"] != "Running" {
         return None;
@@ -255,10 +264,7 @@ impl Core {
         let store = self.store()?;
         let id = own_id(store).map_err(failed)?;
         let server = self.settings().await?.server;
-        let tailnet = tokio::task::spawn_blocking(tailscale)
-            .await
-            .map_err(|error| failed(error.to_string()))?;
-        let (host, found) = tailnet.unzip();
+        let (host, found) = tailscale().await.unzip();
         let address = text(params, "address")
             .map(str::to_string)
             .or(found)
@@ -266,7 +272,8 @@ impl Core {
                 invalid("Tailscale is not running here; start it, or give this machine's address")
             })?;
         let odd = |c: char| c.is_whitespace() || c.is_control() || "/@?#\\[]".contains(c);
-        if address.contains(odd) {
+        let port = address.contains(':') && address.parse::<std::net::Ipv6Addr>().is_err();
+        if port || address.contains(odd) {
             return Err(invalid(
                 "\"address\" is a name or an address without a port",
             ));
@@ -334,12 +341,20 @@ impl Core {
             .map_err(failed)
     }
 
-    /// `github/machines/password {machine, password}`: keeps the password of
-    /// another machine's remote access once it let this one in.
+    /// `github/machines/password {machine, password, endpoint?}`: keeps the
+    /// password of another machine's remote access once it let this one in.
+    /// With `endpoint`, the address the person was shown, it goes to no other.
     pub async fn github_machine_password(&self, params: &Value) -> Result<Value, ErrorInfo> {
         let machine = State::load(self.store()?)
             .find(required(params, "machine")?)
             .map_err(failed)?;
+        if text(params, "endpoint").is_some_and(|shown| shown != machine.endpoint()) {
+            return Err(failed(format!(
+                "the address of {} is now {}; try again",
+                machine.name,
+                machine.endpoint()
+            )));
+        }
         let password = params["password"]
             .as_str()
             .filter(|password| !password.is_empty())

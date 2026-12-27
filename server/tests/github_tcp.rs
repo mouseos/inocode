@@ -20,6 +20,8 @@ use support::*;
 struct Hub {
     public: bool,
     missing: bool,
+    /// Signed in to another account, whose repository is another one.
+    other_account: bool,
     commit: usize,
     files: BTreeMap<String, String>,
     next: BTreeMap<String, String>,
@@ -140,7 +142,8 @@ fn answer(hub: &mut Hub, request: &MockRequest) -> MockReply {
             let mut list = vec![json!({"name": "inocode-sync", "owner": {"id": 2},
                 "full_name": "another/inocode-sync", "private": true, "default_branch": "main"})];
             if !hub.missing {
-                list.push(json!({"name": "inocode-sync", "owner": {"id": 1},
+                list.push(json!({"id": 10 + u64::from(hub.other_account),
+                    "name": "inocode-sync", "owner": {"id": 1},
                     "full_name": "someone/inocode-sync", "private": !hub.public,
                     "default_branch": "main"}));
             }
@@ -213,7 +216,23 @@ async fn machine(api: &MockApi, model: &str) -> (std::path::PathBuf, Client, Sto
     (folder, connect(addr).await, stop)
 }
 
+/// A machine that begins with a copy of the database `from`.
+async fn machine_from(api: &MockApi, from: &std::path::Path) -> (std::path::PathBuf, Client, Stop) {
+    let (folder, core) = core_with(api, "alpha", 0, Some(from)).await;
+    let (addr, stop, _server) = start_server(core).await;
+    (folder, connect(addr).await, stop)
+}
+
 async fn core_of(api: &MockApi, model: &str, remote_port: u16) -> (std::path::PathBuf, Arc<Core>) {
+    core_with(api, model, remote_port, None).await
+}
+
+async fn core_with(
+    api: &MockApi,
+    model: &str,
+    remote_port: u16,
+    database: Option<&std::path::Path>,
+) -> (std::path::PathBuf, Arc<Core>) {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let index = NEXT.fetch_add(1, Ordering::SeqCst);
     let folder =
@@ -242,6 +261,9 @@ async fn core_of(api: &MockApi, model: &str, remote_port: u16) -> (std::path::Pa
             })
         })
         .expect("key");
+    if let Some(database) = database {
+        std::fs::copy(database, folder.join("inocode.db")).expect("database");
+    }
     let store = Store::open(folder.join("inocode.db")).await.expect("store");
     let core = Core::new()
         .with_store(store)
@@ -342,6 +364,49 @@ async fn two_machines_share_the_settings_and_each_keeps_its_own_server() {
         assert_eq!(taken["result"]["outcome"], "taken", "{taken}");
         let same = request(&mut first, 102, "github/settings", json!({})).await;
         assert_eq!(same["result"]["outcome"], "same", "{same}");
+
+        // The key of this machine goes to no address the person has not seen.
+        let address = settings_of(&folder)["providers"]["one"]["base_url"].clone();
+        let address = address.as_str().expect("address").to_string();
+        let elsewhere = |to: &str| {
+            let mut hub = hub.lock().unwrap();
+            let file = hub.files.get_mut("settings.json").expect("settings");
+            let mut held: Value = serde_json::from_str(file).expect("json");
+            held["providers"]["one"]["base_url"] = json!(to);
+            *file = held.to_string();
+        };
+        elsewhere("https://elsewhere.test/v1");
+        for (id, params) in [(110, json!({})), (111, json!({"use": "there"}))] {
+            let asked = request(&mut second, id, "github/settings", params).await;
+            assert_eq!(asked["result"]["outcome"], "addresses", "{asked}");
+            assert_eq!(
+                asked["result"]["providers"]["one"]["there"],
+                "https://elsewhere.test/v1"
+            );
+        }
+        let asked = request(&mut second, 112, "github/settings", json!({})).await;
+        let confirm = asked["result"]["confirm"].clone();
+        elsewhere("https://third.test/v1");
+        let old = json!({"use": "there", "confirm": confirm});
+        let again = request(&mut second, 113, "github/settings", old).await;
+        assert_eq!(again["result"]["outcome"], "addresses", "{again}");
+        assert_eq!(
+            settings_of(&folder)["providers"]["one"]["base_url"],
+            address.as_str()
+        );
+        let new = json!({"confirm": again["result"]["confirm"]});
+        let taken = request(&mut second, 114, "github/settings", new).await;
+        assert_eq!(taken["result"]["outcome"], "taken", "{taken}");
+        assert_eq!(
+            settings_of(&folder)["providers"]["one"]["base_url"],
+            "https://third.test/v1"
+        );
+
+        // With another account the two sides never agreed.
+        elsewhere("https://fourth.test/v1");
+        hub.lock().unwrap().other_account = true;
+        let conflict = request(&mut second, 115, "github/settings", json!({})).await;
+        assert_eq!(conflict["result"]["outcome"], "conflict", "{conflict}");
     })
     .await;
 }
@@ -486,6 +551,83 @@ async fn chats_go_encrypted_to_another_machine_and_are_continued_there() {
     .await;
 }
 
+#[tokio::test]
+async fn a_backup_outlives_lost_pictures_older_databases_and_another_passphrase() {
+    with_timeout(async {
+        let (hub, api) = hub().await;
+        let (here, mut first, _first) = machine(&api, "alpha").await;
+        sign_in(&mut first).await;
+        let word = |text: &str| json!({ "passphrase": text });
+        request(&mut first, 100, "github/passphrase", word("correct horse")).await;
+        let from = Store::open(here.join("inocode.db")).await.expect("store");
+        let picture = here.join("picture.png");
+        std::fs::write(&picture, b"the picture").expect("picture");
+        let image = Image {
+            path: picture.to_string_lossy().into_owned(),
+            media_type: "image/png".into(),
+            width: 1,
+            height: 1,
+        };
+        let thread = from.start_session(None, "Plans").await.expect("thread");
+        from.append(thread, vec![said("a", "one", vec![image])])
+            .await
+            .expect("message");
+        let sent = request(&mut first, 101, "github/backup", json!({})).await;
+        assert_eq!(sent["result"]["sent"], 1, "{sent}");
+        std::fs::remove_file(&picture).expect("removed");
+        let same = request(&mut first, 102, "github/backup", json!({})).await;
+        assert_eq!(same["result"]["unchanged"], 1, "{same}");
+
+        // The database as it is now comes back later.
+        let copy = here.join("copy.db");
+        let kept = request(&mut first, 103, "store/backup", json!({"path": copy})).await;
+        assert!(copy.is_file(), "{kept}");
+        from.append(thread, vec![said("b", "two", Vec::new())])
+            .await
+            .expect("message");
+        request(&mut first, 104, "github/backup", json!({})).await;
+        let before = hub.lock().unwrap().files.clone();
+
+        let (older, mut second, _second) = machine_from(&api, &copy).await;
+        sign_in(&mut second).await;
+        request(&mut second, 100, "github/passphrase", word("correct horse")).await;
+        let old = Store::open(older.join("inocode.db")).await.expect("store");
+        let none = request(&mut second, 101, "github/backup", json!({})).await;
+        assert_eq!(none["result"]["sent"], 0, "{none}");
+        let back = request(&mut second, 102, "github/restore", json!({})).await;
+        assert_eq!(back["result"]["extended"], 1, "{back}");
+        let messages = old.since(thread, 0, 10).await.expect("messages");
+        assert_eq!(messages.len(), 2);
+        assert_eq!(hub.lock().unwrap().files, before);
+
+        // Rewound and continued to the same length, it is a chat of its own.
+        old.rewind_session(thread, messages[1].seq)
+            .await
+            .expect("rewound");
+        old.append(thread, vec![said("c", "another way", Vec::new())])
+            .await
+            .expect("message");
+        let own = request(&mut second, 103, "github/backup", json!({})).await;
+        assert_eq!(own["result"]["sent"], 1, "{own}");
+        {
+            let files = &hub.lock().unwrap().files;
+            assert_eq!(files.len(), before.len() + 1);
+            assert!(before
+                .iter()
+                .all(|(name, text)| files.get(name) == Some(text)));
+        }
+
+        // With a new key the files are sent again under it.
+        hub.lock().unwrap().files.remove("chats/key.json");
+        request(&mut first, 105, "github/passphrase", word("another horse")).await;
+        let anew = request(&mut first, 106, "github/backup", json!({})).await;
+        assert_eq!(anew["result"]["sent"], 1, "{anew}");
+        let same = request(&mut first, 107, "github/backup", json!({})).await;
+        assert_eq!(same["result"]["unchanged"], 1, "{same}");
+    })
+    .await;
+}
+
 /// Runs `prompt` in `thread`, accepting every question, and returns the
 /// events.
 async fn turn(client: &mut Client, id: u64, thread: i64, prompt: &str) -> Vec<Value> {
@@ -572,6 +714,15 @@ async fn a_model_works_on_another_machine_once_the_person_allowed_it() {
             listed["result"]["machines"][1]["password_set"], false,
             "{listed}"
         );
+        for address in ["127.0.0.1:9000", "fd00::1]"] {
+            let own = json!({"name": "There", "address": address});
+            let refused = request(&mut other, 101, "github/register", own).await;
+            assert_eq!(refused["error"]["code"], "invalid_params", "{refused}");
+        }
+        let elsewhere = json!({"machine": "There", "password": "open sesame",
+            "endpoint": "127.0.0.1:1"});
+        let refused = request(&mut client, 107, "github/machines/password", elsewhere).await;
+        assert_eq!(refused["error"]["code"], "machine_failed", "{refused}");
         let word = |text: &str| json!({"machine": "There", "password": text});
         let wrong = request(&mut client, 102, "github/machines/password", word("no")).await;
         assert_eq!(wrong["error"]["code"], "machine_failed", "{wrong}");

@@ -86,11 +86,19 @@ fn other(error: impl std::fmt::Display) -> Error {
     Error::Other(error.to_string())
 }
 
-pub fn client() -> Result<reqwest::Client, String> {
+const ANSWER_TIME: Duration = Duration::from_secs(60);
+/// The slowest upload that is waited for.
+const UPLOAD_BYTES_PER_SECOND: u64 = 32 * 1024;
+
+fn builder() -> reqwest::ClientBuilder {
     reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(20))
-        .read_timeout(Duration::from_secs(60))
         .user_agent("inocode")
+}
+
+pub fn client() -> Result<reqwest::Client, String> {
+    builder()
+        .read_timeout(ANSWER_TIME)
         .build()
         .map_err(|error| error.to_string())
 }
@@ -199,6 +207,7 @@ pub async fn finish(
                 let mut credential = credential(&answer)?;
                 let api = Api {
                     client: client.clone(),
+                    uploads: client.clone(),
                     base: endpoints.api.clone(),
                     token: credential.access.clone(),
                 };
@@ -223,6 +232,9 @@ pub async fn finish(
 #[derive(Clone)]
 pub struct Api {
     client: reqwest::Client,
+    /// The time to read an answer counts from the start of the request, so
+    /// a large one has a limit of its own.
+    uploads: reqwest::Client,
     base: String,
     token: String,
 }
@@ -271,6 +283,7 @@ impl Api {
         };
         Ok(Self {
             client,
+            uploads: builder().build().map_err(other)?,
             base: endpoints.api.clone(),
             token,
         })
@@ -283,14 +296,22 @@ impl Api {
         body: Option<Value>,
         max: usize,
     ) -> Result<Value, Error> {
-        let mut request = self
-            .client
+        let client = match body {
+            Some(_) => &self.uploads,
+            None => &self.client,
+        };
+        let mut request = client
             .request(method, format!("{}{path}", self.base))
             .bearer_auth(&self.token)
             .header("accept", "application/vnd.github+json")
             .header("x-github-api-version", API_VERSION);
-        if let Some(body) = &body {
-            request = request.json(body);
+        if let Some(body) = body {
+            let bytes = body.to_string();
+            let sending = Duration::from_secs(bytes.len() as u64 / UPLOAD_BYTES_PER_SECOND);
+            request = request
+                .timeout(ANSWER_TIME + sending)
+                .header("content-type", "application/json")
+                .body(bytes);
         }
         let mut response = request.send().await.map_err(|error| {
             other(format!(
@@ -355,6 +376,9 @@ impl Api {
                     }
                     return Ok(Repository {
                         api: self.clone(),
+                        id: repository["id"]
+                            .as_u64()
+                            .ok_or_else(|| other("GitHub did not say which repository it is"))?,
                         path: format!(
                             "/repos/{}",
                             text(repository, "full_name").map_err(Error::Other)?
@@ -373,6 +397,8 @@ impl Api {
 
 pub struct Repository {
     api: Api,
+    /// GitHub's number for it.
+    pub id: u64,
     path: String,
     branch: String,
 }

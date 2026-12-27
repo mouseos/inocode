@@ -1763,7 +1763,10 @@ impl Thread<'_> {
             crate::machines::first_use(self.store, self.folder.as_deref(), name, arguments).await;
         if let Some(first) = first {
             let reason = first.reason.clone();
-            if let Some(answer) = self.ask_person(name, arguments, asked_rules, reason).await {
+            if let Some(answer) = self
+                .ask_person(name, arguments, asked_rules, reason, false)
+                .await
+            {
                 return answer;
             }
             if let Err(error) = crate::machines::approve(self.store, first) {
@@ -1778,8 +1781,9 @@ impl Thread<'_> {
                 Some((decision, _)) if decision == "allow" => {}
                 Some((decision, reason)) if decision == "ask" => {
                     let reason = reason.unwrap_or_else(|| "a hook asks the person".to_string());
-                    if let Some(answer) =
-                        self.ask_person(name, arguments, asked_rules, reason).await
+                    if let Some(answer) = self
+                        .ask_person(name, arguments, asked_rules, reason, true)
+                        .await
                     {
                         return answer;
                     }
@@ -1997,7 +2001,9 @@ impl Thread<'_> {
         if self.mode == Mode::Auto && !person {
             if self.denials.0 >= DENIALS_IN_A_ROW || self.denials.1 >= DENIALS_PER_TURN {
                 let reason = "the reviewer refused too many calls in this turn".to_string();
-                return self.ask_person(name, arguments, asked_rules, reason).await;
+                return self
+                    .ask_person(name, arguments, asked_rules, reason, true)
+                    .await;
             }
             let mut seen = self.conversation.messages.clone();
             seen.push(Message {
@@ -2045,11 +2051,13 @@ impl Thread<'_> {
                 }
                 crate::review::Verdict::Unavailable(why) => {
                     let reason = format!("the reviewer could not decide ({why})");
-                    self.ask_person(name, arguments, asked_rules, reason).await
+                    self.ask_person(name, arguments, asked_rules, reason, true)
+                        .await
                 }
             };
         }
-        self.ask_person(name, arguments, asked_rules, reason).await
+        self.ask_person(name, arguments, asked_rules, reason, true)
+            .await
     }
 
     /// Keeps a call the reviewer refused, so the person can allow it after
@@ -2200,13 +2208,15 @@ impl Thread<'_> {
     /// Asks the person whether the call may run, as an `elicitation` event
     /// answered with `turn/answer`, and waits for the answer for as long as
     /// the turn runs. `None` lets the call run. The `ask` rules it met are
-    /// recorded as allowed by the person when it runs.
+    /// recorded as allowed by the person when it runs. A hook can answer for
+    /// the person only when `hook_may_allow`.
     async fn ask_person(
         &mut self,
         name: &str,
         arguments: &str,
         rules: Vec<NoteId>,
         reason: String,
+        hook_may_allow: bool,
     ) -> Option<Answer> {
         let tool_input = hook_input(arguments);
         let decided = self
@@ -2217,7 +2227,7 @@ impl Thread<'_> {
             )
             .await;
         match decided.permission {
-            Some((decision, _)) if decision == "allow" => return None,
+            Some((decision, _)) if decision == "allow" && hook_may_allow => return None,
             Some((decision, why)) if decision == "deny" => {
                 return Some((
                     format!(
@@ -3047,7 +3057,10 @@ impl Thread<'_> {
                         continue;
                     }
                     let reason = "it falls under a project rule that asks first".to_string();
-                    match self.ask_person(delegate, arguments, rules, reason).await {
+                    match self
+                        .ask_person(delegate, arguments, rules, reason, true)
+                        .await
+                    {
                         None => runnable.push((call, arguments)),
                         Some(answer) => {
                             answers.insert(call.to_string(), (answer, std::time::Duration::ZERO));
