@@ -46,11 +46,17 @@ pub fn output() -> &'static std::path::Path {
         let lock = std::fs::File::create(base.join("tests.lock")).expect("output lock");
         lock.lock().expect("lock the output folder");
         let folder = base.join("tests");
-        match std::fs::remove_dir_all(&folder) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => {
-                panic!("empty {}: {error}", folder.display())
+        // On Windows a program the earlier process started keeps the folder
+        // in use until it has ended too.
+        let until = std::time::Instant::now() + TIMEOUT;
+        while let Err(error) = std::fs::remove_dir_all(&folder) {
+            if error.kind() == io::ErrorKind::NotFound {
+                break;
             }
-            _ => {}
+            if std::time::Instant::now() > until {
+                panic!("empty {}: {error}", folder.display());
+            }
+            std::thread::sleep(Duration::from_millis(100));
         }
         std::fs::create_dir_all(&folder).expect("output folder");
         (folder, lock)
