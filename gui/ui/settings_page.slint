@@ -141,6 +141,38 @@ export global SettingsPageState {
     callback switch-transport;
 }
 
+// Text of several lines that scrolls in the space it is given and keeps the caret in view.
+component ScrolledInput inherits Flickable {
+    in-out property <string> text;
+    in property <length> inset-x;
+    in property <length> inset-y;
+    in property <bool> read-only: false;
+    in property <TextWrap> wrap: no-wrap;
+    out property <bool> has-focus: input.has-focus;
+    // A mouse dragged over the text selects it.
+    interactive: Theme.touch;
+    content-width: self.width;
+    content-height: max(self.height, input.preferred-height + 2 * root.inset-y);
+    changed content-height => { root.content-y = max(root.content-y, root.height - root.content-height); }
+    input := TextInput {
+        selection-foreground-color: Theme.fg;
+        selection-background-color: #4d8ff566;
+        x: root.inset-x;
+        y: root.inset-y;
+        width: root.width - 2 * root.inset-x;
+        height: root.content-height - 2 * root.inset-y;
+        text <=> root.text;
+        read-only: root.read-only;
+        font-size: 13px;
+        color: Theme.fg;
+        wrap: root.wrap;
+        single-line: false;
+        cursor-position-changed(at) => {
+            root.content-y = max(-at.y, root.height - root.content-height, min(root.content-y, root.height - at.y - 20px - 2 * root.inset-y));
+        }
+    }
+}
+
 // Text of several lines, saved with its button.
 component LinesField inherits VerticalLayout {
     in-out property <string> text;
@@ -157,19 +189,10 @@ component LinesField inherits VerticalLayout {
         border-width: 1px;
         border-color: lines.has-focus ? Theme.accent : Theme.border;
         clip: true;
-        Flickable {
-            lines := TextInput {
-                selection-foreground-color: Theme.fg;
-                selection-background-color: #4d8ff566;
-                x: 8px;
-                y: 6px;
-                width: parent.width - 16px;
-                height: max(parent.height - 12px, self.preferred-height);
-                text <=> root.text;
-                font-size: 13px;
-                color: Theme.fg;
-                single-line: false;
-            }
+        lines := ScrolledInput {
+            inset-x: 8px;
+            inset-y: 6px;
+            text <=> root.text;
         }
     }
     HorizontalLayout {
@@ -425,21 +448,12 @@ export component SettingsPage inherits Rectangle {
                                         background: Theme.composer;
                                         border-width: 1px;
                                         border-color: Theme.border;
-                                        Flickable {
-                                            TextInput {
-                                                selection-foreground-color: Theme.fg;
-                                                selection-background-color: #4d8ff566;
-                                                x: 12px;
-                                                y: 10px;
-                                                width: parent.width - 24px;
-                                                height: max(parent.height - 20px, self.preferred-height);
-                                                text <=> SettingsPageState.raw-text;
-                                                read-only: !SettingsPageState.raw-ready;
-                                                font-size: 13px;
-                                                color: Theme.fg;
-                                                wrap: word-wrap;
-                                                single-line: false;
-                                            }
+                                        ScrolledInput {
+                                            inset-x: 12px;
+                                            inset-y: 10px;
+                                            text <=> SettingsPageState.raw-text;
+                                            read-only: !SettingsPageState.raw-ready;
+                                            wrap: word-wrap;
                                         }
                                     }
                                     if SettingsFit.stacked: Text { text: SettingsPageState.raw-note; color: Theme.fg-secondary; font-size: 12px; min-width: 0px; wrap: word-wrap; }

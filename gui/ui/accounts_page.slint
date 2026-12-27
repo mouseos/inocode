@@ -389,7 +389,8 @@ component AddDialog inherits Rectangle {
                     border-radius: Theme.radius-row;
                     background: Theme.surface;
                     Flickable {
-                        Text { x: 10px; y: 8px; width: parent.width - 20px; text: AccountsState.login-detail; color: Theme.fg-secondary; font-size: 11px; wrap: word-wrap; }
+                        content-height: login-lines.preferred-height + 16px;
+                        login-lines := Text { x: 10px; y: 8px; width: parent.width - 20px; text: AccountsState.login-detail; color: Theme.fg-secondary; font-size: 11px; wrap: word-wrap; }
                     }
                 }
             }
@@ -455,7 +456,8 @@ export component AccountsView inherits Rectangle {
                 border-radius: Theme.radius-row;
                 background: Theme.composer;
                 Flickable {
-                    Text { x: 10px; y: 8px; width: parent.width - 20px; text: AccountsState.note-detail; color: Theme.fg-secondary; font-size: 11px; wrap: word-wrap; }
+                    content-height: note-lines.preferred-height + 16px;
+                    note-lines := Text { x: 10px; y: 8px; width: parent.width - 20px; text: AccountsState.note-detail; color: Theme.fg-secondary; font-size: 11px; wrap: word-wrap; }
                 }
             }
 
