@@ -15,7 +15,7 @@ pub const STORE: &str = "github";
 /// The repository the person makes for InoCode.
 pub const REPOSITORY: &str = "inocode-sync";
 /// The client id of the GitHub App. It is no secret.
-pub const CLIENT_ID: &str = "";
+pub const CLIENT_ID: &str = "Iv23liRSaGTFxJNOq3wQ";
 
 const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 const API_VERSION: &str = "2022-11-28";
