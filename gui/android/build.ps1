@@ -1,4 +1,4 @@
-# Builds the Android app (the client only, without inocode-server) as target\android\inocode-<abi>.apk.
+# Builds the Android app (the window and inocode-server) as target\android\inocode-<abi>.apk.
 #
 #   build.ps1                      for phones (arm64-v8a)
 #   build.ps1 -Abi x86_64          for the emulator
@@ -47,6 +47,7 @@ Set-Item "env:AR_$name" "$bin\llvm-ar.exe"
 Push-Location $root
 try {
     Invoke-Tool cargo @('rustc', '-p', 'inocode-desktop', '--lib', '--crate-type', 'cdylib', '--profile', 'gui', '--target', $triple)
+    Invoke-Tool cargo @('build', '-p', 'inocode-server', '--profile', 'gui', '--target', $triple)
     $metadata = Invoke-Tool cargo @('metadata', '--no-deps', '--format-version', '1') | ConvertFrom-Json
 } finally {
     Pop-Location
@@ -55,6 +56,7 @@ $version = ($metadata.packages | Where-Object name -eq 'inocode-desktop').versio
 $parts = $version.Split('.')
 $versionCode = [int]$parts[0] * 10000 + [int]$parts[1] * 100 + [int]$parts[2]
 $library = "$($metadata.target_directory)\$triple\gui\libinocode_gui.so"
+$server = "$($metadata.target_directory)\$triple\gui\inocode-server"
 
 # The package
 $out = "$($metadata.target_directory)\android"
@@ -65,13 +67,22 @@ Copy-Item "$root\gui\assets\app\icon.png" "$work\icon\drawable-nodpi\icon.png"
 Invoke-Tool "$tools\aapt2.exe" @('compile', '--dir', "$PSScriptRoot\res", '-o', "$work\res.zip")
 Invoke-Tool "$tools\aapt2.exe" @('compile', '--dir', "$work\icon", '-o', "$work\icon.zip")
 Invoke-Tool "$tools\aapt2.exe" @('link', '-o', "$work\unaligned.apk", '-I', $androidJar,
-    '--manifest', "$PSScriptRoot\AndroidManifest.xml",
+    '--manifest', "$PSScriptRoot\AndroidManifest.xml", '--java', "$work\java",
     '--min-sdk-version', $minSdk, '--target-sdk-version', $targetSdk,
     '--version-code', $versionCode, '--version-name', $version, "$work\res.zip", "$work\icon.zip")
+New-Item -ItemType Directory -Force "$work\classes", "$work\dex" | Out-Null
+$sources = Get-ChildItem "$PSScriptRoot\java", "$work\java" -Recurse -Filter *.java | ForEach-Object FullName
+Invoke-Tool "$env:JAVA_HOME\bin\javac.exe" (@('-nowarn', '-source', '11', '-target', '11', '-encoding', 'UTF-8',
+    '-classpath', $androidJar, '-d', "$work\classes") + $sources)
+$classes = Get-ChildItem "$work\classes" -Recurse -Filter *.class | ForEach-Object FullName
+Invoke-Tool "$tools\d8.bat" (@('--release', '--min-api', $minSdk, '--lib', $androidJar, '--output', "$work\dex") + $classes)
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $zip = [IO.Compression.ZipFile]::Open("$work\unaligned.apk", 'Update')
 try {
     [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $library, "lib/$Abi/libinocode_gui.so", 'Optimal')
+    # The system lets an app run programs only from its library folder, where files named like this go.
+    [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $server, "lib/$Abi/libinocode_server.so", 'Optimal')
+    [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, "$work\dex\classes.dex", 'classes.dex', 'Optimal')
 } finally {
     $zip.Dispose()
 }

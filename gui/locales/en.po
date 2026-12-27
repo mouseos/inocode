@@ -899,6 +899,12 @@ msgstr "Delete this combo"
 msgid "このサーバーがまだ対応していない機能です（{}）"
 msgstr "This feature is not yet available on this server ({})"
 
+msgid "このスマホ"
+msgstr "This phone"
+
+msgid "このスマホの Tailscale アドレス"
+msgstr "Tailscale address of this phone"
+
 msgid "このスレッドのターンごとの速度(tok/s)"
 msgstr "Per-turn speed for this thread (tok/s)"
 
@@ -937,6 +943,9 @@ msgstr "Branch this session"
 
 msgid "このセッションを圧縮"
 msgstr "Compact this session"
+
+msgid "このデバイス"
+msgstr "This device"
 
 msgid "このファイルを元に戻す"
 msgstr "Undo changes to this file"
@@ -1046,6 +1055,9 @@ msgstr "Unavailable for now"
 msgid "すべて"
 msgstr "All"
 
+msgid "すべてのファイルへのアクセス"
+msgstr "Access to all files"
+
 msgid "すべてステージ"
 msgstr "Stage all"
 
@@ -1087,6 +1099,9 @@ msgstr "Shown in the list on your other PCs. Remote connections are not turned o
 
 msgid "ほかの issue 待ち"
 msgstr "Waiting on other issues"
+
+msgid "ほかのアプリの操作"
+msgstr "Operation of other apps"
 
 msgid "ほかのデバイスからの接続を許可"
 msgstr "Allow connections from other devices"
@@ -1382,6 +1397,9 @@ msgstr "Command"
 msgid "コマンドが失敗しました"
 msgstr "Command failed"
 
+msgid "コマンドの実行"
+msgstr "Running commands"
+
 msgid "コマンドの実行、ソフトウェアのインストール、システム設定の変更"
 msgstr "Running commands, installing software, changing system settings"
 
@@ -1592,6 +1610,9 @@ msgstr "Unstage"
 msgid "ストリーミング可能な HTTP"
 msgstr "Streamable HTTP"
 
+msgid "スマホにはサンドボックスがないため、モデルがコマンドを実行する前に毎回確認します。"
+msgstr "A phone has no sandbox, so you are asked each time before the model runs a command."
+
 msgid "スラッシュコマンド"
 msgstr "Slash commands"
 
@@ -1672,6 +1693,9 @@ msgstr "Does not start a turn"
 
 msgid "ダウンロードするプログラム"
 msgstr "Programs it downloads"
+
+msgid "ダウンロードや書類などのファイルを読み書きします。許可しない場合は、ほかのアプリが作成したファイルを開けません。"
+msgstr "Reads and writes files such as downloads and documents. Without it, files that other apps made cannot be opened."
 
 msgid "ダウンロードページを開く"
 msgstr "Open download page"
@@ -2137,6 +2161,9 @@ msgstr "Model: "
 
 msgid "モデル: {}"
 msgstr "Model: {}"
+
+msgid "モデルがほかのアプリの画面を読み、タップや入力をします。アプリごとに最初に確認します。スマホの「ユーザー補助」の設定で InoCode をオンにしてください。"
+msgstr "The model reads the screens of other apps, taps and types. You are asked first for each app. Turn InoCode on in the phone's Accessibility settings."
 
 msgid "モデルが安全上の理由で回答を拒否したときに、代わりに回答します。チャットごとにも選択できます。"
 msgstr "Answers a turn the model refused on safety grounds. Can also be chosen per chat."
@@ -3128,6 +3155,9 @@ msgstr "Running"
 msgid "実行中…"
 msgstr "Working…"
 
+msgid "実行中であることと、確認や質問への回答待ちを知らせます。"
+msgstr "Shows that it is running, and tells you when an approval or a question waits for your answer."
+
 msgid "実行中に送ったメッセージを、キューに追加するか、すぐ反映するか。"
 msgstr "Whether to queue messages sent during a run or apply them immediately."
 
@@ -3370,12 +3400,6 @@ msgstr "No MCP servers connected"
 
 msgid "接続先"
 msgstr "Destination"
-
-msgid "接続先がありません"
-msgstr "No machine to connect to"
-
-msgid "接続先なし"
-msgstr "No connection"
 
 msgid "接続先の PC にあるファイルです: {}"
 msgstr "This file is on the connected PC: {}"
@@ -4294,6 +4318,9 @@ msgstr "Could not communicate. Please try again"
 
 msgid "通信先"
 msgstr "Destination"
+
+msgid "通知"
+msgstr "Notifications"
 
 msgid "速さ"
 msgstr "Speed"

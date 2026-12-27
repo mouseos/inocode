@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_running">InoCode 執行中</string>
+    <string name="channel_waiting">等待回答</string>
+    <string name="running">InoCode 正在執行</string>
+    <string name="stop">停止</string>
+    <string name="pause_screen">暫停操作其他應用程式</string>
+    <string name="resume_screen">恢復操作其他應用程式</string>
+    <string name="waiting">InoCode 正在等待您的回答</string>
+    <string name="screen_summary">讓模型讀取並操作您允許的應用程式</string>
+    <string name="screen_description">您在 InoCode 中對話的模型可以開啟其他應用程式、讀取畫面內容，並進行點按和輸入。每個應用程式首次使用前都會詢問您。密碼欄位、設定應用程式和權限畫面不會被操作。您可以從 InoCode 的通知中暫停，也可以在此處關閉。</string>
+</resources>

@@ -899,6 +899,12 @@ msgstr ""
 msgid "このサーバーがまだ対応していない機能です（{}）"
 msgstr ""
 
+msgid "このスマホ"
+msgstr ""
+
+msgid "このスマホの Tailscale アドレス"
+msgstr ""
+
 msgid "このスレッドのターンごとの速度(tok/s)"
 msgstr ""
 
@@ -936,6 +942,9 @@ msgid "このセッションを分岐"
 msgstr ""
 
 msgid "このセッションを圧縮"
+msgstr ""
+
+msgid "このデバイス"
 msgstr ""
 
 msgid "このファイルを元に戻す"
@@ -1046,6 +1055,9 @@ msgstr ""
 msgid "すべて"
 msgstr ""
 
+msgid "すべてのファイルへのアクセス"
+msgstr ""
+
 msgid "すべてステージ"
 msgstr ""
 
@@ -1086,6 +1098,9 @@ msgid "ほかの PC の一覧に表示されます。リモート接続はオン
 msgstr ""
 
 msgid "ほかの issue 待ち"
+msgstr ""
+
+msgid "ほかのアプリの操作"
 msgstr ""
 
 msgid "ほかのデバイスからの接続を許可"
@@ -1382,6 +1397,9 @@ msgstr ""
 msgid "コマンドが失敗しました"
 msgstr ""
 
+msgid "コマンドの実行"
+msgstr ""
+
 msgid "コマンドの実行、ソフトウェアのインストール、システム設定の変更"
 msgstr ""
 
@@ -1592,6 +1610,9 @@ msgstr ""
 msgid "ストリーミング可能な HTTP"
 msgstr ""
 
+msgid "スマホにはサンドボックスがないため、モデルがコマンドを実行する前に毎回確認します。"
+msgstr ""
+
 msgid "スラッシュコマンド"
 msgstr ""
 
@@ -1671,6 +1692,9 @@ msgid "ターンを開始しない"
 msgstr ""
 
 msgid "ダウンロードするプログラム"
+msgstr ""
+
+msgid "ダウンロードや書類などのファイルを読み書きします。許可しない場合は、ほかのアプリが作成したファイルを開けません。"
 msgstr ""
 
 msgid "ダウンロードページを開く"
@@ -2136,6 +2160,9 @@ msgid "モデル: "
 msgstr ""
 
 msgid "モデル: {}"
+msgstr ""
+
+msgid "モデルがほかのアプリの画面を読み、タップや入力をします。アプリごとに最初に確認します。スマホの「ユーザー補助」の設定で InoCode をオンにしてください。"
 msgstr ""
 
 msgid "モデルが安全上の理由で回答を拒否したときに、代わりに回答します。チャットごとにも選択できます。"
@@ -3128,6 +3155,9 @@ msgstr ""
 msgid "実行中…"
 msgstr ""
 
+msgid "実行中であることと、確認や質問への回答待ちを知らせます。"
+msgstr ""
+
 msgid "実行中に送ったメッセージを、キューに追加するか、すぐ反映するか。"
 msgstr ""
 
@@ -3369,12 +3399,6 @@ msgid "接続中の MCP サーバーはありません"
 msgstr ""
 
 msgid "接続先"
-msgstr ""
-
-msgid "接続先がありません"
-msgstr ""
-
-msgid "接続先なし"
 msgstr ""
 
 msgid "接続先の PC にあるファイルです: {}"
@@ -4293,6 +4317,9 @@ msgid "通信できませんでした。もう一度お試しください"
 msgstr ""
 
 msgid "通信先"
+msgstr ""
+
+msgid "通知"
 msgstr ""
 
 msgid "速さ"

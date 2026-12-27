@@ -899,6 +899,12 @@ msgstr "Hapus kombo ini"
 msgid "このサーバーがまだ対応していない機能です（{}）"
 msgstr "Fitur ini belum tersedia di server ini ({})"
 
+msgid "このスマホ"
+msgstr "Ponsel ini"
+
+msgid "このスマホの Tailscale アドレス"
+msgstr "Alamat Tailscale ponsel ini"
+
 msgid "このスレッドのターンごとの速度(tok/s)"
 msgstr "Kecepatan per giliran di utas ini (tok/s)"
 
@@ -937,6 +943,9 @@ msgstr "Cabangkan sesi ini"
 
 msgid "このセッションを圧縮"
 msgstr "Ringkas sesi ini"
+
+msgid "このデバイス"
+msgstr "Perangkat ini"
 
 msgid "このファイルを元に戻す"
 msgstr "Batalkan perubahan file ini"
@@ -1046,6 +1055,9 @@ msgstr "Tidak tersedia untuk sementara"
 msgid "すべて"
 msgstr "Semua"
 
+msgid "すべてのファイルへのアクセス"
+msgstr "Akses ke semua file"
+
 msgid "すべてステージ"
 msgstr "Stage semua"
 
@@ -1087,6 +1099,9 @@ msgstr "Ditampilkan dalam daftar di PC lain. Koneksi jarak jauh tidak diaktifkan
 
 msgid "ほかの issue 待ち"
 msgstr "Menunggu issue lain"
+
+msgid "ほかのアプリの操作"
+msgstr "Pengoperasian aplikasi lain"
 
 msgid "ほかのデバイスからの接続を許可"
 msgstr "Izinkan koneksi dari perangkat lain"
@@ -1382,6 +1397,9 @@ msgstr "Perintah"
 msgid "コマンドが失敗しました"
 msgstr "Perintah gagal"
 
+msgid "コマンドの実行"
+msgstr "Menjalankan perintah"
+
 msgid "コマンドの実行、ソフトウェアのインストール、システム設定の変更"
 msgstr "Menjalankan perintah, memasang perangkat lunak, dan mengubah pengaturan sistem"
 
@@ -1592,6 +1610,9 @@ msgstr "Batalkan stage"
 msgid "ストリーミング可能な HTTP"
 msgstr "Streamable HTTP"
 
+msgid "スマホにはサンドボックスがないため、モデルがコマンドを実行する前に毎回確認します。"
+msgstr "Ponsel tidak memiliki sandbox, jadi Anda ditanya setiap kali sebelum model menjalankan perintah."
+
 msgid "スラッシュコマンド"
 msgstr "Slash command"
 
@@ -1672,6 +1693,9 @@ msgstr "Tidak memulai giliran"
 
 msgid "ダウンロードするプログラム"
 msgstr "Program yang diunduh"
+
+msgid "ダウンロードや書類などのファイルを読み書きします。許可しない場合は、ほかのアプリが作成したファイルを開けません。"
+msgstr "Membaca dan menulis file seperti unduhan dan dokumen. Tanpa izin ini, file buatan aplikasi lain tidak dapat dibuka."
 
 msgid "ダウンロードページを開く"
 msgstr "Buka halaman unduhan"
@@ -2137,6 +2161,9 @@ msgstr "Model: "
 
 msgid "モデル: {}"
 msgstr "Model: {}"
+
+msgid "モデルがほかのアプリの画面を読み、タップや入力をします。アプリごとに最初に確認します。スマホの「ユーザー補助」の設定で InoCode をオンにしてください。"
+msgstr "Model membaca layar aplikasi lain, mengetuk, dan mengetik. Anda ditanya dulu untuk setiap aplikasi. Aktifkan InoCode di setelan Aksesibilitas ponsel."
 
 msgid "モデルが安全上の理由で回答を拒否したときに、代わりに回答します。チャットごとにも選択できます。"
 msgstr "Menjawab giliran yang ditolak model karena alasan keamanan. Bisa juga dipilih per obrolan."
@@ -3128,6 +3155,9 @@ msgstr "Berjalan"
 msgid "実行中…"
 msgstr "Sedang berjalan…"
 
+msgid "実行中であることと、確認や質問への回答待ちを知らせます。"
+msgstr "Menunjukkan bahwa aplikasi berjalan, dan memberi tahu saat persetujuan atau pertanyaan menunggu jawaban Anda."
+
 msgid "実行中に送ったメッセージを、キューに追加するか、すぐ反映するか。"
 msgstr "Apakah pesan yang dikirim saat berjalan ditambahkan ke antrean atau langsung diterapkan?"
 
@@ -3370,12 +3400,6 @@ msgstr "Tidak ada server MCP yang terhubung"
 
 msgid "接続先"
 msgstr "Tujuan koneksi"
-
-msgid "接続先がありません"
-msgstr "Tidak ada PC untuk dihubungkan"
-
-msgid "接続先なし"
-msgstr "Tidak ada koneksi"
 
 msgid "接続先の PC にあるファイルです: {}"
 msgstr "File ini berada di PC yang terhubung: {}"
@@ -4294,6 +4318,9 @@ msgstr "Koneksi gagal. Silakan coba lagi"
 
 msgid "通信先"
 msgstr "Tujuan koneksi"
+
+msgid "通知"
+msgstr "Notifikasi"
 
 msgid "速さ"
 msgstr "Kecepatan"

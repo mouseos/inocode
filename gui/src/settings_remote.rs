@@ -40,6 +40,13 @@ pub(crate) fn machine_changed() {
 pub(crate) fn open(app: &AppWindow) {
     D.with(|d| *d.borrow_mut() = Data::default());
     read();
+    #[cfg(target_os = "android")]
+    if crate::hosts::on_this_phone() {
+        let found = crate::platform::address().unwrap_or_default();
+        if !found.is_empty() {
+            D.with(|d| d.borrow_mut().own = Some((String::new(), found)));
+        }
+    }
     if crate::hosts::remote() {
         return;
     }
@@ -104,7 +111,10 @@ fn rows(d: &Data, own_server: bool) -> Vec<SRow> {
         ),
     ];
     if let Some((name, address)) = &d.own {
-        let title = crate::i18n::tr("この PC の Tailscale アドレス");
+        let title = match crate::hosts::on_this_phone() {
+            true => crate::i18n::tr("このスマホの Tailscale アドレス"),
+            false => crate::i18n::tr("この PC の Tailscale アドレス"),
+        };
         rows.push(row(
             "",
             &title,

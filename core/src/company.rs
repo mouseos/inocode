@@ -1172,7 +1172,21 @@ async fn run_delegated(lead: &Lead<'_>, call_id: &str, arguments: &str) -> Deleg
     let relay = {
         let activity = activity.clone();
         tokio::spawn(async move {
+            let status = |status| {
+                let _ = activity.send((child, crate::Activity::Status(status)));
+            };
+            let mut open = std::collections::HashSet::new();
             while let Some(event) = shown.recv().await {
+                if let crate::turn::TurnEvent::Elicitation(question) = &event {
+                    if question["id"].as_u64().is_some_and(|id| open.insert(id)) {
+                        status(crate::ThreadStatus::Waiting);
+                    }
+                }
+                if let crate::turn::TurnEvent::Answered(id) = &event {
+                    if open.remove(id) && open.is_empty() {
+                        status(crate::ThreadStatus::Running);
+                    }
+                }
                 let _ = activity.send((child, crate::Activity::Event(event)));
             }
         })

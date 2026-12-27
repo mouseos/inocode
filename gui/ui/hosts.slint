@@ -16,6 +16,8 @@ export struct HostRow {
 
 // The machine the window works with, and the others it can switch to (src/hosts.rs).
 export global HostState {
+    // The window works with the server of the phone it runs on.
+    in-out property <bool> this-phone;
     // The name of the current machine, empty for this one
     in property <string> name;
     in property <bool> remote: false;
@@ -215,7 +217,7 @@ export component HostLine inherits Rectangle {
         padding-left: 4px;
         padding-right: 8px;
         spacing: Theme.row-gap;
-        Icon { width: Theme.leading-slot; text: Glyph.computer; font-size: Theme.icon-size; color: Theme.fg; }
+        Icon { width: Theme.leading-slot; text: HostState.this-phone ? Glyph.phone : Glyph.computer; font-size: Theme.icon-size; color: Theme.fg; }
         t := Text {
             text: (HostState.name == "" ? @tr("この PC") : HostState.name) + " · " + AppState.status;
             color: AppState.status-level == 3 ? Theme.danger

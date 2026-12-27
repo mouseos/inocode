@@ -48,6 +48,7 @@ mod reply;
 mod settings_github;
 mod settings_mcp;
 mod settings_page;
+mod settings_phone;
 mod settings_plugin_options;
 mod settings_plugins;
 mod settings_remote;

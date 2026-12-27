@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_running">InoCode berjalan</string>
+    <string name="channel_waiting">Menunggu jawaban</string>
+    <string name="running">InoCode sedang berjalan</string>
+    <string name="stop">Hentikan</string>
+    <string name="pause_screen">Jeda penggunaan aplikasi lain</string>
+    <string name="resume_screen">Izinkan lagi penggunaan aplikasi lain</string>
+    <string name="waiting">InoCode menunggu jawaban Anda</string>
+    <string name="screen_summary">Model membaca dan mengoperasikan aplikasi yang Anda izinkan</string>
+    <string name="screen_description">Model yang Anda ajak bicara di InoCode dapat membuka aplikasi lain, membaca isi layarnya, serta mengetuk dan mengetik. InoCode bertanya dahulu untuk setiap aplikasi. Kolom sandi, aplikasi setelan, dan layar izin tidak pernah dioperasikan. Anda dapat menjedanya dari notifikasi InoCode atau mematikannya di sini.</string>
+</resources>

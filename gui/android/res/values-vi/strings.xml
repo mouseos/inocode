@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_running">InoCode đang chạy</string>
+    <string name="channel_waiting">Đang chờ câu trả lời</string>
+    <string name="running">InoCode đang chạy</string>
+    <string name="stop">Dừng</string>
+    <string name="pause_screen">Tạm dừng thao tác ứng dụng khác</string>
+    <string name="resume_screen">Cho phép lại thao tác ứng dụng khác</string>
+    <string name="waiting">InoCode đang chờ câu trả lời của bạn</string>
+    <string name="screen_summary">Cho mô hình đọc và thao tác các ứng dụng bạn cho phép</string>
+    <string name="screen_description">Mô hình bạn trò chuyện trong InoCode có thể mở ứng dụng khác, đọc nội dung màn hình, chạm và nhập văn bản. InoCode hỏi bạn trước với từng ứng dụng. Ô mật khẩu, ứng dụng cài đặt và màn hình cấp quyền không bao giờ bị thao tác. Bạn có thể tạm dừng từ thông báo của InoCode hoặc tắt tại đây.</string>
+</resources>

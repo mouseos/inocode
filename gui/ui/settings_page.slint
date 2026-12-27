@@ -232,6 +232,7 @@ component LinesField inherits VerticalLayout {
 component Rows inherits VerticalLayout {
     callback record-start(string);
     for g in SettingsPageState.groups: VerticalLayout {
+        property <length> kept;
         // New rows replace the field that was written in.
         init => { SettingsFit.editing = false; }
         if g.title != "": GroupTitle { text: g.title; }
@@ -246,11 +247,14 @@ component Rows inherits VerticalLayout {
                 clickable: false;
                 wide-control: r.kind == 3 || r.kind == 5 || r.kind == 7 || r.kind == 8 || r.kind == 9 || r.kind == 10 || r.kind == 11;
                 separator: i < g.rows.length - 1;
+                column: SettingsFit.stacked ? kept : 0px;
+                init => { kept = max(kept, self.control-width); }
+                changed control-width => { kept = max(kept, self.control-width); }
                 if r.kind == 1: Switch {
                     on: r.on;
                     toggled(v) => { SettingsPageState.row-toggle(r.id, v); }
                 }
-                if r.kind == 2: Chip { label: r.value; clicked => { SettingsPageState.row-action(r.id); } }
+                if r.kind == 2: Chip { label: r.value; at-least: SettingsFit.stacked ? kept : 0px; clicked => { SettingsPageState.row-action(r.id); } }
                 if r.kind == 11: HorizontalLayout {
                     spacing: 8px;
                     alignment: start;

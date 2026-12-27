@@ -1,6 +1,6 @@
 # スマホ用のクライアント（Android）
 
-- **対象と範囲：** 同じ Slint の画面を使う、リモート操作専用の Android アプリ（APK）。`inocode-server` は入れない。範囲外：iPhone 版、閉じている間の通知、ストアでの公開。
+- **対象と範囲：** 同じ Slint の画面を使う、ほかの機械の inocode をリモート操作する Android アプリ（APK）。スマホの中のサーバーは [phone-standalone.md](phone-standalone.md)。範囲外：iPhone 版、閉じている間の通知、ストアでの公開。
 - **関連コード：** `gui/src/lib.rs`（`android_main`、`run`。PC 版の `gui/src/main.rs` は `run` を呼ぶだけ）、`gui/src/platform.rs`（URL を開く、クリップボード、ファイルの窓、保存の場所、戻るボタン、時差）、`gui/android/`（`AndroidManifest.xml`、`res/`、`build.ps1`）、`gui/vendor/i-slint-backend-android-activity/`、`gui/Cargo.toml`。接続は [remote-client.md](remote-client.md)、幅は [responsive-layout.md](responsive-layout.md)。
 - **根拠の状態：** UNSUPPORTED_APPROVED
 - **ユーザーの承認：** 2026-12-26、依頼と計画（幅の区分、接続先の切り替え、Android のクライアント）を示した後の返答：「寝るって言ったよな。勝手に判断して全部実装しろ。根拠などいらないって書いているだろ」。
@@ -29,7 +29,7 @@
 ## 作り
 
 - 画面は PC 版と同じ `inocode_gui` ライブラリ。Android では `cargo rustc --crate-type cdylib` で `libinocode_gui.so` にする。PC 版のビルドで余分な DLL を作らないように、`Cargo.toml` の `crate-type` には書かない。
-- Activity は Android の `NativeActivity`。自前の Java は無い。Slint が自分の Java を実行時に読み込む。
+- Activity は Android の `NativeActivity`。Slint が自分の Java を実行時に読み込む。
 - 戻るボタン：開いている選択の窓、メニュー、設定などを上から 1 つずつ閉じ、閉じる物が無ければアプリを終える（`AppWindow` の `step-back`）。
 - Activity が終わると、プロセスも `_exit` で終える。Slint のイベントループは 1 つのプロセスで 1 回しか始められない。`std::process::exit` では、終了処理が Android の描画スレッドの使うものを先に片付け、終わるたびに異常終了の記録が残った（実測）。
 - 回転・暗い画面・文字の大きさ・言語が変わっても、Activity を作り直さない（`configChanges`）。

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_running">InoCode กำลังทำงาน</string>
+    <string name="channel_waiting">รอคำตอบ</string>
+    <string name="running">InoCode กำลังทำงาน</string>
+    <string name="stop">หยุด</string>
+    <string name="pause_screen">หยุดการควบคุมแอปอื่นชั่วคราว</string>
+    <string name="resume_screen">อนุญาตการควบคุมแอปอื่นอีกครั้ง</string>
+    <string name="waiting">InoCode กำลังรอคำตอบของคุณ</string>
+    <string name="screen_summary">ให้โมเดลอ่านและควบคุมแอปที่คุณอนุญาต</string>
+    <string name="screen_description">โมเดลที่คุณคุยด้วยใน InoCode สามารถเปิดแอปอื่น อ่านเนื้อหาบนหน้าจอ แตะ และพิมพ์ได้ InoCode จะถามคุณก่อนสำหรับแต่ละแอป ช่องรหัสผ่าน แอปการตั้งค่า และหน้าจอสิทธิ์จะไม่ถูกควบคุม คุณหยุดชั่วคราวได้จากการแจ้งเตือนของ InoCode หรือปิดได้ที่นี่</string>
+</resources>

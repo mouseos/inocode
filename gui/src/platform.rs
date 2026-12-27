@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-/// The window runs on a phone or a tablet: only another machine has the inocode-server.
+/// The window runs on a phone or a tablet.
 pub(crate) const PHONE: bool = cfg!(target_os = "android");
 
 /// The person's home folder; on Android the app's private folder.
@@ -137,16 +137,46 @@ pub(crate) fn pick_save(
     }
 }
 
+/// What the person gives the app in the phone's settings.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Given {
+    /// The files of the phone.
+    Files,
+    /// The screens of other apps.
+    Screen,
+    /// Showing notifications.
+    Notices,
+}
+
+#[cfg(not(target_os = "android"))]
+pub(crate) fn has(_: Given) -> bool {
+    false
+}
+
+#[cfg(not(target_os = "android"))]
+pub(crate) fn asks(_: Given) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(not(target_os = "android"))]
+pub(crate) fn ask_notices() -> Result<(), String> {
+    Ok(())
+}
+
 #[cfg(target_os = "android")]
-pub(crate) use android::{install_back, start, utc_offset_minutes};
+pub(crate) use android::{
+    address, ask_notices, asks, has, install_back, server, start, utc_offset_minutes,
+};
 
 #[cfg(target_os = "android")]
 mod android {
+    use super::Given;
     use crate::AppWindow;
     use i_slint_core::platform::{Clipboard, Platform, PlatformError};
     use i_slint_core::window::WindowInner;
-    use jni::objects::{JObject, JValue};
-    use jni::{jni_sig, jni_str, JavaVM};
+    use jni::objects::{JClass, JObject, JString, JValue};
+    use jni::strings::JNIStr;
+    use jni::{jni_sig, jni_str, Env, JavaVM};
     use slint::android::AndroidApp;
     use slint::ComponentHandle;
     use std::path::PathBuf;
@@ -168,14 +198,129 @@ mod android {
             .unwrap_or_default()
     }
 
-    /// Starts the app the person has for `address` (`Intent.ACTION_VIEW`).
-    pub(super) fn view(address: &str) -> Result<(), String> {
+    /// Runs `work` with the activity, on this thread.
+    fn with_activity<R>(
+        work: impl FnOnce(&mut Env<'_>, &JObject<'_>) -> jni::errors::Result<R>,
+    ) -> Result<R, String> {
         let app = APP.get().ok_or("no activity")?;
         // SAFETY: android-activity gives the process's Java VM and the activity it keeps alive.
         let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) };
         vm.attach_current_thread(|env| {
             let activity = app.activity_as_ptr().cast();
             let activity = unsafe { env.as_cast_raw::<jni::refs::Global<JObject>>(&activity)? };
+            let done = work(env, activity.as_ref());
+            if done.is_err() {
+                env.exception_clear();
+            }
+            done
+        })
+        .map_err(|e: jni::errors::Error| e.to_string())
+    }
+
+    /// The app's class `Phone`. A thread that Java did not start finds only the system's classes by
+    /// name, so the activity's class loader is asked.
+    fn phone<'a>(env: &mut Env<'a>, activity: &JObject<'_>) -> jni::errors::Result<JClass<'a>> {
+        let loader = env
+            .call_method(
+                activity,
+                jni_str!("getClassLoader"),
+                jni_sig!("()Ljava/lang/ClassLoader;"),
+                &[],
+            )?
+            .l()?;
+        let name = env.new_string("io.github.mouseos.inocode.Phone")?;
+        let class = env
+            .call_method(
+                &loader,
+                jni_str!("loadClass"),
+                jni_sig!("(Ljava/lang/String;)Ljava/lang/Class;"),
+                &[JValue::Object(&name)],
+            )?
+            .l()?;
+        env.cast_local::<JClass>(class)
+    }
+
+    /// Hands `action` ("start", "restart" or "stop") to the service that runs the server here.
+    pub(crate) fn server(action: &str) -> Result<(), String> {
+        with_activity(|env, activity| {
+            let class = phone(env, activity)?;
+            let action = env.new_string(action)?;
+            env.call_static_method(
+                &class,
+                jni_str!("server"),
+                jni_sig!("(Landroid/app/Activity;Ljava/lang/String;)V"),
+                &[JValue::Object(activity), JValue::Object(&action)],
+            )?;
+            Ok(())
+        })
+    }
+
+    /// The phone's address in its tailnet; empty without one.
+    pub(crate) fn address() -> Result<String, String> {
+        with_activity(|env, activity| {
+            let class = phone(env, activity)?;
+            let found = env
+                .call_static_method(
+                    &class,
+                    jni_str!("address"),
+                    jni_sig!("()Ljava/lang/String;"),
+                    &[],
+                )?
+                .l()?;
+            env.cast_local::<JString>(found)?.try_to_string(env)
+        })
+    }
+
+    /// Whether the person gave the app `what`.
+    pub(crate) fn has(what: Given) -> bool {
+        with_activity(|env, activity| {
+            let class = phone(env, activity)?;
+            let name = match what {
+                Given::Files => jni_str!("files"),
+                Given::Screen => jni_str!("screen"),
+                Given::Notices => jni_str!("notices"),
+            };
+            env.call_static_method(
+                &class,
+                name,
+                jni_sig!("(Landroid/app/Activity;)Z"),
+                &[JValue::Object(activity)],
+            )?
+            .z()
+        })
+        .unwrap_or(false)
+    }
+
+    /// Opens the page of the phone's settings where the person gives `what` or takes it back.
+    pub(crate) fn asks(what: Given) -> Result<(), String> {
+        tell(match what {
+            Given::Files => jni_str!("askFiles"),
+            Given::Screen => jni_str!("askScreen"),
+            Given::Notices => jni_str!("openNotices"),
+        })
+    }
+
+    /// The system's question whether the app may show notifications.
+    pub(crate) fn ask_notices() -> Result<(), String> {
+        tell(jni_str!("askNotices"))
+    }
+
+    fn tell(name: &'static JNIStr) -> Result<(), String> {
+        with_activity(|env, activity| {
+            let class = phone(env, activity)?;
+            env.call_static_method(
+                &class,
+                name,
+                jni_sig!("(Landroid/app/Activity;)V"),
+                &[JValue::Object(activity)],
+            )?;
+            Ok(())
+        })
+    }
+
+    /// Starts the app the person has for `address` (`Intent.ACTION_VIEW`).
+    pub(super) fn view(address: &str) -> Result<(), String> {
+        with_activity(|env, activity| {
             let address = env.new_string(address)?;
             let uri = env
                 .call_static_method(
@@ -192,14 +337,13 @@ mod android {
                 &[JValue::Object(&action), JValue::Object(&uri)],
             )?;
             env.call_method(
-                activity.as_ref(),
+                activity,
                 jni_str!("startActivity"),
                 jni_sig!("(Landroid/content/Intent;)V"),
                 &[JValue::Object(&intent)],
             )?;
-            Ok::<_, jni::errors::Error>(())
+            Ok(())
         })
-        .map_err(|e| e.to_string())
     }
 
     /// Slint's Android backend holds the ClipboardManager.

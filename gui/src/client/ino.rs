@@ -139,6 +139,7 @@ fn utc_now() -> String {
     )
 }
 
+#[cfg_attr(target_os = "android", allow(dead_code))]
 fn start_server() -> Result<Child, String> {
     let binary = server_binary()?;
     let mut command = Proc::new(&binary);
@@ -2720,7 +2721,32 @@ fn open_remote(
     }
 }
 
+/// The connection to the server of the phone the window runs on, which the app's service runs.
+#[cfg(target_os = "android")]
+fn open_local(_: &mut Option<Child>) -> Result<Frames, String> {
+    let port = port();
+    if let Ok(frames) = Frames::connect(port) {
+        return Ok(frames);
+    }
+    crate::platform::server("start")?;
+    let deadline = Instant::now() + SERVER_START;
+    loop {
+        match Frames::connect(port) {
+            Err(_) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            Err(_) => {
+                return Err(crate::i18n::tr(
+                    "サーバーの起動が時間内に終わりませんでした",
+                ))
+            }
+            opened => return opened,
+        }
+    }
+}
+
 /// The connection to this PC's server, which is started when none answers.
+#[cfg(not(target_os = "android"))]
 fn open_local(child: &mut Option<Child>) -> Result<Frames, String> {
     let port = port();
     // Windows takes about 2 s to refuse a connection to a closed port, so a server known
@@ -2770,25 +2796,21 @@ pub(super) fn supervise(
     // What came before a connection was open and is not carried out yet, in its order.
     let mut early = VecDeque::new();
     loop {
-        // A phone has no server of its own: without a machine there is nothing to connect to.
-        let nowhere = host.is_none() && crate::platform::PHONE;
+        let far = host.as_ref().filter(|h| !h.this_phone());
         on_event(Event::Transport(
-            if host.is_some() { "WS" } else { "TCP" }.into(),
+            if far.is_some() { "WS" } else { "TCP" }.into(),
         ));
-        if !nowhere {
-            on_event(Event::Status(
-                if attempt == 0 {
-                    crate::i18n::tr("接続中…")
-                } else {
-                    crate::i18n::trf("再接続中 ({})…", &[&attempt])
-                },
-                Level::Info,
-            ));
-        }
+        on_event(Event::Status(
+            if attempt == 0 {
+                crate::i18n::tr("接続中…")
+            } else {
+                crate::i18n::trf("再接続中 ({})…", &[&attempt])
+            },
+            Level::Info,
+        ));
         connection += 1;
-        let frames = match &host {
+        let frames = match far {
             Some(host) => open_remote(host, connection, &inputs, &rx, &mut kept, &mut early),
-            None if nowhere => Err(End::Refused(crate::i18n::tr("接続先がありません"))),
             None => open_local(&mut child)
                 .map_err(End::Lost)
                 .inspect(|_| take_early(&rx, &mut kept, &mut early)),
@@ -2796,11 +2818,12 @@ pub(super) fn supervise(
         let end = match frames {
             Ok(frames) => {
                 on_event(Event::OwnServer(
-                    host.is_none() && child.is_some() && !own_ended(&mut child),
+                    far.is_none()
+                        && (crate::platform::PHONE || child.is_some() && !own_ended(&mut child)),
                 ));
                 let mut session = Session {
                     frames,
-                    remote: host.is_some(),
+                    remote: far.is_some(),
                     on_event: &on_event,
                     next_id: 0,
                     pending: HashMap::new(),
@@ -2879,7 +2902,7 @@ pub(super) fn supervise(
                     // A server this client started that has ended is started again at once the
                     // first time; one that keeps ending waits as any lost connection does.
                     if Instant::now() >= deadline
-                        || (host.is_none() && attempt == 1 && own_ended(&mut child))
+                        || (far.is_none() && attempt == 1 && own_ended(&mut child))
                     {
                         break End::Again;
                     }
@@ -2890,9 +2913,7 @@ pub(super) fn supervise(
                     format!("{}: {reason}", crate::i18n::tr("未接続")),
                     Level::Error,
                 ));
-                if !nowhere {
-                    on_event(Event::HostRefused(reason));
-                }
+                on_event(Event::HostRefused(reason));
                 loop {
                     match next(None) {
                         Ok(Input::Command(cmd)) => {
@@ -2937,6 +2958,10 @@ pub(super) fn supervise(
                 }
             }
             End::Restart => {
+                #[cfg(target_os = "android")]
+                if let Err(e) = crate::platform::server("restart") {
+                    on_event(Event::Status(e, Level::Error));
+                }
                 stop(&mut child);
                 attempt = 0;
             }

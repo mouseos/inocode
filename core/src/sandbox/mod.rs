@@ -3,7 +3,7 @@
 //! reading the folder of inocode's own secrets ([`hide`]). The network and
 //! other processes are not restricted; other reads are not either, except
 //! on Windows, where only what the container is granted is readable. Where
-//! no confinement is available the command is not run. The Linux and macOS mechanisms and the
+//! the system has no confinement ([`AVAILABLE`]) the person is asked about each command. The Linux and macOS mechanisms and the
 //! Windows runner's process handling are ported from DeepSeek Harness (MIT,
 //! see THIRD_PARTY_NOTICES.md); Windows confines with an AppContainer.
 //! Design and approval: docs/evidence/sandbox.md and
@@ -63,9 +63,13 @@ fn settings() -> &'static Settings {
     })
 }
 
+/// Whether this system has a way to confine commands. Where it has none, as
+/// on Android, they run unconfined and the person is asked about each.
+pub const AVAILABLE: bool = cfg!(any(target_os = "linux", target_os = "macos", windows));
+
 /// Whether shell commands are confined.
 pub fn enabled() -> bool {
-    settings().enabled.load(Ordering::SeqCst)
+    AVAILABLE && settings().enabled.load(Ordering::SeqCst)
 }
 
 /// Turns the confinement of the commands started from now on on or off.

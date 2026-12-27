@@ -899,6 +899,12 @@ msgstr "Xóa tổ hợp này"
 msgid "このサーバーがまだ対応していない機能です（{}）"
 msgstr "Tính năng này chưa có trên máy chủ này ({})"
 
+msgid "このスマホ"
+msgstr "Điện thoại này"
+
+msgid "このスマホの Tailscale アドレス"
+msgstr "Địa chỉ Tailscale của điện thoại này"
+
 msgid "このスレッドのターンごとの速度(tok/s)"
 msgstr "Tốc độ theo từng lượt của luồng này (tok/s)"
 
@@ -937,6 +943,9 @@ msgstr "Rẽ nhánh phiên này"
 
 msgid "このセッションを圧縮"
 msgstr "Nén phiên này"
+
+msgid "このデバイス"
+msgstr "Thiết bị này"
 
 msgid "このファイルを元に戻す"
 msgstr "Hoàn tác tệp này"
@@ -1046,6 +1055,9 @@ msgstr "Tạm thời không dùng được"
 msgid "すべて"
 msgstr "Tất cả"
 
+msgid "すべてのファイルへのアクセス"
+msgstr "Quyền truy cập vào tất cả các tệp"
+
 msgid "すべてステージ"
 msgstr "Đưa tất cả vào stage"
 
@@ -1087,6 +1099,9 @@ msgstr "Hiển thị trong danh sách trên các PC khác. Kết nối từ xa k
 
 msgid "ほかの issue 待ち"
 msgstr "Chờ issue khác"
+
+msgid "ほかのアプリの操作"
+msgstr "Thao tác trong ứng dụng khác"
 
 msgid "ほかのデバイスからの接続を許可"
 msgstr "Cho phép kết nối từ thiết bị khác"
@@ -1382,6 +1397,9 @@ msgstr "Lệnh"
 msgid "コマンドが失敗しました"
 msgstr "Lệnh thất bại"
 
+msgid "コマンドの実行"
+msgstr "Chạy lệnh"
+
 msgid "コマンドの実行、ソフトウェアのインストール、システム設定の変更"
 msgstr "Thực thi lệnh, cài đặt phần mềm, thay đổi cài đặt hệ thống"
 
@@ -1592,6 +1610,9 @@ msgstr "Bỏ stage"
 msgid "ストリーミング可能な HTTP"
 msgstr "HTTP có thể truyền luồng"
 
+msgid "スマホにはサンドボックスがないため、モデルがコマンドを実行する前に毎回確認します。"
+msgstr "Điện thoại không có sandbox, nên bạn được hỏi mỗi lần trước khi mô hình chạy lệnh."
+
 msgid "スラッシュコマンド"
 msgstr "Lệnh gạch chéo"
 
@@ -1672,6 +1693,9 @@ msgstr "Không bắt đầu lượt"
 
 msgid "ダウンロードするプログラム"
 msgstr "Chương trình sẽ tải xuống"
+
+msgid "ダウンロードや書類などのファイルを読み書きします。許可しない場合は、ほかのアプリが作成したファイルを開けません。"
+msgstr "Đọc và ghi các tệp như tệp tải xuống và tài liệu. Nếu không cho phép, không thể mở tệp do ứng dụng khác tạo."
 
 msgid "ダウンロードページを開く"
 msgstr "Mở trang tải xuống"
@@ -2137,6 +2161,9 @@ msgstr "Mô hình: "
 
 msgid "モデル: {}"
 msgstr "Mô hình: {}"
+
+msgid "モデルがほかのアプリの画面を読み、タップや入力をします。アプリごとに最初に確認します。スマホの「ユーザー補助」の設定で InoCode をオンにしてください。"
+msgstr "Mô hình đọc màn hình của ứng dụng khác, chạm và nhập. Bạn được hỏi trước với từng ứng dụng. Hãy bật InoCode trong phần cài đặt Hỗ trợ tiếp cận của điện thoại."
 
 msgid "モデルが安全上の理由で回答を拒否したときに、代わりに回答します。チャットごとにも選択できます。"
 msgstr "Trả lời lượt mà mô hình từ chối vì lý do an toàn. Cũng có thể chọn riêng cho từng cuộc trò chuyện."
@@ -3128,6 +3155,9 @@ msgstr "Đang chạy"
 msgid "実行中…"
 msgstr "Đang thực hiện…"
 
+msgid "実行中であることと、確認や質問への回答待ちを知らせます。"
+msgstr "Cho biết đang chạy và báo khi một yêu cầu xác nhận hoặc câu hỏi chờ bạn trả lời."
+
 msgid "実行中に送ったメッセージを、キューに追加するか、すぐ反映するか。"
 msgstr "Tin nhắn gửi trong khi đang chạy sẽ được xếp vào hàng đợi hay áp dụng ngay?"
 
@@ -3370,12 +3400,6 @@ msgstr "Không có máy chủ MCP nào đang kết nối"
 
 msgid "接続先"
 msgstr "Đích kết nối"
-
-msgid "接続先がありません"
-msgstr "Không có máy nào để kết nối"
-
-msgid "接続先なし"
-msgstr "Chưa có kết nối"
 
 msgid "接続先の PC にあるファイルです: {}"
 msgstr "Tệp này nằm trên PC đang kết nối: {}"
@@ -4294,6 +4318,9 @@ msgstr "Không thể kết nối. Vui lòng thử lại"
 
 msgid "通信先"
 msgstr "Đích kết nối"
+
+msgid "通知"
+msgstr "Thông báo"
 
 msgid "速さ"
 msgstr "Tốc độ"

@@ -148,6 +148,27 @@ pub(crate) fn outside(name: &str, arguments: &str, places: &Places) -> Option<Ou
     (!found.paths.is_empty()).then_some(found)
 }
 
+/// Whether `name` with `arguments` writes among inocode's own files: the
+/// settings there name programs that it starts.
+pub(crate) fn changes_own_files(name: &str, arguments: &str, places: &Places) -> bool {
+    let Some(data) = &places.data else {
+        return false;
+    };
+    targets(name, arguments).into_iter().any(|(writes, given)| {
+        let path = match &places.folder {
+            Some(folder) => folder.join(&given),
+            None => PathBuf::from(&given),
+        };
+        let within_place = |real: &Path| {
+            places
+                .writable
+                .iter()
+                .any(|root| root != data && within(root, data) && within(real, root))
+        };
+        writes && real(&path).is_none_or(|real| within(&real, data) && !within_place(&real))
+    })
+}
+
 /// `path` (absolute) as the file system resolves it: the longest part that
 /// exists is resolved with its links and `..`, the rest is added name by
 /// name, following each link that appears. `None` when no part exists or
@@ -286,6 +307,29 @@ mod tests {
             home: real(home),
             data: real(data),
         }
+    }
+
+    #[test]
+    fn only_writes_among_inocodes_own_files_are_found() {
+        let dir = crate::test_output::tempdir().expect("dir");
+        let root = real(dir.path()).expect("root");
+        let (project, data) = (root.join("project"), root.join(".inocode"));
+        let temp = data.join("inocode.files").join("tmp");
+        for folder in [&project, &temp] {
+            std::fs::create_dir_all(folder).expect("folder");
+        }
+        let places = places(&project, &temp, &root, &data);
+        let changes = |tool: &str, path: &Path| {
+            let arguments = serde_json::json!({"path": path, "content": ""}).to_string();
+            changes_own_files(tool, &arguments, &places)
+        };
+        let settings = Path::new("../.inocode/settings.json");
+        assert!(changes(crate::edit::WRITE, settings));
+        assert!(changes(crate::edit::EDIT, &data.join("mcp.json")));
+        assert!(!changes(crate::read::READ, settings));
+        assert!(!changes(crate::edit::WRITE, Path::new("src/main.rs")));
+        assert!(!changes(crate::edit::WRITE, &temp.join("note.txt")));
+        assert!(!changes(crate::edit::WRITE, &root.join("elsewhere.txt")));
     }
 
     #[test]

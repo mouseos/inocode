@@ -374,6 +374,8 @@ fn plan_refuses(name: &str, arguments: &str) -> bool {
             | crate::plugins::INSTALL
             | crate::company::DELEGATE
             | crate::machines::TASK
+            | crate::phone::SCREEN
+            | crate::phone::PC_SCREEN
     ) || (name == crate::camera::CAMERA && crate::camera::takes_pictures(arguments))
         || (name == crate::audio::AUDIO && crate::audio::records(arguments))
 }
@@ -389,6 +391,17 @@ fn plan_asks(name: &str, arguments: &str) -> bool {
         crate::machines::RUN => true,
         _ => name.starts_with(crate::mcp::PREFIX),
     }
+}
+
+/// Whether the call runs a command, or types into one, where no sandbox
+/// confines it, so that only the person lets it run.
+fn unconfined(sandbox: bool, store: &Store, name: &str, arguments: &str) -> bool {
+    let here = match name {
+        shell::SHELL => true,
+        shell::JOB => shell::job_types(arguments),
+        _ => false,
+    };
+    (here && !sandbox) || crate::machines::unconfined(store, name, arguments)
 }
 
 /// Why a call waits, and whether only the person may let it run (the
@@ -1775,6 +1788,30 @@ impl Thread<'_> {
                     true,
                 );
             }
+        } else if let Some(app) =
+            crate::phone::first_use(self.store, self.session, name, arguments).await
+        {
+            let reason = app.reason.clone();
+            if let Some(answer) = self
+                .ask_person(name, arguments, asked_rules, reason, false)
+                .await
+            {
+                return answer;
+            }
+            crate::phone::approve(app);
+        } else if let Some(reason) = self.unconfined(name, arguments) {
+            if !self.allowed_before(name, arguments).await {
+                let mut reason = reason.to_string();
+                if name == crate::plugins::INSTALL {
+                    reason.push_str(&crate::plugins::preview(self.store, arguments).await);
+                }
+                if let Some(answer) = self
+                    .ask_person(name, arguments, asked_rules, reason, false)
+                    .await
+                {
+                    return answer;
+                }
+            }
         } else {
             match hook {
                 // A PreToolUse hook allowed it: no approval is asked.
@@ -1871,6 +1908,24 @@ impl Thread<'_> {
         answer
     }
 
+    /// Why only the person lets the call run whatever the mode: nothing
+    /// confines the commands it runs, or leads to.
+    fn unconfined(&self, name: &str, arguments: &str) -> Option<&'static str> {
+        if unconfined(crate::sandbox::AVAILABLE, self.store, name, arguments) {
+            return Some("commands on a phone run without a sandbox");
+        }
+        if crate::sandbox::AVAILABLE {
+            return None;
+        }
+        if name == crate::plugins::INSTALL {
+            return Some("a plugin can run programs, and a phone has no sandbox");
+        }
+        let places =
+            agent_tools::access::Places::of(self.store, self.session, self.folder.as_deref());
+        agent_tools::access::changes_own_files(name, arguments, &places)
+            .then_some("it changes inocode's own files, which can name programs to run")
+    }
+
     /// Why a call needs approval in this mode, if it does; `asked_rules`
     /// are the `ask` rules it met.
     fn needs(&self, name: &str, arguments: &str, asked_rules: bool) -> Option<Need> {
@@ -1936,13 +1991,15 @@ impl Thread<'_> {
         let mcp = name.starts_with(crate::mcp::PREFIX);
         let types = name == shell::JOB && shell::job_types(arguments);
         let elsewhere = matches!(name, crate::machines::RUN | crate::machines::TASK);
+        let acts = crate::phone::acts(name, arguments);
         let changes = matches!(
             name,
             crate::edit::EDIT | crate::edit::EDITS | crate::edit::WRITE
         ) || (name == shell::SHELL && !reads)
             || mcp
             || types
-            || elsewhere;
+            || elsewhere
+            || acts;
         let sends = matches!(
             name,
             crate::fetch::FETCH | crate::web_search::SEARCH | crate::transcribe::TRANSCRIBE
@@ -1967,6 +2024,9 @@ impl Thread<'_> {
             }
             Mode::Auto if elsewhere => {
                 review("work on another machine is reviewed in this mode".into())
+            }
+            Mode::Auto if acts => {
+                review("what is done in another app is reviewed in this mode".into())
             }
             Mode::Auto if types => {
                 review("input to a running command is reviewed in this mode".into())
@@ -4006,6 +4066,7 @@ fn turn_tools(thread: &Thread<'_>) -> Vec<ToolSpec> {
     if thread.budget.is_none() {
         harness.push(crate::title::spec());
         harness.extend(crate::machines::specs(thread.store));
+        harness.extend(crate::phone::specs(thread.store));
     }
     harness
 }

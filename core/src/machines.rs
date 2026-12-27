@@ -58,6 +58,10 @@ impl Machine {
         format!("{} {}", self.id, self.endpoint())
     }
 
+    fn is_phone(&self) -> bool {
+        self.os.split(' ').next() == Some("android")
+    }
+
     fn password_store(&self) -> String {
         format!("github-machine/{}", self.key())
     }
@@ -266,6 +270,10 @@ impl Core {
         let id = own_id(store).map_err(failed)?;
         let server = self.settings().await?.server;
         let (host, found) = tailscale().await.unzip();
+        let found = match found {
+            Some(found) => Some(found),
+            None => crate::phone::tailnet_address(store).await,
+        };
         let address = text(params, "address")
             .map(str::to_string)
             .or(found)
@@ -402,6 +410,14 @@ impl Core {
         Ok(json!({ "text": text, "is_error": error }))
     }
 
+    /// `pc/screen {op, params}`: the screen of this phone, for a model on
+    /// another machine.
+    pub async fn machine_screen(&self, params: &Value) -> Result<Value, ErrorInfo> {
+        crate::phone::asked_from_afar(self.store()?, params)
+            .await
+            .map_err(failed)
+    }
+
     /// `pc/receive {url, branch, commit, user}`: the code another machine
     /// passed, in a folder here.
     pub async fn machine_receive(&self, params: &Value) -> Result<Value, ErrorInfo> {
@@ -526,6 +542,72 @@ pub(crate) fn leaves_sandbox(name: &str, arguments: &str) -> bool {
     name == RUN && serde_json::from_str::<Call>(arguments).is_ok_and(|call| call.outside_sandbox)
 }
 
+/// Whether the call runs or types into a command on a machine that has no
+/// sandbox: a phone.
+pub(crate) fn unconfined(store: &Store, name: &str, arguments: &str) -> bool {
+    name == RUN
+        && serde_json::from_str::<Call>(arguments).is_ok_and(|call| {
+            (call.command.is_some() || call.input.is_some()) && {
+                let state = State::load(store);
+                state.find(&call.pc).is_ok_and(|machine| {
+                    machine.is_phone() || state.approved.contains(&phone_key(&machine))
+                })
+            }
+        })
+}
+
+/// Kept with the approval of a phone: the list of machines comes from
+/// GitHub, where its system can be changed.
+fn phone_key(machine: &Machine) -> String {
+    format!("phone {}", machine.key())
+}
+
+/// Whether one of the other machines is a phone.
+pub(crate) fn has_phone(store: &Store) -> bool {
+    State::load(store).others().any(Machine::is_phone)
+}
+
+/// The name of the phone `name` names, and what approvals for it are kept
+/// under.
+pub(crate) fn phone(store: &Store, name: &str) -> Result<(String, String), String> {
+    let machine = State::load(store).find(name)?;
+    match machine.is_phone() {
+        true => Ok((machine.name.clone(), machine.key())),
+        false => Err(format!("{} is not a phone", machine.name)),
+    }
+}
+
+/// Sends `pc/screen` to the phone `name`, as long as it is still the one of
+/// `key`.
+pub(crate) async fn ask_phone(
+    store: &Store,
+    name: &str,
+    key: &str,
+    params: Value,
+) -> Result<Value, String> {
+    let machine = State::load(store).find(name)?;
+    if machine.key() != key {
+        return Err(format!("the address of {name} changed; try again"));
+    }
+    let remote = Remote::connect(&machine.endpoint(), &password(store, &machine)?)
+        .await
+        .map_err(|error| error.to_string())?;
+    Session { remote, last: 0 }.ask("pc/screen", params).await
+}
+
+fn password(store: &Store, machine: &Machine) -> Result<String, String> {
+    oauth::Store::load(crate::connectors::store_beside(store))?
+        .credential(&machine.password_store())
+        .and_then(|credential| credential.api_key.clone())
+        .ok_or_else(|| {
+            format!(
+                "the password of {name}'s remote access is not known here, or its address changed. \
+                 The person sets it with: inocode-server github password \"{name}\"",
+                name = machine.name
+            )
+        })
+}
+
 /// The command the call runs on the other machine.
 pub(crate) fn command(name: &str, arguments: &str) -> Option<String> {
     (name == RUN).then(|| serde_json::from_str::<Call>(arguments).ok()?.command)?
@@ -564,11 +646,14 @@ pub(crate) async fn first_use(
             reasons.push(reason);
         }
     };
+    let later = match machine.is_phone() {
+        true => "every command there is asked for, as a phone has no sandbox",
+        false => "later calls there follow the approval mode",
+    };
     ask(
         machine.key(),
         format!(
-            "it is the first use of your machine {} ({}); later calls there follow the approval \
-             mode",
+            "it is the first use of your machine {} ({}); {later}",
             machine.name,
             machine.endpoint()
         ),
@@ -593,6 +678,9 @@ pub(crate) async fn first_use(
                 ),
             );
         }
+    }
+    if !keys.is_empty() && machine.is_phone() {
+        keys.push(phone_key(&machine));
     }
     (!keys.is_empty()).then(|| First {
         reason: reasons.join("; "),
@@ -721,16 +809,7 @@ async fn work(
     if given == (!task && call.job.is_some()) {
         return Err("give what to run: one of command and job, or the task".into());
     }
-    let password = oauth::Store::load(crate::connectors::store_beside(&store))?
-        .credential(&machine.password_store())
-        .and_then(|credential| credential.api_key.clone())
-        .ok_or_else(|| {
-            format!(
-                "the password of {name}'s remote access is not known here, or its address changed. \
-                 The person sets it with: inocode-server github password \"{name}\"",
-                name = machine.name
-            )
-        })?;
+    let password = password(&store, &machine)?;
     let allowed = |key: &str, what: &str| match state.approved.contains(key) {
         true => Ok(()),
         false => Err(format!("the person did not allow {what}")),

@@ -4,12 +4,14 @@
 use crate::support;
 
 use std::collections::BTreeMap;
+use std::io::{BufRead, Write};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use base64::Engine;
 use inocode_core::conversation::{Body, Image, Message, Speaker};
 use inocode_core::github::Endpoints;
+use inocode_core::phone::Bridge;
 use inocode_core::store::{SessionId, Store};
 use inocode_core::Core;
 use serde_json::{json, Value};
@@ -87,6 +89,18 @@ fn model(request: &MockRequest) -> MockReply {
             "pc_task",
             json!({"pc": "there", "task": "do the work", "folder": folder}),
         )
+    } else if let Some(call) = said.split("please touch ").nth(1) {
+        let call = call.replace("\\\"", "\"");
+        let mut call: Value = serde_json::Deserializer::from_str(&call)
+            .into_iter()
+            .next()
+            .expect("a call")
+            .expect("JSON");
+        let there = call["there"].take() == json!(true);
+        if there {
+            call["pc"] = json!("There");
+        }
+        (if there { "pc_screen" } else { "screen" }, call)
     } else {
         return MockReply::stream(vec![
             sse_delta("the work is done"),
@@ -784,6 +798,150 @@ async fn a_model_works_on_another_machine_once_the_person_allowed_it() {
         assert_eq!(asked(&events).len(), 1, "{events:?}");
         let told = events.iter().map(Value::to_string).collect::<String>();
         assert!(told.contains("is not known here"), "{told}");
+    })
+    .await;
+}
+
+/// The app beside the server of a phone: it has the app Notes, and keeps
+/// what it was asked.
+fn phone() -> (Arc<Bridge>, Arc<Mutex<Vec<Value>>>) {
+    let (asked, asks) = std::io::pipe().expect("pipe");
+    let (answers, mut answer) = std::io::pipe().expect("pipe");
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let kept = Arc::clone(&requests);
+    std::thread::spawn(move || {
+        for line in std::io::BufReader::new(asked).lines().map_while(Result::ok) {
+            let request: Value = serde_json::from_str(&line).expect("request");
+            let mut reply = json!({"id": request["id"]});
+            match request["op"].as_str().expect("op") {
+                "app" if request["params"]["name"] == "Notes" => {
+                    reply["result"] = json!({"package": "org.notes", "label": "Notes"});
+                }
+                "app" => reply["error"] = json!("no app is named so"),
+                "screen" => reply["result"] = json!({"text": "[1] Button \"Save\""}),
+                _ => reply["result"] = Value::Null,
+            }
+            kept.lock().unwrap().push(request);
+            if writeln!(answer, "{reply}").is_err() {
+                return;
+            }
+        }
+    });
+    (
+        Bridge::new(std::io::BufReader::new(answers), asks, || ()),
+        requests,
+    )
+}
+
+#[tokio::test]
+async fn a_phone_is_operated_only_in_the_apps_the_person_allowed() {
+    with_timeout(async {
+        let (hub, api) = hub().await;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let port = listener.local_addr().expect("address").port();
+        let (there, core) = core_of(&api, "m", port).await;
+        let (bridge, requests) = phone();
+        let core = Arc::new(
+            Arc::into_inner(core)
+                .expect("the only one")
+                .with_phone(bridge),
+        );
+        let hash = "pbkdf2-sha256$1$c2FsdA$MMxBA/T62rlHycJ+8cFgRZ6DIXBhZVwEBhQhliMnsk0".to_string();
+        let (_stop_remote, stopped) = tokio::sync::oneshot::channel::<()>();
+        tokio::spawn(inocode_server::run_remote(
+            listener,
+            Arc::clone(&core),
+            hash,
+            async {
+                let _ = stopped.await;
+            },
+        ));
+        let (addr, _stop_there, _server) = start_server(core).await;
+        let mut phone = connect(addr).await;
+        let (_, core) = core_of(&api, "m", 9).await;
+        let (addr, _stop_here, _server) = start_server(core).await;
+        let mut client = connect(addr).await;
+        sign_in(&mut phone).await;
+        sign_in(&mut client).await;
+
+        let own = json!({"name": "Here", "address": "127.0.0.1"});
+        request(&mut client, 100, "github/register", own).await;
+        let own = json!({"name": "There", "address": "127.0.0.1"});
+        request(&mut phone, 100, "github/register", own).await;
+        let system = format!("\"os\": \"{} ", std::env::consts::OS);
+        for text in hub.lock().unwrap().files.values_mut() {
+            if text.contains("\"There\"") {
+                *text = text.replace(&system, "\"os\": \"android ");
+            }
+        }
+        request(&mut client, 101, "github/machines", json!({})).await;
+        let word = json!({"machine": "There", "password": "open sesame"});
+        let set = request(&mut client, 102, "github/machines/password", word).await;
+        assert_eq!(set["result"]["password_set"], true, "{set}");
+
+        let screens = || {
+            let mut requests = requests.lock().unwrap();
+            let screens: Vec<Value> = requests
+                .drain(..)
+                .filter(|request| request["op"] == "screen")
+                .map(|mut request| request["params"].take())
+                .collect();
+            screens
+        };
+        for (there, client) in [(false, &mut phone), (true, &mut client)] {
+            let started = request(client, 104, "thread/start", json!({})).await;
+            let thread = started["result"]["thread_id"].as_i64().expect("thread");
+            name_thread(client, thread).await;
+            let full = json!({"thread_id": thread, "mode": "full"});
+            request(client, 105, "thread/settings", full).await;
+            let touch = |call: Value| {
+                let mut call = call;
+                call["there"] = json!(there);
+                format!("please touch {call}")
+            };
+
+            // Nothing is touched before an app is opened, and none is
+            // opened, in any mode, before the person allowed it.
+            let tap = touch(json!({"action": "tap", "element": 1}));
+            let events = turn(client, 200, thread, &tap).await;
+            assert!(asked(&events).is_empty(), "{events:?}");
+            assert!(screens().is_empty());
+            let open = touch(json!({"action": "open", "app": "Notes"}));
+            let events = turn(client, 201, thread, &open).await;
+            let questions = asked(&events);
+            assert_eq!(questions.len(), 1, "{events:?}");
+            assert!(questions[0].contains("Notes (org.notes)"), "{questions:?}");
+            assert_eq!(screens()[0]["allowed"], json!(["org.notes"]));
+            let events = turn(client, 202, thread, &tap).await;
+            assert!(asked(&events).is_empty(), "{events:?}");
+            let told = events.iter().map(Value::to_string).collect::<String>();
+            assert!(told.contains("Save"), "{told}");
+            assert_eq!(screens()[0]["action"], "tap");
+        }
+
+        // A phone has no sandbox: each command there is asked about.
+        let started = request(&mut client, 106, "thread/start", json!({})).await;
+        let thread = started["result"]["thread_id"].as_i64().expect("thread");
+        name_thread(&mut client, thread).await;
+        let full = json!({"thread_id": thread, "mode": "full"});
+        request(&mut client, 107, "thread/settings", full).await;
+        let run = format!("please run AT[{}]AT", there.display());
+        let first = turn(&mut client, 203, thread, &run).await;
+        assert_eq!(asked(&first).len(), 1, "{first:?}");
+        let again = turn(&mut client, 204, thread, &run).await;
+        let questions = asked(&again);
+        assert_eq!(questions.len(), 1, "{again:?}");
+        assert!(questions[0].contains("without a sandbox"), "{questions:?}");
+        // Also when the list on GitHub says it is another system now.
+        for text in hub.lock().unwrap().files.values_mut() {
+            *text = text.replace("\"os\": \"android ", "\"os\": \"linux ");
+        }
+        let machines = request(&mut client, 108, "github/machines", json!({})).await;
+        assert!(machines.to_string().contains("linux "), "{machines}");
+        let events = turn(&mut client, 205, thread, &run).await;
+        assert_eq!(asked(&events).len(), 1, "{events:?}");
     })
     .await;
 }

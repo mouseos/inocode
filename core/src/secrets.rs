@@ -23,6 +23,7 @@ use zeroize::Zeroizing;
 const FORMAT: &str = "inocode-credentials";
 const VERSION: u32 = 2;
 /// The service every OS credential store entry is filed under.
+#[cfg_attr(target_os = "android", allow(dead_code))]
 const SERVICE: &str = "inocode";
 /// The account each provider's single sign-in is stored as.
 pub const DEFAULT_ACCOUNT: &str = "default";
@@ -200,7 +201,40 @@ impl Keyring for OsKeyring {
     }
 }
 
-#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
+/// The app seals the entries with a key of the phone's key store.
+#[cfg(target_os = "android")]
+impl Keyring for OsKeyring {
+    fn get(&self, user: &str) -> Result<Option<Vec<u8>>, String> {
+        use base64::Engine;
+        let asked = serde_json::json!({ "user": user });
+        match crate::phone::own()?.ask("secret_get", &asked)?.as_str() {
+            Some(secret) => base64::engine::general_purpose::STANDARD
+                .decode(secret)
+                .map(Some)
+                .map_err(|error| format!("the phone's key store failed: {error}")),
+            None => Ok(None),
+        }
+    }
+
+    fn set(&self, user: &str, secret: &[u8]) -> Result<(), String> {
+        use base64::Engine;
+        let secret = base64::engine::general_purpose::STANDARD.encode(secret);
+        let asked = serde_json::json!({ "user": user, "secret": secret });
+        crate::phone::own()?.ask("secret_set", &asked).map(drop)
+    }
+
+    fn delete(&self, user: &str) -> Result<(), String> {
+        let asked = serde_json::json!({ "user": user });
+        crate::phone::own()?.ask("secret_delete", &asked).map(drop)
+    }
+}
+
+#[cfg(not(any(
+    windows,
+    target_os = "macos",
+    target_os = "linux",
+    target_os = "android"
+)))]
 impl Keyring for OsKeyring {
     fn get(&self, _user: &str) -> Result<Option<Vec<u8>>, String> {
         Err("this system has no supported OS credential store".to_string())

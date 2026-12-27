@@ -177,6 +177,13 @@ export component Row inherits Rectangle {
     out property <bool> below: root.wide-control && SettingsFit.stacked;
     // A long value goes under the text too
     property <bool> value-below: SettingsFit.stacked && value-size.preferred-width > root.width * 0.45;
+    // The width the rows of a group keep for their controls, so that their texts end at the same
+    // place; 0: each row keeps only its own
+    in property <length> column: 0px;
+    out property <length> control-width: root.below ? 0px
+        : controls.preferred-width > 0px ? controls.preferred-width
+        : root.value-below ? 0px : value-size.preferred-width;
+    property <bool> value-in-column: root.column > 0px && controls.preferred-width == 0px;
     callback clicked;
     accessible-role: button;
     accessible-enabled: root.clickable;
@@ -252,7 +259,7 @@ export component Row inherits Rectangle {
             }
             for b in root.bars: BarLine { b: b; }
         }
-        if root.value != "" && !root.value-below: Text {
+        if root.value != "" && !root.value-below && !root.value-in-column: Text {
             text: root.value;
             color: root.value-color;
             font-size: 13px;
@@ -260,7 +267,17 @@ export component Row inherits Rectangle {
             overflow: elide;
             horizontal-stretch: 0;
         }
-        slot := Rectangle { width: root.below ? 0px : controls.preferred-width; }
+        slot := Rectangle {
+            width: max(root.column, root.below ? 0px : controls.preferred-width);
+            if root.value-in-column && !root.value-below: Text {
+                width: 100%;
+                text: root.value;
+                color: root.value-color;
+                font-size: 13px;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
+        }
         if root.chevron: Icon {
             width: 18px;
             text: Glyph.chevron-right;
@@ -269,7 +286,7 @@ export component Row inherits Rectangle {
         }
     }
     controls := VerticalLayout {
-        x: root.below ? 4px : slot.x;
+        x: root.below ? 4px : slot.x + slot.width - self.width;
         y: root.below ? root.height - self.height - 12px : 0px;
         width: root.below ? root.width - 8px : self.preferred-width;
         height: root.below ? self.preferred-height : root.height;

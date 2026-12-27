@@ -1,5 +1,5 @@
 //! The machines whose inocode-server the window can work with (docs/evidence/remote-client.md):
-//! this one, and the ones saved in `hosts.json` of the GUI's own folder. The passwords are in that
+//! this one (on a phone too, where the app's service runs it), and the ones saved in `hosts.json` of the GUI's own folder. The passwords are in that
 //! file only: they are never written to a log, shown again or put into an address.
 
 use crate::client::{Command, Event};
@@ -10,6 +10,8 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 pub(crate) const DEFAULT_PORT: u16 = 8788;
+/// The id of the phone the window runs on.
+const THIS_PHONE: &str = "phone";
 /// The server refuses a longer password without comparing it.
 const PASSWORD_MAX: usize = 1024;
 
@@ -23,10 +25,17 @@ pub struct Host {
     pub(crate) password: String,
 }
 
+impl Host {
+    /// The phone the window runs on: its server is reached like that of a PC on the PC itself.
+    pub(crate) fn this_phone(&self) -> bool {
+        crate::platform::PHONE && self.id == THIS_PHONE
+    }
+}
+
 #[derive(Clone, Default)]
 struct Book {
     hosts: Vec<Host>,
-    /// The id of the machine the window works with; empty for this one.
+    /// The id of the machine the window works with; empty for this PC.
     current: String,
 }
 
@@ -60,8 +69,7 @@ fn book() -> MutexGuard<'static, Book> {
             std::fs::read_to_string(path())
                 .ok()
                 .and_then(|text| serde_json::from_str(&text).ok())
-                .map(|v| parse(&v))
-                .unwrap_or_default()
+                .map_or_else(|| parse(&Value::Null), |v| parse(&v))
         })
     })
     .lock()
@@ -85,13 +93,33 @@ fn parse(v: &Value) -> Book {
         })
         .collect();
     let mut current = v["current"].as_str().unwrap_or("").to_string();
-    if !hosts.iter().any(|h| h.id == current) {
-        current = match crate::platform::PHONE {
-            true => hosts.first().map(|h| h.id.clone()).unwrap_or_default(),
-            false => String::new(),
-        };
+    if !hosts.iter().any(|h| h.id == current) && current != own_id() {
+        current = first(&hosts);
     }
     Book { hosts, current }
+}
+
+/// The id the machine the window runs on has in the list.
+fn own_id() -> &'static str {
+    match crate::platform::PHONE {
+        true => THIS_PHONE,
+        false => "",
+    }
+}
+
+/// The machine to work with when none is chosen.
+fn first(hosts: &[Host]) -> String {
+    match hosts.first() {
+        Some(host) if crate::platform::PHONE => host.id.clone(),
+        _ => own_id().to_string(),
+    }
+}
+
+fn own_name() -> String {
+    match crate::platform::PHONE {
+        true => crate::i18n::tr("このスマホ"),
+        false => crate::i18n::tr("この PC"),
+    }
 }
 
 fn to_json(book: &Book) -> Value {
@@ -141,19 +169,33 @@ fn change(
     Ok(())
 }
 
-/// The window works with the inocode-server of another machine: its folders and files are not
-/// this machine's.
+/// Whether the server's folders and files are out of the window's reach: those of another machine,
+/// and on a phone all of them, where there are no file dialogs and no programs to open a file with.
 pub(crate) fn remote() -> bool {
     crate::platform::PHONE || book().current().is_some()
 }
 
-/// The id of the other machine the window works with.
+/// The id of the machine the window works with; none for this PC.
 pub(crate) fn current_id() -> Option<String> {
-    book().current().map(|h| h.id.clone())
+    current().map(|h| h.id)
 }
 
+/// The machine the window works with; none for this PC.
 pub(crate) fn current() -> Option<Host> {
-    book().current().cloned()
+    let book = book();
+    if crate::platform::PHONE && book.current == THIS_PHONE {
+        return Some(Host {
+            id: THIS_PHONE.to_string(),
+            name: own_name(),
+            ..Host::default()
+        });
+    }
+    book.current().cloned()
+}
+
+/// Whether the window works with the server of the phone it runs on.
+pub(crate) fn on_this_phone() -> bool {
+    current().is_some_and(|h| h.this_phone())
 }
 
 /// `address` as host and port: `name`, `name:port`, `1.2.3.4:port`, `[v6]:port` or a bare v6 address.
@@ -260,27 +302,21 @@ pub(crate) fn own_address(status: &Value) -> Option<(String, String)> {
 }
 
 fn show(app: &AppWindow) {
+    let name = current().map(|h| h.name).unwrap_or_default();
+    app.global::<HostState>().set_this_phone(on_this_phone());
     let book = book();
-    let mut rows = Vec::new();
-    if !crate::platform::PHONE {
-        rows.push(HostRow {
-            id: "".into(),
-            name: crate::i18n::tr("この PC").into(),
-            address: "".into(),
-            current: book.current().is_none(),
-        });
-    }
+    let mut rows = vec![HostRow {
+        id: own_id().into(),
+        name: own_name().into(),
+        address: "".into(),
+        current: book.current == own_id(),
+    }];
     rows.extend(book.hosts.iter().map(|h| HostRow {
         id: h.id.as_str().into(),
         name: h.name.as_str().into(),
         address: h.address.as_str().into(),
         current: h.id == book.current,
     }));
-    let name = match book.current() {
-        Some(h) => h.name.clone(),
-        None if crate::platform::PHONE => crate::i18n::tr("接続先なし"),
-        None => String::new(),
-    };
     let remote = crate::platform::PHONE || book.current().is_some();
     drop(book);
     let s = app.global::<HostState>();
@@ -292,20 +328,15 @@ fn show(app: &AppWindow) {
 fn menu() -> Vec<MenuItem> {
     use crate::sidebar::{separator, simple_item};
     let book = book();
-    let mut items = Vec::new();
-    if !crate::platform::PHONE {
-        let mut own = simple_item("host:use:", &crate::i18n::tr("この PC"), "");
-        own.checked = book.current().is_none();
-        items.push(own);
-    }
+    let mut own = simple_item(&format!("host:use:{}", own_id()), &own_name(), "");
+    own.checked = book.current == own_id();
+    let mut items = vec![own];
     for h in &book.hosts {
         let mut item = simple_item(&format!("host:use:{}", h.id), &h.name, "");
         item.checked = h.id == book.current;
         items.push(item);
     }
-    if !items.is_empty() {
-        items.push(separator());
-    }
+    items.push(separator());
     items.push(simple_item(
         "host:add",
         &crate::i18n::tr("接続先を追加"),
@@ -374,7 +405,7 @@ fn send(cmd: Command) {
     }
 }
 
-/// Works with the machine `id` from now on ("" is this one).
+/// Works with the machine `id` from now on.
 fn switch(app: &AppWindow, id: &str) {
     if book().current == id {
         return send(Command::Reconnect);
@@ -386,8 +417,18 @@ fn switch(app: &AppWindow, id: &str) {
     }
 }
 
+/// The service that runs the server shows a notification, from which it is stopped; the phone asks
+/// the person whether it may.
+fn ask_notices() {
+    use crate::platform::{has, Given};
+    if on_this_phone() && !has(Given::Notices) {
+        let _ = crate::platform::ask_notices();
+    }
+}
+
 /// The machine, or how to reach it, is another now.
 fn changed(app: &AppWindow) {
+    ask_notices();
     show(app);
     app.global::<HostState>().set_folder_open(false);
     FOLDER.with(|f| f.borrow_mut().0.clear());
@@ -584,10 +625,7 @@ pub(crate) fn remove(app: &AppWindow, id: &str) {
     let saved = change(&mut book(), &path(), |b| {
         b.hosts.retain(|h| h.id != id);
         if was_current {
-            b.current = match crate::platform::PHONE {
-                true => b.hosts.first().map(|h| h.id.clone()).unwrap_or_default(),
-                false => String::new(),
-            };
+            b.current = first(&b.hosts);
         }
     });
     if let Err(e) = saved {
@@ -663,7 +701,11 @@ pub(crate) fn pick_folder(app: &AppWindow) {
         Some(st.active_cwd.clone())
             .filter(|c| !c.is_empty())
             .or_else(|| st.project_cwds.first().cloned())
-            .unwrap_or_else(|| "/".to_string())
+            .unwrap_or_else(|| match on_this_phone() {
+                // The folder the phone shows as its storage: an app may not list "/".
+                true => "/storage/emulated/0".to_string(),
+                false => "/".to_string(),
+            })
     });
     app.global::<HostState>().set_folder_open(true);
     go_to(app, &start);
@@ -832,9 +874,7 @@ pub(crate) fn install(app: &AppWindow, handle: &Rc<client::Handle>) {
             crate::attach::use_folder(app, &path);
         }
     }));
-    if crate::platform::PHONE && current().is_none() {
-        add(app);
-    }
+    ask_notices();
 }
 
 #[cfg(test)]

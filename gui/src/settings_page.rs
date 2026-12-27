@@ -26,6 +26,7 @@ enum S {
     Combos,
     Hooks,
     Remote,
+    Phone,
     GitHub,
     Plugins,
     Skills,
@@ -39,7 +40,7 @@ enum S {
 }
 
 fn nav() -> Vec<(S, String)> {
-    vec![
+    let mut nav = vec![
         (S::Head, crate::i18n::tr("環境設定")),
         (S::General, crate::i18n::tr("一般")),
         (S::Config, crate::i18n::tr("構成")),
@@ -64,7 +65,17 @@ fn nav() -> Vec<(S, String)> {
         (S::Head, crate::i18n::tr("アプリ")),
         (S::Language, crate::i18n::tr("言語")),
         (S::About, crate::i18n::tr("このアプリについて")),
-    ]
+    ];
+    if crate::platform::PHONE {
+        let at = nav.iter().position(|(s, _)| *s == S::Hooks).unwrap_or(1);
+        nav.insert(at, (S::Phone, crate::i18n::tr("このスマホ")));
+        nav[at - 1].1 = crate::i18n::tr("このデバイス");
+    }
+    // The page only turns the sandbox on, and a phone has none.
+    if crate::hosts::on_this_phone() {
+        nav.retain(|(section, _)| *section != S::Config);
+    }
+    nav
 }
 
 fn glyph_of(s: S) -> &'static str {
@@ -78,6 +89,7 @@ fn glyph_of(s: S) -> &'static str {
         S::Combos => "\u{e53b}",
         S::Hooks => "\u{e86f}",
         S::Remote => "\u{e30a}",
+        S::Phone => "\u{e325}",
         S::GitHub => "\u{e627}",
         S::Plugins => "\u{e1bd}",
         S::Skills => "\u{e87b}",
@@ -262,6 +274,15 @@ pub(crate) fn github_shown(app: &AppWindow) -> bool {
         DATA.with(|d| d.borrow().section),
     );
     open && nav().get(section).map(|s| s.0) == Some(S::GitHub)
+}
+
+/// Whether the page of the phone the window runs on is the one open.
+pub(crate) fn phone_shown(app: &AppWindow) -> bool {
+    let (open, section) = (
+        app.global::<SettingsPageState>().get_open(),
+        DATA.with(|d| d.borrow().section),
+    );
+    open && nav().get(section).map(|s| s.0) == Some(S::Phone)
 }
 
 /// Whether the page of remote access is the one open.
@@ -617,6 +638,7 @@ fn load(app: &AppWindow, section: i32) {
             rpc("spage.hooks", "hooks/list", json!({ "cwds": [cwd] }));
         }
         S::Remote => crate::settings_remote::open(app),
+        S::Phone => crate::settings_phone::open(app),
         S::GitHub => crate::settings_github::open(),
         S::Skills => {
             let cwd = STATE.with(|st| st.borrow().active_cwd.clone());
@@ -878,6 +900,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     st.on_row_toggle(move |id, on| {
         let Some(app) = weak.upgrade() else { return };
         if crate::settings_remote::toggle(&app, id.as_str(), on)
+            || crate::settings_phone::toggle(&app, id.as_str())
             || crate::settings_mcp::toggle(id.as_str(), on)
             || crate::settings_plugins::toggle(id.as_str(), on)
             || crate::settings_plugin_options::toggle(id.as_str(), on)

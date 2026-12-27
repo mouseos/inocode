@@ -310,6 +310,9 @@ pub(crate) async fn run(context: &Context<'_>, name: &str, arguments: &str) -> O
         crate::machines::LIST | crate::machines::RUN | crate::machines::TASK => {
             return crate::machines::run(context, name, arguments).await;
         }
+        crate::phone::SCREEN | crate::phone::PC_SCREEN => {
+            return Some(crate::phone::run(context, name, arguments).await);
+        }
         shell::SHELL => shell::shell(place(context), arguments).await,
         shell::JOB => shell::job(place(context), arguments).await,
         mcp::LIST_RESOURCES | mcp::LIST_TEMPLATES | mcp::READ_RESOURCE => {

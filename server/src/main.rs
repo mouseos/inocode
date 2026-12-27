@@ -54,6 +54,8 @@ use tokio::net::TcpListener;
 
 mod connection;
 mod import;
+#[cfg(target_os = "android")]
+mod phone;
 mod run;
 
 /// What the command line asked for besides the command.
@@ -77,6 +79,8 @@ fn main() -> io::Result<()> {
         Some("version" | "--version" | "-V") => return version_command(),
         _ => {}
     }
+    #[cfg(target_os = "android")]
+    phone::meet_the_app()?;
     // A file that cannot be read is not replaced by the defaults: they could
     // choose another credential store or turn the sandbox on or off.
     let server = server_settings()?;
@@ -487,6 +491,11 @@ async fn serve(port: u16, sandbox_flag: Option<bool>, server: &settings::Server)
     let remote_port = match &remote {
         Some(listener) => Some(listener.local_addr()?.port()),
         None => None,
+    };
+    #[cfg(target_os = "android")]
+    let core = match phone::bridge() {
+        Some(bridge) => core.with_phone(bridge),
+        None => core,
     };
     let core = Arc::new(core.with_started(inocode_core::Started {
         port: Some(address.port()),

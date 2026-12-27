@@ -51,6 +51,7 @@ mod mcp;
 pub mod oauth;
 mod outline;
 mod pdf;
+pub mod phone;
 mod picture;
 mod plan_mode;
 mod plugin_host;
@@ -1094,6 +1095,19 @@ impl Core {
         self.pool = Arc::new(pool::Pool::new(Some(store.clone())));
         self.activity = store.activity();
         self.store = Some(store);
+        self
+    }
+
+    /// Offers the tools for the screen of the phone `bridge` leads to.
+    /// The store is set before, and a Tokio runtime is running.
+    pub fn with_phone(self, bridge: Arc<phone::Bridge>) -> Self {
+        if let Some(store) = &self.store {
+            tokio::spawn(phone::follow(
+                Arc::clone(&bridge),
+                store.activity().subscribe(),
+            ));
+            phone::connect(store, bridge);
+        }
         self
     }
 

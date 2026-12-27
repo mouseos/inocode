@@ -152,6 +152,7 @@ cargo run --release -p inocode-server -- run --json --mode full "…"       # �
 | `github/register` | `{name?, address?}` | `{machines}`。この PC を一覧に載せる。リモート接続はオンにならない |
 | `github/machines` | なし | `{machines}`。登録した PC。`here` はこの PC、`password_set` はパスワードを保存済みか |
 | `github/machines/password` | `{machine, password, endpoint?}`。つながることを確かめてから、この PC にだけ保存する。`endpoint` を書くと、住所が変わっていれば断る | `{machine, password_set}` |
+| `pc/screen` | `{op, params}`。`op` は `app` か `screen`。サーバーがスマホで動いているときだけ使える | スマホの答え |
 
 - 会話のプロバイダーやモデルを変えると、次のモデルへの要求から使う（ターンの途中でも）。プロバイダーだけ変えると、モデルはそのプロバイダーの既定になる。
 - `mode` は、`turn/start` が `mode` を書かないときの承認モード。
@@ -368,7 +369,7 @@ cargo run --release -p inocode-server -- run --host 100.64.0.1:8788 "テスト�
 
 ### Android のアプリ
 
-同じ画面の、リモート操作専用のアプリ（サーバーは入っていない）。Windows の PowerShell で作る：
+同じ画面のアプリ。接続先「このスマホ」では、スマホの中のサーバーがモデルを直接呼び、スマホの中のファイルとコマンドを使う。PC の inocode のリモート操作もできる。Windows の PowerShell で作る：
 
 ```powershell
 rustup target add aarch64-linux-android
@@ -379,7 +380,9 @@ gui\android\build.ps1                 # target\android\inocode-arm64-v8a.apk（�
 
 - `-Keystore <ファイル>` と環境変数 `INOCODE_KEYSTORE_PASSWORD` で、自分のキーで署名する。指定しなければ、この PC のデバッグ用のキーを使う。違うキーで署名した APK では上書きのアップデートができない。
 - GitHub のリリースには置いていない。署名用のキーがまだ無いため。
-- 根拠：[docs/evidence/mobile-client.md](docs/evidence/mobile-client.md)。
+- スマホにはサンドボックスが無いので、コマンドは「フルアクセス」でも実行の前に確認する。
+- 設定 › このスマホ で、すべてのファイルへのアクセスと、ほかのアプリの操作を許可できる。アプリの操作は、アプリごとに最初に確認する。
+- 根拠：[docs/evidence/phone-standalone.md](docs/evidence/phone-standalone.md)、[docs/evidence/mobile-client.md](docs/evidence/mobile-client.md)。
 
 ## ビルドとテスト
 

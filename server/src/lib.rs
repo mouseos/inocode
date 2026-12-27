@@ -756,6 +756,7 @@ async fn dispatch(
         | "pc/run"
         | "pc/job"
         | "pc/receive"
+        | "pc/screen"
         | "plugins/list"
         | "plugins/search"
         | "plugins/install"
@@ -1278,6 +1279,10 @@ async fn thread_request(
             }
             Err(error) => Err(error),
         },
+        "pc/screen" => {
+            let params = request.params.clone().unwrap_or_default();
+            core.machine_screen(&params).await
+        }
         "pc/receive" => {
             let params = request.params.clone().unwrap_or_default();
             core.machine_receive(&params).await
