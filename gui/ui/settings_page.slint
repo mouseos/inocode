@@ -147,7 +147,6 @@ component ScrolledInput inherits Flickable {
     in property <length> inset-x;
     in property <length> inset-y;
     in property <bool> read-only: false;
-    in property <TextWrap> wrap: no-wrap;
     out property <bool> has-focus: input.has-focus;
     // A mouse dragged over the text selects it.
     interactive: Theme.touch;
@@ -165,7 +164,7 @@ component ScrolledInput inherits Flickable {
         read-only: root.read-only;
         font-size: 13px;
         color: Theme.fg;
-        wrap: root.wrap;
+        wrap: word-wrap;
         single-line: false;
         cursor-position-changed(at) => {
             root.content-y = max(-at.y, root.height - root.content-height, min(root.content-y, root.height - at.y - 20px - 2 * root.inset-y));
@@ -453,7 +452,6 @@ export component SettingsPage inherits Rectangle {
                                             inset-y: 10px;
                                             text <=> SettingsPageState.raw-text;
                                             read-only: !SettingsPageState.raw-ready;
-                                            wrap: word-wrap;
                                         }
                                     }
                                     if SettingsFit.stacked: Text { text: SettingsPageState.raw-note; color: Theme.fg-secondary; font-size: 12px; min-width: 0px; wrap: word-wrap; }
