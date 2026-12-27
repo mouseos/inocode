@@ -798,6 +798,9 @@ async fn dispatch(
         | "github/login"
         | "github/logout"
         | "github/settings"
+        | "github/passphrase"
+        | "github/backup"
+        | "github/restore"
         | "thread/settings"
         | "settings/get"
         | "settings/set"
@@ -1172,6 +1175,12 @@ async fn settings_request(
             "github/login" => core.github_login().await,
             "github/logout" => core.github_logout().await,
             "github/settings" => core.github_settings(&params).await,
+            "github/backup" => core.github_backup().await,
+            "github/restore" => core.github_restore().await,
+            "github/passphrase" => match params["passphrase"].as_str() {
+                Some(passphrase) => core.github_passphrase(passphrase).await,
+                None => Err(ErrorInfo::new("invalid_params", "\"passphrase\" is missing")),
+            },
             "accounts/list" => core.accounts_list(&params).await,
             "accounts/login/start" => core.login_start(&params).await,
             "accounts/login/code" => core.login_code(&params).await,

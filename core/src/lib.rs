@@ -32,6 +32,7 @@ mod find;
 mod flags;
 mod git;
 pub mod github;
+mod github_history;
 mod github_sync;
 pub mod goal;
 mod gui_requests;

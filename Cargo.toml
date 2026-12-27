@@ -17,6 +17,13 @@ tokio = { version = "1", features = ["io-util"] }
 tokio = { version = "1", features = ["io-util", "net", "macros", "rt-multi-thread", "time"] }
 
 # The GUI runs with optimizations: its renderer is a CPU pixel loop. LTO stays off to keep builds short.
+# Unoptimized, making one key takes seconds in every test that needs one.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
+
 [profile.gui]
 inherits = "release"
 opt-level = 3

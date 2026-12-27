@@ -853,6 +853,14 @@ pub const BUILTINS: &[Builtin] = &[
                 &[optional("use", Of(&["here", "there"]))],
                 Now,
             ),
+            sub(
+                "backup",
+                "Send the chats that changed, encrypted. Set the passphrase first with \
+                 inocode-server github passphrase.",
+                &[],
+                Now,
+            ),
+            sub("restore", "Take the chats of your other machines.", &[], Now),
         ],
         Some("status"),
     ),
@@ -3230,6 +3238,8 @@ impl Core {
             ("github", Some("settings")) => {
                 self.github_settings(&json!({ "use": value(0) })).await?
             }
+            ("github", Some("backup")) => self.github_backup().await?,
+            ("github", Some("restore")) => self.github_restore().await?,
             ("github", _) => self.github_status().await?,
             ("usage", _) => serde_json::to_value(self.usage().await?)
                 .map_err(|error| ErrorInfo::new("internal", error.to_string()))?,

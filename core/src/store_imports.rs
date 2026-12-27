@@ -9,7 +9,9 @@ use std::time::Duration;
 use rusqlite::{params, OptionalExtension};
 
 use crate::conversation::{Body, Message};
-use crate::store::{new_session_id, now, store_error, ProjectId, SessionId, Store};
+use crate::store::{
+    encode, indexed_text, new_session_id, now, store_error, ProjectId, SessionId, Store,
+};
 use crate::ErrorInfo;
 
 /// Whether lessons and rules are drawn from an imported thread.
@@ -90,6 +92,36 @@ impl Store {
             .collect();
         self.append(session, messages).await?;
         Ok(session)
+    }
+
+    /// Adds `messages`, each with the time it was written, to `session`.
+    pub(crate) async fn extend_thread(
+        &self,
+        session: SessionId,
+        messages: Vec<(i64, Message)>,
+    ) -> Result<(), ErrorInfo> {
+        self.write(move |db| {
+            let tx = db.transaction().map_err(store_error)?;
+            let mut seq: i64 = tx
+                .query_row(
+                    "SELECT COALESCE(MAX(seq), 0) FROM messages WHERE session_id = ?1",
+                    [session.0],
+                    |row| row.get(0),
+                )
+                .map_err(store_error)?;
+            for (created, message) in &messages {
+                seq += 1;
+                let (role, body) = encode(&tx, message)?;
+                tx.execute(
+                    "INSERT INTO messages(session_id, seq, role, body, text, created)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    params![session.0, seq, role, body, indexed_text(message), created],
+                )
+                .map_err(store_error)?;
+            }
+            tx.commit().map_err(store_error)
+        })
+        .await
     }
 
     /// The conversations imported so far, as `(source, origin)`.

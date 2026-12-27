@@ -8,8 +8,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use base64::Engine;
+use inocode_core::conversation::{Body, Image, Message, Speaker};
 use inocode_core::github::Endpoints;
-use inocode_core::store::Store;
+use inocode_core::store::{SessionId, Store};
 use inocode_core::Core;
 use serde_json::{json, Value};
 use support::*;
@@ -30,6 +31,13 @@ struct Hub {
 type Stop = tokio::sync::oneshot::Sender<()>;
 type Shared = Arc<Mutex<Hub>>;
 
+fn sha(text: &str) -> String {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hasher = DefaultHasher::new();
+    text.hash(&mut hasher);
+    format!("{:x}", hasher.finish())
+}
+
 fn answer(hub: &mut Hub, request: &MockRequest) -> MockReply {
     let ok = |body: Value| MockReply::status(200, &body.to_string());
     let body = &request.body;
@@ -37,8 +45,8 @@ fn answer(hub: &mut Hub, request: &MockRequest) -> MockReply {
     let path = request.path.as_str();
     let tree = |files: &BTreeMap<String, String>| -> Vec<Value> {
         files
-            .keys()
-            .map(|name| json!({"path": name, "type": "blob", "sha": name}))
+            .iter()
+            .map(|(name, text)| json!({"path": name, "type": "blob", "sha": sha(text)}))
             .collect()
     };
     match path {
@@ -112,7 +120,7 @@ fn answer(hub: &mut Hub, request: &MockRequest) -> MockReply {
         }
         _ => match path
             .strip_prefix("/repos/someone/inocode-sync/git/blobs/")
-            .and_then(|name| hub.files.get(name))
+            .and_then(|blob| hub.files.values().find(|text| sha(text) == blob))
         {
             Some(content) => ok(json!({
                 "content": base64::engine::general_purpose::STANDARD.encode(content),
@@ -156,6 +164,17 @@ async fn machine(api: &MockApi, model: &str) -> (std::path::PathBuf, Client, Sto
         });
     let (addr, stop, _server) = start_server(Arc::new(core)).await;
     (folder, connect(addr).await, stop)
+}
+
+fn said(id: &str, text: &str, images: Vec<Image>) -> Message {
+    Message {
+        id: id.into(),
+        body: Body::User {
+            from: Speaker::Person,
+            parts: vec![text.into()],
+            images,
+        },
+    }
 }
 
 async fn request(client: &mut Client, id: u64, method: &str, params: Value) -> Value {
@@ -241,6 +260,96 @@ async fn nothing_is_sent_to_a_public_or_missing_repository_or_without_a_sign_in(
         request(&mut client, 103, "github/logout", json!({})).await;
         let status = request(&mut client, 104, "github/status", json!({})).await;
         assert_eq!(status["result"]["account"], Value::Null, "{status}");
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn chats_go_encrypted_to_another_machine_and_are_continued_there() {
+    with_timeout(async {
+        let (hub, api) = hub().await;
+        let (here, mut first, _first) = machine(&api, "alpha").await;
+        let (there, mut second, _second) = machine(&api, "beta").await;
+        sign_in(&mut first).await;
+        sign_in(&mut second).await;
+        let from = Store::open(here.join("inocode.db")).await.expect("store");
+        let to = Store::open(there.join("inocode.db")).await.expect("store");
+        let picture = here.join("picture.png");
+        std::fs::write(&picture, b"the picture").expect("picture");
+        let image = Image {
+            path: picture.to_string_lossy().into_owned(),
+            media_type: "image/png".into(),
+            width: 1,
+            height: 1,
+        };
+        let thread = from.start_session(None, "Plans").await.expect("thread");
+        from.append(thread, vec![said("a", "a secret word", vec![image])])
+            .await
+            .expect("message");
+        from.start_session(None, "Empty").await.expect("thread");
+
+        let unset = request(&mut first, 100, "github/backup", json!({})).await;
+        assert_eq!(unset["error"]["code"], "github_passphrase", "{unset}");
+        let word = |text: &str| json!({ "passphrase": text });
+        let short = request(&mut first, 101, "github/passphrase", word("short")).await;
+        assert_eq!(short["error"]["code"], "github_passphrase", "{short}");
+        let set = request(&mut first, 102, "github/passphrase", word("correct horse")).await;
+        assert_eq!(set["result"]["first"], true, "{set}");
+        let sent = request(&mut first, 103, "github/backup", json!({})).await;
+        assert_eq!(sent["result"]["sent"], 1, "{sent}");
+        for (name, text) in &hub.lock().unwrap().files {
+            assert!(!text.contains("secret") && !text.contains("Plans"), "{name}");
+        }
+        let again = request(&mut first, 104, "github/backup", json!({})).await;
+        assert_eq!(again["result"]["sent"], 0, "{again}");
+        assert_eq!(again["result"]["unchanged"], 1, "{again}");
+
+        let wrong = request(&mut second, 100, "github/passphrase", word("wrong horse!")).await;
+        assert_eq!(wrong["error"]["code"], "github_passphrase", "{wrong}");
+        let right = request(&mut second, 101, "github/passphrase", word("correct horse")).await;
+        assert_eq!(right["result"]["first"], false, "{right}");
+        let taken = request(&mut second, 102, "github/restore", json!({})).await;
+        assert_eq!(taken["result"]["restored"], 1, "{taken}");
+        let threads = to.sessions(None, None, 10).await.expect("threads");
+        assert_eq!(threads.len(), 1);
+        assert_eq!(threads[0].title, "Plans");
+        let copy: SessionId = threads[0].id;
+        let messages = to.since(copy, 0, 10).await.expect("messages");
+        let Body::User { parts, images, .. } = &messages[0].message.body else {
+            panic!("{messages:?}");
+        };
+        assert_eq!(parts, &["a secret word"]);
+        assert!(std::path::Path::new(&images[0].path).starts_with(&there), "{images:?}");
+        assert_eq!(std::fs::read(&images[0].path).expect("picture"), b"the picture");
+        assert_eq!(
+            messages[0].created,
+            from.since(thread, 0, 10).await.expect("messages")[0].created
+        );
+
+        // A copy goes back to nobody, and what is added is taken over.
+        let none = request(&mut second, 103, "github/backup", json!({})).await;
+        assert_eq!(none["result"]["sent"], 0, "{none}");
+        from.append(thread, vec![said("b", "more", Vec::new())])
+            .await
+            .expect("message");
+        request(&mut first, 105, "github/backup", json!({})).await;
+        let longer = request(&mut second, 104, "github/restore", json!({})).await;
+        assert_eq!(longer["result"]["extended"], 1, "{longer}");
+        assert_eq!(to.since(copy, 0, 10).await.expect("messages").len(), 2);
+
+        // Continued on both, neither side is written over.
+        to.append(copy, vec![said("c", "mine", Vec::new())])
+            .await
+            .expect("message");
+        from.append(thread, vec![said("d", "theirs", Vec::new())])
+            .await
+            .expect("message");
+        request(&mut first, 106, "github/backup", json!({})).await;
+        let both = request(&mut second, 105, "github/restore", json!({})).await;
+        assert_eq!(both["result"]["errors"].as_array().map(Vec::len), Some(1), "{both}");
+        assert_eq!(to.since(copy, 0, 10).await.expect("messages").len(), 3);
+        let own = request(&mut second, 106, "github/backup", json!({})).await;
+        assert_eq!(own["result"]["sent"], 1, "{own}");
     })
     .await;
 }

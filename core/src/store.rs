@@ -2281,7 +2281,7 @@ fn copy_database(connection: &Connection, to: &Path) -> Result<(), ErrorInfo> {
 }
 
 /// The JSON stored for a message, with large tool results moved to `blobs`.
-fn encode(db: &Connection, message: &Message) -> Result<(&'static str, String), ErrorInfo> {
+pub(crate) fn encode(db: &Connection, message: &Message) -> Result<(&'static str, String), ErrorInfo> {
     let role = match &message.body {
         Body::User { .. } => "user",
         Body::Assistant { .. } => "assistant",
@@ -2333,7 +2333,7 @@ fn decode(
 
 /// The searchable text of a message: what was said, called, and answered.
 /// Reasoning is not indexed.
-fn indexed_text(message: &Message) -> String {
+pub(crate) fn indexed_text(message: &Message) -> String {
     let mut text = String::new();
     match &message.body {
         Body::User { parts, .. } => text = parts.join("\n"),

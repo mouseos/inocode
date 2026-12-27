@@ -33,7 +33,7 @@ pub(crate) struct GitHub {
     endpoints: Endpoints,
     sign_in: Arc<Mutex<Option<SignIn>>>,
     /// Held while the repository is compared and written.
-    busy: tokio::sync::Mutex<()>,
+    pub(crate) busy: tokio::sync::Mutex<()>,
 }
 
 impl GitHub {
@@ -181,7 +181,7 @@ impl Core {
         Ok(json!({ "account": null }))
     }
 
-    async fn github_repository(&self) -> Result<Repository, ErrorInfo> {
+    pub(crate) async fn github_repository(&self) -> Result<Repository, ErrorInfo> {
         let api = Api::open(self.credentials_path()?, &self.github.endpoints).await?;
         Ok(api.repository().await?)
     }

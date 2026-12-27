@@ -139,6 +139,7 @@ commands:
                             store an API key
   models [provider-id]      list the models
   usage                     show the usage of the accounts
+  github passphrase         set the passphrase the chats are encrypted with on GitHub
   backup <file>             copy the thread database to <file>
   locale <language> <template.po> <code>.po [--model <provider/model>]
                             translate the screen's texts (gui/locales/template.pot) with an LLM
@@ -301,6 +302,10 @@ async fn command(words: Vec<String>, flags: Flags, server: settings::Server) -> 
                 )),
             }
         }
+        Some("github") => match (words.next().as_deref(), words.next()) {
+            (Some("passphrase"), None) => github_passphrase_command().await,
+            _ => Err(invalid("usage: inocode-server github passphrase")),
+        },
         Some("models") => models_command(words.next().as_deref()).await,
         Some("locale") => locale_command(words.collect()).await,
         Some("locale-pr") => match (words.next(), words.next()) {
@@ -598,6 +603,31 @@ async fn key_command(provider: &str, alias: Option<&str>) -> io::Result<()> {
              {{\"id\": \"{provider}\", \"kind\": \"openai\" | \"anthropic\" | \"responses\"}}"
         );
     }
+    Ok(())
+}
+
+/// Asks for the passphrase of the chats on GitHub without echo and keeps
+/// the key it gives.
+async fn github_passphrase_command() -> io::Result<()> {
+    println!("Passphrase for the chats on GitHub (without it they cannot be restored):");
+    let passphrase = inocode_core::hidden_input::read_line_hidden()?;
+    println!("The same again:");
+    if inocode_core::hidden_input::read_line_hidden()? != passphrase {
+        return Err(invalid("the two are not the same"));
+    }
+    let answer = open_core()
+        .await?
+        .github_passphrase(&passphrase)
+        .await
+        .map_err(|error| io::Error::other(error.message))?;
+    println!(
+        "{}",
+        if answer["first"] == true {
+            "set for all your machines"
+        } else {
+            "it is the passphrase of your other machines"
+        }
+    );
     Ok(())
 }
 
