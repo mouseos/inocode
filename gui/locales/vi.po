@@ -2840,6 +2840,9 @@ msgstr "Đã có nhà cung cấp trùng tên"
 msgid "同じ名前のモデル"
 msgstr "Mô hình cùng tên"
 
+msgid "同じ名前のモデルはありません: {}"
+msgstr "Không có mô hình nào trùng tên: {}"
+
 msgid "同じ失敗"
 msgstr "Cùng một lỗi"
 

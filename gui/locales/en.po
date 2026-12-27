@@ -2840,6 +2840,9 @@ msgstr "A provider with this name already exists"
 msgid "同じ名前のモデル"
 msgstr "Models with the same name"
 
+msgid "同じ名前のモデルはありません: {}"
+msgstr "No models of the same name: {}"
+
 msgid "同じ失敗"
 msgstr "Same failure"
 

@@ -363,6 +363,26 @@ async fn models_of_the_same_name_are_merged_only_when_asked() {
 }
 
 #[tokio::test]
+async fn a_provider_that_cannot_be_read_leaves_the_others_compared() {
+    with_timeout(async {
+        let one = provider(&["same"], 503, up()).await;
+        let two = provider(&["same"], 503, up()).await;
+        let mut settings = settings(&one, &two, json!({}));
+        settings["providers"]["gone"] =
+            json!({"kind": "openai", "base_url": "http://127.0.0.1:1/v1"});
+        let core = core_with(settings).await;
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let suggested = request(&mut client, 1, "combos/suggest", json!({})).await;
+        let result = &suggested["result"];
+        assert_eq!(result["suggestions"][0]["name"], "same", "{suggested}");
+        assert_eq!(result["checked"], json!(["one", "two"]), "{suggested}");
+        assert_eq!(result["errors"][0]["provider"], "gone", "{suggested}");
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn the_threads_of_a_removed_combo_keep_their_model() {
     with_timeout(async {
         let one = provider(&["m"], 503, Arc::new(AtomicBool::new(true))).await;

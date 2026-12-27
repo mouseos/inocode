@@ -706,17 +706,25 @@ impl Core {
     }
 
     /// `combos/suggest`: the models several providers list under the same
-    /// name, as combos to make. Nothing is changed. Two providers' models of
+    /// name, as combos to make, the providers that were compared and the ones
+    /// whose models could not be read. Nothing is changed. Two providers' models of
     /// the same name need not be the same model.
     pub async fn suggest_combos(&self) -> Result<Value, ErrorInfo> {
         let settings = self.settings().await?;
         let mut lists = Vec::new();
         let mut errors = Vec::new();
-        for (id, provider) in settings.providers.iter().flatten() {
-            if provider.disabled || provider.hidden {
-                continue;
-            }
-            match self.models(Some(id), None, false).await {
+        // Asked together: one that does not answer holds up none of the others.
+        let read = futures_util::future::join_all(
+            settings
+                .providers
+                .iter()
+                .flatten()
+                .filter(|(_, provider)| !provider.disabled && !provider.hidden)
+                .map(|(id, _)| async move { (id, self.models(Some(id), None, false).await) }),
+        )
+        .await;
+        for (id, models) in read {
+            match models {
                 Ok(models) => lists.push((
                     id.clone(),
                     models.into_iter().map(|model| model.id).collect(),
@@ -724,7 +732,12 @@ impl Core {
                 Err(error) => errors.push(json!({ "provider": id, "error": error })),
             }
         }
-        Ok(json!({ "suggestions": suggest(&lists, &settings.combos), "errors": errors }))
+        let checked: Vec<&String> = lists.iter().map(|(id, _)| id).collect();
+        Ok(json!({
+            "suggestions": suggest(&lists, &settings.combos),
+            "checked": checked,
+            "errors": errors,
+        }))
     }
 
     /// Makes the suggested combo of the model `model`.

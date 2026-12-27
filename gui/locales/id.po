@@ -2840,6 +2840,9 @@ msgstr "Penyedia dengan nama ini sudah ada"
 msgid "同じ名前のモデル"
 msgstr "Model dengan nama sama"
 
+msgid "同じ名前のモデルはありません: {}"
+msgstr "Tidak ada model dengan nama yang sama: {}"
+
 msgid "同じ失敗"
 msgstr "Kegagalan yang sama"
 

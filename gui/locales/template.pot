@@ -2840,6 +2840,9 @@ msgstr ""
 msgid "同じ名前のモデル"
 msgstr ""
 
+msgid "同じ名前のモデルはありません: {}"
+msgstr ""
+
 msgid "同じ失敗"
 msgstr ""
 

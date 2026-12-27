@@ -73,6 +73,36 @@ fn model<T: Clone + 'static>(rows: Vec<T>) -> ModelRc<T> {
     ModelRc::from(Rc::new(VecModel::from(rows)))
 }
 
+/// What could not be compared, after what the others gave when that is nothing: the
+/// providers that were read are not taken for unread ones too.
+fn same_note(answer: &Value) -> String {
+    let name = |id: &str| provider_name(&gui_provider(id));
+    let unread: Vec<String> = list(&answer["errors"])
+        .iter()
+        .map(|e| name(text(e, "provider")))
+        .collect();
+    if unread.is_empty() {
+        return String::new();
+    }
+    let checked: Vec<String> = list(&answer["checked"])
+        .iter()
+        .filter_map(Value::as_str)
+        .map(name)
+        .collect();
+    let mut lines = Vec::new();
+    if !checked.is_empty() && list(&answer["suggestions"]).is_empty() {
+        lines.push(crate::i18n::trf(
+            "同じ名前のモデルはありません: {}",
+            &[&checked.join("・")],
+        ));
+    }
+    lines.push(crate::i18n::trf(
+        "モデルの一覧を取得できないため確認できませんでした: {}",
+        &[&unread.join("・")],
+    ));
+    lines.join("\n")
+}
+
 /// Opens the section: the list of the combos.
 pub(crate) fn open(app: &AppWindow) {
     DATA.with(|d| *d.borrow_mut() = Data::default());
@@ -385,20 +415,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         match what {
             "same" => {
                 d.same = list(&answer["suggestions"]).to_vec();
-                let unread: Vec<String> = list(&answer["errors"])
-                    .iter()
-                    .map(|e| provider_name(&gui_provider(text(e, "provider"))))
-                    .collect();
-                g.set_same_note(
-                    match unread.is_empty() {
-                        true => String::new(),
-                        false => crate::i18n::trf(
-                            "モデルの一覧を取得できないため確認できませんでした: {}",
-                            &[&unread.join("・")],
-                        ),
-                    }
-                    .into(),
-                );
+                g.set_same_note(same_note(answer).into());
             }
             _ => d.combos = list(&answer["combos"]).to_vec(),
         }
@@ -430,6 +447,22 @@ pub(crate) fn machine_changed() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_provider_that_cannot_be_read_does_not_hide_the_others() {
+        let failed = json!([{"provider": "deepai", "error": {"code": "account_needs_reauth"}}]);
+        let note = same_note(
+            &json!({"suggestions": [], "checked": ["claude-oauth", "gpt-oauth"], "errors": failed}),
+        );
+        let lines: Vec<&str> = note.lines().collect();
+        assert_eq!(lines.len(), 2, "{note}");
+        assert!(lines[0].contains('・') && lines[1].contains("DeepAI"), "{note}");
+
+        let found = json!({"name": "m", "targets": []});
+        let note = same_note(&json!({"suggestions": [found], "checked": ["a", "b"], "errors": failed}));
+        assert_eq!(note.lines().count(), 1, "{note}");
+        assert_eq!(same_note(&json!({"suggestions": [], "checked": ["a"], "errors": []})), "");
+    }
 
     #[test]
     fn a_combo_is_sent_back_without_what_the_server_only_reports() {

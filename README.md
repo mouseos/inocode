@@ -139,7 +139,7 @@ cargo run --release -p inocode-server -- run --json --mode full "…"       # �
 | `combos/list` | なし | `{combos: [{name, strategy, targets: [{provider, model, weight, error, rests_until_ms}]}]}` |
 | `combos/set` | `{name, strategy?, targets?}`。同じ名前があれば、書いた項目だけ変える | `{combos}` |
 | `combos/remove` | `{name}`。このコンボの会話は、今のモデルに移る。`default` か役が選んでいれば `combo_in_use` | `{combos}` |
-| `combos/suggest` | なし | `{suggestions: [{name, targets}]}`。複数のプロバイダーにある同じ名前のモデル。`combos/set` にそのまま渡せる |
+| `combos/suggest` | なし | `{suggestions: [{name, targets}], checked, errors}`。複数のプロバイダーにある同じ名前のモデル。`checked` は比べたプロバイダー、`errors` は一覧を読めなかったプロバイダー。`combos/set` にそのまま渡せる |
 | `models` | `{thread_id?}` | 会話（なければ `default`）のプロバイダーのモデル |
 | `thread/settings` | `{thread_id, provider?, model?, effort?, summary?, mode?, refused?}`。変える項目が無ければ読むだけ。`null` で `default` に戻す。`refused` は断られたターンに答えるモデルの一覧 `[{provider, model, effort}]`（空なら使わない、`null` なら `roles.refused` に従う） | `{thread_id, provider, model, effort, summary, mode, refused, refused_default}` |
 | `settings/get` | なし | `{default, roles, server}` |
