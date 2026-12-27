@@ -18,6 +18,12 @@ export struct RowBar {
 export global SettingsFit {
     // The control of a row goes under its text
     out property <bool> stacked: PopupLimit.window-width < 760px;
+    // By finger a page keeps every drag while it can move, so what is inside it does not scroll:
+    // a text field is as tall as its text there, and tells the page where its caret is in the window.
+    in-out property <bool> editing: false;
+    in-out property <length> caret;
+    // Counts the reports of the caret: two of them can give the same place.
+    in-out property <int> caret-told;
     // The space at both sides of a page that has `wide` in a wide window
     pure public function side(wide: length) -> length {
         return PopupLimit.narrow ? 16px : PopupLimit.compact ? min(wide, 20px) : wide;

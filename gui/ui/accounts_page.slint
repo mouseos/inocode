@@ -385,7 +385,7 @@ component AddDialog inherits Rectangle {
                     Chip { label: AccountsState.login-detail-open ? @tr("詳細を隠す") : @tr("詳細を表示"); clicked => { AccountsState.login-detail-open = !AccountsState.login-detail-open; } }
                 }
                 if AccountsState.login-detail-open && AccountsState.login-detail != "": Rectangle {
-                    height: 80px;
+                    height: Theme.touch ? login-lines.preferred-height + 16px : 80px;
                     border-radius: Theme.radius-row;
                     background: Theme.surface;
                     Flickable {
@@ -452,7 +452,7 @@ export component AccountsView inherits Rectangle {
                 Chip { label: AccountsState.detail-open ? @tr("詳細を隠す") : @tr("詳細を表示"); clicked => { AccountsState.detail-open = !AccountsState.detail-open; } }
             }
             if AccountsState.detail-open && AccountsState.note-detail != "": Rectangle {
-                height: 120px;
+                height: Theme.touch ? note-lines.preferred-height + 16px : 120px;
                 border-radius: Theme.radius-row;
                 background: Theme.composer;
                 Flickable {

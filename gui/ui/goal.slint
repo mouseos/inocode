@@ -88,7 +88,7 @@ component EvidenceColumn inherits VerticalLayout {
     spacing: 6px;
     Text { text: root.title; color: Theme.fg-tertiary; font-size: 11px; }
     Flickable {
-        height: min(body.preferred-height, 240px);
+        height: Theme.touch ? body.preferred-height : min(body.preferred-height, 240px);
         content-height: body.preferred-height;
         content-width: self.width;
         body := Lines { lines: root.lines; text-width: root.text-width; }

@@ -72,17 +72,23 @@ component ApprovalCard inherits Rectangle {
             min-width: 0px;
             wrap: word-wrap;
         }
-        if root.item.lines.length > 0: Rectangle {
+        if root.item.lines.length > 0: box := Rectangle {
+            // One line can wrap into many. Set by a handler: the width of the card depends on what is in it.
+            property <bool> tall;
+            property <bool> long: root.item.long || (Theme.touch && box.tall);
+            property <length> full: lines.preferred-height;
+            changed full => { box.tall = box.full > 112px; }
+            init => { box.tall = box.full > 112px; }
             border-radius: 8px;
             background: Theme.hover;
             height: body.preferred-height;
             body := VerticalLayout {
                 padding: 8px;
                 spacing: 4px;
-                if root.item.summary != "" || root.item.long: HorizontalLayout {
+                if root.item.summary != "" || box.long: HorizontalLayout {
                     spacing: 8px;
                     Text { text: root.item.summary; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
-                    if root.item.long: Text {
+                    if box.long: Text {
                         height: max(self.preferred-height, Theme.press-size);
                         text: root.open ? @tr("折りたたむ") : @tr("すべて表示");
                         color: Theme.accent;
@@ -92,7 +98,9 @@ component ApprovalCard inherits Rectangle {
                     }
                 }
                 Flickable {
-                    height: min(lines.preferred-height, root.open ? 320px : 112px);
+                    // By finger the cards scroll as one, so an opened text is shown whole.
+                    height: Theme.touch && (root.open || !box.long) ? lines.preferred-height
+                        : min(lines.preferred-height, root.open ? 320px : 112px);
                     content-width: root.width - 44px;
                     content-height: lines.preferred-height;
                     lines := VerticalLayout {

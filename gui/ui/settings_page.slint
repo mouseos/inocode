@@ -142,17 +142,30 @@ export global SettingsPageState {
 }
 
 // Text of several lines that scrolls in the space it is given and keeps the caret in view.
+// By finger it is given `full-height` and the page scrolls.
 component ScrolledInput inherits Flickable {
     in-out property <string> text;
     in property <length> inset-x;
     in property <length> inset-y;
     in property <bool> read-only: false;
     out property <bool> has-focus: input.has-focus;
+    out property <length> full-height: input.preferred-height + 2 * root.inset-y;
+    property <length> caret-y;
+    // The last report of the caret that this field made
+    property <int> mine;
     // A mouse dragged over the text selects it.
-    interactive: Theme.touch;
+    interactive: false;
     content-width: self.width;
-    content-height: max(self.height, input.preferred-height + 2 * root.inset-y);
+    content-height: max(self.height, root.full-height);
     changed content-height => { root.content-y = max(root.content-y, root.height - root.content-height); }
+    function tell() {
+        if (Theme.touch && input.has-focus) {
+            SettingsFit.caret = input.absolute-position.y + root.caret-y;
+            SettingsFit.caret-told += 1;
+            SettingsFit.editing = true;
+            root.mine = SettingsFit.caret-told;
+        }
+    }
     input := TextInput {
         selection-foreground-color: Theme.fg;
         selection-background-color: #4d8ff566;
@@ -168,6 +181,21 @@ component ScrolledInput inherits Flickable {
         single-line: false;
         cursor-position-changed(at) => {
             root.content-y = max(-at.y, root.height - root.content-height, min(root.content-y, root.height - at.y - 20px - 2 * root.inset-y));
+            root.caret-y = at.y;
+            root.tell();
+        }
+        changed has-focus => {
+            if (self.has-focus) {
+                root.tell();
+            } else if (root.mine == SettingsFit.caret-told) {
+                SettingsFit.editing = false;
+            }
+        }
+    }
+    // The lines break elsewhere: setting the selection again reports the new place of the caret.
+    changed width => {
+        if (Theme.touch && input.has-focus) {
+            input.set-selection-offsets(input.anchor-position-byte-offset, input.cursor-position-byte-offset);
         }
     }
 }
@@ -182,7 +210,7 @@ component LinesField inherits VerticalLayout {
     max-width: root.fill ? 100000px : 240px;
     spacing: 6px;
     Rectangle {
-        height: 84px;
+        height: Theme.touch ? max(84px, lines.full-height) : 84px;
         border-radius: Theme.radius-row;
         background: Theme.composer;
         border-width: 1px;
@@ -203,6 +231,8 @@ component LinesField inherits VerticalLayout {
 component Rows inherits VerticalLayout {
     callback record-start(string);
     for g in SettingsPageState.groups: VerticalLayout {
+        // New rows replace the field that was written in.
+        init => { SettingsFit.editing = false; }
         if g.title != "": GroupTitle { text: g.title; }
         Group {
             for r[i] in g.rows: Row {
@@ -273,6 +303,36 @@ component Rows inherits VerticalLayout {
 component Screen inherits Flickable {
     in property <string> title;
     content-height: col.preferred-height;
+    // The caret of the text field that is written in, from the top of the content
+    property <length> caret-y;
+    property <int> told: SettingsFit.caret-told;
+    property <int> seen: SettingsFit.caret-told;
+    // Brings the caret of a text field that is taller than the page into view.
+    function reveal() {
+        if (SettingsFit.editing) {
+            root.content-y += max(0px, 20px - root.caret-y - root.content-y)
+                - max(0px, root.caret-y + root.content-y + 40px - root.height);
+        }
+    }
+    changed told => {
+        root.seen = root.told;
+        root.caret-y = SettingsFit.caret - root.absolute-position.y - root.content-y;
+        root.reveal();
+    }
+    // Only a view that gets lower hides the caret. A report that is still to be read brings it into view itself.
+    property <length> last-height;
+    changed height => {
+        if (root.seen == SettingsFit.caret-told && root.height < root.last-height) {
+            root.reveal();
+        }
+        root.last-height = root.height;
+    }
+    changed title => { SettingsFit.editing = false; }
+    init => {
+        root.last-height = root.height;
+        SettingsFit.editing = false;
+        root.seen = SettingsFit.caret-told;
+    }
     col := VerticalLayout {
         padding: SettingsFit.side(28px);
         padding-top: 20px;
@@ -442,12 +502,12 @@ export component SettingsPage inherits Rectangle {
                                     spacing: 8px;
                                     GroupTitle { text: @tr("このプロジェクトの指示（AGENTS.md）"); }
                                     Rectangle {
-                                        height: 240px;
+                                        height: Theme.touch ? max(240px, agents.full-height) : 240px;
                                         border-radius: Theme.radius-row;
                                         background: Theme.composer;
                                         border-width: 1px;
                                         border-color: Theme.border;
-                                        ScrolledInput {
+                                        agents := ScrolledInput {
                                             inset-x: 12px;
                                             inset-y: 10px;
                                             text <=> SettingsPageState.raw-text;
