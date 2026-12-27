@@ -52,5 +52,6 @@
 - 通知の一時停止と停止、回答待ちの通知、画面を閉じた後もサーバーが続くこと、キーの保存と再起動後の読み出し。
 - PC のテスト用サーバーから、`pc_screen`（時計）と `pc_run`（`uname`、ファイルの読み取り）。通信は adb の転送で、Tailscale は通していない。
 - 結合テスト `a_phone_is_operated_only_in_the_apps_the_person_allowed`（`server/tests/github_tcp.rs`）。
+- GitHub Actions（2026-12-27、`6754a50`、<https://github.com/mouseos/inocode/actions/runs/52118731861>）で、Clippy・リリースビルド・全テストが 3 つの OS で通った：Windows 1,069 件、Linux 1,064 件、macOS 1,066 件。実 API のテストは実行していない。APK のビルドは CI に含まれない。
 - 「このスマホ」のスイッチから許可画面が開き、付けた許可が戻ったときに反映されること。「フルアクセス」でも、inocode 自身のファイルの変更の前に確認が出ること。
 - 未確認：実機、「パスワードを表示」を押した後の欄、本物のモデルでの操作、スマホの Tailscale、画面を消して長く置いたとき（Doze）、Android 17。
