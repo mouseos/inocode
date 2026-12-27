@@ -744,6 +744,9 @@ async fn dispatch(
         | "thread/jobs/read"
         | "thread/jobs/write"
         | "thread/jobs/stop"
+        | "pc/run"
+        | "pc/job"
+        | "pc/receive"
         | "plugins/list"
         | "plugins/search"
         | "plugins/install"
@@ -801,6 +804,9 @@ async fn dispatch(
         | "github/passphrase"
         | "github/backup"
         | "github/restore"
+        | "github/register"
+        | "github/machines"
+        | "github/machines/password"
         | "thread/settings"
         | "settings/get"
         | "settings/set"
@@ -1177,6 +1183,9 @@ async fn settings_request(
             "github/settings" => core.github_settings(&params).await,
             "github/backup" => core.github_backup().await,
             "github/restore" => core.github_restore().await,
+            "github/register" => core.github_register(&params).await,
+            "github/machines" => core.github_machines().await,
+            "github/machines/password" => core.github_machine_password(&params).await,
             "github/passphrase" => match params["passphrase"].as_str() {
                 Some(passphrase) => core.github_passphrase(passphrase).await,
                 None => Err(ErrorInfo::new("invalid_params", "\"passphrase\" is missing")),
@@ -1249,6 +1258,18 @@ async fn thread_request(
         method if method.starts_with("thread/queue/") => queue_request(&request, &core).await,
         method if method.starts_with("thread/jobs/") => job_request(&request, &core).await,
         "thread/folder" | "thread/worktree" => folder_request(&request, &core).await,
+        "pc/run" | "pc/job" => match request.thread() {
+            Ok(thread) => {
+                let params = request.params.clone().unwrap_or_default();
+                let job = request.method == "pc/job";
+                core.machine_shell(thread, &params, job).await
+            }
+            Err(error) => Err(error),
+        },
+        "pc/receive" => {
+            let params = request.params.clone().unwrap_or_default();
+            core.machine_receive(&params).await
+        }
         method
             if method.starts_with("groups/")
                 || method == "projects/group"

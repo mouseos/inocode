@@ -94,6 +94,28 @@ impl Store {
         Ok(session)
     }
 
+    pub(crate) async fn github_chats(&self) -> Result<Option<String>, ErrorInfo> {
+        self.read(Duration::from_secs(30), |db| {
+            db.query_row("SELECT state FROM github_chats", [], |row| row.get(0))
+                .optional()
+                .map_err(store_error)
+        })
+        .await
+    }
+
+    pub(crate) async fn set_github_chats(&self, state: String) -> Result<(), ErrorInfo> {
+        self.write(move |db| {
+            db.execute(
+                "INSERT INTO github_chats(id, state) VALUES (1, ?1)
+                 ON CONFLICT(id) DO UPDATE SET state = ?1",
+                [state],
+            )
+            .map(drop)
+            .map_err(store_error)
+        })
+        .await
+    }
+
     /// Adds `messages`, each with the time it was written, to `session`.
     pub(crate) async fn extend_thread(
         &self,

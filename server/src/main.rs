@@ -140,6 +140,7 @@ commands:
   models [provider-id]      list the models
   usage                     show the usage of the accounts
   github passphrase         set the passphrase the chats are encrypted with on GitHub
+  github password <machine> keep the password of another machine's remote access
   backup <file>             copy the thread database to <file>
   locale <language> <template.po> <code>.po [--model <provider/model>]
                             translate the screen's texts (gui/locales/template.pot) with an LLM
@@ -304,7 +305,24 @@ async fn command(words: Vec<String>, flags: Flags, server: settings::Server) -> 
         }
         Some("github") => match (words.next().as_deref(), words.next()) {
             (Some("passphrase"), None) => github_passphrase_command().await,
-            _ => Err(invalid("usage: inocode-server github passphrase")),
+            (Some("password"), Some(machine)) if words.next().is_none() => {
+                let core = open_core().await?;
+                let endpoint = core
+                    .machine_endpoint(&machine)
+                    .map_err(|error| io::Error::other(error.message))?;
+                println!("Password of the remote access of {machine} at {endpoint}:");
+                let password = inocode_core::hidden_input::read_line_hidden()?;
+                core.github_machine_password(&serde_json::json!({
+                        "machine": machine, "password": password
+                    }))
+                    .await
+                    .map_err(|error| io::Error::other(error.message))?;
+                println!("{machine} let this machine in; its password is kept");
+                Ok(())
+            }
+            _ => Err(invalid(
+                "usage: inocode-server github passphrase | github password <machine>",
+            )),
         },
         Some("models") => models_command(words.next().as_deref()).await,
         Some("locale") => locale_command(words.collect()).await,

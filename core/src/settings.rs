@@ -1252,7 +1252,10 @@ fn without_accounts(providers: &mut Value) {
 
 /// The shared sections as this machine wrote them.
 pub(crate) async fn shared(path: &Path) -> Result<Value, String> {
-    let file = read(path).await?;
+    Ok(shared_of(read(path).await?.as_object().unwrap_or(&Map::new())))
+}
+
+fn shared_of(file: &Map<String, Value>) -> Value {
     let mut shared = Map::new();
     for name in SHARED {
         if let Some(section) = file.get(name).filter(|section| !section.is_null()) {
@@ -1262,13 +1265,17 @@ pub(crate) async fn shared(path: &Path) -> Result<Value, String> {
     if let Some(providers) = shared.get_mut("providers") {
         without_accounts(providers);
     }
-    Ok(Value::Object(shared))
+    Value::Object(shared)
 }
 
 /// Puts the shared sections of another machine in place of this one's. A
-/// provider keeps the account it prefers here.
-pub(crate) async fn set_shared(path: &Path, shared: &Value) -> Result<(), String> {
+/// provider keeps the account it prefers here. Refused when they are no
+/// longer `before`, what [`shared`] read.
+pub(crate) async fn set_shared(path: &Path, shared: &Value, before: &Value) -> Result<(), String> {
     edit_settings(path, |file| {
+        if shared_of(file) != *before {
+            return Err("the settings were changed here in the meantime; try again".into());
+        }
         let accounts: Vec<(String, Value)> = file
             .get("providers")
             .and_then(Value::as_object)

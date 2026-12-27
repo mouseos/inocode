@@ -373,6 +373,7 @@ fn plan_refuses(name: &str, arguments: &str) -> bool {
             | crate::edit::WRITE
             | crate::plugins::INSTALL
             | crate::company::DELEGATE
+            | crate::machines::TASK
     ) || (name == crate::camera::CAMERA && crate::camera::takes_pictures(arguments))
         || (name == crate::audio::AUDIO && crate::audio::records(arguments))
 }
@@ -385,6 +386,7 @@ fn plan_asks(name: &str, arguments: &str) -> bool {
         shell::SHELL => shell::shell_arguments(arguments)
             .is_none_or(|command| command.outside_sandbox || !shell::reads_only(&command.command)),
         shell::JOB => shell::job_types(arguments),
+        crate::machines::RUN => true,
         _ => name.starts_with(crate::mcp::PREFIX),
     }
 }
@@ -1760,22 +1762,35 @@ impl Thread<'_> {
         if self.plan && plan_refuses(name, arguments) {
             return (crate::plan_mode::REFUSED.to_string(), true);
         }
-        match self.hook_permission.take() {
-            // A PreToolUse hook allowed it: no approval is asked.
-            Some((decision, _)) if decision == "allow" => {}
-            Some((decision, reason)) if decision == "ask" => {
-                let reason = reason.unwrap_or_else(|| "a hook asks the person".to_string());
-                if let Some(answer) = self.ask_person(name, arguments, asked_rules, reason).await {
-                    return answer;
-                }
+        let hook = self.hook_permission.take();
+        let first =
+            crate::machines::first_use(self.store, self.folder.as_deref(), name, arguments).await;
+        if let Some(first) = first {
+            let reason = first.reason.clone();
+            if let Some(answer) = self.ask_person(name, arguments, asked_rules, reason).await {
+                return answer;
             }
-            _ => {
-                if self.mode != Mode::Full || (self.plan && plan_asks(name, arguments)) {
-                    if let Some(answer) = self
-                        .approval(llm, pending, name, arguments, asked_rules, usage)
-                        .await
-                    {
+            if let Err(error) = crate::machines::approve(self.store, first) {
+                return (format!("the person's approval could not be kept: {error}"), true);
+            }
+        } else {
+            match hook {
+                // A PreToolUse hook allowed it: no approval is asked.
+                Some((decision, _)) if decision == "allow" => {}
+                Some((decision, reason)) if decision == "ask" => {
+                    let reason = reason.unwrap_or_else(|| "a hook asks the person".to_string());
+                    if let Some(answer) = self.ask_person(name, arguments, asked_rules, reason).await {
                         return answer;
+                    }
+                }
+                _ => {
+                    if self.mode != Mode::Full || (self.plan && plan_asks(name, arguments)) {
+                        if let Some(answer) = self
+                            .approval(llm, pending, name, arguments, asked_rules, usage)
+                            .await
+                        {
+                            return answer;
+                        }
                     }
                 }
             }
@@ -1895,6 +1910,9 @@ impl Thread<'_> {
         if self.sandboxed() && command.as_ref().is_some_and(|c| c.outside_sandbox) {
             return review("it asks to run outside the sandbox".into());
         }
+        if crate::machines::leaves_sandbox(name, arguments) {
+            return review("it asks to run outside the other machine's sandbox".into());
+        }
         let places =
             agent_tools::access::Places::of(self.store, self.session, self.folder.as_deref());
         if let Some(outside) = agent_tools::access::outside(name, arguments, &places) {
@@ -1912,18 +1930,23 @@ impl Thread<'_> {
         // untrusted), so a call to one is treated as a change.
         let mcp = name.starts_with(crate::mcp::PREFIX);
         let types = name == shell::JOB && shell::job_types(arguments);
+        let elsewhere = matches!(name, crate::machines::RUN | crate::machines::TASK);
         let changes = matches!(
             name,
             crate::edit::EDIT | crate::edit::EDITS | crate::edit::WRITE
         ) || (name == shell::SHELL && !reads)
             || mcp
-            || types;
+            || types
+            || elsewhere;
         let sends = matches!(
             name,
             crate::fetch::FETCH | crate::web_search::SEARCH | crate::transcribe::TRANSCRIBE
         );
-        if self.mode == Mode::OnRequest && command.as_ref().is_some_and(|c| shell::deletes(&c.command))
-        {
+        let deletes = match &command {
+            Some(command) => shell::deletes(&command.command),
+            None => crate::machines::command(name, arguments).is_some_and(|c| shell::deletes(&c)),
+        };
+        if self.mode == Mode::OnRequest && deletes {
             return person("it deletes or discards files or history, which cannot be undone".into());
         }
         match self.mode {
@@ -1934,6 +1957,9 @@ impl Thread<'_> {
             Mode::Auto if mcp => review("calls to MCP tools are reviewed in this mode".into()),
             Mode::Auto if name == shell::SHELL && !reads => {
                 review("commands that change something are reviewed in this mode".into())
+            }
+            Mode::Auto if elsewhere => {
+                review("work on another machine is reviewed in this mode".into())
             }
             Mode::Auto if types => {
                 review("input to a running command is reviewed in this mode".into())
@@ -3963,6 +3989,7 @@ fn turn_tools(thread: &Thread<'_>) -> Vec<ToolSpec> {
     // A member's run works on a task of the lead, not with the person.
     if thread.budget.is_none() {
         harness.push(crate::title::spec());
+        harness.extend(crate::machines::specs(thread.store));
     }
     harness
 }

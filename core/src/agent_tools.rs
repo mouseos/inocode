@@ -307,6 +307,9 @@ pub(crate) async fn run(context: &Context<'_>, name: &str, arguments: &str) -> O
                 .join(format!("thread-{}", context.session.0));
             fetch::run(&folder, arguments).await
         }
+        crate::machines::LIST | crate::machines::RUN | crate::machines::TASK => {
+            return crate::machines::run(context, name, arguments).await;
+        }
         shell::SHELL => shell::shell(place(context), arguments).await,
         shell::JOB => shell::job(place(context), arguments).await,
         mcp::LIST_RESOURCES | mcp::LIST_TEMPLATES | mcp::READ_RESOURCE => {

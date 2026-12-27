@@ -38,7 +38,61 @@ fn sha(text: &str) -> String {
     format!("{:x}", hasher.finish())
 }
 
+/// The model of both machines: it hands on what it was asked to, then
+/// says what came back.
+fn model(request: &MockRequest) -> MockReply {
+    let chunk = |delta: Value, reason: Value| {
+        let choice = json!({"choices": [{"delta": delta, "finish_reason": reason}]});
+        format!("data: {choice}\n\n").into_bytes()
+    };
+    let messages = request.body["messages"].as_array().expect("messages");
+    let last = messages
+        .iter()
+        .rev()
+        .find(|message| {
+            let said = message["content"].to_string();
+            message["role"] == "tool" || said.contains("please ") || said.contains("do the work")
+        })
+        .expect("a message");
+    let said = last["content"].to_string();
+    if last["role"] == "tool" {
+        let text = last["content"].as_str().unwrap_or_default();
+        return MockReply::stream(vec![
+            sse_delta(&format!("it said: {text}")),
+            chunk(json!({}), json!("stop")),
+            sse_done(),
+        ]);
+    }
+    let folder = messages
+        .iter()
+        .find_map(|message| message["content"].to_string().split("AT[").nth(1).map(String::from))
+        .and_then(|rest| rest.split("]AT").next().map(String::from))
+        .unwrap_or_default()
+        .replace("\\\\", "\\");
+    let (name, arguments) = if said.contains("please run") {
+        ("pc_run", json!({"pc": "There", "command": "echo from-there", "folder": folder}))
+    } else if said.contains("please hand on") {
+        ("pc_task", json!({"pc": "there", "task": "do the work", "folder": folder}))
+    } else {
+        return MockReply::stream(vec![
+            sse_delta("the work is done"),
+            chunk(json!({}), json!("stop")),
+            sse_done(),
+        ]);
+    };
+    let call = json!({"tool_calls": [{"index": 0, "id": "call_1", "type": "function",
+        "function": {"name": name, "arguments": arguments.to_string()}}]});
+    MockReply::stream(vec![
+        chunk(call, Value::Null),
+        chunk(json!({}), json!("tool_calls")),
+        sse_done(),
+    ])
+}
+
 fn answer(hub: &mut Hub, request: &MockRequest) -> MockReply {
+    if request.path == "/v1/chat/completions" {
+        return model(request);
+    }
     let ok = |body: Value| MockReply::status(200, &body.to_string());
     let body = &request.body;
     let form = body.as_str().unwrap_or_default();
@@ -67,15 +121,17 @@ fn answer(hub: &mut Hub, request: &MockRequest) -> MockReply {
             // Ends at once, so the first use renews it.
             ok(json!({"access_token": "first", "refresh_token": "r1", "expires_in": 1}))
         }
-        "/user" => ok(json!({"login": "someone"})),
+        "/user" => ok(json!({"login": "someone", "id": 1})),
         "/user/installations?per_page=100" => ok(json!({"installations": [{"id": 7}]})),
         "/user/installations/7/repositories?per_page=100&page=1" => {
-            let list = if hub.missing {
-                json!([])
-            } else {
-                json!([{"name": "inocode-sync", "full_name": "someone/inocode-sync",
-                    "private": !hub.public, "default_branch": "main"}])
-            };
+            // One the person was only invited to comes first.
+            let mut list = vec![json!({"name": "inocode-sync", "owner": {"id": 2},
+                "full_name": "another/inocode-sync", "private": true, "default_branch": "main"})];
+            if !hub.missing {
+                list.push(json!({"name": "inocode-sync", "owner": {"id": 1},
+                    "full_name": "someone/inocode-sync", "private": !hub.public,
+                    "default_branch": "main"}));
+            }
             ok(json!({ "repositories": list }))
         }
         "/repos/someone/inocode-sync" => ok(json!({"private": !hub.public})),
@@ -139,20 +195,40 @@ async fn hub() -> (Shared, MockApi) {
 
 /// A machine of its own that prefers `model`.
 async fn machine(api: &MockApi, model: &str) -> (std::path::PathBuf, Client, Stop) {
+    let (folder, core) = core_of(api, model, 0).await;
+    let (addr, stop, _server) = start_server(core).await;
+    (folder, connect(addr).await, stop)
+}
+
+async fn core_of(api: &MockApi, model: &str, remote_port: u16) -> (std::path::PathBuf, Arc<Core>) {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let index = NEXT.fetch_add(1, Ordering::SeqCst);
     let folder =
         crate::support::output().join(format!("inocode-github-{}-{index}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).expect("folder");
-    let settings = json!({
-        "providers": {"one": {"kind": "openai", "base_url": "http://127.0.0.1:9/v1",
+    let mut settings = json!({
+        "providers": {"one": {"kind": "openai", "base_url": api.base_url,
             "default_model": "m", "active_account": format!("account of {model}")}},
         "default": {"provider": "one", "model": model},
         "server": {"port": 9000 + index},
     });
+    if remote_port != 0 {
+        settings["server"]["remote_port"] = json!(remote_port);
+        settings["providers"]["one"]
+            .as_object_mut()
+            .expect("provider")
+            .remove("active_account");
+    }
     std::fs::write(folder.join("settings.json"), settings.to_string()).expect("settings");
     inocode_core::secrets::set_mode(inocode_core::secrets::StoreMode::Plaintext);
+    inocode_core::oauth::Store::load(folder.join("auth.json"))
+        .and_then(|mut store| {
+            store.update(&inocode_core::settings::api_key_name("one"), |credential| {
+                credential.api_key = Some("test-key".into())
+            })
+        })
+        .expect("key");
     let store = Store::open(folder.join("inocode.db")).await.expect("store");
     let core = Core::new()
         .with_store(store)
@@ -162,8 +238,7 @@ async fn machine(api: &MockApi, model: &str) -> (std::path::PathBuf, Client, Sto
             api: api.base_url.trim_end_matches("/v1").into(),
             client_id: "test-client".into(),
         });
-    let (addr, stop, _server) = start_server(Arc::new(core)).await;
-    (folder, connect(addr).await, stop)
+    (folder, Arc::new(core))
 }
 
 fn said(id: &str, text: &str, images: Vec<Image>) -> Message {
@@ -256,6 +331,7 @@ async fn nothing_is_sent_to_a_public_or_missing_repository_or_without_a_sign_in(
         let missing = request(&mut client, 102, "github/settings", json!({})).await;
         assert_eq!(missing["error"]["code"], "github_no_repository", "{missing}");
         assert!(hub.lock().unwrap().files.is_empty());
+        assert!(api.requests().iter().all(|request| !request.path.contains("another")));
 
         request(&mut client, 103, "github/logout", json!({})).await;
         let status = request(&mut client, 104, "github/status", json!({})).await;
@@ -346,10 +422,134 @@ async fn chats_go_encrypted_to_another_machine_and_are_continued_there() {
             .expect("message");
         request(&mut first, 106, "github/backup", json!({})).await;
         let both = request(&mut second, 105, "github/restore", json!({})).await;
-        assert_eq!(both["result"]["errors"].as_array().map(Vec::len), Some(1), "{both}");
+        assert_eq!(both["result"]["restored"], 1, "{both}");
         assert_eq!(to.since(copy, 0, 10).await.expect("messages").len(), 3);
+        assert_eq!(to.sessions(None, None, 10).await.expect("threads").len(), 2);
         let own = request(&mut second, 106, "github/backup", json!({})).await;
         assert_eq!(own["result"]["sent"], 1, "{own}");
+
+        // A machine that lost its database gets its own chats back too.
+        let (_, mut anew, _anew) = machine(&api, "alpha").await;
+        sign_in(&mut anew).await;
+        request(&mut anew, 100, "github/passphrase", word("correct horse")).await;
+        let before = hub.lock().unwrap().files.len();
+        let back = request(&mut anew, 101, "github/restore", json!({})).await;
+        assert_eq!(back["result"]["restored"], 2, "{back}");
+        request(&mut anew, 102, "github/backup", json!({})).await;
+        assert_eq!(hub.lock().unwrap().files.len(), before);
+    })
+    .await;
+}
+
+/// Runs `prompt` in `thread`, accepting every question, and returns the
+/// events.
+async fn turn(client: &mut Client, id: u64, thread: i64, prompt: &str) -> Vec<Value> {
+    let start = json!({"id": id, "method": "turn/start",
+        "params": {"thread_id": thread, "prompt": prompt}});
+    client.1.write_json(id, &start).await.expect("send");
+    let mut events = Vec::new();
+    loop {
+        let (stream, event): (u64, Value) = client.0.read_json().await.expect("frame");
+        if stream != id {
+            continue;
+        }
+        if event["event"] == "elicitation" {
+            let answer = json!({"id": id + 500, "method": "turn/answer", "params": {
+                "thread_id": thread, "elicitation": event["elicitation"]["id"], "action": "accept"
+            }});
+            client.1.write_json(id + 500, &answer).await.expect("send");
+        }
+        let ended = matches!(
+            event["event"].as_str(),
+            Some("completed" | "failed" | "cancelled")
+        );
+        events.push(event);
+        if ended {
+            return events;
+        }
+    }
+}
+
+fn asked(events: &[Value]) -> Vec<String> {
+    events
+        .iter()
+        .filter(|event| event["event"] == "elicitation")
+        .map(|event| event["elicitation"]["reason"].as_str().unwrap_or_default().to_string())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_model_works_on_another_machine_once_the_person_allowed_it() {
+    with_timeout(async {
+        let (hub, api) = hub().await;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let port = listener.local_addr().expect("address").port();
+        let (there, core) = core_of(&api, "m", port).await;
+        // Of "open sesame" with one round: the real count takes seconds in an
+        // unoptimized build.
+        let hash = "pbkdf2-sha256$1$c2FsdA$MMxBA/T62rlHycJ+8cFgRZ6DIXBhZVwEBhQhliMnsk0".to_string();
+        let (_stop_remote, stopped) = tokio::sync::oneshot::channel::<()>();
+        tokio::spawn(inocode_server::run_remote(listener, Arc::clone(&core), hash, async {
+            let _ = stopped.await;
+        }));
+        let (addr, _stop_there, _server) = start_server(core).await;
+        let mut other = connect(addr).await;
+        let (_, core) = core_of(&api, "m", 9).await;
+        let (addr, _stop_here, _server) = start_server(core).await;
+        let mut client = connect(addr).await;
+        sign_in(&mut other).await;
+        sign_in(&mut client).await;
+
+        let own = json!({"name": "Here", "address": "127.0.0.1"});
+        request(&mut client, 100, "github/register", own).await;
+        let own = json!({"name": "There", "address": "127.0.0.1"});
+        let listed = request(&mut other, 100, "github/register", own).await;
+        assert_eq!(listed["result"]["machines"].as_array().map(Vec::len), Some(2), "{listed}");
+        let listed = request(&mut client, 101, "github/machines", json!({})).await;
+        assert_eq!(listed["result"]["machines"][0]["here"], true, "{listed}");
+        assert_eq!(listed["result"]["machines"][1]["password_set"], false, "{listed}");
+        let word = |text: &str| json!({"machine": "There", "password": text});
+        let wrong = request(&mut client, 102, "github/machines/password", word("no")).await;
+        assert_eq!(wrong["error"]["code"], "machine_failed", "{wrong}");
+        let right = request(&mut client, 103, "github/machines/password", word("open sesame")).await;
+        assert_eq!(right["result"]["password_set"], true, "{right}");
+        for text in hub.lock().unwrap().files.values() {
+            assert!(!text.contains("open sesame"));
+        }
+
+        let started = request(&mut client, 104, "thread/start", json!({})).await;
+        let thread = started["result"]["thread_id"].as_i64().expect("thread");
+        name_thread(&mut client, thread).await;
+        let at = format!("AT[{}]AT", there.display());
+        // Even where nothing else is asked.
+        let full = json!({"thread_id": thread, "mode": "full"});
+        request(&mut client, 105, "thread/settings", full).await;
+        let events = turn(&mut client, 200, thread, &format!("please run {at}")).await;
+        let questions = asked(&events);
+        assert_eq!(questions.len(), 1, "{events:?}");
+        assert!(questions[0].contains("first use of your machine There"), "{questions:?}");
+        let told = events.iter().map(Value::to_string).collect::<String>();
+        assert!(told.contains("it said: Folder there") || told.contains("from-there"), "{told}");
+        assert!(told.contains("from-there"), "{told}");
+
+        let events = turn(&mut client, 201, thread, &format!("please hand on {at}")).await;
+        assert!(asked(&events).is_empty(), "{events:?}");
+        let told = events.iter().map(Value::to_string).collect::<String>();
+        assert!(told.contains("the work is done"), "{told}");
+        let threads = request(&mut other, 300, "thread/list", json!({})).await;
+        assert_eq!(threads["result"]["threads"].as_array().map(Vec::len), Some(2), "{threads}");
+
+        // Another address is another machine: neither the approval nor the
+        // password goes there.
+        for text in hub.lock().unwrap().files.values_mut() {
+            *text = text.replace(&format!("\"port\": {port}"), "\"port\": 9");
+        }
+        let moved = request(&mut client, 106, "github/machines", json!({})).await;
+        assert_eq!(moved["result"]["machines"][1]["password_set"], false, "{moved}");
+        let events = turn(&mut client, 202, thread, &format!("please run {at}")).await;
+        assert_eq!(asked(&events).len(), 1, "{events:?}");
+        let told = events.iter().map(Value::to_string).collect::<String>();
+        assert!(told.contains("is not known here"), "{told}");
     })
     .await;
 }

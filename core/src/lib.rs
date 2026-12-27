@@ -15,6 +15,7 @@ mod camera;
 mod camera_mode;
 pub mod catalog;
 pub mod claude_cli;
+mod code_transfer;
 mod colleague;
 pub mod combo;
 pub mod commands;
@@ -45,6 +46,7 @@ pub mod import_history;
 mod kb;
 mod language;
 mod llm;
+mod machines;
 mod mcp;
 pub mod oauth;
 mod outline;
@@ -59,6 +61,7 @@ mod queue;
 mod read;
 pub mod reasoning;
 mod refused;
+pub mod remote_client;
 pub mod remote_password;
 mod reset_credit;
 mod review;
@@ -2733,7 +2736,7 @@ impl Core {
         Ok(json!({ "trusted": trusted, "project": folder.to_string_lossy() }))
     }
 
-    async fn thread_folder(
+    pub(crate) async fn thread_folder(
         &self,
         thread: SessionId,
     ) -> Result<Option<std::path::PathBuf>, ErrorInfo> {

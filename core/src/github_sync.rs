@@ -253,7 +253,7 @@ impl Core {
             return Ok(json!({ "outcome": "sent" }));
         }
         let there = there.unwrap_or_else(|| Value::Object(Map::new()));
-        settings::set_shared(&path, &there).await.map_err(invalid)?;
+        settings::set_shared(&path, &there, &here).await.map_err(invalid)?;
         self.agree(&agreed_path, &there).await?;
         Ok(json!({ "outcome": "taken" }))
     }

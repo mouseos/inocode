@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
@@ -15,7 +15,7 @@ use zeroize::Zeroizing;
 
 use crate::conversation::{Body, Image, Message};
 use crate::github::{Error, Repository, Tree};
-use crate::store::{SessionId, Store};
+use crate::store::{SessionId, Store, ThreadSummary};
 use crate::store_imports::Extraction;
 use crate::{oauth, Core, ErrorInfo};
 
@@ -23,8 +23,6 @@ use crate::{oauth, Core, ErrorInfo};
 const KEY_FILE: &str = "chats/key.json";
 const FOLDER: &str = "chats/";
 const ENDING: &str = ".enc";
-/// What was sent and restored here, beside the database.
-const STATE_FILE: &str = "github-chats.json";
 /// The name of the key in the credential store.
 const KEY_STORE: &str = "github-chats";
 /// `imports.source` of a restored chat.
@@ -93,6 +91,14 @@ impl KeyFile {
     }
 }
 
+/// An id for a machine.
+pub(crate) fn random_id() -> Result<String, String> {
+    Ok(random::<6>()?
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect())
+}
+
 fn random<const N: usize>() -> Result<[u8; N], String> {
     let mut bytes = [0u8; N];
     getrandom::getrandom(&mut bytes).map_err(|error| format!("no random numbers: {error}"))?;
@@ -134,6 +140,7 @@ fn open(key: &Key, path: &str, sealed: &[u8]) -> Result<Vec<u8>, String> {
         .map_err(|_| broken())
 }
 
+/// What was sent and restored here; kept in the database.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 struct State {
@@ -154,30 +161,30 @@ struct Restored {
 }
 
 impl State {
-    async fn load(path: &Path) -> Result<Self, ErrorInfo> {
-        let mut state: Self = match tokio::fs::read(path).await {
-            Ok(bytes) => serde_json::from_slice(&bytes)
-                .map_err(|error| failed(format!("{}: {error}", path.display())))?,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Self::default(),
-            Err(error) => return Err(failed(format!("{}: {error}", path.display()))),
+    async fn load(store: &Store) -> Result<Self, ErrorInfo> {
+        let mut state: Self = match store.github_chats().await? {
+            Some(text) => serde_json::from_str(&text).map_err(|error| failed(error.to_string()))?,
+            None => Self::default(),
         };
         if state.machine.is_empty() {
-            let id = random::<6>().map_err(failed)?;
-            state.machine = id.iter().map(|byte| format!("{byte:02x}")).collect();
-            state.save(path).await?;
+            state.machine = random_id().map_err(failed)?;
+            state.save(store).await?;
         }
         Ok(state)
     }
 
-    async fn save(&self, path: &Path) -> Result<(), ErrorInfo> {
-        let text = serde_json::to_vec(self).map_err(|error| failed(error.to_string()))?;
-        tokio::fs::write(path, text)
-            .await
-            .map_err(|error| failed(format!("{}: {error}", path.display())))
+    async fn save(&self, store: &Store) -> Result<(), ErrorInfo> {
+        let text = serde_json::to_string(self).map_err(|error| failed(error.to_string()))?;
+        store.set_github_chats(text).await
     }
 
-    fn path_of(&self, thread: SessionId) -> String {
-        format!("{FOLDER}{}-{}{ENDING}", self.machine, thread.0)
+    /// The file of `thread`. The time it began keeps a thread that got its
+    /// number again, in an older copy of the database, from its file.
+    fn path_of(&self, thread: &ThreadSummary) -> String {
+        format!(
+            "{FOLDER}{}-{}-{}{ENDING}",
+            self.machine, thread.id.0, thread.created
+        )
     }
 }
 
@@ -284,7 +291,7 @@ fn wrong_passphrase() -> ErrorInfo {
     )
 }
 
-async fn chat(store: &Store, thread: &crate::store::ThreadSummary) -> Result<Chat, ErrorInfo> {
+async fn chat(store: &Store, thread: &ThreadSummary) -> Result<Chat, ErrorInfo> {
     let mut messages = Vec::new();
     let mut found = BTreeMap::new();
     for mut stored in store.since(thread.id, 0, i64::MAX as usize).await? {
@@ -334,10 +341,6 @@ async fn send(
 }
 
 impl Core {
-    fn chats_state(&self) -> Result<PathBuf, ErrorInfo> {
-        Ok(self.settings_path()?.with_file_name(STATE_FILE))
-    }
-
     async fn key_file(
         &self,
         repository: &Repository,
@@ -416,8 +419,7 @@ impl Core {
     pub async fn github_backup(&self) -> Result<Value, ErrorInfo> {
         let _busy = self.github.busy.lock().await;
         let store = self.store()?;
-        let state_path = self.chats_state()?;
-        let mut state = State::load(&state_path).await?;
+        let mut state = State::load(store).await?;
         let repository = self.github_repository().await?;
         let tree = repository.tree().await?;
         let key = self.chats_key(&repository, &tree).await?;
@@ -435,7 +437,7 @@ impl Core {
             if thread.messages == 0 || as_restored {
                 continue;
             }
-            let path = state.path_of(thread.id);
+            let path = state.path_of(&thread);
             let chat = chat(store, &thread).await?;
             let hash = chat.hash().map_err(failed)?;
             if tree.files.contains_key(&path) && state.sent.get(&path) == Some(&hash) {
@@ -454,7 +456,7 @@ impl Core {
                 send(&repository, &mut changes).await?;
                 sent += hashes.len();
                 state.sent.extend(hashes.drain(..));
-                state.save(&state_path).await?;
+                state.save(store).await?;
                 bytes = 0;
             }
         }
@@ -462,33 +464,48 @@ impl Core {
             send(&repository, &mut changes).await?;
             sent += hashes.len();
             state.sent.extend(hashes);
-            state.save(&state_path).await?;
+            state.save(store).await?;
         }
         Ok(json!({ "sent": sent, "unchanged": unchanged, "too_large": too_large }))
     }
 
-    /// `github/restore`: the chats of the other machines as
-    /// threads here, and what was added to those restored before.
+    /// `github/restore`: the chats of the other machines, and those sent
+    /// from here that this database never had, as threads here; and what was
+    /// added to those restored before.
     pub async fn github_restore(&self) -> Result<Value, ErrorInfo> {
         let _busy = self.github.busy.lock().await;
         let store = self.store()?;
-        let state_path = self.chats_state()?;
-        let mut state = State::load(&state_path).await?;
+        let mut state = State::load(store).await?;
         let repository = self.github_repository().await?;
         let tree = repository.tree().await?;
         let key = self.chats_key(&repository, &tree).await?;
-        let own = format!("{FOLDER}{}-", state.machine);
+        let imported: BTreeMap<String, SessionId> = store
+            .imported_threads()
+            .await?
+            .into_iter()
+            .filter(|(_, (source, _))| source == SOURCE)
+            .map(|(thread, (_, origin))| (origin, thread))
+            .collect();
         let (mut restored, mut extended, mut errors) = (0, 0, Vec::new());
         for (path, blob) in &tree.files {
-            let known = state.restored.get(path);
             if !path.starts_with(FOLDER)
                 || !path.ends_with(ENDING)
-                || path.starts_with(&own)
-                || known.is_some_and(|known| known.blob == *blob)
+                || state.sent.contains_key(path)
             {
                 continue;
             }
-            let known = known.map(|known| (SessionId(known.thread), known.messages));
+            let known = match state.restored.get(path) {
+                Some(known) if known.blob == *blob => continue,
+                Some(known) => Some((SessionId(known.thread), known.messages)),
+                // Restored before, but the end of it was not recorded.
+                None => match imported.get(path) {
+                    Some(thread) => {
+                        let had = store.since(*thread, 0, i64::MAX as usize).await?.len();
+                        Some((*thread, had))
+                    }
+                    None => None,
+                },
+            };
             // A chat the person deleted here stays deleted.
             if let Some((thread, _)) = known {
                 if !store.session_exists(thread).await? {
@@ -496,22 +513,21 @@ impl Core {
                 }
             }
             let sealed = repository.read(blob).await?;
-            match take(store, &key, path, &sealed, known).await {
+            match take(store, &key, (path, blob), &sealed, known).await {
                 Ok((thread, messages)) => {
                     match known {
-                        Some(_) => extended += 1,
-                        None => restored += 1,
+                        Some((before, _)) if before == thread => extended += 1,
+                        _ => restored += 1,
                     }
-                    let blob = blob.clone();
                     state.restored.insert(
                         path.clone(),
                         Restored {
                             thread: thread.0,
-                            blob,
+                            blob: blob.clone(),
                             messages,
                         },
                     );
-                    state.save(&state_path).await?;
+                    state.save(store).await?;
                 }
                 Err(error) => errors.push(json!({ "file": path, "error": error })),
             }
@@ -520,12 +536,13 @@ impl Core {
     }
 }
 
-/// Puts the chat of `path` into the store: a new thread, or the messages the
-/// thread restored before lacks.
+/// Puts the chat of the file `path`, whose contents are `blob`, into the
+/// store: the messages the thread restored before lacks, or a new thread,
+/// also when that thread went another way than the file.
 async fn take(
     store: &Store,
     key: &Key,
-    path: &str,
+    (path, blob): (&str, &str),
     sealed: &[u8],
     known: Option<(SessionId, usize)>,
 ) -> Result<(SessionId, usize), String> {
@@ -540,20 +557,19 @@ async fn take(
     let told = |error: ErrorInfo| error.message;
     if let Some((thread, had)) = known {
         let here = store.since(thread, 0, i64::MAX as usize).await.map_err(told)?;
-        let same = here.len() == had
-            && here.len() <= count
+        let continued = here.len() == had
+            && had <= count
             && here
                 .iter()
                 .zip(&lines)
                 .all(|(here, (_, there))| here.message.id == there.id);
-        if !same {
-            return Err("the chat was changed here and on the other machine".into());
+        if continued {
+            store
+                .extend_thread(thread, lines.split_off(had))
+                .await
+                .map_err(told)?;
+            return Ok((thread, count));
         }
-        store
-            .extend_thread(thread, lines.split_off(had))
-            .await
-            .map_err(told)?;
-        return Ok((thread, count));
     }
     // The folder of another machine is a project here only when it is here.
     let project = match &chat.project {
@@ -562,8 +578,12 @@ async fn take(
         }
         _ => None,
     };
+    let origin = match known {
+        None => path.to_string(),
+        Some(_) => format!("{path}@{blob}"),
+    };
     let thread = store
-        .import_thread(SOURCE, path, project, &chat.title, Vec::new())
+        .import_thread(SOURCE, &origin, project, &chat.title, Vec::new())
         .await
         .map_err(told)?;
     store.extend_thread(thread, lines).await.map_err(told)?;

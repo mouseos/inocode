@@ -861,6 +861,14 @@ pub const BUILTINS: &[Builtin] = &[
                 Now,
             ),
             sub("restore", "Take the chats of your other machines.", &[], Now),
+            sub("machines", "Your machines.", &[], Now),
+            sub(
+                "register",
+                "Put this machine into the list of your machines. Set the password of another \
+                 one with inocode-server github password <machine>.",
+                &[optional("name", Text), optional("address", Text)],
+                Now,
+            ),
         ],
         Some("status"),
     ),
@@ -3240,6 +3248,11 @@ impl Core {
             }
             ("github", Some("backup")) => self.github_backup().await?,
             ("github", Some("restore")) => self.github_restore().await?,
+            ("github", Some("machines")) => self.github_machines().await?,
+            ("github", Some("register")) => {
+                self.github_register(&json!({ "name": value(0), "address": value(1) }))
+                    .await?
+            }
             ("github", _) => self.github_status().await?,
             ("usage", _) => serde_json::to_value(self.usage().await?)
                 .map_err(|error| ErrorInfo::new("internal", error.to_string()))?,
