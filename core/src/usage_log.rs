@@ -317,7 +317,7 @@ pub(crate) fn summarize(rows: Vec<Row>, utc_offset_minutes: i64) -> Vec<ModelSta
                 input,
                 output: sum(|row| row.output),
                 cached,
-                cache_share: (input > 0).then(|| cached as f64 / input as f64),
+                cache_share: (input > 0).then_some(cached as f64 / input as f64),
                 first_output_ms: median_first_output(&completed),
                 tokens_per_second: median_speed(&completed),
                 by_hour,
@@ -342,7 +342,7 @@ pub(crate) fn hour_of(at_ms: i64, offset_minutes: i64) -> u8 {
 /// text is part of the time they took.
 pub(crate) fn speed(row: &Row) -> Option<f64> {
     let output = row.output.filter(|output| *output > 0)? as f64;
-    (row.duration_ms > 0).then(|| output / (row.duration_ms as f64 / 1000.0))
+    (row.duration_ms > 0).then_some(output / (row.duration_ms as f64 / 1000.0))
 }
 
 pub(crate) fn median_speed(rows: &[&Row]) -> Option<f64> {
