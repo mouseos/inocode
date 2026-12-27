@@ -2840,9 +2840,6 @@ msgstr "A provider with this name already exists"
 msgid "同じ名前のモデル"
 msgstr "Models with the same name"
 
-msgid "同じ名前のモデルはありません: {}"
-msgstr "No models of the same name: {}"
-
 msgid "同じ失敗"
 msgstr "Same failure"
 
@@ -3331,6 +3328,9 @@ msgstr "Create new worktree"
 
 msgid "新しい値で置き換える"
 msgstr "Replace with new value"
+
+msgid "新しくまとめられる同じ名前のモデルはありません: {}"
+msgstr "No more models of the same name to combine: {}"
 
 msgid "新規"
 msgstr "New"

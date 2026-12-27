@@ -90,9 +90,9 @@ fn same_note(answer: &Value) -> String {
         .map(name)
         .collect();
     let mut lines = Vec::new();
-    if !checked.is_empty() && list(&answer["suggestions"]).is_empty() {
+    if checked.len() > 1 && list(&answer["suggestions"]).is_empty() {
         lines.push(crate::i18n::trf(
-            "同じ名前のモデルはありません: {}",
+            "新しくまとめられる同じ名前のモデルはありません: {}",
             &[&checked.join("・")],
         ));
     }
@@ -457,6 +457,10 @@ mod tests {
         let lines: Vec<&str> = note.lines().collect();
         assert_eq!(lines.len(), 2, "{note}");
         assert!(lines[0].contains('・') && lines[1].contains("DeepAI"), "{note}");
+
+        // One provider alone has nothing to be compared with.
+        let note = same_note(&json!({"suggestions": [], "checked": ["gpt-oauth"], "errors": failed}));
+        assert_eq!(note.lines().count(), 1, "{note}");
 
         let found = json!({"name": "m", "targets": []});
         let note = same_note(&json!({"suggestions": [found], "checked": ["a", "b"], "errors": failed}));

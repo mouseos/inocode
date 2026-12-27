@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 use support::*;
 
 /// A core of its own whose settings hold `settings` and whose credential
-/// store holds a key for the providers `one` and `two`.
+/// store holds a key for the providers `one`, `two` and `gone`.
 async fn core_with(settings: Value) -> Arc<Core> {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let index = NEXT.fetch_add(1, Ordering::SeqCst);
@@ -24,7 +24,7 @@ async fn core_with(settings: Value) -> Arc<Core> {
     let credentials = folder.join("auth.json");
     inocode_core::secrets::set_mode(inocode_core::secrets::StoreMode::Plaintext);
     let mut store = inocode_core::oauth::Store::load(credentials.clone()).expect("credentials");
-    for id in ["one", "two"] {
+    for id in ["one", "two", "gone"] {
         store
             .update(&inocode_core::settings::api_key_name(id), |credential| {
                 credential.api_key = Some("test-key".into())
@@ -367,13 +367,28 @@ async fn a_provider_that_cannot_be_read_leaves_the_others_compared() {
     with_timeout(async {
         let one = provider(&["same"], 503, up()).await;
         let two = provider(&["same"], 503, up()).await;
+        // It keeps its connection open until the others were asked, then drops it.
+        let gone = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
         let mut settings = settings(&one, &two, json!({}));
-        settings["providers"]["gone"] =
-            json!({"kind": "openai", "base_url": "http://127.0.0.1:1/v1"});
+        settings["providers"]["gone"] = json!({
+            "kind": "openai",
+            "base_url": format!("http://{}/v1", gone.local_addr().expect("address")),
+        });
         let core = core_with(settings).await;
         let (addr, _stop, _handle) = start_server(core).await;
         let mut client = connect(addr).await;
-        let suggested = request(&mut client, 1, "combos/suggest", json!({})).await;
+        let hold = async {
+            let held = gone.accept().await.expect("asked");
+            while one.requests().is_empty() || two.requests().is_empty() {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+            drop(held);
+            drop(gone);
+        };
+        let (suggested, ()) = tokio::join!(
+            request(&mut client, 1, "combos/suggest", json!({})),
+            async { tokio::time::timeout(std::time::Duration::from_secs(10), hold).await.expect("asked together") },
+        );
         let result = &suggested["result"];
         assert_eq!(result["suggestions"][0]["name"], "same", "{suggested}");
         assert_eq!(result["checked"], json!(["one", "two"]), "{suggested}");

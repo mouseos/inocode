@@ -2840,9 +2840,6 @@ msgstr ""
 msgid "同じ名前のモデル"
 msgstr ""
 
-msgid "同じ名前のモデルはありません: {}"
-msgstr ""
-
 msgid "同じ失敗"
 msgstr ""
 
@@ -3330,6 +3327,9 @@ msgid "新しいワークツリーを作成"
 msgstr ""
 
 msgid "新しい値で置き換える"
+msgstr ""
+
+msgid "新しくまとめられる同じ名前のモデルはありません: {}"
 msgstr ""
 
 msgid "新規"

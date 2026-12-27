@@ -2840,9 +2840,6 @@ msgstr "Penyedia dengan nama ini sudah ada"
 msgid "同じ名前のモデル"
 msgstr "Model dengan nama sama"
 
-msgid "同じ名前のモデルはありません: {}"
-msgstr "Tidak ada model dengan nama yang sama: {}"
-
 msgid "同じ失敗"
 msgstr "Kegagalan yang sama"
 
@@ -3331,6 +3328,9 @@ msgstr "Buat worktree baru"
 
 msgid "新しい値で置き換える"
 msgstr "Ganti dengan nilai baru"
+
+msgid "新しくまとめられる同じ名前のモデルはありません: {}"
+msgstr "Tidak ada lagi model bernama sama yang dapat digabungkan: {}"
 
 msgid "新規"
 msgstr "Baru"
