@@ -45,7 +45,12 @@ pub(crate) fn learn(connectors: &[Value]) {
         if let Some(prefix) = c["tool_prefix"].as_str().filter(|p| !p.is_empty()) {
             icons.by_prefix.push((prefix.to_string(), picture.clone()));
         }
-        for tool in c["tools"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        for tool in c["tools"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
             icons.by_tool.insert(tool.to_string(), picture.clone());
         }
     }
@@ -114,7 +119,12 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         return;
     }
     if let Ok(v) = result {
-        learn(v["connectors"].as_array().map(Vec::as_slice).unwrap_or_default());
+        learn(
+            v["connectors"]
+                .as_array()
+                .map(Vec::as_slice)
+                .unwrap_or_default(),
+        );
         apply(app);
     }
 }

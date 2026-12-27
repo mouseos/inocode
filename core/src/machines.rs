@@ -11,8 +11,8 @@ use serde_json::{json, Value};
 use tokio::sync::watch;
 
 use crate::agent_tools::{Answer, Context};
-use crate::github::{Api, Endpoints, Repository};
 use crate::conversation::ToolSpec;
+use crate::github::{Api, Endpoints, Repository};
 use crate::remote_client::Remote;
 use crate::store::{SessionId, Store};
 use crate::{code_transfer, oauth, shell, Core, ErrorInfo};
@@ -92,7 +92,9 @@ impl State {
     }
 
     fn change(store: &Store, edit: impl FnOnce(&mut Self)) -> Result<(), String> {
-        let _held = CHANGING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _held = CHANGING
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut state = Self::load(store);
         edit(&mut state);
         let path = Self::path(store);
@@ -104,7 +106,9 @@ impl State {
     }
 
     fn others(&self) -> impl Iterator<Item = &Machine> {
-        self.machines.iter().filter(|machine| machine.id != self.here)
+        self.machines
+            .iter()
+            .filter(|machine| machine.id != self.here)
     }
 
     /// The other machine `name` names, by name or id.
@@ -117,7 +121,9 @@ impl State {
         match found.as_slice() {
             [machine] => Ok((*machine).clone()),
             [] => Err(format!("no other machine \"{name}\" is known")),
-            _ => Err(format!("several machines are named \"{name}\"; give the id")),
+            _ => Err(format!(
+                "several machines are named \"{name}\"; give the id"
+            )),
         }
     }
 }
@@ -261,7 +267,9 @@ impl Core {
             })?;
         let odd = |c: char| c.is_whitespace() || c.is_control() || "/@?#\\[]".contains(c);
         if address.contains(odd) {
-            return Err(invalid("\"address\" is a name or an address without a port"));
+            return Err(invalid(
+                "\"address\" is a name or an address without a port",
+            ));
         }
         let name = text(params, "name")
             .map(str::to_string)
@@ -287,8 +295,8 @@ impl Core {
         };
         let repository = self.github_repository().await?;
         let tree = repository.tree().await?;
-        let file = serde_json::to_string_pretty(&machine)
-            .map_err(|error| failed(error.to_string()))?;
+        let file =
+            serde_json::to_string_pretty(&machine).map_err(|error| failed(error.to_string()))?;
         let changes = BTreeMap::from([(format!("{FOLDER}{id}.json"), Some(file + "\n"))]);
         repository.write(&tree, &changes, "Machine").await?;
         self.keep_machines(store, &repository, id).await
@@ -458,11 +466,12 @@ pub(crate) fn specs(store: &Store) -> Vec<ToolSpec> {
         },
         ToolSpec {
             name: TASK.into(),
-            description: "Give a task to the inocode of another machine of the person and wait for \
+            description:
+                "Give a task to the inocode of another machine of the person and wait for \
                 its answer. It works with that machine's own model and settings, knows nothing of \
                 this conversation, and what needs an approval there is declined. What it changes \
                 stays in its folder there."
-                .into(),
+                    .into(),
             parameters: json!({
                 "type": "object",
                 "required": ["pc", "task"],
@@ -551,7 +560,10 @@ pub(crate) async fn first_use(
     if let Some(there) = &call.folder {
         ask(
             folder_key(&machine, there),
-            format!("it is the first work in the folder {there} of {}", machine.name),
+            format!(
+                "it is the first work in the folder {there} of {}",
+                machine.name
+            ),
         );
     }
     if let (true, Some(folder)) = (call.send_code, folder) {
@@ -687,7 +699,9 @@ async fn work(
         return Err("give exactly one of folder, send_code and thread".into());
     }
     let words = if task { &call.task } else { &call.command };
-    let given = words.as_deref().is_some_and(|words| !words.trim().is_empty());
+    let given = words
+        .as_deref()
+        .is_some_and(|words| !words.trim().is_empty());
     if given == (!task && call.job.is_some()) {
         return Err("give what to run: one of command and job, or the task".into());
     }
@@ -712,7 +726,10 @@ async fn work(
     let url = match (call.send_code, &folder) {
         (true, Some(folder)) => {
             let url = code_transfer::origin(folder).await?;
-            allowed(&code_key(&machine, &url), &format!("sending the code through {url}"))?;
+            allowed(
+                &code_key(&machine, &url),
+                &format!("sending the code through {url}"),
+            )?;
             url
         }
         _ => String::new(),
@@ -739,12 +756,18 @@ async fn work(
                 }
                 (None, None) => return Err("this thread has no project folder".into()),
             };
-            let started = there.ask("thread/start", json!({ "project": place })).await?;
+            let started = there
+                .ask("thread/start", json!({ "project": place }))
+                .await?;
             let thread = started["thread_id"]
                 .as_i64()
                 .ok_or("the other machine started no thread")?;
             State::change(&store, |state| {
-                state.threads.entry(machine.key()).or_default().insert(thread);
+                state
+                    .threads
+                    .entry(machine.key())
+                    .or_default()
+                    .insert(thread);
             })?;
             told.push(format!("Folder there: {place}"));
             if !task {
@@ -895,7 +918,9 @@ async fn assign(
             "completed" => None,
             "failed" => Some(format!(
                 "The task failed there: {}",
-                event["error"]["message"].as_str().unwrap_or("unknown error")
+                event["error"]["message"]
+                    .as_str()
+                    .unwrap_or("unknown error")
             )),
             "cancelled" => Some("The task was stopped there.".to_string()),
             _ => continue,

@@ -159,12 +159,8 @@ fn guard_card(data: &Value, state: GState, expanded: bool, scope: &str) -> Card 
             if expanded {
                 for sc in ["request", "session", "always"] {
                     if scopes.contains(&sc) {
-                        c.buttons.push((
-                            format!("scope:{sc}"),
-                            scope_label(sc),
-                            true,
-                            false,
-                        ));
+                        c.buttons
+                            .push((format!("scope:{sc}"), scope_label(sc), true, false));
                     }
                 }
                 c.buttons.push(open);
@@ -188,7 +184,12 @@ fn guard_card(data: &Value, state: GState, expanded: bool, scope: &str) -> Card 
             };
             c.buttons = vec![
                 open,
-                ("revoke".to_string(), crate::i18n::tr("取り消す"), true, false),
+                (
+                    "revoke".to_string(),
+                    crate::i18n::tr("取り消す"),
+                    true,
+                    false,
+                ),
             ];
         }
         GState::Revoked => {
@@ -477,7 +478,10 @@ fn show(app: &AppWindow, id: &str) {
 pub(crate) fn show_refused(app: &AppWindow, id: &str, refused: &str, answered: &str) {
     let card = Card {
         icon: "\u{e000}",
-        title: crate::i18n::trf("{} が拒否したため、{} が回答しました", &[&refused, &answered]),
+        title: crate::i18n::trf(
+            "{} が拒否したため、{} が回答しました",
+            &[&refused, &answered],
+        ),
         status: crate::i18n::tr("この会話のモデルは変わりません"),
         ..Default::default()
     };

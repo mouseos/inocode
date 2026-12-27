@@ -249,9 +249,10 @@ pub fn now() -> u64 {
 
 pub fn load_prefs() -> Prefs {
     let read = || -> Option<Prefs> {
-        let v: Value =
-            serde_json::from_str(&std::fs::read_to_string(crate::platform::data_dir().join("settings.json")).ok()?)
-                .ok()?;
+        let v: Value = serde_json::from_str(
+            &std::fs::read_to_string(crate::platform::data_dir().join("settings.json")).ok()?,
+        )
+        .ok()?;
         Some(Prefs {
             enabled: v
                 .get("discoveryEnabled")
@@ -288,9 +289,10 @@ fn save_cache(o: &Outcome) -> std::io::Result<()> {
 }
 
 pub fn load_cache() -> Option<Outcome> {
-    let v: Value =
-        serde_json::from_str(&std::fs::read_to_string(crate::platform::data_dir().join("discovery.json")).ok()?)
-            .ok()?;
+    let v: Value = serde_json::from_str(
+        &std::fs::read_to_string(crate::platform::data_dir().join("discovery.json")).ok()?,
+    )
+    .ok()?;
     Some(Outcome {
         base: v.get("base")?.as_str()?.to_string(),
         headroom: v.get("headroom")?.as_u64()? as u32,

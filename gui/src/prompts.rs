@@ -154,7 +154,10 @@ pub(crate) fn show_banner(app: &AppWindow, text: &str, level: i32) {
 pub(crate) fn on_unsent(app: &AppWindow, text: &str, items: Vec<Value>, why: &str) {
     crate::view::messages_with(app, |m| {
         let last = m.row_count().checked_sub(1);
-        if let Some(last) = last.filter(|i| m.row_data(*i).is_some_and(|r| r.role == "user" && r.text == text)) {
+        if let Some(last) = last.filter(|i| {
+            m.row_data(*i)
+                .is_some_and(|r| r.role == "user" && r.text == text)
+        }) {
             m.remove(last);
         }
     });
@@ -228,7 +231,11 @@ fn send_busy(app: &AppWindow, h: &client::Handle, id: &str) {
             params: json!({ "threadId": tid, "input": inputs, "clientUserMessageId": client_id }),
         });
     } else {
-        on_sent(app, id, &Err(crate::i18n::tr("スレッドがまだ開始されていません")));
+        on_sent(
+            app,
+            id,
+            &Err(crate::i18n::tr("スレッドがまだ開始されていません")),
+        );
     }
 }
 
@@ -462,7 +469,11 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         }
         "prompt.queue.delete" => match result {
             Ok(_) => list_queue(),
-            Err(e) => show_banner(app, &crate::i18n::trf("キューを更新できません: {}", &[&e]), 1),
+            Err(e) => show_banner(
+                app,
+                &crate::i18n::trf("キューを更新できません: {}", &[&e]),
+                1,
+            ),
         },
         "prompt.compact" => {
             app.global::<PromptState>().set_compacting(false);

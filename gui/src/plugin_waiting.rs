@@ -36,17 +36,21 @@ fn rpc(tag: &str, method: &str, params: Value) {
 /// The notice for `plugin` of plugins/waiting.
 pub(crate) fn notice(plugin: &Value) -> String {
     let id = plugin["plugin"].as_str().unwrap_or_default();
-    let parts: Vec<String> = [("added", crate::i18n::tr("追加")), ("removed", crate::i18n::tr("削除")), ("changed", crate::i18n::tr("変更"))]
-        .iter()
-        .filter_map(|(key, label)| {
-            let names: Vec<&str> = plugin[*key]
-                .as_array()?
-                .iter()
-                .filter_map(Value::as_str)
-                .collect();
-            (!names.is_empty()).then(|| format!("{label}: {}", names.join(", ")))
-        })
-        .collect();
+    let parts: Vec<String> = [
+        ("added", crate::i18n::tr("追加")),
+        ("removed", crate::i18n::tr("削除")),
+        ("changed", crate::i18n::tr("変更")),
+    ]
+    .iter()
+    .filter_map(|(key, label)| {
+        let names: Vec<&str> = plugin[*key]
+            .as_array()?
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
+        (!names.is_empty()).then(|| format!("{label}: {}", names.join(", ")))
+    })
+    .collect();
     crate::i18n::trf(
         "{} のツールが変更されました（{}）。承認するまで使用しません。",
         &[&id, &parts.join("、")],
@@ -56,11 +60,7 @@ pub(crate) fn notice(plugin: &Value) -> String {
 fn show(app: &AppWindow) {
     let next = W.with(|w| {
         let mut w = w.borrow_mut();
-        let next = w
-            .plugins
-            .iter()
-            .find(|p| !w.closed.contains(p))
-            .cloned();
+        let next = w.plugins.iter().find(|p| !w.closed.contains(p)).cloned();
         w.shown = next
             .as_ref()
             .and_then(|p| p["plugin"].as_str())
@@ -90,8 +90,9 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         }
         APPROVE => {
             if let Err(why) = result {
-                app.global::<AppState>()
-                    .set_plugin_notice(crate::i18n::trf("承認できませんでした: {}", &[&why]).into());
+                app.global::<AppState>().set_plugin_notice(
+                    crate::i18n::trf("承認できませんでした: {}", &[&why]).into(),
+                );
                 return;
             }
             crate::tabs::plugin_view::reopen_failed(app);
@@ -140,7 +141,8 @@ mod tests {
 
     #[test]
     fn the_notice_names_the_plugin_and_its_tools() {
-        let plugin = json!({"plugin": "web@cat", "added": ["clear"], "removed": ["old"], "changed": []});
+        let plugin =
+            json!({"plugin": "web@cat", "added": ["clear"], "removed": ["old"], "changed": []});
         assert_eq!(
             notice(&plugin),
             "web@cat のツールが変更されました（追加: clear、削除: old）。承認するまで使用しません。"

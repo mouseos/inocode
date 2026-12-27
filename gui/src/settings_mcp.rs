@@ -143,7 +143,11 @@ pub fn rows(v: &Value) -> Vec<SRow> {
                 &format!("mcplogin:{name}"),
                 "",
                 "",
-                &if busy { crate::i18n::tr("開始中…") } else { crate::i18n::tr("認証する") },
+                &if busy {
+                    crate::i18n::tr("開始中…")
+                } else {
+                    crate::i18n::tr("認証する")
+                },
                 2,
                 false,
             ));
@@ -159,7 +163,14 @@ pub fn rows(v: &Value) -> Vec<SRow> {
     }
 
     out.extend(connector_rows());
-    out.push(row("", &crate::i18n::tr("サーバーを追加する"), "", "", 6, false));
+    out.push(row(
+        "",
+        &crate::i18n::tr("サーバーを追加する"),
+        "",
+        "",
+        6,
+        false,
+    ));
     let f = D.with(|d| {
         let d = d.borrow();
         (
@@ -185,10 +196,20 @@ pub fn rows(v: &Value) -> Vec<SRow> {
         7,
         false,
     );
-    t.opts = strings(vec!["STDIO", crate::i18n::tr("ストリーミング可能な HTTP").as_str()]);
+    t.opts = strings(vec![
+        "STDIO",
+        crate::i18n::tr("ストリーミング可能な HTTP").as_str(),
+    ]);
     t.cur = kind as i32;
     out.push(t);
-    out.push(row("mcpf:name", &crate::i18n::tr("名前"), "", &name, 5, false));
+    out.push(row(
+        "mcpf:name",
+        &crate::i18n::tr("名前"),
+        "",
+        &name,
+        5,
+        false,
+    ));
     if kind == 0 {
         out.push(row(
             "mcpf:command",
@@ -198,8 +219,22 @@ pub fn rows(v: &Value) -> Vec<SRow> {
             5,
             false,
         ));
-        out.push(row("mcpf:args", &crate::i18n::tr("引数"), "", &args, 5, false));
-        out.push(row("mcpf:env", &crate::i18n::tr("環境変数"), "", &env, 5, false));
+        out.push(row(
+            "mcpf:args",
+            &crate::i18n::tr("引数"),
+            "",
+            &args,
+            5,
+            false,
+        ));
+        out.push(row(
+            "mcpf:env",
+            &crate::i18n::tr("環境変数"),
+            "",
+            &env,
+            5,
+            false,
+        ));
     } else {
         out.push(row("mcpf:url", "URL", "", &url, 5, false));
         out.push(row(
@@ -211,7 +246,14 @@ pub fn rows(v: &Value) -> Vec<SRow> {
             false,
         ));
     }
-    out.push(row("mcp-add", "", "", &crate::i18n::tr("追加する"), 2, false));
+    out.push(row(
+        "mcp-add",
+        "",
+        "",
+        &crate::i18n::tr("追加する"),
+        2,
+        false,
+    ));
     out.push(row("", &crate::i18n::tr("設定"), "", "", 6, false));
     out.push(row(
         "mcp-reload",
@@ -274,7 +316,9 @@ fn form_value() -> Result<(String, Value), String> {
         let f = &d.form;
         let name = f.name.trim().to_string();
         if !valid_name(&name) {
-            return Err(crate::i18n::tr("名前は英数字、ハイフン、アンダースコアで入力してください"));
+            return Err(crate::i18n::tr(
+                "名前は英数字、ハイフン、アンダースコアで入力してください",
+            ));
         }
         if f.kind == 0 {
             let command = f.command.trim();
@@ -293,7 +337,12 @@ fn form_value() -> Result<(String, Value), String> {
                     Some((k, val)) if !k.is_empty() => {
                         env.insert(k.to_string(), json!(val));
                     }
-                    _ => return Err(crate::i18n::trf("環境変数は KEY=VALUE の形で入力してください: {}", &[&w])),
+                    _ => {
+                        return Err(crate::i18n::trf(
+                            "環境変数は KEY=VALUE の形で入力してください: {}",
+                            &[&w],
+                        ))
+                    }
                 }
             }
             if !env.is_empty() {
@@ -303,7 +352,9 @@ fn form_value() -> Result<(String, Value), String> {
         } else {
             let url = f.url.trim();
             if !(url.starts_with("http://") || url.starts_with("https://")) {
-                return Err(crate::i18n::tr("URL は http:// または https:// で入力してください"));
+                return Err(crate::i18n::tr(
+                    "URL は http:// または https:// で入力してください",
+                ));
             }
             let mut v = Map::new();
             v.insert("url".into(), json!(url));
@@ -384,7 +435,10 @@ fn connector_rows() -> Vec<SRow> {
             false,
         ),
     ];
-    for (account, title) in [("claude", crate::i18n::tr("Claude にコネクターを追加")), ("chatgpt", crate::i18n::tr("ChatGPT にアプリを追加"))] {
+    for (account, title) in [
+        ("claude", crate::i18n::tr("Claude にコネクターを追加")),
+        ("chatgpt", crate::i18n::tr("ChatGPT にアプリを追加")),
+    ] {
         if D.with(|d| d.borrow().add_pages.get(account).is_some()) {
             out.push(row(
                 &format!("mcpconnadd:{account}"),
@@ -401,7 +455,10 @@ fn connector_rows() -> Vec<SRow> {
         None => out.push(row("", &crate::i18n::tr("読み込み中…"), "", "", 0, false)),
         Some(Err(why)) => out.push(row(
             "",
-            &crate::i18n::trf("コネクターを読み込めませんでした: {}", &[&crate::errmsg::short(&why)]),
+            &crate::i18n::trf(
+                "コネクターを読み込めませんでした: {}",
+                &[&crate::errmsg::short(&why)],
+            ),
             "",
             "",
             0,
@@ -426,7 +483,12 @@ fn connector_rows() -> Vec<SRow> {
                 let on = c.get("enabled").and_then(Value::as_bool).unwrap_or(true);
                 let mut r = row(&format!("mcpconn:{name}"), name, &account, "", 1, on);
                 r.icon = crate::connector_icons::load(s(c, "icon_file"));
-                r.badge = name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default().into();
+                r.badge = name
+                    .chars()
+                    .next()
+                    .map(|c| c.to_uppercase().to_string())
+                    .unwrap_or_default()
+                    .into();
                 out.push(r);
             }
         }
@@ -596,7 +658,10 @@ pub fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>) -> boo
                     D.with(|d| d.borrow_mut().logging_in.clear());
                     status(
                         app,
-                        &crate::i18n::trf("認証を開始できませんでした: {}", &[&crate::errmsg::short(e)]),
+                        &crate::i18n::trf(
+                            "認証を開始できませんでした: {}",
+                            &[&crate::errmsg::short(e)],
+                        ),
                         2,
                     );
                     refresh_mcp(app);

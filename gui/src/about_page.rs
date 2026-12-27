@@ -362,7 +362,9 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                     let latest = v.get("latest").and_then(Value::as_str).unwrap_or_default();
                     let url = v.get("url").and_then(Value::as_str).unwrap_or_default();
                     if v.get("newer").and_then(Value::as_bool) == Some(true) {
-                        st.set_update_note(trf("新しいバージョン {} を利用できます。", &[&latest]).into());
+                        st.set_update_note(
+                            trf("新しいバージョン {} を利用できます。", &[&latest]).into(),
+                        );
                         st.set_update_url(url.into());
                         let first =
                             D.with(|d| !std::mem::replace(&mut d.borrow_mut().told_update, true));
@@ -396,7 +398,10 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                     "{} にバックアップしました。",
                     &[&v.get("path").and_then(Value::as_str).unwrap_or_default()],
                 ),
-                Err(e) => trf("バックアップできませんでした: {}", &[&crate::errmsg::short(e)]),
+                Err(e) => trf(
+                    "バックアップできませんでした: {}",
+                    &[&crate::errmsg::short(e)],
+                ),
             }
             .into(),
         ),

@@ -2938,17 +2938,15 @@ impl Core {
                 };
                 self.extract_imported(thread, &choice).await?
             }
-            (name @ ("fast" | "daybreak"), sub) => {
-                match sub {
-                    Some(sub) => {
-                        let settings = self
-                            .set_thread_settings(thread, &json!({ (name): sub == "on" }))
-                            .await?;
-                        json!({ (name): settings[name], "applies": When::NextRequest })
-                    }
-                    None => json!({ (name): self.thread_settings(thread).await?[name] }),
+            (name @ ("fast" | "daybreak"), sub) => match sub {
+                Some(sub) => {
+                    let settings = self
+                        .set_thread_settings(thread, &json!({ (name): sub == "on" }))
+                        .await?;
+                    json!({ (name): settings[name], "applies": When::NextRequest })
                 }
-            }
+                None => json!({ (name): self.thread_settings(thread).await?[name] }),
+            },
             ("plan", None) => {
                 let items = match store.plan(thread).await? {
                     Some(text) => serde_json::from_str(&text)
@@ -3226,8 +3224,8 @@ impl Core {
             }
             ("models", None) => self.model_catalog(value(0), false).await?,
             ("combos", Some("set")) => {
-                let targets = crate::combo::parse_targets(value(1).unwrap_or_default())
-                    .map_err(invalid)?;
+                let targets =
+                    crate::combo::parse_targets(value(1).unwrap_or_default()).map_err(invalid)?;
                 self.set_combo(&json!({ "name": value(0), "targets": targets }))
                     .await?
             }
@@ -3522,9 +3520,9 @@ impl Core {
             crate::Activity::Event(turn::TurnEvent::CompactionStarted),
         ));
         let compacted = async {
-            let compactor =
-                self.role_client(&settings, &choice, settings.roles.compact.as_ref(), &main)
-                    .await?;
+            let compactor = self
+                .role_client(&settings, &choice, settings.roles.compact.as_ref(), &main)
+                .await?;
             turn::compact_now(&main, compactor.as_deref(), self.store()?, thread, focus).await
         }
         .await;

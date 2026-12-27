@@ -541,7 +541,9 @@ impl Buffer {
             || stride < width * 4
             || stride > MAX_SIDE * 4
         {
-            return Err(crate::i18n::tr("プラグインのバッファの形式を読み取れません"));
+            return Err(crate::i18n::tr(
+                "プラグインのバッファの形式を読み取れません",
+            ));
         }
         let id = m.get("buffer").and_then(Value::as_i64).unwrap_or(0);
         let name = m.get("shm").and_then(Value::as_str).unwrap_or("");
@@ -584,12 +586,18 @@ impl Shm {
         let wide: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
         let handle = unsafe { OpenFileMappingW(FILE_MAP_READ, 0, wide.as_ptr()) };
         if handle.is_null() {
-            return Err(crate::i18n::trf("プラグインの共有メモリ {} を開けません", &[&name]));
+            return Err(crate::i18n::trf(
+                "プラグインの共有メモリ {} を開けません",
+                &[&name],
+            ));
         }
         let view = unsafe { MapViewOfFile(handle, FILE_MAP_READ, 0, 0, len) };
         if view.Value.is_null() {
             unsafe { CloseHandle(handle) };
-            return Err(crate::i18n::trf("プラグインの共有メモリ {} を読めません", &[&name]));
+            return Err(crate::i18n::trf(
+                "プラグインの共有メモリ {} を読めません",
+                &[&name],
+            ));
         }
         Ok(Shm {
             ptr: view.Value as *const u8,
@@ -601,7 +609,10 @@ impl Shm {
     // Android has no named shared memory, and no plugin runs on the phone.
     #[cfg(target_os = "android")]
     fn open(name: &str, _len: usize) -> Result<Shm, String> {
-        Err(crate::i18n::trf("プラグインの共有メモリ {} を開けません", &[&name]))
+        Err(crate::i18n::trf(
+            "プラグインの共有メモリ {} を開けません",
+            &[&name],
+        ))
     }
 
     #[cfg(all(unix, not(target_os = "android")))]
@@ -609,7 +620,10 @@ impl Shm {
         let cname = std::ffi::CString::new(name).map_err(|e| e.to_string())?;
         let fd = unsafe { libc::shm_open(cname.as_ptr(), libc::O_RDONLY, 0) };
         if fd < 0 {
-            return Err(crate::i18n::trf("プラグインの共有メモリ {} を開けません", &[&name]));
+            return Err(crate::i18n::trf(
+                "プラグインの共有メモリ {} を開けません",
+                &[&name],
+            ));
         }
         let mut stat: libc::stat = unsafe { std::mem::zeroed() };
         let big_enough =
@@ -629,7 +643,10 @@ impl Shm {
         };
         unsafe { libc::close(fd) };
         if ptr == libc::MAP_FAILED {
-            return Err(crate::i18n::trf("プラグインの共有メモリ {} を読めません", &[&name]));
+            return Err(crate::i18n::trf(
+                "プラグインの共有メモリ {} を読めません",
+                &[&name],
+            ));
         }
         Ok(Shm {
             ptr: ptr as *const u8,
@@ -705,8 +722,9 @@ fn run(
     )?;
     reply(&mut frames, 1)?;
     frames.send(2, &json!({"id": 2, "method": "plugins/list", "params": {}}))?;
-    let found = frames_view(&reply(&mut frames, 2)?)
-        .ok_or(crate::i18n::tr("右パネルに表示できるプラグインがインストールされていないか、無効になっています"))?;
+    let found = frames_view(&reply(&mut frames, 2)?).ok_or(crate::i18n::tr(
+        "右パネルに表示できるプラグインがインストールされていないか、無効になっています",
+    ))?;
     {
         let found = found.clone();
         let weak = weak.clone();
@@ -1138,7 +1156,10 @@ pub fn install(app: &AppWindow, _host: &Host) {
         });
         let Some(title) = title else { return };
         match to_active(Out::Run(id.to_string())) {
-            true => set_note(&app, &crate::i18n::trf("「{}」を実行しています…", &[&title])),
+            true => set_note(
+                &app,
+                &crate::i18n::trf("「{}」を実行しています…", &[&title]),
+            ),
             false => set_note(&app, &crate::i18n::tr("画面を開いてから実行してください")),
         }
     });

@@ -70,7 +70,9 @@ fn run_step(app: &AppWindow, step: String) {
             st.rail = provider.to_string();
             st.model_filter.clear();
             st.show_more = true;
-            shown_models(&st).iter().position(|it| matches!(it, Item::Model(m) if m.id == id && m.provider == provider))
+            shown_models(&st)
+                .iter()
+                .position(|it| matches!(it, Item::Model(m) if m.id == id && m.provider == provider))
         });
         if let Some(i) = index {
             app.global::<AppState>().invoke_pick_model(i as i32);
@@ -193,8 +195,14 @@ pub(crate) fn install(app: &AppWindow) {
                 g.set_edit_meta("1,200 トークン · 3 分".into());
                 g.set_edit_open(true);
                 g.set_evidence_objective("テストを全部通し、結果を記録する。".into());
-                g.set_claims(lines(&["テスト 12 件が通った。", "README の手順を直した。"]));
-                g.set_facts(lines(&["cargo test -p core: 終了コード 0", "変更したファイル: 2 件"]));
+                g.set_claims(lines(&[
+                    "テスト 12 件が通った。",
+                    "README の手順を直した。",
+                ]));
+                g.set_facts(lines(&[
+                    "cargo test -p core: 終了コード 0",
+                    "変更したファイル: 2 件",
+                ]));
                 g.set_evidence_expanded(true);
                 g.set_evidence_open(true);
             },
@@ -483,7 +491,10 @@ pub(crate) fn install(app: &AppWindow) {
     // full access confirmation;
     // =compare opens the table of the models from the popup's link; =project opens the folder popup.
     let open_what = std::env::var("INOCODE_GUI_OPEN").unwrap_or_default();
-    if matches!(open_what.as_str(), "picker" | "sort" | "refused" | "effort" | "perm" | "full" | "compare" | "project") {
+    if matches!(
+        open_what.as_str(),
+        "picker" | "sort" | "refused" | "effort" | "perm" | "full" | "compare" | "project"
+    ) {
         let weak = app.as_weak();
         let t = slint::Timer::default();
         t.start(
@@ -517,7 +528,10 @@ pub(crate) fn install(app: &AppWindow) {
     // account:<provider>:<account id> | history:<provider>:<account id> | add
     if let Ok(what) = std::env::var("INOCODE_GUI_OPEN")
         .map(|w| {
-            if matches!(w.as_str(), "picker" | "sort" | "refused" | "effort" | "perm" | "full" | "compare" | "project") {
+            if matches!(
+                w.as_str(),
+                "picker" | "sort" | "refused" | "effort" | "perm" | "full" | "compare" | "project"
+            ) {
                 String::new()
             } else {
                 w

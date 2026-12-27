@@ -341,7 +341,9 @@ async fn an_empty_balance_does_not_ask_for_a_new_sign_in() {
     let llm = client_of(&mock, "glm-5.3-flash", path.clone());
     let error = with_timeout(collect(&llm)).await.expect_err("fails");
     assert!(error.message.contains("HTTP 403"), "{}", error.message);
-    let accounts = Store::load(path).expect("load the store").accounts("deepai");
+    let accounts = Store::load(path)
+        .expect("load the store")
+        .accounts("deepai");
     assert_eq!(accounts.len(), 1);
     assert!(
         accounts.iter().all(|account| !account.info.needs_reauth),

@@ -134,9 +134,23 @@ pub fn rows(v: &Value) -> Vec<SRow> {
                 } else {
                     crate::i18n::tr("インストール")
                 };
-                out.push(row(&format!("plginst:{idx}"), shown, desc, &label, 2, false));
+                out.push(row(
+                    &format!("plginst:{idx}"),
+                    shown,
+                    desc,
+                    &label,
+                    2,
+                    false,
+                ));
                 if let Some((_, items)) = asking.as_ref().filter(|(asked, _)| asked == id) {
-                    out.push(row("", &crate::i18n::tr("インストール前に確認してください"), "", "", 0, false));
+                    out.push(row(
+                        "",
+                        &crate::i18n::tr("インストール前に確認してください"),
+                        "",
+                        "",
+                        0,
+                        false,
+                    ));
                     for (title, detail) in items.iter().map(shown_item) {
                         out.push(row("", &title, &detail, "", 0, false));
                     }
@@ -148,7 +162,14 @@ pub fn rows(v: &Value) -> Vec<SRow> {
                         2,
                         false,
                     ));
-                    out.push(row(&format!("plgno:{idx}"), "", "", &crate::i18n::tr("キャンセル"), 2, false));
+                    out.push(row(
+                        &format!("plgno:{idx}"),
+                        "",
+                        "",
+                        &crate::i18n::tr("キャンセル"),
+                        2,
+                        false,
+                    ));
                 }
             }
         }
@@ -181,9 +202,23 @@ pub fn rows(v: &Value) -> Vec<SRow> {
             false,
         ));
     }
-    out.push(row("", &crate::i18n::tr("マーケットプレース"), "", "", 6, false));
+    out.push(row(
+        "",
+        &crate::i18n::tr("マーケットプレース"),
+        "",
+        "",
+        6,
+        false,
+    ));
     for (i, m) in marketplaces.iter().enumerate() {
-        out.push(row(&format!("plgmdel:{i}"), m, "", &crate::i18n::tr("削除"), 2, false));
+        out.push(row(
+            &format!("plgmdel:{i}"),
+            m,
+            "",
+            &crate::i18n::tr("削除"),
+            2,
+            false,
+        ));
     }
     let src = D.with(|d| d.borrow().source.clone());
     out.push(row(
@@ -195,7 +230,14 @@ pub fn rows(v: &Value) -> Vec<SRow> {
         false,
     ));
     out.push(row("plg-madd", "", "", &crate::i18n::tr("追加"), 2, false));
-    out.push(row("plg-mup", "", "", &crate::i18n::tr("すべて更新"), 2, false));
+    out.push(row(
+        "plg-mup",
+        "",
+        "",
+        &crate::i18n::tr("すべて更新"),
+        2,
+        false,
+    ));
     D.with(|d| {
         let mut d = d.borrow_mut();
         d.items = items;
@@ -214,7 +256,13 @@ fn names(item: &Value, key: &str) -> String {
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
-        .map(|name| if name == "*" { crate::i18n::tr("すべて") } else { name.to_string() })
+        .map(|name| {
+            if name == "*" {
+                crate::i18n::tr("すべて")
+            } else {
+                name.to_string()
+            }
+        })
         .collect::<Vec<_>>()
         .join("、")
 }
@@ -227,7 +275,11 @@ fn declared(what: &str, value: &Value) -> String {
             .into_iter()
             .filter(|key| value.get(key).is_some())
             .map(|key| {
-                let label = if key == "read" { crate::i18n::tr("読み取り") } else { crate::i18n::tr("書き込み") };
+                let label = if key == "read" {
+                    crate::i18n::tr("読み取り")
+                } else {
+                    crate::i18n::tr("書き込み")
+                };
                 format!("{label}:{}", names(value, key))
             })
             .collect::<Vec<_>>()
@@ -279,7 +331,10 @@ fn shown_item(item: &Value) -> (String, String) {
             }
             shown
         }
-        "unused" => pair(&crate::i18n::tr("InoCode では使用しない項目"), names(item, "parts")),
+        "unused" => pair(
+            &crate::i18n::tr("InoCode では使用しない項目"),
+            names(item, "parts"),
+        ),
         "version" => pair(&crate::i18n::tr("バージョン"), text("version").to_string()),
         "permission" => pair(
             &match text("permission") {
@@ -318,8 +373,14 @@ fn shown_item(item: &Value) -> (String, String) {
             &crate::i18n::tr("ダウンロードするプログラム"),
             format!("{}\nSHA-256 {}", text("url"), text("sha256")),
         ),
-        "runnable" => pair(&crate::i18n::tr("スキル内の実行可能ファイル"), names(item, "files")),
-        _ => pair(&crate::i18n::tr("インストール済みバージョンからの変更点"), names(item, "parts")),
+        "runnable" => pair(
+            &crate::i18n::tr("スキル内の実行可能ファイル"),
+            names(item, "files"),
+        ),
+        _ => pair(
+            &crate::i18n::tr("インストール済みバージョンからの変更点"),
+            names(item, "parts"),
+        ),
     }
 }
 
@@ -519,7 +580,9 @@ pub fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>) -> boo
                 }
                 Err(e) => fail(
                     &match tag {
-                        "spage.plg.madd" => crate::i18n::tr("マーケットプレースを追加できませんでした"),
+                        "spage.plg.madd" => {
+                            crate::i18n::tr("マーケットプレースを追加できませんでした")
+                        }
                         "spage.plg.cfg" => crate::i18n::tr("プラグインを更新できませんでした"),
                         _ => crate::i18n::tr("マーケットプレースを更新できませんでした"),
                     },

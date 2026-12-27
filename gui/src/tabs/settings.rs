@@ -17,12 +17,24 @@ const TAG_PARAMS_WRITE: &str = "settings.params.write";
 /// パラメータの表示名(inocode/params/read のキー)。無いキーはキーのまま「その他」に出す。
 const PARAM_LABELS: [(&str, &str); 14] = [
     ("advisor.model", crate::i18n::mark("アドバイザーのモデル")),
-    ("advisor.same_failure_k", crate::i18n::mark("同じ失敗の回数")),
+    (
+        "advisor.same_failure_k",
+        crate::i18n::mark("同じ失敗の回数"),
+    ),
     ("advisor.repeat_n", crate::i18n::mark("同じ操作の回数")),
-    ("advisor.no_progress_turns", crate::i18n::mark("進捗のない操作の回数")),
+    (
+        "advisor.no_progress_turns",
+        crate::i18n::mark("進捗のない操作の回数"),
+    ),
     ("advisor.alternation_len", crate::i18n::mark("往復の長さ")),
-    ("compaction.reattach_files", crate::i18n::mark("再添付のファイル数")),
-    ("compaction.reattach_tokens", crate::i18n::mark("再添付のトークン上限")),
+    (
+        "compaction.reattach_files",
+        crate::i18n::mark("再添付のファイル数"),
+    ),
+    (
+        "compaction.reattach_tokens",
+        crate::i18n::mark("再添付のトークン上限"),
+    ),
     (
         "compaction.max_consecutive_failures",
         crate::i18n::mark("自動圧縮を停止する連続失敗回数"),
@@ -31,11 +43,26 @@ const PARAM_LABELS: [(&str, &str); 14] = [
         "compaction.preview_bytes",
         crate::i18n::mark("退避した出力のプレビュー(バイト)"),
     ),
-    ("team.speedup_threshold", crate::i18n::mark("複数にする速度向上の閾値")),
-    ("team.split_overhead_secs", crate::i18n::mark("分割の所要時間(秒)")),
-    ("team.integrate_overhead_secs", crate::i18n::mark("統合の所要時間(秒)")),
-    ("team.task_secs", crate::i18n::mark("1 件あたりの既定の所要時間(秒)")),
-    ("team.fork_turns_default", crate::i18n::mark("fork_turns の既定")),
+    (
+        "team.speedup_threshold",
+        crate::i18n::mark("複数にする速度向上の閾値"),
+    ),
+    (
+        "team.split_overhead_secs",
+        crate::i18n::mark("分割の所要時間(秒)"),
+    ),
+    (
+        "team.integrate_overhead_secs",
+        crate::i18n::mark("統合の所要時間(秒)"),
+    ),
+    (
+        "team.task_secs",
+        crate::i18n::mark("1 件あたりの既定の所要時間(秒)"),
+    ),
+    (
+        "team.fork_turns_default",
+        crate::i18n::mark("fork_turns の既定"),
+    ),
 ];
 
 /// 選択肢の表示名
@@ -274,16 +301,28 @@ const FLAGS: [(&str, &str); 11] = [
     ("metrics.enabled", crate::i18n::mark("メトリクスの記録")),
     ("wait.event_driven", crate::i18n::mark("完了のイベント通知")),
     ("knowledge.enabled", crate::i18n::mark("知識データベース")),
-    ("knowledge.pinned_rules", crate::i18n::mark("常時表示の禁止リスト")),
+    (
+        "knowledge.pinned_rules",
+        crate::i18n::mark("常時表示の禁止リスト"),
+    ),
     ("knowledge.guard", crate::i18n::mark("操作のガード")),
     ("protocol.enabled", crate::i18n::mark("内部通信の簡略化")),
-    ("peer_messaging.enabled", crate::i18n::mark("兄弟同士の直接メッセージ")),
-    ("advisor.enabled", crate::i18n::mark("停滞の検出とアドバイザー")),
+    (
+        "peer_messaging.enabled",
+        crate::i18n::mark("兄弟同士の直接メッセージ"),
+    ),
+    (
+        "advisor.enabled",
+        crate::i18n::mark("停滞の検出とアドバイザー"),
+    ),
     (
         "compaction.persist_large_output",
         crate::i18n::mark("大きな出力のディスク退避"),
     ),
-    ("team.auto_select", crate::i18n::mark("1 人か複数かの自動選択")),
+    (
+        "team.auto_select",
+        crate::i18n::mark("1 人か複数かの自動選択"),
+    ),
     ("evidence.enabled", crate::i18n::mark("根拠データベース")),
 ];
 

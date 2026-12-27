@@ -456,16 +456,24 @@ mod tests {
         );
         let lines: Vec<&str> = note.lines().collect();
         assert_eq!(lines.len(), 2, "{note}");
-        assert!(lines[0].contains('・') && lines[1].contains("DeepAI"), "{note}");
+        assert!(
+            lines[0].contains('・') && lines[1].contains("DeepAI"),
+            "{note}"
+        );
 
         // One provider alone has nothing to be compared with.
-        let note = same_note(&json!({"suggestions": [], "checked": ["gpt-oauth"], "errors": failed}));
+        let note =
+            same_note(&json!({"suggestions": [], "checked": ["gpt-oauth"], "errors": failed}));
         assert_eq!(note.lines().count(), 1, "{note}");
 
         let found = json!({"name": "m", "targets": []});
-        let note = same_note(&json!({"suggestions": [found], "checked": ["a", "b"], "errors": failed}));
+        let note =
+            same_note(&json!({"suggestions": [found], "checked": ["a", "b"], "errors": failed}));
         assert_eq!(note.lines().count(), 1, "{note}");
-        assert_eq!(same_note(&json!({"suggestions": [], "checked": ["a"], "errors": []})), "");
+        assert_eq!(
+            same_note(&json!({"suggestions": [], "checked": ["a"], "errors": []})),
+            ""
+        );
     }
 
     #[test]

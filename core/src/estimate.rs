@@ -273,9 +273,7 @@ fn round(minutes: f64) -> f64 {
 /// time; its measured wall time when the speed is not known.
 fn seconds(task: &Past, speed: Speed) -> f64 {
     match speed.tokens_per_second {
-        Some(rate) if rate > 0.0 => {
-            task.output as f64 / rate + task.tool_ms as f64 / 1000.0
-        }
+        Some(rate) if rate > 0.0 => task.output as f64 / rate + task.tool_ms as f64 / 1000.0,
         _ => task.wall_ms as f64 / 1000.0,
     }
 }

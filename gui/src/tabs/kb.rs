@@ -304,7 +304,11 @@ fn page_rows(list: &[Value], sel_title: &Option<String>) -> Vec<KbRow> {
             row(
                 s(p, "title"),
                 s(p, "snippet"),
-                &if confirmed { String::new() } else { crate::i18n::tr("下書き") },
+                &if confirmed {
+                    String::new()
+                } else {
+                    crate::i18n::tr("下書き")
+                },
                 0,
                 selected,
             )
@@ -462,7 +466,11 @@ fn render(app: &AppWindow) {
                             } else {
                                 s(f, "conditions")
                             }),
-                            &if confirmed { String::new() } else { crate::i18n::tr("下書き") },
+                            &if confirmed {
+                                String::new()
+                            } else {
+                                crate::i18n::tr("下書き")
+                            },
                             0,
                             i as i32 == k.sel,
                         )
@@ -1843,7 +1851,9 @@ fn on_rpc(app: &AppWindow, host: &Host, tag: &str, result: &Result<Value, String
                 .unwrap_or(0);
             st.set_edit_kind(0);
             if errors > 0 {
-                st.set_note(crate::i18n::trf("原資料の本文に無い引用が {} 件あります", &[&errors]).into());
+                st.set_note(
+                    crate::i18n::trf("原資料の本文に無い引用が {} 件あります", &[&errors]).into(),
+                );
             }
             // 保存したページを読み直す
             let title = K.with(|k| k.borrow().sel_title.clone());

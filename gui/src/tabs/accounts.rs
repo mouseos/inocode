@@ -158,14 +158,18 @@ fn build_policy(
         .parse()
         .map_err(|_| crate::i18n::tr("しきい値には数値を入力してください"))?;
     if !(0.0..=100.0).contains(&t) {
-        return Err(crate::i18n::tr("しきい値は 0〜100 の範囲で入力してください"));
+        return Err(crate::i18n::tr(
+            "しきい値は 0〜100 の範囲で入力してください",
+        ));
     }
     let c: i64 = cooldown
         .trim()
         .parse()
         .map_err(|_| crate::i18n::tr("クールダウンの既定値には整数(秒)を入力してください"))?;
     if c < 0 {
-        return Err(crate::i18n::tr("クールダウンの既定値は 0 以上で入力してください"));
+        return Err(crate::i18n::tr(
+            "クールダウンの既定値は 0 以上で入力してください",
+        ));
     }
     let mut p = if base.is_object() {
         base.clone()
@@ -503,7 +507,8 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
                     host.rpc(TAG_LIST, "inocode/accounts/list", json!({}));
                 } else {
                     st.set_acc_note(
-                        crate::i18n::trf("ログインに失敗しました: {}", &[&s(params, "error")]).into(),
+                        crate::i18n::trf("ログインに失敗しました: {}", &[&s(params, "error")])
+                            .into(),
                     );
                 }
             }

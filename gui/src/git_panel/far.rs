@@ -201,8 +201,7 @@ pub(super) fn run(
         }
     });
     waiting().outputs.remove(&handle);
-    read(&String::from_utf8_lossy(&ended?), commands.len())
-        .ok_or_else(cut_off)
+    read(&String::from_utf8_lossy(&ended?), commands.len()).ok_or_else(cut_off)
 }
 
 /// What the script printed: `@<command>:<piece>:<base64>@`, and for each command at its end
@@ -336,7 +335,8 @@ mod tests {
     #[test]
     fn a_missing_piece_is_noticed() {
         // The terminal may print a line again or put its own codes between lines.
-        let printed = "\x1b[2J@0:0:YWJj@\r\n@0:0:YWJj@\x1b[2;1H@0:1:ZGVm@@0=2:0@\r\n@1:0:bm8=@@1=1:128@";
+        let printed =
+            "\x1b[2J@0:0:YWJj@\r\n@0:0:YWJj@\x1b[2;1H@0:1:ZGVm@@0=2:0@\r\n@1:0:bm8=@@1=1:128@";
         assert_eq!(
             read(printed, 2).unwrap(),
             vec![Ok(b"abcdef".to_vec()), Err("no".to_string())]

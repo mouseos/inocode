@@ -45,7 +45,8 @@ pub(crate) fn open(app: &AppWindow) {
     }
     let weak = app.as_weak();
     std::thread::spawn(move || {
-        let Some(own) = crate::hosts::tailscale().and_then(|s| crate::hosts::own_address(&s)) else {
+        let Some(own) = crate::hosts::tailscale().and_then(|s| crate::hosts::own_address(&s))
+        else {
             return;
         };
         let _ = slint::invoke_from_event_loop(move || {
@@ -65,14 +66,19 @@ pub(crate) fn read() {
 
 fn show(app: &AppWindow) {
     if crate::settings_page::remote_shown(app) {
-        set_rows(app, D.with(|d| rows(&d.borrow(), OWN_SERVER.with(|o| o.get()))));
+        set_rows(
+            app,
+            D.with(|d| rows(&d.borrow(), OWN_SERVER.with(|o| o.get()))),
+        );
     }
 }
 
 fn rows(d: &Data, own_server: bool) -> Vec<SRow> {
     let server = &d.settings["server"];
     let on = server["remote"].as_bool() == Some(true);
-    let port = server["remote_port"].as_u64().unwrap_or(u64::from(crate::hosts::DEFAULT_PORT));
+    let port = server["remote_port"]
+        .as_u64()
+        .unwrap_or(u64::from(crate::hosts::DEFAULT_PORT));
     let set = server["remote_password_set"].as_bool() == Some(true);
     let mut rows = vec![
         row(
@@ -99,7 +105,14 @@ fn rows(d: &Data, own_server: bool) -> Vec<SRow> {
     ];
     if let Some((name, address)) = &d.own {
         let title = crate::i18n::tr("この PC の Tailscale アドレス");
-        rows.push(row("", &title, name, &format!("{address}:{port}"), 0, false));
+        rows.push(row(
+            "",
+            &title,
+            name,
+            &format!("{address}:{port}"),
+            0,
+            false,
+        ));
     }
     let waits = d.settings["restart_for"]
         .as_array()
@@ -115,13 +128,24 @@ fn rows(d: &Data, own_server: bool) -> Vec<SRow> {
         });
     }
     if !d.error.is_empty() {
-        rows.push(row("", &crate::i18n::tr("保存できませんでした"), &d.error, "", 0, false));
+        rows.push(row(
+            "",
+            &crate::i18n::tr("保存できませんでした"),
+            &d.error,
+            "",
+            0,
+            false,
+        ));
     }
     rows
 }
 
 fn save(server: Value) {
-    rpc("spage.remote.set", "settings/set", json!({ "server": server }));
+    rpc(
+        "spage.remote.set",
+        "settings/set",
+        json!({ "server": server }),
+    );
 }
 
 pub(crate) fn toggle(app: &AppWindow, id: &str, on: bool) -> bool {
@@ -205,7 +229,10 @@ mod tests {
     #[test]
     fn the_page_asks_for_a_password_first_and_offers_only_the_restart_it_can_do() {
         let ids = |d: &Data, own| -> Vec<(String, i32, bool)> {
-            rows(d, own).iter().map(|r| (r.id.to_string(), r.kind, r.on)).collect()
+            rows(d, own)
+                .iter()
+                .map(|r| (r.id.to_string(), r.kind, r.on))
+                .collect()
         };
         let mut d = Data {
             settings: json!({ "server": { "remote_password_set": false }, "restart_for": ["sandbox"] }),

@@ -1252,7 +1252,9 @@ fn without_accounts(providers: &mut Value) {
 
 /// The shared sections as this machine wrote them.
 pub(crate) async fn shared(path: &Path) -> Result<Value, String> {
-    Ok(shared_of(read(path).await?.as_object().unwrap_or(&Map::new())))
+    Ok(shared_of(
+        read(path).await?.as_object().unwrap_or(&Map::new()),
+    ))
 }
 
 fn shared_of(file: &Map<String, Value>) -> Value {
@@ -1281,7 +1283,9 @@ pub(crate) async fn set_shared(path: &Path, shared: &Value, before: &Value) -> R
             .and_then(Value::as_object)
             .into_iter()
             .flatten()
-            .filter_map(|(id, provider)| Some((id.clone(), provider.get("active_account")?.clone())))
+            .filter_map(|(id, provider)| {
+                Some((id.clone(), provider.get("active_account")?.clone()))
+            })
             .collect();
         for name in SHARED {
             match shared.get(name) {

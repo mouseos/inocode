@@ -64,7 +64,10 @@ impl Shared {
     }
 
     fn silence(&self) -> Duration {
-        self.alive.lock().unwrap_or_else(|e| e.into_inner()).elapsed()
+        self.alive
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .elapsed()
     }
 
     /// Ends the connection: both directions let go of the socket, which closes it with a reset.
@@ -197,13 +200,16 @@ pub(super) fn open(host: &Host, until: Instant, stop: &AtomicBool) -> Result<Rem
         let Some(left) = left() else {
             return Err(other(silent()));
         };
-        stream = TcpStream::connect_timeout(&address, CONNECT.min(left)).map_err(|e| match e.kind() {
-            ErrorKind::TimedOut => crate::i18n::trf("{} から応答がありません", &[&host.address]),
-            ErrorKind::ConnectionRefused => {
-                crate::i18n::trf("{} でリモート接続が有効になっていません", &[&host.address])
-            }
-            _ => e.to_string(),
-        });
+        stream =
+            TcpStream::connect_timeout(&address, CONNECT.min(left)).map_err(|e| match e.kind() {
+                ErrorKind::TimedOut => {
+                    crate::i18n::trf("{} から応答がありません", &[&host.address])
+                }
+                ErrorKind::ConnectionRefused => {
+                    crate::i18n::trf("{} でリモート接続が有効になっていません", &[&host.address])
+                }
+                _ => e.to_string(),
+            });
         if stream.is_ok() {
             break;
         }
@@ -220,19 +226,16 @@ pub(super) fn open(host: &Host, until: Instant, stop: &AtomicBool) -> Result<Rem
         true => format!("ws://[{name}]:{port}/"),
         false => format!("ws://{name}:{port}/"),
     };
-    let (mut reader, _) = tungstenite::client::client_with_config(
-        url.as_str(),
-        socket.clone(),
-        Some(config()),
-    )
-    .map_err(|e| match e {
-        HandshakeError::Interrupted(_) => other(silent()),
-        HandshakeError::Failure(e) if timed_out(&e) => other(silent()),
-        HandshakeError::Failure(_) => other(crate::i18n::trf(
-            "{} は inocode のリモート接続ではありません",
-            &[&host.address],
-        )),
-    })?;
+    let (mut reader, _) =
+        tungstenite::client::client_with_config(url.as_str(), socket.clone(), Some(config()))
+            .map_err(|e| match e {
+                HandshakeError::Interrupted(_) => other(silent()),
+                HandshakeError::Failure(e) if timed_out(&e) => other(silent()),
+                HandshakeError::Failure(_) => other(crate::i18n::trf(
+                    "{} は inocode のリモート接続ではありません",
+                    &[&host.address],
+                )),
+            })?;
     if left().is_none() {
         socket.end();
         return Err(other(silent()));
@@ -265,21 +268,33 @@ fn sign_in(reader: &mut WebSocket<Shared>, password: &str) -> Result<(), Failure
             _ => return Err(Failure::Other(silent())),
         }
     };
-    if answer.pointer("/result/authenticated").and_then(Value::as_bool) == Some(true) {
+    if answer
+        .pointer("/result/authenticated")
+        .and_then(Value::as_bool)
+        == Some(true)
+    {
         return Ok(());
     }
-    let said = answer.pointer("/error/message").and_then(Value::as_str).unwrap_or("");
-    Err(match answer.pointer("/error/code").and_then(Value::as_str) {
-        Some("unauthorized") => Failure::Refused(crate::i18n::tr("パスワードが違います")),
-        Some("too_many_attempts") => {
-            let seconds: String = said.chars().filter(char::is_ascii_digit).collect();
-            Failure::Refused(crate::i18n::trf(
-                "パスワードの間違いが続いたため、{} 秒間は接続できません",
-                &[&seconds],
-            ))
-        }
-        _ => Failure::Other(crate::i18n::trf("サーバーの認証に失敗しました: {}", &[&said])),
-    })
+    let said = answer
+        .pointer("/error/message")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    Err(
+        match answer.pointer("/error/code").and_then(Value::as_str) {
+            Some("unauthorized") => Failure::Refused(crate::i18n::tr("パスワードが違います")),
+            Some("too_many_attempts") => {
+                let seconds: String = said.chars().filter(char::is_ascii_digit).collect();
+                Failure::Refused(crate::i18n::trf(
+                    "パスワードの間違いが続いたため、{} 秒間は接続できません",
+                    &[&seconds],
+                ))
+            }
+            _ => Failure::Other(crate::i18n::trf(
+                "サーバーの認証に失敗しました: {}",
+                &[&said],
+            )),
+        },
+    )
 }
 
 fn envelope(stream_id: u64, message: &Value) -> String {
@@ -385,7 +400,9 @@ mod tests {
                     continue;
                 };
                 while let Ok(message) = socket.read() {
-                    let Message::Text(text) = message else { continue };
+                    let Message::Text(text) = message else {
+                        continue;
+                    };
                     let envelope: Value = serde_json::from_str(&text).unwrap();
                     assert_eq!(envelope.as_object().unwrap().len(), 2);
                     let request = &envelope["message"];
@@ -446,7 +463,9 @@ mod tests {
     fn until(events: &Receiver<Event>, wanted: impl Fn(&Event) -> bool) -> Vec<Event> {
         let mut seen = Vec::new();
         loop {
-            let event = events.recv_timeout(Duration::from_secs(20)).expect("an event");
+            let event = events
+                .recv_timeout(Duration::from_secs(20))
+                .expect("an event");
             let last = wanted(&event);
             seen.push(event);
             if last {
@@ -480,9 +499,13 @@ mod tests {
         until(&events, |e| matches!(e, Event::History(_)));
         handle.send(Command::Prompt("hello".into()));
         let seen = until(&events, |e| matches!(e, Event::Unsent { .. }));
-        let Some(Event::Unsent { text, .. }) = seen.last() else { unreachable!() };
+        let Some(Event::Unsent { text, .. }) = seen.last() else {
+            unreachable!()
+        };
         assert_eq!(text, "hello");
-        assert!(seen.iter().any(|e| matches!(e, Event::ThreadActive { id, .. } if id == "7")));
+        assert!(seen
+            .iter()
+            .any(|e| matches!(e, Event::ThreadActive { id, .. } if id == "7")));
         let sent = |m: &str| asked.lock().unwrap().iter().filter(|a| *a == m).count();
         assert_eq!((sent("auth"), sent("turn/start")), (2, 1));
     }
@@ -499,9 +522,20 @@ mod tests {
             method: "settings/get".into(),
             params: json!({}),
         });
-        let seen = until(&events, |e| matches!(e, Event::Rpc { tag, .. } if tag == "later"));
+        let seen = until(
+            &events,
+            |e| matches!(e, Event::Rpc { tag, .. } if tag == "later"),
+        );
         assert!(!seen.iter().any(|e| matches!(e, Event::Unsent { .. })));
-        assert_eq!(asked.lock().unwrap().iter().filter(|m| *m == "turn/start").count(), 1);
+        assert_eq!(
+            asked
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|m| *m == "turn/start")
+                .count(),
+            1
+        );
     }
 
     #[test]
@@ -509,7 +543,10 @@ mod tests {
         let (address, asked) = server(one_thread(None));
         let (handle, events) = client(host(&address, "wrong"));
         until(&events, |e| matches!(e, Event::HostRefused(_)));
-        assert!(events.recv_timeout(Duration::from_secs(3)).is_err(), "it waits");
+        assert!(
+            events.recv_timeout(Duration::from_secs(3)).is_err(),
+            "it waits"
+        );
         assert_eq!(asked.lock().unwrap().len(), 1);
         handle.send(Command::SwitchHost(Some(host(&address, PASSWORD))));
         until(&events, |e| matches!(e, Event::HostChanged));
@@ -520,7 +557,10 @@ mod tests {
     fn machines_chosen_one_after_the_other_are_all_gone_through() {
         // It takes the connection and never answers.
         let silent = TcpListener::bind("127.0.0.1:0").unwrap();
-        let silent = silent.local_addr().map(|a| (a.to_string(), silent)).unwrap();
+        let silent = silent
+            .local_addr()
+            .map(|a| (a.to_string(), silent))
+            .unwrap();
         let (address, _) = server(one_thread(None));
         let (handle, events) = client(host(&silent.0, PASSWORD));
         handle.send(Command::Prompt("first".into()));
@@ -532,8 +572,14 @@ mod tests {
             method: "settings/get".into(),
             params: json!({}),
         });
-        let seen = until(&events, |e| matches!(e, Event::Rpc { tag, .. } if tag == "third"));
-        assert!(matches!(seen.last(), Some(Event::Rpc { result: Ok(_), .. })));
+        let seen = until(
+            &events,
+            |e| matches!(e, Event::Rpc { tag, .. } if tag == "third"),
+        );
+        assert!(matches!(
+            seen.last(),
+            Some(Event::Rpc { result: Ok(_), .. })
+        ));
         let told: Vec<&str> = seen
             .iter()
             .filter_map(|e| match e {
@@ -623,14 +669,20 @@ mod tests {
     fn a_link_that_says_nothing_is_dead_and_what_waits_on_it_is_dropped() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
-        stream.set_read_timeout(Some(Duration::from_millis(5))).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_millis(5)))
+            .unwrap();
         let (mut peer, _) = listener.accept().unwrap();
         let socket = Shared::new(stream);
         let (out, messages) = mpsc::channel();
         let mut remote = Remote {
             out,
             socket: socket.clone(),
-            reader: Some(WebSocket::from_raw_socket(socket, Role::Client, Some(config()))),
+            reader: Some(WebSocket::from_raw_socket(
+                socket,
+                Role::Client,
+                Some(config()),
+            )),
             pinged: Instant::now() - PING * 2,
         };
         *remote.socket.alive.lock().unwrap() = Instant::now() - PING * 2;
@@ -702,7 +754,9 @@ mod tests {
             println!("{address}: {:?}", lost.last());
             server = start();
             let back = until(&events, |e| matches!(e, Event::History(_)));
-            let Some(Event::History(rows)) = back.last() else { unreachable!() };
+            let Some(Event::History(rows)) = back.last() else {
+                unreachable!()
+            };
             println!("{address}: again in the thread with {} rows", rows.len());
             assert!(rows.iter().any(|m| m.text.starts_with("1+1")));
             assert!(!back.iter().any(|e| matches!(e, Event::Unsent { .. })));

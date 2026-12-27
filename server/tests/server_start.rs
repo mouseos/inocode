@@ -12,8 +12,8 @@ use support::*;
 
 /// A home folder of its own, with `settings` as its `.inocode/settings.json`.
 fn home(name: &str, settings: &str) -> PathBuf {
-    let home = crate::support::output()
-        .join(format!("inocode-start-{name}-{}", std::process::id()));
+    let home =
+        crate::support::output().join(format!("inocode-start-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(home.join(".inocode")).expect("home");
     std::fs::write(home.join(".inocode").join("settings.json"), settings).expect("settings");
@@ -194,7 +194,10 @@ async fn remote_access_listens_only_when_turned_on_with_a_password() {
     let _ = child.kill();
     let output = child.wait_with_output().expect("output");
     let warning = String::from_utf8_lossy(&output.stderr);
-    assert!(warning.contains("no password is set, so it is not started"), "{warning}");
+    assert!(
+        warning.contains("no password is set, so it is not started"),
+        "{warning}"
+    );
 
     let remote_port = free_port();
     let hash = inocode_core::remote_password::hash("open sesame").expect("hash");

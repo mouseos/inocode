@@ -339,7 +339,11 @@ fn seed_progress(p: &Value) -> (f32, String, bool) {
     let finished = p.get("filesDone").and_then(Value::as_i64).unwrap_or(0);
     let added = p.get("samplesAdded").and_then(Value::as_i64).unwrap_or(0);
     if done {
-        return (1.0, crate::i18n::trf("インポート完了 · {} 件", &[&added]), true);
+        return (
+            1.0,
+            crate::i18n::trf("インポート完了 · {} 件", &[&added]),
+            true,
+        );
     }
     let ratio = if total > 0 {
         (finished as f32 / total as f32).clamp(0.0, 1.0)

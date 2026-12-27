@@ -139,12 +139,8 @@ pub async fn start(client: &reqwest::Client, endpoints: &Endpoints) -> Result<De
     if let Some((_, why)) = refusal(&answer) {
         return Err(why);
     }
-    let seconds = |field: &str, default: u64| {
-        answer
-            .get(field)
-            .and_then(Value::as_u64)
-            .unwrap_or(default)
-    };
+    let seconds =
+        |field: &str, default: u64| answer.get(field).and_then(Value::as_u64).unwrap_or(default);
     Ok(Device {
         user_code: text(&answer, "user_code")?,
         verification_uri: text(&answer, "verification_uri")?,
@@ -296,10 +292,12 @@ impl Api {
         if let Some(body) = &body {
             request = request.json(body);
         }
-        let mut response = request
-            .send()
-            .await
-            .map_err(|error| other(format!("GitHub could not be reached: {}", error.without_url())))?;
+        let mut response = request.send().await.map_err(|error| {
+            other(format!(
+                "GitHub could not be reached: {}",
+                error.without_url()
+            ))
+        })?;
         let status = response.status();
         let bytes = crate::llm::read_capped(&mut response, max)
             .await
@@ -342,7 +340,10 @@ impl Api {
                     "/user/installations/{id}/repositories?per_page=100&page={page}"
                 ))
                 .await?;
-                let list = found["repositories"].as_array().cloned().unwrap_or_default();
+                let list = found["repositories"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default();
                 if let Some(repository) = list.iter().find(|one| {
                     one["owner"]["id"].as_u64() == Some(person)
                         && one["name"]

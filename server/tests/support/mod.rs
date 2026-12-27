@@ -64,8 +64,7 @@ pub fn output() -> &'static std::path::Path {
 pub fn isolate_home() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
-        let home = output()
-            .join(format!("inocode-home-{}", std::process::id()));
+        let home = output().join(format!("inocode-home-{}", std::process::id()));
         std::fs::create_dir_all(&home).expect("home folder");
         std::env::set_var("USERPROFILE", &home);
         std::env::set_var("HOME", &home);
@@ -418,7 +417,11 @@ async fn read_request(stream: &mut TcpStream) -> io::Result<MockRequest> {
         headers,
         body: serde_json::from_slice(&body).unwrap_or_else(|_| {
             let text = String::from_utf8_lossy(&body);
-            if text.is_empty() { Value::Null } else { Value::String(text.into()) }
+            if text.is_empty() {
+                Value::Null
+            } else {
+                Value::String(text.into())
+            }
         }),
     })
 }

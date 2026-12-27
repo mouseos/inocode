@@ -142,7 +142,9 @@ pub(super) async fn run(
             let project = match (request.project.take(), &request.host) {
                 (Some(project), Some(_)) => project,
                 (None, Some(host)) => latest_project(&mut connection).await?.ok_or_else(|| {
-                    invalid(format!("--project で {host} の作業フォルダーを指定してください"))
+                    invalid(format!(
+                        "--project で {host} の作業フォルダーを指定してください"
+                    ))
                 })?,
                 (project, None) => {
                     let project = match project {
@@ -591,7 +593,9 @@ async fn turn(connection: &mut Connection, thread: i64, request: &Request) -> io
 /// The line for an event that tells which part of an imported thread is being drawn from.
 fn drawing_line(event: &Value) -> Option<String> {
     let result = &event["result"];
-    (event["event"] == "background" && result["kind"] == "extraction" && result["state"] == "running")
+    (event["event"] == "background"
+        && result["kind"] == "extraction"
+        && result["state"] == "running")
         .then(|| format!("reading part {} of {}", result["part"], result["parts"]))
 }
 
@@ -604,7 +608,9 @@ fn refused_line(refused: &Value) -> Option<String> {
         true => format!("この会話は今後 {answered_by} が回答します"),
         false => "この会話のモデルは変わりません".to_string(),
     };
-    Some(format!("{by} が拒否したため、{answered_by} が回答します（{after}）"))
+    Some(format!(
+        "{by} が拒否したため、{answered_by} が回答します（{after}）"
+    ))
 }
 
 /// The line for a combo's model that could not answer and the one that goes
@@ -665,7 +671,9 @@ mod tests {
         assert!(is_sign_in_error(
             "the turn failed: the claude-oauth account a1 was refused and needs a new sign-in"
         ));
-        assert!(!is_sign_in_error("the turn failed: provider returned HTTP 403: no Theos"));
+        assert!(!is_sign_in_error(
+            "the turn failed: provider returned HTTP 403: no Theos"
+        ));
         assert_eq!(login_target("apiKey"), None);
     }
 
@@ -699,7 +707,10 @@ mod tests {
             }
         );
         let far = parse(words(&["--host", "pc:9000", "hello"])).expect("parsed");
-        assert_eq!((far.host.as_deref(), far.prompt.as_str()), (Some("pc:9000"), "hello"));
+        assert_eq!(
+            (far.host.as_deref(), far.prompt.as_str()),
+            (Some("pc:9000"), "hello")
+        );
         assert!(parse(words(&["--mode", "yolo"])).is_err());
         assert!(parse(words(&["--thread"])).is_err());
         assert!(parse(words(&["--help"])).expect("parsed").help);
@@ -738,23 +749,29 @@ mod tests {
             plain_path(PathBuf::from(r"\\?\UNC\host\share\x")),
             PathBuf::from(r"\\host\share\x")
         );
-        assert_eq!(plain_path(PathBuf::from("/home/a")), PathBuf::from("/home/a"));
+        assert_eq!(
+            plain_path(PathBuf::from("/home/a")),
+            PathBuf::from("/home/a")
+        );
     }
 
     #[test]
     fn the_part_being_drawn_from_is_told() {
         let running = json!({"event": "background",
             "result": {"kind": "extraction", "state": "running", "part": 2, "parts": 5}});
-        assert_eq!(drawing_line(&running).as_deref(), Some("reading part 2 of 5"));
-        let done = json!({"event": "background", "result": {"kind": "extraction", "state": "done"}});
+        assert_eq!(
+            drawing_line(&running).as_deref(),
+            Some("reading part 2 of 5")
+        );
+        let done =
+            json!({"event": "background", "result": {"kind": "extraction", "state": "done"}});
         assert_eq!(drawing_line(&done), None);
     }
 
     #[test]
     fn a_refused_turn_tells_who_answers_and_whether_the_thread_stays() {
-        let line = |stays: bool| {
-            refused_line(&json!({"by": "a", "answered_by": "b", "stays": stays}))
-        };
+        let line =
+            |stays: bool| refused_line(&json!({"by": "a", "answered_by": "b", "stays": stays}));
         assert_eq!(
             line(false).as_deref(),
             Some("a が拒否したため、b が回答します（この会話のモデルは変わりません）")

@@ -296,7 +296,10 @@ fn message_row(m: &Value, depth: usize) -> (String, String, String, i32) {
     );
     if let Some(p) = parsed {
         if !s(p, "conf").is_empty() {
-            meta.push_str(&crate::i18n::trf(" · 確度 {}", &[&conf_label(s(p, "conf"))]));
+            meta.push_str(&crate::i18n::trf(
+                " · 確度 {}",
+                &[&conf_label(s(p, "conf"))],
+            ));
         }
     }
     let mut detail = String::new();
@@ -383,8 +386,14 @@ fn compaction_rows(v: &Value) -> (Vec<(String, String)>, bool) {
             .and_then(Value::as_array)
             .map(|a| a.len())
             .unwrap_or(0);
-        rows.push((crate::i18n::tr("再添付したファイル"), crate::i18n::trf("{} 件", &[&files])));
-        rows.push((crate::i18n::tr("再注入した禁止リスト"), crate::i18n::trf("{} 件", &[&rules])));
+        rows.push((
+            crate::i18n::tr("再添付したファイル"),
+            crate::i18n::trf("{} 件", &[&files]),
+        ));
+        rows.push((
+            crate::i18n::tr("再注入した禁止リスト"),
+            crate::i18n::trf("{} 件", &[&rules]),
+        ));
     }
     (rows, tripped)
 }
@@ -457,7 +466,11 @@ fn render_messages(app: &AppWindow) {
             }
             let (head, meta, detail, tone) = message_row(m, depth);
             // 受け取り側の履歴に載っているメッセージ(id がある)には、返信ができる
-            let action = if s(m, "id").is_empty() { String::new() } else { crate::i18n::tr("返信") };
+            let action = if s(m, "id").is_empty() {
+                String::new()
+            } else {
+                crate::i18n::tr("返信")
+            };
             rows.push(LogRow {
                 head: head.into(),
                 meta: meta.into(),
@@ -502,13 +515,19 @@ fn render_outputs(app: &AppWindow) {
                 .find(|(i, _)| *i == id)
                 .map(|(_, t)| t.clone());
             rows.push(LogRow {
-                head: crate::i18n::trf("{} · {} (約 {} トークン)", &[&tool, &bytes_label(bytes), &tokens]).into(),
+                head: crate::i18n::trf(
+                    "{} · {} (約 {} トークン)",
+                    &[&tool, &bytes_label(bytes), &tokens],
+                )
+                .into(),
                 meta: format!(
                     "{}{thread}",
                     time_label(o.get("tsMs").and_then(Value::as_i64).unwrap_or(0))
                 )
                 .into(),
-                detail: text.unwrap_or_else(|| crate::i18n::tr("読み込み中…")).into(),
+                detail: text
+                    .unwrap_or_else(|| crate::i18n::tr("読み込み中…"))
+                    .into(),
                 tone: 0,
                 open: l.open.contains(&format!("o{id}")),
                 action_label: "".into(),

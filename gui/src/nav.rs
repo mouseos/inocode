@@ -277,7 +277,11 @@ pub(crate) fn app_menu(app: &AppWindow) -> Vec<MenuItem> {
     items.extend([
         menus::separator(),
         head(&crate::i18n::tr("表示")),
-        it("app:sidebar", &crate::i18n::tr("サイドバーの表示切り替え"), ""),
+        it(
+            "app:sidebar",
+            &crate::i18n::tr("サイドバーの表示切り替え"),
+            "",
+        ),
         it("app:panel", &crate::i18n::tr("右パネルの表示切り替え"), ""),
     ]);
     if !crate::platform::PHONE {

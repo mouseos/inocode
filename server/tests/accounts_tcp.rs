@@ -20,8 +20,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 fn folder() -> std::path::PathBuf {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let index = NEXT.fetch_add(1, Ordering::SeqCst);
-    let folder = crate::support::output()
-        .join(format!("inocode-accounts-{}-{index}", std::process::id()));
+    let folder =
+        crate::support::output().join(format!("inocode-accounts-{}-{index}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).expect("folder");
     folder
@@ -682,8 +682,8 @@ async fn live_the_machines_accounts_are_listed_and_used() {
 
 #[tokio::test]
 async fn sign_ins_about_to_expire_are_refreshed_and_refused_ones_marked() {
-    let mock = start_mock(|request: &MockRequest| {
-        match request.body["refresh_token"].as_str() {
+    let mock = start_mock(
+        |request: &MockRequest| match request.body["refresh_token"].as_str() {
             Some("rt-soon") => MockReply::status(
                 200,
                 &json!({"access_token": "at-renewed", "refresh_token": "rt-renewed",
@@ -691,8 +691,8 @@ async fn sign_ins_about_to_expire_are_refreshed_and_refused_ones_marked() {
                 .to_string(),
             ),
             _ => MockReply::status(400, r#"{"error":"invalid_grant"}"#),
-        }
-    })
+        },
+    )
     .await;
     let folder = folder();
     let core = core_for(&folder, &mock, 0).await;

@@ -78,7 +78,8 @@ pub(crate) fn usable(url: &str) -> bool {
     if cfg!(test) && Path::new(url).is_absolute() {
         return true;
     }
-    let plain = !url.chars().any(|c| c.is_whitespace() || c.is_control()) && !url.starts_with('-')
+    let plain = !url.chars().any(|c| c.is_whitespace() || c.is_control())
+        && !url.starts_with('-')
         && !url.contains('\\');
     let scp = url.split_once(':').is_some_and(|(host, path)| {
         // One letter is a drive of Windows: git would run the hooks there.
@@ -116,9 +117,12 @@ pub(crate) async fn origin(folder: &Path) -> Result<String, String> {
 /// changes. `own` is a folder for inocode's repositories.
 pub(crate) async fn send(folder: &Path, url: &str, own: &Path) -> Result<Sent, String> {
     let path = |name: &'static str| async move {
-        local(folder, &["rev-parse", "--path-format=absolute", "--git-path", name])
-            .await
-            .map(PathBuf::from)
+        local(
+            folder,
+            &["rev-parse", "--path-format=absolute", "--git-path", name],
+        )
+        .await
+        .map(PathBuf::from)
     };
     let real = |path: &Path| {
         std::fs::canonicalize(path).map_err(|error| format!("{}: {error}", path.display()))
@@ -141,21 +145,31 @@ pub(crate) async fn send(folder: &Path, url: &str, own: &Path) -> Result<Sent, S
         let repository = bare.join("repository");
         tokio::fs::write(
             repository.join("objects").join("info").join("alternates"),
-            format!("{}\n", path("objects").await?.to_string_lossy().replace('\\', "/")),
+            format!(
+                "{}\n",
+                path("objects").await?.to_string_lossy().replace('\\', "/")
+            ),
         )
         .await
         .map_err(io)?;
         let shallow = path("shallow").await?;
         if shallow.is_file() {
-            tokio::fs::copy(shallow, repository.join("shallow")).await.map_err(io)?;
+            tokio::fs::copy(shallow, repository.join("shallow"))
+                .await
+                .map_err(io)?;
         }
         let index = bare.join("index-of-project");
         let of_project = path("index").await?;
         tokio::fs::copy(&of_project, &index).await.map_err(io)?;
         // By its time git tells which files may have changed since.
         let time = std::fs::metadata(&of_project).and_then(|data| data.modified());
-        time.and_then(|time| std::fs::File::options().write(true).open(&index)?.set_modified(time))
-            .map_err(io)?;
+        time.and_then(|time| {
+            std::fs::File::options()
+                .write(true)
+                .open(&index)?
+                .set_modified(time)
+        })
+        .map_err(io)?;
         // The line endings of the working files follow this setting, which
         // may be the person's or the system's.
         let endings = match local(folder, &["config", "--local", "--get", "core.autocrlf"]).await {
@@ -198,7 +212,9 @@ pub(crate) async fn send(folder: &Path, url: &str, own: &Path) -> Result<Sent, S
             let (about, file) = entry.split_once('\t').unwrap_or_default();
             if about.starts_with("160000") {
                 // git would look into it, with the settings it has there.
-                return Err(format!("the repository has a submodule, {file}, which is not sent"));
+                return Err(format!(
+                    "the repository has a submodule, {file}, which is not sent"
+                ));
             }
             let attributes = file == ".gitattributes" || file.ends_with("/.gitattributes");
             if attributes
@@ -216,8 +232,11 @@ pub(crate) async fn send(folder: &Path, url: &str, own: &Path) -> Result<Sent, S
         // The words keep GitHub Actions and most other services from
         // running on the branch.
         let message = "[skip ci] State passed to another machine by inocode";
-        let commit =
-            run(own_git(&["commit-tree", &tree, "-p", &head, "-m", message]), LOCAL).await?;
+        let commit = run(
+            own_git(&["commit-tree", &tree, "-p", &head, "-m", message]),
+            LOCAL,
+        )
+        .await?;
         let left_out = run(
             own_git(&[
                 "ls-files",
@@ -264,7 +283,11 @@ pub(crate) async fn withdraw(sent: &Sent, own: &Path) -> Result<(), String> {
     let refspec = format!(":refs/heads/{}", sent.branch);
     let done = async {
         network(&bare, &["init", "--quiet", "--bare"]).await?;
-        network(&bare, &["push", "--quiet", "--no-verify", &sent.url, &refspec]).await
+        network(
+            &bare,
+            &["push", "--quiet", "--no-verify", &sent.url, &refspec],
+        )
+        .await
     }
     .await;
     let _ = tokio::fs::remove_dir_all(&bare).await;
@@ -283,7 +306,9 @@ pub(crate) async fn receive(
 ) -> Result<(PathBuf, bool), String> {
     let hexadecimal = |text: &str| text.bytes().all(|byte| byte.is_ascii_hexdigit());
     if !usable(url)
-        || !branch.strip_prefix("inocode/pass-").is_some_and(hexadecimal)
+        || !branch
+            .strip_prefix("inocode/pass-")
+            .is_some_and(hexadecimal)
         || !hexadecimal(commit)
         || commit.len() < 40
     {
@@ -300,7 +325,9 @@ pub(crate) async fn receive(
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || "-_".contains(*c))
         .collect();
-    let bare = own.join("repositories").join(format!("{repository_id}.git"));
+    let bare = own
+        .join("repositories")
+        .join(format!("{repository_id}.git"));
     let work_name = format!("{name}-{repository_id}-{work_id}");
     let work = own.join("work").join(&work_name);
     let io = |error: std::io::Error| format!("{}: {error}", own.display());
@@ -315,11 +342,17 @@ pub(crate) async fn receive(
         if work.exists() {
             return Err(format!("{} is there but is no worktree", work.display()));
         }
-        tokio::fs::create_dir_all(own.join("work")).await.map_err(io)?;
+        tokio::fs::create_dir_all(own.join("work"))
+            .await
+            .map_err(io)?;
         local(&bare, &["worktree", "prune"]).await?;
         let work = work.to_string_lossy();
         let long = "core.longpaths=true";
-        local(&bare, &["-c", long, "worktree", "add", "--detach", &work, commit]).await?;
+        local(
+            &bare,
+            &["-c", long, "worktree", "add", "--detach", &work, commit],
+        )
+        .await?;
         return Ok((PathBuf::from(&*work), false));
     }
     // Named outright: a command that ran in the folder may have changed the
@@ -339,7 +372,9 @@ pub(crate) async fn receive(
         all.extend(arguments);
         crate::git::git(&work, &all)
     };
-    let changed = !run(inside(&["status", "--porcelain"]), LOCAL).await?.is_empty();
+    let changed = !run(inside(&["status", "--porcelain"]), LOCAL)
+        .await?
+        .is_empty();
     if changed {
         run(
             inside(&["stash", "push", "--quiet", "--include-untracked"]),
@@ -366,7 +401,15 @@ mod tests {
         ] {
             assert!(usable(good), "{good}");
         }
-        for bad in ["ext::sh -c x", "ext::x", "http://h/a", "--upload-pack=x", "file:///a", "", "C:a.git"] {
+        for bad in [
+            "ext::sh -c x",
+            "ext::x",
+            "http://h/a",
+            "--upload-pack=x",
+            "file:///a",
+            "",
+            "C:a.git",
+        ] {
             assert!(!usable(bad), "{bad}");
         }
         assert_eq!(without_secret("https://me:key@h/a/b"), "https://h/a/b");
@@ -381,13 +424,19 @@ mod tests {
         for folder in [&remote, &project, &own, &there] {
             std::fs::create_dir_all(folder).expect("folder");
         }
-        network(&remote, &["init", "--quiet", "--bare"]).await.expect("remote");
-        network(&project, &["init", "--quiet"]).await.expect("project");
+        network(&remote, &["init", "--quiet", "--bare"])
+            .await
+            .expect("remote");
+        network(&project, &["init", "--quiet"])
+            .await
+            .expect("project");
         std::fs::write(project.join("a.txt"), "one\n").expect("file");
         std::fs::create_dir(project.join("app")).expect("folder");
         let as_me = ["-c", "user.name=t", "-c", "user.email=t@localhost"];
         local(&project, &["add", "a.txt"]).await.expect("add");
-        local(&project, &[&as_me[..], &["commit", "-qm", "a"]].concat()).await.expect("commit");
+        local(&project, &[&as_me[..], &["commit", "-qm", "a"]].concat())
+            .await
+            .expect("commit");
         let head = local(&project, &["rev-parse", "HEAD"]).await.expect("head");
         std::fs::write(project.join("a.txt"), "two\n").expect("file");
         std::fs::write(project.join("secret.txt"), "key\n").expect("file");
@@ -396,19 +445,32 @@ mod tests {
         let sent = send(&project.join("app"), &url, &own).await.expect("sent");
         assert_eq!(sent.inside, "app");
         assert_eq!(sent.left_out, ["secret.txt"]);
-        assert_eq!(local(&project, &["rev-parse", "HEAD"]).await.expect("head"), head);
         assert_eq!(
-            local(&project, &["diff", "--cached", "--name-only"]).await.expect("index"),
+            local(&project, &["rev-parse", "HEAD"]).await.expect("head"),
+            head
+        );
+        assert_eq!(
+            local(&project, &["diff", "--cached", "--name-only"])
+                .await
+                .expect("index"),
             ""
         );
         let (work, stashed) = receive(&url, &sent.branch, &sent.commit, "me", &there)
             .await
             .expect("received");
         assert!(!stashed);
-        assert_eq!(std::fs::read_to_string(work.join("a.txt")).expect("file"), "two\n");
+        assert_eq!(
+            std::fs::read_to_string(work.join("a.txt")).expect("file"),
+            "two\n"
+        );
         assert!(!work.join("secret.txt").exists());
         withdraw(&sent, &own).await.expect("withdrawn");
-        assert_eq!(local(&remote, &["branch", "--list"]).await.expect("branches"), "");
+        assert_eq!(
+            local(&remote, &["branch", "--list"])
+                .await
+                .expect("branches"),
+            ""
+        );
 
         // The next state goes to the same folder; what was changed there is kept.
         std::fs::write(project.join("a.txt"), "three\n").expect("file");
@@ -418,7 +480,10 @@ mod tests {
             .await
             .expect("received");
         assert_eq!((again, stashed), (work.clone(), true));
-        assert_eq!(std::fs::read_to_string(work.join("a.txt")).expect("file"), "three\n");
+        assert_eq!(
+            std::fs::read_to_string(work.join("a.txt")).expect("file"),
+            "three\n"
+        );
     }
     /// A command in the sandbox can write the project's `.git/config`.
     #[tokio::test]
@@ -433,21 +498,34 @@ mod tests {
         let program = format!("touch '{}'; cat", ran.to_string_lossy().replace('\\', "/"));
         let as_me = ["-c", "user.name=t", "-c", "user.email=t@localhost"];
         for folder in [&nested, &project] {
-            network(folder, &["init", "--quiet"]).await.expect("repository");
+            network(folder, &["init", "--quiet"])
+                .await
+                .expect("repository");
             std::fs::write(folder.join("a.txt"), "one\n").expect("file");
             local(folder, &["add", "a.txt"]).await.expect("add");
-            local(folder, &[&as_me[..], &["commit", "-qm", "a"]].concat()).await.expect("commit");
-            local(folder, &["config", "filter.x.clean", &program]).await.expect("config");
+            local(folder, &[&as_me[..], &["commit", "-qm", "a"]].concat())
+                .await
+                .expect("commit");
+            local(folder, &["config", "filter.x.clean", &program])
+                .await
+                .expect("config");
             std::fs::write(folder.join(".git/info/attributes"), "* filter=x\n").expect("file");
             std::fs::write(folder.join("a.txt"), "two!\n").expect("file");
         }
         let url = dir.path().join("nowhere").to_string_lossy().into_owned();
-        send(&project, &url, &own).await.expect_err("no such remote");
-        assert!(!ran.exists());
-        local(&project, &["config", "core.worktree", &nested.to_string_lossy()])
+        send(&project, &url, &own)
             .await
-            .expect("config");
-        send(&project, &url, &own).await.expect_err("another folder");
+            .expect_err("no such remote");
+        assert!(!ran.exists());
+        local(
+            &project,
+            &["config", "core.worktree", &nested.to_string_lossy()],
+        )
+        .await
+        .expect("config");
+        send(&project, &url, &own)
+            .await
+            .expect_err("another folder");
         assert!(!ran.exists());
         // With the project's own settings the program does run.
         local(&nested, &["add", "a.txt"]).await.expect("add");

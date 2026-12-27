@@ -126,7 +126,11 @@ fn index_of(s: S) -> i32 {
     nav().iter().position(|(x, _)| *x == s).unwrap_or(1) as i32
 }
 
-const SCHEMES: [&str; 3] = [crate::i18n::mark("システム"), crate::i18n::mark("ライト"), crate::i18n::mark("ダーク")];
+const SCHEMES: [&str; 3] = [
+    crate::i18n::mark("システム"),
+    crate::i18n::mark("ライト"),
+    crate::i18n::mark("ダーク"),
+];
 
 /// A setting's key, its label and its choices (value, label).
 type Setting = (
@@ -142,7 +146,11 @@ pub(crate) const OPENAI_SETTINGS: [Setting; 2] = [
     (
         "model_verbosity",
         crate::i18n::mark("出力の詳細度"),
-        &[(crate::i18n::mark("低"), "low"), (crate::i18n::mark("中"), "medium"), (crate::i18n::mark("高"), "high")],
+        &[
+            (crate::i18n::mark("低"), "low"),
+            (crate::i18n::mark("中"), "medium"),
+            (crate::i18n::mark("高"), "high"),
+        ],
     ),
     (
         "model_reasoning_summary",
@@ -157,7 +165,10 @@ pub(crate) const OPENAI_SETTINGS: [Setting; 2] = [
 ];
 
 /// Codex: follow-up behavior (desktop.followUpQueueMode).
-const FOLLOW_UP: [(&str, &str); 2] = [(crate::i18n::mark("キューに追加"), "queue"), (crate::i18n::mark("今すぐ反映"), "steer")];
+const FOLLOW_UP: [(&str, &str); 2] = [
+    (crate::i18n::mark("キューに追加"), "queue"),
+    (crate::i18n::mark("今すぐ反映"), "steer"),
+];
 
 #[derive(Default)]
 struct Data {
@@ -454,8 +465,22 @@ fn shortcut_rows() -> Vec<SRow> {
         (p.palette.label(), p.model.label())
     });
     vec![
-        row("key:palette", &crate::i18n::tr("コマンドパレットを開く"), "", &pal, 4, false),
-        row("key:model", &crate::i18n::tr("モデルメニューを開く"), "", &model, 4, false),
+        row(
+            "key:palette",
+            &crate::i18n::tr("コマンドパレットを開く"),
+            "",
+            &pal,
+            4,
+            false,
+        ),
+        row(
+            "key:model",
+            &crate::i18n::tr("モデルメニューを開く"),
+            "",
+            &model,
+            4,
+            false,
+        ),
         row("", &crate::i18n::tr("送信"), "", "Enter", 0, false),
         row("", &crate::i18n::tr("改行"), "", "Shift+Enter", 0, false),
     ]
@@ -625,7 +650,9 @@ fn reload_agents(app: &AppWindow) {
     let Some(folder) = folder else {
         s.set_raw_text("".into());
         s.set_raw_ready(false);
-        s.set_raw_note(crate::i18n::tr("会話を開くと、そのプロジェクトの AGENTS.md を編集できます").into());
+        s.set_raw_note(
+            crate::i18n::tr("会話を開くと、そのプロジェクトの AGENTS.md を編集できます").into(),
+        );
         return;
     };
     if crate::hosts::remote() {
@@ -676,7 +703,10 @@ fn on_far_agents(app: &AppWindow, tag: &str, result: &Result<Value, String>) -> 
     let path = crate::hosts::join(&folder, "AGENTS.md");
     let s = app.global::<SettingsPageState>();
     let failed = |e: &str| {
-        crate::i18n::trf("{} を読み取れません: {}", &[&path, &crate::errmsg::short(e)])
+        crate::i18n::trf(
+            "{} を読み取れません: {}",
+            &[&path, &crate::errmsg::short(e)],
+        )
     };
     match (tag.split_once(':'), result) {
         (Some(("dir", of)), Ok(v)) if of == folder => {
@@ -685,7 +715,11 @@ fn on_far_agents(app: &AppWindow, tag: &str, result: &Result<Value, String>) -> 
                 .into_iter()
                 .flatten()
                 // Windows and macOS open agents.md under this name too.
-                .any(|e| e["fileName"].as_str().is_some_and(|n| n.eq_ignore_ascii_case("AGENTS.md")));
+                .any(|e| {
+                    e["fileName"]
+                        .as_str()
+                        .is_some_and(|n| n.eq_ignore_ascii_case("AGENTS.md"))
+                });
             if there {
                 rpc(
                     &format!("spage.agents.file:{folder}"),
@@ -985,8 +1019,11 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 ),
                 t if t.ends_with(".write") || t == "spage.memory.reset" => {
                     app.global::<AppState>().set_status(
-                        crate::i18n::trf("設定を変更できませんでした: {}", &[&crate::errmsg::short(e)])
-                            .into(),
+                        crate::i18n::trf(
+                            "設定を変更できませんでした: {}",
+                            &[&crate::errmsg::short(e)],
+                        )
+                        .into(),
                     );
                     app.global::<AppState>().set_status_level(2);
                     note(
@@ -1093,7 +1130,14 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 }
             }
             if rows.is_empty() {
-                rows.push(row("", &crate::i18n::tr("フックはありません"), "", "", 0, false));
+                rows.push(row(
+                    "",
+                    &crate::i18n::tr("フックはありません"),
+                    "",
+                    "",
+                    0,
+                    false,
+                ));
             }
             set_rows(app, rows);
         }

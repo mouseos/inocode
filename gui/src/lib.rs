@@ -6,8 +6,6 @@
 mod one_key;
 
 mod about_page;
-#[cfg(test)]
-mod ui_tests;
 mod accounts_page;
 mod attach;
 mod callbacks;
@@ -17,7 +15,9 @@ mod chat_cmds;
 mod chat_md;
 mod client;
 mod coding;
+mod combos_page;
 mod compare;
+mod connector_icons;
 mod debate_live;
 mod diff_rows;
 mod discovery;
@@ -38,11 +38,9 @@ mod models_enrich;
 mod nav;
 mod os_notify;
 mod palette;
+mod panel_data;
 mod platform;
 mod plugin_waiting;
-mod signin_watch;
-mod connector_icons;
-mod panel_data;
 mod projects;
 mod prompts;
 mod refused_model;
@@ -53,14 +51,16 @@ mod settings_plugin_options;
 mod settings_plugins;
 mod settings_remote;
 mod settings_roles;
-mod combos_page;
 mod side_panel;
 mod sidebar;
+mod signin_watch;
 mod snapshot;
 mod state;
 mod stream;
 mod tabs;
 mod thread_stats;
+#[cfg(test)]
+mod ui_tests;
 mod view;
 #[cfg(not(target_os = "android"))]
 mod window_fit;

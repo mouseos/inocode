@@ -25,7 +25,10 @@ const PING: Duration = Duration::from_secs(10);
 const SILENT: Duration = Duration::from_secs(25);
 
 fn lost() -> io::Error {
-    io::Error::new(io::ErrorKind::ConnectionAborted, "サーバーとの接続が切れました")
+    io::Error::new(
+        io::ErrorKind::ConnectionAborted,
+        "サーバーとの接続が切れました",
+    )
 }
 
 /// A connection the other server let in.
@@ -159,7 +162,10 @@ mod tests {
         assert_eq!(split("pc"), Some(("pc".into(), DEFAULT_REMOTE_PORT)));
         assert_eq!(split("100.64.0.1:9000"), Some(("100.64.0.1".into(), 9000)));
         assert_eq!(split("[fd7a::1]:9"), Some(("fd7a::1".into(), 9)));
-        assert_eq!(split("fd7a::1"), Some(("fd7a::1".into(), DEFAULT_REMOTE_PORT)));
+        assert_eq!(
+            split("fd7a::1"),
+            Some(("fd7a::1".into(), DEFAULT_REMOTE_PORT))
+        );
         for bad in ["", "pc:0", "pc:x", "ws://pc", "me@pc"] {
             assert_eq!(split(bad), None, "{bad}");
         }

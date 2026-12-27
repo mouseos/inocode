@@ -215,7 +215,11 @@ pub(crate) fn thread_menu_extras(more: bool) -> Vec<MenuItem> {
     vec![
         crate::sidebar::separator(),
         crate::sidebar::simple_item("copymd", &crate::i18n::tr("Markdown でコピー"), "\u{e14d}"),
-        crate::sidebar::simple_item("copycwd", &crate::i18n::tr("作業フォルダーをコピー"), "\u{e2c7}"),
+        crate::sidebar::simple_item(
+            "copycwd",
+            &crate::i18n::tr("作業フォルダーをコピー"),
+            "\u{e2c7}",
+        ),
     ]
 }
 

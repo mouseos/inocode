@@ -2,9 +2,7 @@
 //! a new member's, a combo's and the one that draws from an imported conversation. One picker is open at a time, so they
 //! share its contents. ui/model_field.slint.
 
-use crate::state::{
-    current_rail, shown_models, visible_models, Item, State, FAVORITES, STATE,
-};
+use crate::state::{current_rail, shown_models, visible_models, Item, State, FAVORITES, STATE};
 use crate::{AppWindow, ModelFieldState};
 use slint::ComponentHandle;
 use std::cell::RefCell;
@@ -90,10 +88,10 @@ pub(crate) fn refresh(app: &AppWindow, st: &State) {
     };
     let now = chosen(st, &field);
     let visible = visible_models(st);
-    let model = visible
-        .iter()
-        .copied()
-        .find(|m| now.as_ref().is_some_and(|(p, id)| m.provider == *p && m.id == *id));
+    let model = visible.iter().copied().find(|m| {
+        now.as_ref()
+            .is_some_and(|(p, id)| m.provider == *p && m.id == *id)
+    });
     app.global::<ModelFieldState>()
         .set_picker(crate::view::picker_state(st, model));
 }

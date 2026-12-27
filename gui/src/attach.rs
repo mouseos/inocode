@@ -43,21 +43,36 @@ const SLASH: [(&str, &str); 16] = [
         "/review",
         crate::i18n::mark("変更をレビューして問題を見つける(続けて指示も書ける)"),
     ),
-    ("/diff", crate::i18n::mark("git の差分と、ステージ・コミット・ブランチ")),
+    (
+        "/diff",
+        crate::i18n::mark("git の差分と、ステージ・コミット・ブランチ"),
+    ),
     ("/init", crate::i18n::mark("AGENTS.md を作成")),
-    ("/compact", crate::i18n::mark("このセッションのコンテキストを圧縮")),
-    ("/status", crate::i18n::mark("このセッションの設定とトークンの使用量")),
+    (
+        "/compact",
+        crate::i18n::mark("このセッションのコンテキストを圧縮"),
+    ),
+    (
+        "/status",
+        crate::i18n::mark("このセッションの設定とトークンの使用量"),
+    ),
     ("/new", crate::i18n::mark("新規セッションを開始")),
     ("/clear", crate::i18n::mark("新規セッションを開始")),
     ("/fork", crate::i18n::mark("このセッションを分岐")),
     ("/rename", crate::i18n::mark("このセッションの名前を変更")),
     ("/archive", crate::i18n::mark("このセッションをアーカイブ")),
     ("/copy", crate::i18n::mark("最後の回答をコピー")),
-    ("/export", crate::i18n::mark("会話を Markdown ファイルにエクスポート")),
+    (
+        "/export",
+        crate::i18n::mark("会話を Markdown ファイルにエクスポート"),
+    ),
     ("/mention", crate::i18n::mark("ファイルを @ で指定する")),
     ("/cd", crate::i18n::mark("作業フォルダーを変更")),
     ("/pwd", crate::i18n::mark("作業フォルダーを表示")),
-    ("/stop", crate::i18n::mark("バックグラウンドのターミナルをすべて停止")),
+    (
+        "/stop",
+        crate::i18n::mark("バックグラウンドのターミナルをすべて停止"),
+    ),
 ];
 
 /// What /init sends (the same task as Codex's /init).
@@ -158,7 +173,13 @@ pub(crate) fn use_folder(app: &AppWindow, dir: &str) {
 /// What went with a message that did not arrive is attached again.
 pub(crate) fn put_back(app: &AppWindow, items: Vec<Value>) {
     for input in items {
-        let text = |k: &str| input.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+        let text = |k: &str| {
+            input
+                .get(k)
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string()
+        };
         let kind = match text("type").as_str() {
             "localImage" => "image",
             "skill" => "skill",
@@ -287,11 +308,23 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         // The phone's own file picker and pictures on its clipboard are not reachable from here.
         if !crate::platform::PHONE {
             items.extend([
-                menus::simple_item("plus:file", &crate::i18n::tr("ファイルまたは写真を追加"), "\u{e145}"),
-                menus::simple_item("plus:paste", &crate::i18n::tr("クリップボードの画像を貼り付け"), "\u{e14f}"),
+                menus::simple_item(
+                    "plus:file",
+                    &crate::i18n::tr("ファイルまたは写真を追加"),
+                    "\u{e145}",
+                ),
+                menus::simple_item(
+                    "plus:paste",
+                    &crate::i18n::tr("クリップボードの画像を貼り付け"),
+                    "\u{e14f}",
+                ),
             ]);
         }
-        items.push(menus::simple_item("plus:slash", &crate::i18n::tr("スラッシュコマンド"), "\u{e86f}"));
+        items.push(menus::simple_item(
+            "plus:slash",
+            &crate::i18n::tr("スラッシュコマンド"),
+            "\u{e86f}",
+        ));
         let skills = DATA.with(|d| d.borrow().skills.clone());
         if !skills.is_empty() {
             items.push(menus::separator());
@@ -665,7 +698,12 @@ fn run_slash(app: &AppWindow, h: &client::Handle, cmd: &str, arg: &str) -> bool 
                     &[&usage],
                 ));
             }
-            say(app, "slash:status", &crate::i18n::tr("セッションの状態"), &text);
+            say(
+                app,
+                "slash:status",
+                &crate::i18n::tr("セッションの状態"),
+                &text,
+            );
         }
         ("/clear", _) => h.send(Command::NewThread),
         ("/fork", Some(_)) => {

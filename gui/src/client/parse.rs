@@ -149,7 +149,9 @@ fn tool_text_lines(item: &Value) -> Option<String> {
             } else {
                 match item.pointer("/action/type").and_then(Value::as_str) {
                     Some("openPage") => with(&crate::i18n::tr("ページを開きました"), act("url")),
-                    Some("findInPage") => with(&crate::i18n::tr("ページ内を検索しました"), act("pattern")),
+                    Some("findInPage") => {
+                        with(&crate::i18n::tr("ページ内を検索しました"), act("pattern"))
+                    }
                     _ => with(&crate::i18n::trf("{}を検索しました", &[&target]), q),
                 }
             })
@@ -181,7 +183,10 @@ fn tool_text_lines(item: &Value) -> Option<String> {
                         "待機が完了 ({} 件完了)",
                         &[&count(&["completed", "errored", "shutdown", "interrupted"])],
                     ),
-                    "wait" => crate::i18n::trf("待機中 ({} 件実行中)", &[&count(&["running", "pendingInit"])]),
+                    "wait" => crate::i18n::trf(
+                        "待機中 ({} 件実行中)",
+                        &[&count(&["running", "pendingInit"])],
+                    ),
                     "sendInput" | "sendMessage" | "followupTask" => {
                         crate::i18n::tr("サブエージェントへメッセージを送信")
                     }
@@ -665,7 +670,9 @@ pub fn own_tool_text(item: &Value) -> Option<String> {
         .unwrap_or(Value::Null);
     let count = output.get("count").and_then(Value::as_u64);
     let with = |what: &str, q: String| {
-        let n = count.map(|n| crate::i18n::trf(" — {} 件", &[&n])).unwrap_or_default();
+        let n = count
+            .map(|n| crate::i18n::trf(" — {} 件", &[&n]))
+            .unwrap_or_default();
         if q.is_empty() {
             format!("{what}{n}")
         } else {
@@ -1047,7 +1054,6 @@ pub fn rate_limit_text(snapshot: &Value) -> Option<String> {
         Some(parts.join(" · "))
     }
 }
-
 
 pub(super) fn approval_result(method: &str, params: &Value, decision: Decision) -> Value {
     if method == "item/permissions/requestApproval" {

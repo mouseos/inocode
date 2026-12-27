@@ -106,8 +106,14 @@ pub(crate) fn line(f: &Figures) -> String {
         .filter(|s| *s > 0.0)
         .map(|s| format!("{} tok/s", s.round() as i64));
     match (f.ttft, speed) {
-        (Some(t), Some(s)) => parts.push(crate::i18n::trf("初回応答 平均 {} 秒 · {}", &[&format!("{t:.1}"), &s])),
-        (Some(t), None) => parts.push(crate::i18n::trf("初回応答 平均 {} 秒", &[&format!("{t:.1}")])),
+        (Some(t), Some(s)) => parts.push(crate::i18n::trf(
+            "初回応答 平均 {} 秒 · {}",
+            &[&format!("{t:.1}"), &s],
+        )),
+        (Some(t), None) => parts.push(crate::i18n::trf(
+            "初回応答 平均 {} 秒",
+            &[&format!("{t:.1}")],
+        )),
         (None, Some(s)) => parts.push(s),
         (None, None) => {}
     }

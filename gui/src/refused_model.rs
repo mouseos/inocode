@@ -77,10 +77,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
 }
 
 /// The choices of a thread with the settings `v`, their labels, and the place of its own.
-fn shown(
-    models: &[(Pair, String)],
-    v: &Value,
-) -> (Vec<Option<Vec<Pair>>>, Vec<String>, usize) {
+fn shown(models: &[(Pair, String)], v: &Value) -> (Vec<Option<Vec<Pair>>>, Vec<String>, usize) {
     let nobody = crate::i18n::tr(NOBODY);
     let chosen = v.get("refused").filter(|r| !r.is_null()).map(pairs);
     let default = pairs(v.get("refused_default").unwrap_or(&Value::Null));

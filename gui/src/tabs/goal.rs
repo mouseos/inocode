@@ -280,11 +280,17 @@ fn span(secs: i64) -> String {
 fn usage_line(r: &Value) -> String {
     let mut parts: Vec<String> = Vec::new();
     if !s(r, "status").is_empty() {
-        parts.push(crate::i18n::trf("状態 {}", &[&status_label(s(r, "status"))]));
+        parts.push(crate::i18n::trf(
+            "状態 {}",
+            &[&status_label(s(r, "status"))],
+        ));
     }
     if let Some(used) = r.get("tokensUsed").and_then(Value::as_i64) {
         match r.get("tokenBudget").and_then(Value::as_i64) {
-            Some(b) => parts.push(crate::i18n::trf("使用 {} / {} トークン", &[&group(used), &group(b)])),
+            Some(b) => parts.push(crate::i18n::trf(
+                "使用 {} / {} トークン",
+                &[&group(used), &group(b)],
+            )),
             None => parts.push(crate::i18n::trf("使用 {} トークン", &[&group(used)])),
         }
     }

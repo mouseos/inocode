@@ -319,7 +319,10 @@ async fn an_address_that_keeps_giving_wrong_passwords_is_refused_for_a_while() {
         for attempt in 0..5 {
             let mut socket = open(addr).await;
             let answer = call(&mut socket, 1, wrong.clone()).await;
-            assert_eq!(answer["error"]["code"], "unauthorized", "{attempt}: {answer}");
+            assert_eq!(
+                answer["error"]["code"], "unauthorized",
+                "{attempt}: {answer}"
+            );
         }
         // Even the right password is not checked while the address waits.
         let mut socket = open(addr).await;
@@ -339,8 +342,8 @@ async fn an_address_that_keeps_giving_wrong_passwords_is_refused_for_a_while() {
 fn folder() -> std::path::PathBuf {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let index = NEXT.fetch_add(1, Ordering::SeqCst);
-    let folder = crate::support::output()
-        .join(format!("inocode-remote-{}-{index}", std::process::id()));
+    let folder =
+        crate::support::output().join(format!("inocode-remote-{}-{index}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).expect("folder");
     folder

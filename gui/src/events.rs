@@ -71,8 +71,9 @@ pub(crate) fn machine_changed(app: &AppWindow) {
 pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
     match event {
         Event::Status(text, level) => {
-            app.global::<AppState>()
-                .set_disconnected(level == Level::Error && text.starts_with(&crate::i18n::tr("未接続")));
+            app.global::<AppState>().set_disconnected(
+                level == Level::Error && text.starts_with(&crate::i18n::tr("未接続")),
+            );
             app.global::<AppState>().set_status(text.into());
             app.global::<AppState>().set_status_level(match level {
                 Level::Info => 0,
@@ -143,8 +144,7 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
                 let found = visible_models(&st)
                     .iter()
                     .find(|m| {
-                        m.id == st.applied_model
-                            && (provider.is_empty() || m.provider == provider)
+                        m.id == st.applied_model && (provider.is_empty() || m.provider == provider)
                     })
                     .map(|m| (m.id.clone(), m.provider.clone()));
                 st.thread_provider = found.as_ref().map(|f| f.1.clone());
@@ -198,7 +198,8 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
                 .set_account_initial(initial.into());
             app.global::<AppState>().set_account_label(label.into());
             if !logged_in {
-                app.global::<AppState>().set_status(crate::i18n::tr("未ログイン").into());
+                app.global::<AppState>()
+                    .set_status(crate::i18n::tr("未ログイン").into());
                 app.global::<AppState>().set_status_level(2);
             }
         }
@@ -250,10 +251,11 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             let mut st = state.borrow_mut();
             st.sync_model = !title.is_empty();
             st.model_locked = !title.is_empty();
-            app.global::<AppState>().set_session_title(match title.is_empty() {
-                true => crate::i18n::tr("新しいセッション").into(),
-                false => title.into(),
-            });
+            app.global::<AppState>()
+                .set_session_title(match title.is_empty() {
+                    true => crate::i18n::tr("新しいセッション").into(),
+                    false => title.into(),
+                });
             rebuild_projects(app, &st);
         }
         Event::History(list) => {
@@ -346,7 +348,9 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             // A finished item brings its whole body; an empty one keeps what streamed in. The single
             // changes of a turn that has its diff row are not shown again.
             messages_with(app, |model| {
-                if text.starts_with(&crate::i18n::tr("ファイル変更")) && has_tool(model, "turn-diff") {
+                if text.starts_with(&crate::i18n::tr("ファイル変更"))
+                    && has_tool(model, "turn-diff")
+                {
                     return;
                 }
                 upsert_tool(
@@ -376,7 +380,10 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
                     for i in (0..model.row_count()).rev() {
                         if model
                             .row_data(i)
-                            .map(|r| r.role == "tool" && r.text.starts_with(&crate::i18n::tr("ファイル変更")))
+                            .map(|r| {
+                                r.role == "tool"
+                                    && r.text.starts_with(&crate::i18n::tr("ファイル変更"))
+                            })
                             .unwrap_or(false)
                         {
                             model.remove(i);
@@ -433,7 +440,9 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
                 }
             });
             if interrupted {
-                messages_with(app, |m| push(m, "", "tool", &crate::i18n::tr("中断しました")));
+                messages_with(app, |m| {
+                    push(m, "", "tool", &crate::i18n::tr("中断しました"))
+                });
                 app.invoke_scroll_bottom(true);
             }
         }

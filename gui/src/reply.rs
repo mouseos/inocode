@@ -723,7 +723,10 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 }
                 None => status(app, &crate::i18n::tr("この発言の番号を取得できません")),
             },
-            Err(e) => status(app, &crate::i18n::trf("この発言の番号を取得できません: {}", &[&e])),
+            Err(e) => status(
+                app,
+                &crate::i18n::trf("この発言の番号を取得できません: {}", &[&e]),
+            ),
         }
         return;
     }
@@ -814,7 +817,11 @@ pub(crate) fn context_menu(app: &AppWindow, index: usize, x: f32, y: f32) {
         crate::sidebar::separator(),
     ];
     if m.role == "user" {
-        items.push(it("rewind", &crate::i18n::tr("ここまで巻き戻す"), "\u{e042}"));
+        items.push(it(
+            "rewind",
+            &crate::i18n::tr("ここまで巻き戻す"),
+            "\u{e042}",
+        ));
     } else {
         items.push(it("fork", &crate::i18n::tr("ここから分岐"), "\u{e0b6}"));
     }

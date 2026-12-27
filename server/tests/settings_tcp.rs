@@ -17,8 +17,8 @@ use support::*;
 fn folder() -> std::path::PathBuf {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let index = NEXT.fetch_add(1, Ordering::SeqCst);
-    let folder = crate::support::output()
-        .join(format!("inocode-settings-{}-{index}", std::process::id()));
+    let folder =
+        crate::support::output().join(format!("inocode-settings-{}-{index}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).expect("folder");
     folder
@@ -340,7 +340,12 @@ async fn an_endpoint_on_this_machine_works_without_a_key_until_one_is_stored() {
         let key = json!({"provider": "local", "key": "secret"});
         let stored = request(&mut client, 6, "accounts/add_key", key).await;
         assert!(stored.get("result").is_some(), "{stored}");
-        turn(&mut client, 7, json!({"thread_id": thread, "prompt": "again"})).await;
+        turn(
+            &mut client,
+            7,
+            json!({"thread_id": thread, "prompt": "again"}),
+        )
+        .await;
         assert_eq!(
             mock.requests().last().unwrap().authorization.as_deref(),
             Some("Bearer secret")

@@ -257,12 +257,16 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 }
                 rpc("coding.sandbox.setup", "windowsSandbox/setupStart", p);
                 s.set_sandbox_action("".into());
-                s.set_sandbox_notice(crate::i18n::tr("Windows のセットアップを完了しています").into());
+                s.set_sandbox_notice(
+                    crate::i18n::tr("Windows のセットアップを完了しています").into(),
+                );
             }
         }
         ("coding.sandbox.readiness", Err(_)) => show(app, Cause::Retry),
         ("coding.sandbox.setup", Err(_)) => {
-            s.set_sandbox_notice(crate::i18n::tr("Windows のセットアップが完了しませんでした").into());
+            s.set_sandbox_notice(
+                crate::i18n::tr("Windows のセットアップが完了しませんでした").into(),
+            );
             s.set_sandbox_action(crate::i18n::tr("セットアップを再試行").into());
             CHECK.with(|c| c.borrow_mut().cause = Some(Cause::Setup));
         }

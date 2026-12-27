@@ -422,23 +422,38 @@ mod tests {
             .await
             .expect("store");
         let session = store.start_session(None, "t").await.expect("session");
-        store.append(session, vec![said("hi", true)]).await.expect("q");
+        store
+            .append(session, vec![said("hi", true)])
+            .await
+            .expect("q");
         pause().await;
         let sent = crate::store::now() as u64;
         // A failed try, then the request that answered: the latest one counts.
         let mut failed = record("m", sent, 0, None, 10);
         failed.outcome = "failed";
         store
-            .log_requests(session, &[failed, record("m", sent + 1, 100, Some(999), 1_000)])
+            .log_requests(
+                session,
+                &[failed, record("m", sent + 1, 100, Some(999), 1_000)],
+            )
             .await
             .expect("log");
         pause().await;
-        store.append(session, vec![said("answer", false)]).await.expect("a");
+        store
+            .append(session, vec![said("answer", false)])
+            .await
+            .expect("a");
         pause().await;
         // An answer with no logged request since the message before it.
-        store.append(session, vec![said("again", true)]).await.expect("q2");
+        store
+            .append(session, vec![said("again", true)])
+            .await
+            .expect("q2");
         pause().await;
-        store.append(session, vec![said("unlogged", false)]).await.expect("a2");
+        store
+            .append(session, vec![said("unlogged", false)])
+            .await
+            .expect("a2");
 
         let page = store.page(session, None, 10).await.expect("page");
         let created: Vec<i64> = page.iter().map(|stored| stored.created).collect();

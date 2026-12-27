@@ -84,7 +84,10 @@ impl Conn {
 pub(super) fn open_ws(url: &str) -> Result<Conn, String> {
     let request = url.into_client_request().map_err(|e| e.to_string())?;
     let uri = request.uri().clone();
-    let host = uri.host().ok_or(crate::i18n::tr("URL にホストがありません"))?.to_string();
+    let host = uri
+        .host()
+        .ok_or(crate::i18n::tr("URL にホストがありません"))?
+        .to_string();
     let port = uri.port_u16().unwrap_or(80);
     let addr = (host.as_str(), port)
         .to_socket_addrs()
@@ -326,8 +329,14 @@ pub(super) fn open_stdio(program: &str, version: Option<&str>) -> Result<Conn, S
     let mut child = cmd
         .spawn()
         .map_err(|e| crate::i18n::trf("{} を起動できません: {}", &[&program.display(), &e]))?;
-    let stdin = child.stdin.take().ok_or(crate::i18n::tr("stdin を取得できません"))?;
-    let stdout = child.stdout.take().ok_or(crate::i18n::tr("stdout を取得できません"))?;
+    let stdin = child
+        .stdin
+        .take()
+        .ok_or(crate::i18n::tr("stdin を取得できません"))?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or(crate::i18n::tr("stdout を取得できません"))?;
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         for line in BufReader::new(stdout).lines() {

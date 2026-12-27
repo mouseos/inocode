@@ -29,7 +29,9 @@ impl<T: 'static> Local<T> {
         store::VALUES.with(|values| {
             let find = || {
                 let values = values.borrow();
-                values.get(&key).map(|v| v.downcast_ref::<T>().unwrap() as *const T)
+                values
+                    .get(&key)
+                    .map(|v| v.downcast_ref::<T>().unwrap() as *const T)
             };
             let value = find().unwrap_or_else(|| {
                 // Not borrowed here: the first value may come from another variable.

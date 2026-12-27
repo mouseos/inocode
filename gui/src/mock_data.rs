@@ -354,7 +354,11 @@ fn show_work(d: &MockData) {
                 .collect();
             let running = mine.iter().find(|a| text(a, "state") == "running");
             (m.state, m.state_label, m.task) = match (running, mine.last()) {
-                (Some(a), _) => ("running".into(), crate::i18n::tr("作業中").into(), text(a, "name").into()),
+                (Some(a), _) => (
+                    "running".into(),
+                    crate::i18n::tr("作業中").into(),
+                    text(a, "name").into(),
+                ),
                 (None, Some(a)) => (
                     "idle".into(),
                     crate::i18n::tr("待機").into(),

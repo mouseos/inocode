@@ -547,7 +547,7 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
                             "\r\n\x1b[90m[{}]\x1b[0m\r\n",
                             crate::i18n::trf("プロセスは終了しました (コード {})", &[&code])
                         )
-                            .as_bytes(),
+                        .as_bytes(),
                     );
                 }
             });

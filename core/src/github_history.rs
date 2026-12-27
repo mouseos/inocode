@@ -125,9 +125,7 @@ fn seal(key: &Key, path: &str, plain: &[u8]) -> Result<String, String> {
 fn open(key: &Key, path: &str, sealed: &[u8]) -> Result<Vec<u8>, String> {
     use chacha20poly1305::aead::{Aead, KeyInit, Payload};
     let broken = || format!("{path} cannot be decrypted");
-    let bytes = STANDARD
-        .decode(sealed.trim_ascii())
-        .map_err(|_| broken())?;
+    let bytes = STANDARD.decode(sealed.trim_ascii()).map_err(|_| broken())?;
     let (nonce, sealed) = bytes.split_at_checked(24).ok_or_else(broken)?;
     chacha20poly1305::XChaCha20Poly1305::new(key.as_ref().into())
         .decrypt(
@@ -216,11 +214,14 @@ fn images(message: &mut Message) -> &mut [Image] {
 
 impl Chat {
     fn pack(&self, key: &Key, path: &str) -> Result<String, String> {
-        let mut packed =
-            flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        let mut packed = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
         serde_json::to_writer(&mut packed, self).map_err(|error| error.to_string())?;
         packed.flush().map_err(|error| error.to_string())?;
-        seal(key, path, &packed.finish().map_err(|error| error.to_string())?)
+        seal(
+            key,
+            path,
+            &packed.finish().map_err(|error| error.to_string())?,
+        )
     }
 
     fn unpack(key: &Key, path: &str, sealed: &[u8]) -> Result<Self, String> {
@@ -252,7 +253,10 @@ impl Chat {
         let mut placed = BTreeMap::new();
         for (path, data) in std::mem::take(&mut self.images) {
             let bytes = STANDARD.decode(data).map_err(|error| error.to_string())?;
-            let ending = match Path::new(&path).extension().and_then(|ending| ending.to_str()) {
+            let ending = match Path::new(&path)
+                .extension()
+                .and_then(|ending| ending.to_str())
+            {
                 Some(ending @ ("png" | "jpg" | "jpeg" | "gif" | "webp")) => ending.to_string(),
                 _ => "img".into(),
             };
@@ -403,7 +407,9 @@ impl Core {
             let changes = BTreeMap::from([(KEY_FILE.to_string(), Some(text))]);
             // Written only on the state just read, so never over the key
             // another machine made meanwhile.
-            repository.write(&tree, &changes, "Key of the chats").await?;
+            repository
+                .write(&tree, &changes, "Key of the chats")
+                .await?;
         }
         oauth::Store::load(credentials)
             .and_then(|mut store| {
@@ -488,9 +494,7 @@ impl Core {
             .collect();
         let (mut restored, mut extended, mut errors) = (0, 0, Vec::new());
         for (path, blob) in &tree.files {
-            if !path.starts_with(FOLDER)
-                || !path.ends_with(ENDING)
-                || state.sent.contains_key(path)
+            if !path.starts_with(FOLDER) || !path.ends_with(ENDING) || state.sent.contains_key(path)
             {
                 continue;
             }
@@ -547,7 +551,8 @@ async fn take(
     known: Option<(SessionId, usize)>,
 ) -> Result<(SessionId, usize), String> {
     let mut chat = Chat::unpack(key, path, sealed)?;
-    chat.place_images(&store.files_folder().join("images")).await?;
+    chat.place_images(&store.files_folder().join("images"))
+        .await?;
     let count = chat.messages.len();
     let mut lines: Vec<(i64, Message)> = chat
         .messages
@@ -556,7 +561,10 @@ async fn take(
         .collect();
     let told = |error: ErrorInfo| error.message;
     if let Some((thread, had)) = known {
-        let here = store.since(thread, 0, i64::MAX as usize).await.map_err(told)?;
+        let here = store
+            .since(thread, 0, i64::MAX as usize)
+            .await
+            .map_err(told)?;
         let continued = here.len() == had
             && had <= count
             && here

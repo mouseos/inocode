@@ -1180,12 +1180,35 @@ fn reads_only_in(command: &str, powershell: bool) -> bool {
 pub(crate) fn deletes(command: &str) -> bool {
     const BREAKS: &[char] = &[';', '&', '|', '(', ')', '{', '}', '`', '\n', '\r'];
     const DELETERS: &[&str] = &[
-        "rm", "rmdir", "rd", "del", "erase", "unlink", "shred", "remove-item", "ri", "rimraf",
+        "rm",
+        "rmdir",
+        "rd",
+        "del",
+        "erase",
+        "unlink",
+        "shred",
+        "remove-item",
+        "ri",
+        "rimraf",
     ];
     // Words after which the next word is a program again.
     const LEADS: &[&str] = &[
-        "sudo", "doas", "env", "exec", "nohup", "time", "command", "xargs", "then", "do", "else",
-        "-c", "/c", "/k", "-command", "-encodedcommand",
+        "sudo",
+        "doas",
+        "env",
+        "exec",
+        "nohup",
+        "time",
+        "command",
+        "xargs",
+        "then",
+        "do",
+        "else",
+        "-c",
+        "/c",
+        "/k",
+        "-command",
+        "-encodedcommand",
     ];
     let spaced: String = command
         .chars()
@@ -1196,8 +1219,14 @@ pub(crate) fn deletes(command: &str) -> bool {
         })
         .collect();
     let program = |word: &str| {
-        let word = word.rsplit(['/', '\\']).next().unwrap_or(word).to_ascii_lowercase();
-        word.strip_suffix(".exe").map(str::to_string).unwrap_or(word)
+        let word = word
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or(word)
+            .to_ascii_lowercase();
+        word.strip_suffix(".exe")
+            .map(str::to_string)
+            .unwrap_or(word)
     };
     for segment in spaced.split('\n') {
         let words: Vec<&str> = segment.split_whitespace().collect();
@@ -1217,7 +1246,9 @@ pub(crate) fn deletes(command: &str) -> bool {
                 && rest
                     .iter()
                     .any(|w| *w == "-delete" || (*w == "-exec" || *w == "-execdir"))
-                && rest.iter().any(|w| *w == "-delete" || DELETERS.contains(&program(w).as_str()))
+                && rest
+                    .iter()
+                    .any(|w| *w == "-delete" || DELETERS.contains(&program(w).as_str()))
             {
                 return true;
             }
@@ -1259,12 +1290,22 @@ fn git_discards(words: &[&str]) -> bool {
         "checkout" => has(&["--", ".", "-f", "--force"]),
         "restore" => !has(&["--staged", "-S"]) || has(&["--worktree", "-W"]),
         "switch" => has(&["-f", "--force", "--discard-changes"]),
-        "stash" => rest.first().is_some_and(|word| matches!(*word, "drop" | "clear")),
+        "stash" => rest
+            .first()
+            .is_some_and(|word| matches!(*word, "drop" | "clear")),
         "branch" => has(&["-D", "--delete"]) || short('D'),
         "push" => {
-            has(&["--force", "--force-with-lease", "--delete", "-d", "--mirror", "--prune"])
-                || short('f')
-                || rest.iter().any(|word| word.starts_with("--force") || word.starts_with('+'))
+            has(&[
+                "--force",
+                "--force-with-lease",
+                "--delete",
+                "-d",
+                "--mirror",
+                "--prune",
+            ]) || short('f')
+                || rest
+                    .iter()
+                    .any(|word| word.starts_with("--force") || word.starts_with('+'))
                 || rest.iter().any(|word| word.starts_with(':'))
         }
         "worktree" => rest.first().is_some_and(|word| *word == "remove"),

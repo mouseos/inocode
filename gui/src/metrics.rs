@@ -167,13 +167,7 @@ pub(crate) fn chunk(app: &AppWindow, text: &str) {
 
 /// `thread/tokenUsage/updated`: `total` is the thread's cumulative total, `last_*` is what the
 /// latest model call used and how long it took.
-pub(crate) fn totals(
-    app: &AppWindow,
-    total: i64,
-    last_total: i64,
-    last_output: i64,
-    last_ms: i64,
-) {
+pub(crate) fn totals(app: &AppWindow, total: i64, last_total: i64, last_output: i64, last_ms: i64) {
     M.with(|m| {
         let mut m = m.borrow_mut();
         let changed = total != m.last_total;

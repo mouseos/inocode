@@ -203,9 +203,16 @@ fn next(app: &AppWindow) {
             (d.done, d.failed, d.analyse, d.found)
         });
         st.set_running(false);
-        let verb = if analyse { crate::i18n::tr("分析") } else { crate::i18n::tr("インポート") };
+        let verb = if analyse {
+            crate::i18n::tr("分析")
+        } else {
+            crate::i18n::tr("インポート")
+        };
         let mut text = if failed > 0 {
-            crate::i18n::trf("{} 件を{}しました。失敗 {} 件", &[&(done - failed), &verb, &failed])
+            crate::i18n::trf(
+                "{} 件を{}しました。失敗 {} 件",
+                &[&(done - failed), &verb, &failed],
+            )
         } else {
             crate::i18n::trf("{} 件を{}しました", &[&done, &verb])
         };
@@ -368,7 +375,9 @@ pub(crate) fn install(app: &AppWindow) {
     let weak = app.as_weak();
     st.on_extract_memory(move |i| {
         let Some(app) = weak.upgrade() else { return };
-        let Some(m) = D.with(|d| d.borrow().memories.get(i as usize).cloned()) else { return };
+        let Some(m) = D.with(|d| d.borrow().memories.get(i as usize).cloned()) else {
+            return;
+        };
         let path = memory_path(&m);
         if crate::hosts::remote() {
             rpc(
@@ -377,7 +386,11 @@ pub(crate) fn install(app: &AppWindow) {
                 json!({ "path": path }),
             );
         } else {
-            extract_memory(&app, &m, std::fs::read_to_string(&path).map_err(|e| e.to_string()));
+            extract_memory(
+                &app,
+                &m,
+                std::fs::read_to_string(&path).map_err(|e| e.to_string()),
+            );
         }
     });
     let weak = app.as_weak();
@@ -398,11 +411,19 @@ pub(crate) fn install(app: &AppWindow) {
             app.invoke_submit(extraction_prompt(&source).into());
             return;
         }
-        let Some((id, Chosen { provider, id: model, name: label })) = D.with(|d| {
+        let Some((
+            id,
+            Chosen {
+                provider,
+                id: model,
+                name: label,
+            },
+        )) = D.with(|d| {
             let d = d.borrow();
             let chosen = d.ask_model.clone()?;
             Some((d.asking.as_ref()?.0.clone(), chosen))
-        }) else {
+        })
+        else {
             return;
         };
         D.with(|d| d.borrow_mut().drawing_with = label.clone());
@@ -466,7 +487,10 @@ pub(crate) fn on_thread_active(app: &AppWindow, id: &str, title: &str) {
 }
 
 fn ask_text(source: &str, estimate: &str, tokens: i64) -> String {
-    let mut t = crate::i18n::trf("このセッションは {} からインポートしました。失敗・事実・出典・禁止事項を抽出しますか?", &[&source]);
+    let mut t = crate::i18n::trf(
+        "このセッションは {} からインポートしました。失敗・事実・出典・禁止事項を抽出しますか?",
+        &[&source],
+    );
     if tokens > 0 {
         let size = if tokens >= 10_000 {
             crate::i18n::trf("約 {} 万トークン", &[&(tokens / 10_000)])
@@ -493,8 +517,14 @@ fn drawing_model(
         id: m.id.clone(),
         name,
     };
-    match visible.iter().find(|m| !origin.is_empty() && m.id == origin) {
-        Some(m) => (Some(chosen(m, crate::i18n::trf("{}（取り込み元）", &[&m.name]))), true),
+    match visible
+        .iter()
+        .find(|m| !origin.is_empty() && m.id == origin)
+    {
+        Some(m) => (
+            Some(chosen(m, crate::i18n::trf("{}（取り込み元）", &[&m.name]))),
+            true,
+        ),
         None => (selected.map(|m| chosen(m, m.name.clone())), false),
     }
 }
@@ -503,7 +533,9 @@ fn drawing_model(
 pub(crate) fn chosen() -> Option<(String, String)> {
     D.with(|d| {
         let d = d.borrow();
-        d.ask_model.as_ref().map(|m| (m.provider.clone(), m.id.clone()))
+        d.ask_model
+            .as_ref()
+            .map(|m| (m.provider.clone(), m.id.clone()))
     })
 }
 
@@ -523,7 +555,10 @@ pub(crate) fn on_notify(app: &AppWindow, method: &str, params: &Value) {
     let thread = params.get("threadId").and_then(Value::as_str);
     let (asked, label) = D.with(|d| {
         let d = d.borrow();
-        (d.asking.as_ref().map(|a| a.0.clone()), d.drawing_with.clone())
+        (
+            d.asking.as_ref().map(|a| a.0.clone()),
+            d.drawing_with.clone(),
+        )
     });
     let st = app.global::<ImportState>();
     if asked.as_deref() != thread || !st.get_ask_busy() {
@@ -531,7 +566,11 @@ pub(crate) fn on_notify(app: &AppWindow, method: &str, params: &Value) {
     }
     let n = |k: &str| params.get(k).and_then(Value::as_i64).unwrap_or(0);
     st.set_ask_text(
-        crate::i18n::trf("{} で抽出しています… 会話を {} 部分に分け、{} 部分目を読んでいます。", &[&label, &n("parts"), &n("part")]).into(),
+        crate::i18n::trf(
+            "{} で抽出しています… 会話を {} 部分に分け、{} 部分目を読んでいます。",
+            &[&label, &n("parts"), &n("part")],
+        )
+        .into(),
     );
 }
 
@@ -571,7 +610,13 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
     };
     let st = app.global::<ImportState>();
     if let Some(path) = rest.strip_prefix("memory:") {
-        let memory = D.with(|d| d.borrow().memories.iter().find(|m| memory_path(m) == path).cloned());
+        let memory = D.with(|d| {
+            d.borrow()
+                .memories
+                .iter()
+                .find(|m| memory_path(m) == path)
+                .cloned()
+        });
         if let Some(memory) = memory {
             let text = result.clone().map(|v| {
                 let data = crate::side_panel::b64::decode(v["dataBase64"].as_str().unwrap_or(""));
@@ -695,9 +740,18 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         });
         let mut text = ask_text(&source, "", tokens);
         if !origin.is_empty() && !origin_usable {
-            text.push_str(&crate::i18n::trf(" 取り込み元のモデル {} は InoCode で使えないため、別のモデルを選んでください。", &[&origin]));
+            text.push_str(&crate::i18n::trf(
+                " 取り込み元のモデル {} は InoCode で使えないため、別のモデルを選んでください。",
+                &[&origin],
+            ));
         }
-        st.set_ask_model(chosen.as_ref().map(|m| m.name.clone()).unwrap_or_default().into());
+        st.set_ask_model(
+            chosen
+                .as_ref()
+                .map(|m| m.name.clone())
+                .unwrap_or_default()
+                .into(),
+        );
         D.with(|d| {
             let mut d = d.borrow_mut();
             d.asking = Some((id.to_string(), source.clone()));
@@ -779,10 +833,16 @@ mod tests {
             default_service_tier: None,
             min_version: None,
         };
-        let (a, b) = (m("claude", "claude-opus-5-5", "Opus"), m("openai", "gpt-6-sol", "Sol"));
+        let (a, b) = (
+            m("claude", "claude-opus-5-5", "Opus"),
+            m("openai", "gpt-6-sol", "Sol"),
+        );
         let visible = [&a, &b];
         let (chosen, usable) = drawing_model(&visible, "claude-opus-5-5", Some(&b));
-        assert_eq!((chosen.unwrap().name.as_str(), usable), ("Opus（取り込み元）", true));
+        assert_eq!(
+            (chosen.unwrap().name.as_str(), usable),
+            ("Opus（取り込み元）", true)
+        );
         let (chosen, usable) = drawing_model(&visible, "claude-old", Some(&b));
         assert_eq!((chosen.unwrap().id.as_str(), usable), ("gpt-6-sol", false));
         assert_eq!(drawing_model(&visible, "", None), (None, false));

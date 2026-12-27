@@ -338,7 +338,9 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             }
             Command::Prompt(text) => {
                 let Some(tid) = self.active_thread.clone() else {
-                    (self.on_event)(Event::Error(crate::i18n::tr("スレッドがまだ開始されていません")));
+                    (self.on_event)(Event::Error(crate::i18n::tr(
+                        "スレッドがまだ開始されていません",
+                    )));
                     return Ok(None);
                 };
                 let mut params = json!({ "threadId": tid, "input": [{ "type": "text", "text": text, "text_elements": [] }] });
@@ -349,7 +351,9 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             }
             Command::PromptWith(text, extra) => {
                 let Some(tid) = self.active_thread.clone() else {
-                    (self.on_event)(Event::Error(crate::i18n::tr("スレッドがまだ開始されていません")));
+                    (self.on_event)(Event::Error(crate::i18n::tr(
+                        "スレッドがまだ開始されていません",
+                    )));
                     return Ok(None);
                 };
                 let mut input = vec![json!({ "type": "text", "text": text, "text_elements": [] })];
@@ -643,7 +647,10 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 | Pending::RateLimits
                 | Pending::Account => {}
                 Pending::Init => {
-                    return Err(crate::i18n::trf("initialize が失敗しました: {}", &[&message]))
+                    return Err(crate::i18n::trf(
+                        "initialize が失敗しました: {}",
+                        &[&message],
+                    ))
                 }
                 Pending::Login => {
                     self.login_pending = false;
@@ -716,10 +723,13 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             }
             Pending::ThreadList => (self.on_event)(Event::Threads(parse_threads(result))),
             Pending::ThreadStart => {
-                let tid = result
-                    .pointer("/thread/id")
-                    .and_then(Value::as_str)
-                    .ok_or(crate::i18n::tr("thread/start の応答に thread.id がありません"))?;
+                let tid =
+                    result
+                        .pointer("/thread/id")
+                        .and_then(Value::as_str)
+                        .ok_or(crate::i18n::tr(
+                            "thread/start の応答に thread.id がありません",
+                        ))?;
                 *self.active_thread = Some(tid.to_string());
                 self.untitled = Some(tid.to_string());
                 self.turn_id = None;
@@ -842,7 +852,9 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     if self.turn_at_send.take().as_deref() == Some(turn) {
                         (self.on_event)(Event::Note {
                             id: format!("steered:{turn}"),
-                            text: crate::i18n::tr("前のターンが実行中のため、そのターンに追加されました"),
+                            text: crate::i18n::tr(
+                                "前のターンが実行中のため、そのターンに追加されました",
+                            ),
                             detail: String::new(),
                         });
                     }
@@ -903,7 +915,10 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
 
     pub(super) fn report_error(&mut self, message: &str) {
         if is_auth_error(message) {
-            (self.on_event)(Event::Status(crate::i18n::tr("認証が必要です (401)"), Level::Error));
+            (self.on_event)(Event::Status(
+                crate::i18n::tr("認証が必要です (401)"),
+                Level::Error,
+            ));
         }
         (self.on_event)(Event::Error(message.to_string()));
     }

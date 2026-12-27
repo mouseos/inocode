@@ -108,7 +108,9 @@ impl Core {
         if !accounts.is_empty() {
             match self.github_repository().await {
                 Ok(repository) => view["repository"] = json!(repository.name()),
-                Err(error) => view["error"] = json!({ "code": error.code, "message": error.message }),
+                Err(error) => {
+                    view["error"] = json!({ "code": error.code, "message": error.message })
+                }
             }
         }
         Ok(view)
@@ -215,8 +217,10 @@ impl Core {
         let there = match tree.files.get(SETTINGS_FILE) {
             None => None,
             Some(blob) => {
-                let read: Value = serde_json::from_slice(&repository.read(blob).await?)
-                    .map_err(|_| invalid(format!("{SETTINGS_FILE} in the repository is no JSON")))?;
+                let read: Value =
+                    serde_json::from_slice(&repository.read(blob).await?).map_err(|_| {
+                        invalid(format!("{SETTINGS_FILE} in the repository is no JSON"))
+                    })?;
                 Some(read)
             }
         };
@@ -234,7 +238,9 @@ impl Core {
                     return Ok(json!({ "outcome": "same" }));
                 }
                 let unchanged = |side: &Value| {
-                    agreed.as_ref().is_some_and(|agreed| differing(agreed, side).is_empty())
+                    agreed
+                        .as_ref()
+                        .is_some_and(|agreed| differing(agreed, side).is_empty())
                 };
                 match chosen {
                     Some(here) => here,
@@ -253,7 +259,9 @@ impl Core {
             return Ok(json!({ "outcome": "sent" }));
         }
         let there = there.unwrap_or_else(|| Value::Object(Map::new()));
-        settings::set_shared(&path, &there, &here).await.map_err(invalid)?;
+        settings::set_shared(&path, &there, &here)
+            .await
+            .map_err(invalid)?;
         self.agree(&agreed_path, &there).await?;
         Ok(json!({ "outcome": "taken" }))
     }

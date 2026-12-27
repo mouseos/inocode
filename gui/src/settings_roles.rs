@@ -135,7 +135,14 @@ pub(crate) fn choices(
 fn rows() -> Vec<SRow> {
     let models = STATE.with(|s| listed(&s.borrow()));
     let roles = ROLES_NOW.with(|r| r.borrow().clone());
-    let mut rows = vec![row("", &crate::i18n::tr("役割ごとのモデル"), "", "", 6, false)];
+    let mut rows = vec![row(
+        "",
+        &crate::i18n::tr("役割ごとのモデル"),
+        "",
+        "",
+        6,
+        false,
+    )];
     if models.is_empty() {
         rows.push(row(
             "",

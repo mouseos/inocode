@@ -365,7 +365,9 @@ impl Llm {
         if let Some(badge) = refused {
             for model in claude_selector_models(&list) {
                 if let Some(id) = model.get("id").and_then(Value::as_str) {
-                    badges.entry(id.to_string()).or_insert_with(|| badge.clone());
+                    badges
+                        .entry(id.to_string())
+                        .or_insert_with(|| badge.clone());
                 }
             }
         }
@@ -3739,12 +3741,25 @@ mod tests {
     #[test]
     fn the_modes_go_into_the_request_of_each_format() {
         let mut claude = serde_json::json!({});
-        apply_modes(&mut claude, ProviderKind::Anthropic, true, Some("daybreakBlue"));
+        apply_modes(
+            &mut claude,
+            ProviderKind::Anthropic,
+            true,
+            Some("daybreakBlue"),
+        );
         assert_eq!(claude, serde_json::json!({"speed": "fast"}));
         let mut gpt = serde_json::json!({});
-        apply_modes(&mut gpt, ProviderKind::Responses, true, Some("daybreakBlue"));
+        apply_modes(
+            &mut gpt,
+            ProviderKind::Responses,
+            true,
+            Some("daybreakBlue"),
+        );
         assert_eq!(gpt["service_tier"], "priority");
-        assert_eq!(gpt["access_programs"], serde_json::json!({"cyber": "daybreakBlue"}));
+        assert_eq!(
+            gpt["access_programs"],
+            serde_json::json!({"cyber": "daybreakBlue"})
+        );
         let mut off = serde_json::json!({});
         apply_modes(&mut off, ProviderKind::Responses, false, None);
         apply_modes(&mut off, ProviderKind::OpenAi, true, Some("daybreakBlue"));
@@ -4622,8 +4637,8 @@ mod tests {
         #[ignore = "measurement: run with --release --ignored --nocapture --test-threads=1"]
         fn measure_credential_store_read() {
             const LOADS: usize = 1000;
-            let path =
-                crate::test_output::folder().join(format!("inocode-measure-store-{}", std::process::id()));
+            let path = crate::test_output::folder()
+                .join(format!("inocode-measure-store-{}", std::process::id()));
             let mut store = crate::oauth::Store::load(path.clone()).expect("load");
             for name in ["claude-oauth", "gpt-oauth", "muse-code"] {
                 store

@@ -98,7 +98,9 @@ fn to_json(book: &Book) -> Value {
     let hosts: Vec<Value> = book
         .hosts
         .iter()
-        .map(|h| json!({ "id": h.id, "name": h.name, "address": h.address, "password": h.password }))
+        .map(
+            |h| json!({ "id": h.id, "name": h.name, "address": h.address, "password": h.password }),
+        )
         .collect();
     json!({ "hosts": hosts, "current": book.current })
 }
@@ -126,7 +128,11 @@ fn write(path: &std::path::Path, text: &str) -> std::io::Result<()> {
 }
 
 /// Changes the list: only once the change is saved is it the one the window works with.
-fn change(book: &mut Book, path: &std::path::Path, how: impl FnOnce(&mut Book)) -> Result<(), String> {
+fn change(
+    book: &mut Book,
+    path: &std::path::Path,
+    how: impl FnOnce(&mut Book),
+) -> Result<(), String> {
     let mut new = book.clone();
     how(&mut new);
     write(path, &to_json(&new).to_string())
@@ -212,7 +218,10 @@ fn address_of(machine: &Value) -> Option<String> {
             .flatten()
             .filter_map(Value::as_str)
     };
-    all().find(|a| !a.contains(':')).or_else(|| all().next()).map(str::to_string)
+    all()
+        .find(|a| !a.contains(':'))
+        .or_else(|| all().next())
+        .map(str::to_string)
 }
 
 /// The machines of the tailnet that are online and can run the server: name and address.
@@ -230,7 +239,12 @@ fn peers(status: &Value) -> Vec<(String, String)> {
 }
 
 fn machine_name(machine: &Value) -> String {
-    let name = machine["DNSName"].as_str().unwrap_or("").split('.').next().unwrap_or("");
+    let name = machine["DNSName"]
+        .as_str()
+        .unwrap_or("")
+        .split('.')
+        .next()
+        .unwrap_or("");
     if name.is_empty() {
         machine["HostName"].as_str().unwrap_or("").to_string()
     } else {
@@ -292,11 +306,23 @@ fn menu() -> Vec<MenuItem> {
     if !items.is_empty() {
         items.push(separator());
     }
-    items.push(simple_item("host:add", &crate::i18n::tr("接続先を追加"), "\u{e145}"));
+    items.push(simple_item(
+        "host:add",
+        &crate::i18n::tr("接続先を追加"),
+        "\u{e145}",
+    ));
     if !book.hosts.is_empty() {
-        items.push(simple_item("host:edit", &crate::i18n::tr("接続先を編集"), "\u{e745}"));
+        items.push(simple_item(
+            "host:edit",
+            &crate::i18n::tr("接続先を編集"),
+            "\u{e745}",
+        ));
     }
-    items.push(simple_item("host:again", &crate::i18n::tr("再接続"), "\u{e627}"));
+    items.push(simple_item(
+        "host:again",
+        &crate::i18n::tr("再接続"),
+        "\u{e627}",
+    ));
     items
 }
 
@@ -463,11 +489,18 @@ fn half_width(text: &str) -> String {
 }
 
 /// The fields of the dialog as a machine: `old` is the one being changed.
-fn from_fields(old: Option<&Host>, name: &str, address: &str, password: &str) -> Result<Host, String> {
+fn from_fields(
+    old: Option<&Host>,
+    name: &str,
+    address: &str,
+    password: &str,
+) -> Result<Host, String> {
     let address = half_width(address.trim());
     let address = address.as_str();
     let Some((host, _)) = split_address(address) else {
-        return Err(crate::i18n::tr("アドレスは「ホスト名:ポート」の形で入力してください"));
+        return Err(crate::i18n::tr(
+            "アドレスは「ホスト名:ポート」の形で入力してください",
+        ));
     };
     let password = match (password, old) {
         ("", Some(old)) => old.password.clone(),
@@ -477,11 +510,17 @@ fn from_fields(old: Option<&Host>, name: &str, address: &str, password: &str) ->
         return Err(crate::i18n::tr("パスワードを入力してください"));
     }
     if password.len() > PASSWORD_MAX {
-        return Err(crate::i18n::trf("パスワードは {} バイト以内にしてください", &[&PASSWORD_MAX]));
+        return Err(crate::i18n::trf(
+            "パスワードは {} バイト以内にしてください",
+            &[&PASSWORD_MAX],
+        ));
     }
     Ok(Host {
         id: old.map_or_else(new_id, |old| old.id.clone()),
-        name: Some(name.trim()).filter(|n| !n.is_empty()).unwrap_or(&host).to_string(),
+        name: Some(name.trim())
+            .filter(|n| !n.is_empty())
+            .unwrap_or(&host)
+            .to_string(),
         address: address.to_string(),
         password,
     })
@@ -515,11 +554,13 @@ fn save(app: &AppWindow) {
     let connect = old.as_ref().is_none_or(|old| {
         current && (old.address != host.address || old.password != host.password)
     });
-    let saved = change(&mut book, &path(), |b| match b.hosts.iter_mut().find(|h| h.id == id) {
-        Some(old) => *old = host,
-        None => {
-            b.hosts.push(host);
-            b.current = id;
+    let saved = change(&mut book, &path(), |b| {
+        match b.hosts.iter_mut().find(|h| h.id == id) {
+            Some(old) => *old = host,
+            None => {
+                b.hosts.push(host);
+                b.current = id;
+            }
         }
     });
     drop(book);
@@ -584,7 +625,9 @@ pub(crate) fn base_name(path: &str) -> String {
 /// The name of a folder of the machine the window works with; empty for a root.
 pub(crate) fn folder_name(path: &str) -> String {
     if remote() {
-        return Some(base_name(path)).filter(|n| n != path).unwrap_or_default();
+        return Some(base_name(path))
+            .filter(|n| n != path)
+            .unwrap_or_default();
     }
     std::path::Path::new(path)
         .file_name()
@@ -671,7 +714,9 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         }
         // "/" was a guess: on Windows the server says that it names no drive.
         Err(e) if path == "/" && e.contains("not an absolute path") => go_to(app, "C:\\"),
-        Err(e) => app.global::<HostState>().set_folder_error(e.as_str().into()),
+        Err(e) => app
+            .global::<HostState>()
+            .set_folder_error(e.as_str().into()),
     }
 }
 
@@ -688,7 +733,12 @@ pub(crate) fn demo(app: &AppWindow, what: &str) {
             book().hosts = vec![saved];
             app.global::<HostState>().invoke_open_menu(8.0, 60.0);
         }
-        "edit" => open_dialog(app, "demo", &saved, &crate::i18n::tr("パスワードが違います")),
+        "edit" => open_dialog(
+            app,
+            "demo",
+            &saved,
+            &crate::i18n::tr("パスワードが違います"),
+        ),
         "folder" => {
             let s = app.global::<HostState>();
             s.set_folder_path("/home/me/projects".into());
@@ -698,7 +748,10 @@ pub(crate) fn demo(app: &AppWindow, what: &str) {
         }
         _ => {
             open_dialog(app, "", &Host::default(), "");
-            let found = [("desktop", "100.64.0.2"), ("notebook-with-a-long-name", "100.64.0.3")];
+            let found = [
+                ("desktop", "100.64.0.2"),
+                ("notebook-with-a-long-name", "100.64.0.3"),
+            ];
             show_found(app, found.map(|(n, a)| (n.into(), a.into())).to_vec());
         }
     }
@@ -735,7 +788,11 @@ pub(crate) fn install(app: &AppWindow, handle: &Rc<client::Handle>) {
     s.on_cancel(on(close_dialog));
     s.on_remove(on(|app| {
         let id = EDITING.with(|e| e.borrow().clone());
-        let name = book().hosts.iter().find(|h| h.id == id).map(|h| h.name.clone());
+        let name = book()
+            .hosts
+            .iter()
+            .find(|h| h.id == id)
+            .map(|h| h.name.clone());
         if let Some(name) = name {
             crate::sidebar::ask_remove_host(app, &id, &name);
         }
@@ -788,18 +845,34 @@ mod tests {
     fn an_address_has_a_host_and_a_port() {
         let split = |a: &str| split_address(a);
         assert_eq!(split("pc"), Some(("pc".into(), 8788)));
-        assert_eq!(split(" pc.tail.ts.net:9000 "), Some(("pc.tail.ts.net".into(), 9000)));
+        assert_eq!(
+            split(" pc.tail.ts.net:9000 "),
+            Some(("pc.tail.ts.net".into(), 9000))
+        );
         assert_eq!(split("100.64.0.1:1"), Some(("100.64.0.1".into(), 1)));
         assert_eq!(split("fd7a::1"), Some(("fd7a::1".into(), 8788)));
         assert_eq!(split("[fd7a::1]:9"), Some(("fd7a::1".into(), 9)));
-        for bad in ["", "pc:", "pc:0", "pc:99999", "http://pc", "a b", "me@pc", "[::1", "[::1]9"] {
+        for bad in [
+            "",
+            "pc:",
+            "pc:0",
+            "pc:99999",
+            "http://pc",
+            "a b",
+            "me@pc",
+            "[::1",
+            "[::1]9",
+        ] {
             assert_eq!(split(bad), None, "{bad}");
         }
     }
 
     #[test]
     fn an_address_of_a_japanese_keyboard_is_understood() {
-        assert_eq!(half_width("１９２．１６８。１．１０：８７８８"), "192.168.1.10:8788");
+        assert_eq!(
+            half_width("１９２．１６８。１．１０：８７８８"),
+            "192.168.1.10:8788"
+        );
         assert_eq!(half_width("ｍｙーpc.ts.net"), "my-pc.ts.net");
     }
 
@@ -826,7 +899,10 @@ mod tests {
     fn a_change_that_cannot_be_saved_is_not_made() {
         let folder = std::env::temp_dir().join(format!("inocode-hosts-{}", std::process::id()));
         let mut book = Book::default();
-        change(&mut book, &folder.join("hosts.json"), |b| b.current = "a".into()).unwrap();
+        change(&mut book, &folder.join("hosts.json"), |b| {
+            b.current = "a".into()
+        })
+        .unwrap();
         assert_eq!(book.current, "a");
         // The folder of the file is a file here.
         let nowhere = folder.join("hosts.json").join("hosts.json");
@@ -845,7 +921,10 @@ mod tests {
         assert_eq!(join("C:\\", "Users"), "C:\\Users");
         assert_eq!(join("D:\\a", "b"), "D:\\a\\b");
         assert_eq!(join("/", "home"), "/home");
-        assert_eq!((base_name("D:\\a\\b"), base_name("/x/y/"), base_name("/")), ("b".into(), "y".into(), "/".into()));
+        assert_eq!(
+            (base_name("D:\\a\\b"), base_name("/x/y/"), base_name("/")),
+            ("b".into(), "y".into(), "/".into())
+        );
     }
 
     #[test]
@@ -854,8 +933,14 @@ mod tests {
             "a": { "DNSName": "box.t.ts.net.", "HostName": "BOX", "TailscaleIPs": ["100.64.0.2", "fd7a::2"], "Online": true, "OS": "linux" },
             "b": { "DNSName": "off.t.ts.net.", "TailscaleIPs": ["100.64.0.3"], "Online": false, "OS": "windows" },
             "c": { "DNSName": "phone.t.ts.net.", "TailscaleIPs": ["100.64.0.4"], "Online": true, "OS": "android" } } });
-        assert_eq!(peers(&status), [("box".to_string(), "100.64.0.2".to_string())]);
-        assert_eq!(own_address(&status), Some(("me.t.ts.net".into(), "100.64.0.9".into())));
+        assert_eq!(
+            peers(&status),
+            [("box".to_string(), "100.64.0.2".to_string())]
+        );
+        assert_eq!(
+            own_address(&status),
+            Some(("me.t.ts.net".into(), "100.64.0.9".into()))
+        );
     }
 
     #[test]
@@ -863,7 +948,11 @@ mod tests {
         assert!(!stale(&Event::HostChanged));
         SWITCHING.with(|s| s.set(1));
         assert!(stale(&Event::Delta("old".into())));
-        let back = Event::Unsent { text: "mine".into(), items: Vec::new(), why: String::new() };
+        let back = Event::Unsent {
+            text: "mine".into(),
+            items: Vec::new(),
+            why: String::new(),
+        };
         assert!(!stale(&back));
         assert!(stale(&Event::HostChanged));
         assert!(!stale(&Event::Delta("new".into())));

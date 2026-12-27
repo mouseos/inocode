@@ -249,7 +249,11 @@ pub(crate) fn rebuild(app: &AppWindow) {
                     provider: l.provider.into(),
                     model: l.model.into(),
                     price: l.price.into(),
-                    rank: dash(l.rank.map(|(r, n)| crate::i18n::trf("{}位 / {}", &[&r, &n]))).into(),
+                    rank: dash(
+                        l.rank
+                            .map(|(r, n)| crate::i18n::trf("{}位 / {}", &[&r, &n])),
+                    )
+                    .into(),
                     general: dash(l.general.map(|v| format!("{v:.1}"))).into(),
                     coding: dash(l.coding.map(|(v, _)| format!("{v:.1}"))).into(),
                     agentic: dash(l.agentic.map(|v| format!("{v:.1}"))).into(),
@@ -423,14 +427,18 @@ pub(crate) fn register(app: &AppWindow) {
     let weak = app.as_weak();
     g.on_use_picked(move || {
         let Some(app) = weak.upgrade() else { return };
-        let Some((provider, id)) = CMP.with(|c| c.borrow().picked.clone()) else { return };
+        let Some((provider, id)) = CMP.with(|c| c.borrow().picked.clone()) else {
+            return;
+        };
         // Choosing it is a click on its row of the picker (on the rail of its provider, every model shown).
         let index = STATE.with(|s| {
             let mut st = s.borrow_mut();
             st.rail = provider.clone();
             st.model_filter.clear();
             st.show_more = true;
-            shown_models(&st).iter().position(|it| matches!(it, Item::Model(m) if m.id == id && m.provider == provider))
+            shown_models(&st)
+                .iter()
+                .position(|it| matches!(it, Item::Model(m) if m.id == id && m.provider == provider))
         });
         if let Some(i) = index {
             app.global::<AppState>().invoke_pick_model(i as i32);

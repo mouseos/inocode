@@ -17,8 +17,8 @@ const SMALL: &str = "small-model";
 fn database() -> std::path::PathBuf {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let index = NEXT.fetch_add(1, Ordering::SeqCst);
-    let folder = crate::support::output()
-        .join(format!("inocode-compaction-{}-{index}", std::process::id()));
+    let folder =
+        crate::support::output().join(format!("inocode-compaction-{}-{index}", std::process::id()));
     std::fs::create_dir_all(&folder).expect("folder");
     std::fs::write(
         folder.join("settings.json"),

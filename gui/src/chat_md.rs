@@ -449,13 +449,19 @@ pub(crate) fn register(app: &AppWindow) {
             Some(Target::Web(url)) => crate::platform::open(&url),
             // The programs that open files are here, the file is there.
             Some(Target::File(path)) if crate::hosts::remote() => {
-                status(&app, &crate::i18n::trf("接続先の PC にあるファイルです: {}", &[&path]));
+                status(
+                    &app,
+                    &crate::i18n::trf("接続先の PC にあるファイルです: {}", &[&path]),
+                );
             }
             Some(Target::File(path)) => {
                 if std::path::Path::new(&path).exists() {
                     crate::platform::open(&path);
                 } else {
-                    status(&app, &crate::i18n::trf("ファイルが見つかりません: {}", &[&path]));
+                    status(
+                        &app,
+                        &crate::i18n::trf("ファイルが見つかりません: {}", &[&path]),
+                    );
                 }
             }
             None => {}

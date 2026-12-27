@@ -2368,7 +2368,8 @@ pub(crate) async fn connector_states(store: &Store) -> Vec<Value> {
     let mut out = Vec::new();
     let mut named: HashSet<String> = HashSet::new();
     let mut chatgpt = false;
-    for server in crate::connectors::servers(&accounts, &crate::connectors::Hosts::default()).await {
+    for server in crate::connectors::servers(&accounts, &crate::connectors::Hosts::default()).await
+    {
         if server.account != crate::connectors::Account::Claude {
             chatgpt = true;
             continue;
@@ -2394,7 +2395,14 @@ pub(crate) async fn connector_states(store: &Store) -> Vec<Value> {
     let mut apps: BTreeMap<String, (String, Option<String>, Vec<String>)> = BTreeMap::new();
     if let Some(tools) = kept.filter(|_| chatgpt) {
         for served in tools.servers.iter().filter(|served| served.connector) {
-            let listed = served.slot.listing.lock().expect("listing lock").0.tools.clone();
+            let listed = served
+                .slot
+                .listing
+                .lock()
+                .expect("listing lock")
+                .0
+                .tools
+                .clone();
             for tool in listed.iter().filter(|tool| added_by_person(tool)) {
                 let field = |key: &str| {
                     tool.pointer(&format!("/_meta/{key}"))
@@ -2423,14 +2431,20 @@ pub(crate) async fn connector_states(store: &Store) -> Vec<Value> {
     // for the apps whose picture is not kept yet.
     let unseen: Vec<String> = apps
         .values()
-        .filter(|(id, icon, _)| icon.is_none() && !folder.join(icon_file_name("chatgpt", id)).exists())
+        .filter(|(id, icon, _)| {
+            icon.is_none() && !folder.join(icon_file_name("chatgpt", id)).exists()
+        })
         .map(|(id, _, _)| id.clone())
         .collect();
     let mut listed_icons = if unseen.is_empty() {
         HashMap::new()
     } else {
-        crate::connectors::chatgpt_app_icons(&accounts, &crate::connectors::Hosts::default(), &unseen)
-            .await
+        crate::connectors::chatgpt_app_icons(
+            &accounts,
+            &crate::connectors::Hosts::default(),
+            &unseen,
+        )
+        .await
     };
     for (name, (id, icon, tools)) in apps {
         let enabled = config.uses(&[&id, &name]);
@@ -2460,7 +2474,10 @@ pub(crate) async fn connector_states(store: &Store) -> Vec<Value> {
         let account = connector["account"].as_str().unwrap_or_default();
         // A ChatGPT app is kept by its id: names in other scripts would all
         // turn into the same underscores.
-        let key = connector["id"].as_str().or(connector["name"].as_str()).unwrap_or_default();
+        let key = connector["id"]
+            .as_str()
+            .or(connector["name"].as_str())
+            .unwrap_or_default();
         let file = folder.join(icon_file_name(account, key));
         let url = connector["icon"].as_str().map(str::to_string);
         async move {
@@ -2483,7 +2500,13 @@ pub(crate) async fn connector_states(store: &Store) -> Vec<Value> {
 fn icon_file_name(account: &str, name: &str) -> String {
     let safe: String = name
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
     format!("{account}-{safe}.png")
 }
@@ -2508,7 +2531,9 @@ async fn saved_icon(file: &Path, url: &str) -> Option<PathBuf> {
     }
     let picture = image::load_from_memory(&body).ok()?.thumbnail(32, 32);
     std::fs::create_dir_all(file.parent()?).ok()?;
-    picture.save_with_format(file, image::ImageFormat::Png).ok()?;
+    picture
+        .save_with_format(file, image::ImageFormat::Png)
+        .ok()?;
     Some(file.to_path_buf())
 }
 

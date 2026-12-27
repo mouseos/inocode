@@ -186,7 +186,10 @@ impl Attempts {
 
     /// How long `peer` must still wait before its password is checked.
     fn wait(&self, peer: std::net::IpAddr) -> Option<std::time::Duration> {
-        let map = self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let map = self
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let (wrong, last) = *map.get(&peer)?;
         if wrong < Self::FREE {
             return None;
@@ -197,7 +200,10 @@ impl Attempts {
     }
 
     fn record(&self, peer: std::net::IpAddr, right: bool) {
-        let mut map = self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut map = self
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         if right {
             map.remove(&peer);
         } else {
@@ -581,8 +587,11 @@ async fn authenticate(
                     wait.as_secs().max(1)
                 ),
             );
-            let answer = serde_json::to_value(Response { id, body: ResponseBody::Error { error } })
-                .unwrap_or(Value::Null);
+            let answer = serde_json::to_value(Response {
+                id,
+                body: ResponseBody::Error { error },
+            })
+            .unwrap_or(Value::Null);
             send(queue, stream_id, answer).await;
             return true;
         }
@@ -1188,7 +1197,10 @@ async fn settings_request(
             "github/machines/password" => core.github_machine_password(&params).await,
             "github/passphrase" => match params["passphrase"].as_str() {
                 Some(passphrase) => core.github_passphrase(passphrase).await,
-                None => Err(ErrorInfo::new("invalid_params", "\"passphrase\" is missing")),
+                None => Err(ErrorInfo::new(
+                    "invalid_params",
+                    "\"passphrase\" is missing",
+                )),
             },
             "accounts/list" => core.accounts_list(&params).await,
             "accounts/login/start" => core.login_start(&params).await,

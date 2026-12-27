@@ -16,8 +16,8 @@ use support::*;
 async fn core_with(settings: Value) -> Arc<Core> {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let index = NEXT.fetch_add(1, Ordering::SeqCst);
-    let folder = crate::support::output()
-        .join(format!("inocode-combos-{}-{index}", std::process::id()));
+    let folder =
+        crate::support::output().join(format!("inocode-combos-{}-{index}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).expect("folder");
     std::fs::write(folder.join("settings.json"), settings.to_string()).expect("settings");
@@ -368,7 +368,9 @@ async fn a_provider_that_cannot_be_read_leaves_the_others_compared() {
         let one = provider(&["same"], 503, up()).await;
         let two = provider(&["same"], 503, up()).await;
         // It keeps its connection open until the others were asked, then drops it.
-        let gone = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let gone = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
         let mut settings = settings(&one, &two, json!({}));
         settings["providers"]["gone"] = json!({
             "kind": "openai",
@@ -387,7 +389,11 @@ async fn a_provider_that_cannot_be_read_leaves_the_others_compared() {
         };
         let (suggested, ()) = tokio::join!(
             request(&mut client, 1, "combos/suggest", json!({})),
-            async { tokio::time::timeout(std::time::Duration::from_secs(10), hold).await.expect("asked together") },
+            async {
+                tokio::time::timeout(std::time::Duration::from_secs(10), hold)
+                    .await
+                    .expect("asked together")
+            },
         );
         let result = &suggested["result"];
         assert_eq!(result["suggestions"][0]["name"], "same", "{suggested}");

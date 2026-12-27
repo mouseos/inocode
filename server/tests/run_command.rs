@@ -14,8 +14,7 @@ use support::*;
 
 /// A home folder of its own, its settings naming `mock`, its key stored.
 fn home(name: &str, mock: &MockApi) -> PathBuf {
-    let home = crate::support::output()
-        .join(format!("inocode-run-{name}-{}", std::process::id()));
+    let home = crate::support::output().join(format!("inocode-run-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(home.join(".inocode")).expect("home");
     std::fs::create_dir_all(home.join("project")).expect("project");
@@ -255,14 +254,21 @@ async fn the_server_of_another_machine_is_asked_over_remote_access() {
     assert!(said.contains("パスワードが違います"), "{said}");
     // The new machine has no thread whose folder could be used.
     let nowhere = output(ask("open sesame", &["hello"])).await;
-    assert!(text(&nowhere.stderr).contains("--project"), "{}", text(&nowhere.stderr));
+    assert!(
+        text(&nowhere.stderr).contains("--project"),
+        "{}",
+        text(&nowhere.stderr)
+    );
 
     let ran = output(ask("open sesame", &["--project", &project, "hello"])).await;
     assert!(ran.status.success(), "{}", text(&ran.stderr));
     assert_eq!(text(&ran.stdout), "from afar\n");
     let again = output(ask("open sesame", &["hello again"])).await;
     assert!(again.status.success(), "{}", text(&again.stderr));
-    assert!(!near.join(".inocode").join("inocode.db").exists(), "nothing ran here");
+    assert!(
+        !near.join(".inocode").join("inocode.db").exists(),
+        "nothing ran here"
+    );
 
     let long = tokio::spawn(output(ask("open sesame", &["take long"])));
     while !mock

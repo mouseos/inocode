@@ -3,8 +3,8 @@
 //! Official: thread/search (experimental). Claude Desktop: "Search chats and sessions…"
 //! with Recents / Actions / Search results (cbd6c85c8, c518a31cc).
 
-use crate::state::*;
 use crate::hosts::folder_name;
+use crate::state::*;
 use crate::*;
 use serde_json::{json, Value};
 

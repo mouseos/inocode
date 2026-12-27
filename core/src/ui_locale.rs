@@ -391,7 +391,10 @@ mod tests {
 
     #[test]
     fn the_object_is_read_out_of_a_code_block() {
-        assert_eq!(json_part("```json\n{\"translations\": []}\n```"), "{\"translations\": []}");
+        assert_eq!(
+            json_part("```json\n{\"translations\": []}\n```"),
+            "{\"translations\": []}"
+        );
         assert_eq!(json_part("{\"a\": 1}"), "{\"a\": 1}");
         assert_eq!(json_part("no object"), "no object");
     }

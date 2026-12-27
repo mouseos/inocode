@@ -1357,11 +1357,7 @@ impl Thread<'_> {
 
     /// Moves the turn to the combo's next model after `asked` failed with
     /// `error`, and keeps the thread there; `false` when it cannot move.
-    async fn next_in_combo(
-        &mut self,
-        asked: &std::sync::Arc<Llm>,
-        error: &ErrorInfo,
-    ) -> bool {
+    async fn next_in_combo(&mut self, asked: &std::sync::Arc<Llm>, error: &ErrorInfo) -> bool {
         let Some(combo) = &mut self.combo else {
             return false;
         };
@@ -1771,7 +1767,10 @@ impl Thread<'_> {
                 return answer;
             }
             if let Err(error) = crate::machines::approve(self.store, first) {
-                return (format!("the person's approval could not be kept: {error}"), true);
+                return (
+                    format!("the person's approval could not be kept: {error}"),
+                    true,
+                );
             }
         } else {
             match hook {
@@ -1779,7 +1778,9 @@ impl Thread<'_> {
                 Some((decision, _)) if decision == "allow" => {}
                 Some((decision, reason)) if decision == "ask" => {
                     let reason = reason.unwrap_or_else(|| "a hook asks the person".to_string());
-                    if let Some(answer) = self.ask_person(name, arguments, asked_rules, reason).await {
+                    if let Some(answer) =
+                        self.ask_person(name, arguments, asked_rules, reason).await
+                    {
                         return answer;
                     }
                 }
@@ -1947,7 +1948,9 @@ impl Thread<'_> {
             None => crate::machines::command(name, arguments).is_some_and(|c| shell::deletes(&c)),
         };
         if self.mode == Mode::OnRequest && deletes {
-            return person("it deletes or discards files or history, which cannot be undone".into());
+            return person(
+                "it deletes or discards files or history, which cannot be undone".into(),
+            );
         }
         match self.mode {
             Mode::Ask if changes => person("every change waits for the person in this mode".into()),

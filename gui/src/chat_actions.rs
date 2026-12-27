@@ -71,7 +71,11 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             };
             match crate::platform::copy_text(text) {
                 Ok(()) => {}
-                Err(e) => status(&app, &crate::i18n::trf("コピーできませんでした: {}", &[&e]), 2),
+                Err(e) => status(
+                    &app,
+                    &crate::i18n::trf("コピーできませんでした: {}", &[&e]),
+                    2,
+                ),
             }
             return;
         }

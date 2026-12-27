@@ -6,7 +6,10 @@ use crate::*;
 use serde_json::{json, Value};
 
 pub(crate) const MORE: [(&str, &str); 8] = [
-    ("/approve", crate::i18n::mark("自動承認レビューが拒否した操作を承認する")),
+    (
+        "/approve",
+        crate::i18n::mark("自動承認レビューが拒否した操作を承認する"),
+    ),
     (
         "/goal",
         crate::i18n::mark("このスレッドの目標(続けて文を書くと設定。pause / resume / clear)"),
@@ -14,7 +17,10 @@ pub(crate) const MORE: [(&str, &str); 8] = [
     ("/model", crate::i18n::mark("モデルを選ぶ")),
     ("/reasoning", crate::i18n::mark("思考量を選ぶ")),
     ("/speed", crate::i18n::mark("速度を選ぶ(fast / standard)")),
-    ("/plan", crate::i18n::mark("プランモードの切り替え(続けて指示も書ける)")),
+    (
+        "/plan",
+        crate::i18n::mark("プランモードの切り替え(続けて指示も書ける)"),
+    ),
     ("/mcp", crate::i18n::mark("MCP サーバーの状態")),
     ("/usage", crate::i18n::mark("使用量の上限")),
 ];
@@ -87,7 +93,12 @@ pub(crate) fn run(app: &AppWindow, h: &client::Handle, cmd: &str, arg: &str) -> 
                     if switch {
                         h.send(Command::NewThread);
                     }
-                    say(app, "slash:model", &crate::i18n::trf("モデル: {}", &[&id]), "");
+                    say(
+                        app,
+                        "slash:model",
+                        &crate::i18n::trf("モデル: {}", &[&id]),
+                        "",
+                    );
                 }
                 None => {
                     let now = STATE.with(|s| s.borrow().settings.model.clone().unwrap_or_default());
@@ -123,7 +134,12 @@ pub(crate) fn run(app: &AppWindow, h: &client::Handle, cmd: &str, arg: &str) -> 
                     .cloned()
                     .unwrap_or_default();
                 change(app, h, |st| st.settings.effort = Some(e.clone()));
-                say(app, "slash:reasoning", &crate::i18n::trf("思考量: {}", &[&e]), "");
+                say(
+                    app,
+                    "slash:reasoning",
+                    &crate::i18n::trf("思考量: {}", &[&e]),
+                    "",
+                );
             } else {
                 say(
                     app,
@@ -151,7 +167,12 @@ pub(crate) fn run(app: &AppWindow, h: &client::Handle, cmd: &str, arg: &str) -> 
                     change(app, h, |st| st.settings.service_tier = Some(None));
                     say(app, "slash:speed", &crate::i18n::tr("速度: standard"), "");
                 }
-                (_, None) => say(app, "slash:speed", &crate::i18n::tr("このモデルに fast はありません"), ""),
+                (_, None) => say(
+                    app,
+                    "slash:speed",
+                    &crate::i18n::tr("このモデルに fast はありません"),
+                    "",
+                ),
                 _ => say(
                     app,
                     "slash:speed",
@@ -302,16 +323,24 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 None => say(app, "slash:goal", &crate::i18n::tr("目標はありません"), ""),
             }
         }
-        ("slash.goal.clear", Ok(_)) => say(app, "slash:goal", &crate::i18n::tr("目標をクリアしました"), ""),
+        ("slash.goal.clear", Ok(_)) => say(
+            app,
+            "slash:goal",
+            &crate::i18n::tr("目標をクリアしました"),
+            "",
+        ),
         ("slash.goal" | "slash.goal.set" | "slash.goal.clear", Err(e)) => say(
             app,
             "slash:goal",
             &crate::i18n::trf("目標を操作できませんでした: {}", &[&e]),
             "",
         ),
-        ("slash.approve", Ok(_)) => {
-            say(app, "slash:approve", &crate::i18n::tr("拒否された操作を承認しました"), "")
-        }
+        ("slash.approve", Ok(_)) => say(
+            app,
+            "slash:approve",
+            &crate::i18n::tr("拒否された操作を承認しました"),
+            "",
+        ),
         ("slash.approve", Err(e)) => say(
             app,
             "slash:approve",

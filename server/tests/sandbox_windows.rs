@@ -5,8 +5,7 @@ use std::process::Command;
 
 #[test]
 fn a_confined_command_writes_only_in_the_project_and_temp_folders() {
-    let base = crate::support::output()
-        .join(format!("inocode-sandbox-{}", std::process::id()));
+    let base = crate::support::output().join(format!("inocode-sandbox-{}", std::process::id()));
     let workspace = base.join("work");
     let temp = base.join("temp");
     let outside = base.join("outside");
@@ -47,8 +46,7 @@ fn a_confined_command_writes_only_in_the_project_and_temp_folders() {
 
 #[test]
 fn a_confined_command_cannot_read_the_hidden_folder_but_its_roots_inside_it() {
-    let base = crate::support::output()
-        .join(format!("inocode-hidden-{}", std::process::id()));
+    let base = crate::support::output().join(format!("inocode-hidden-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
     let workspace = base.join("work");
     let home = base.join("home");
@@ -125,8 +123,7 @@ fn run_confined(workspace: &Path, temp: &Path, script: &str) -> Option<i32> {
 
 #[test]
 fn a_program_put_in_a_confined_project_starts_at_the_users_integrity_level() {
-    let base = crate::support::output()
-        .join(format!("inocode-built-{}", std::process::id()));
+    let base = crate::support::output().join(format!("inocode-built-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
     let workspace = base.join("work");
     let temp = base.join("temp");
@@ -146,8 +143,8 @@ fn a_program_put_in_a_confined_project_starts_at_the_users_integrity_level() {
 
 #[test]
 fn a_program_a_confined_command_builds_starts_at_the_users_integrity_level() {
-    let base = crate::support::output()
-        .join(format!("inocode-confined-built-{}", std::process::id()));
+    let base =
+        crate::support::output().join(format!("inocode-confined-built-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
     let workspace = base.join("work");
     let temp = base.join("temp");
@@ -172,8 +169,7 @@ fn a_program_a_confined_command_builds_starts_at_the_users_integrity_level() {
 
 #[test]
 fn the_labels_and_grants_of_the_earlier_confinement_are_removed() {
-    let base = crate::support::output()
-        .join(format!("inocode-migrate-{}", std::process::id()));
+    let base = crate::support::output().join(format!("inocode-migrate-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
     let workspace = base.join("work");
     let temp = base.join("temp");

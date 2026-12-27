@@ -244,7 +244,8 @@ async fn live_server(
     impl Sized,
     impl Sized,
 ) {
-    let root = crate::support::output().join(format!("inocode-live-{label}-{}", std::process::id()));
+    let root =
+        crate::support::output().join(format!("inocode-live-{label}-{}", std::process::id()));
     std::fs::create_dir_all(&root).expect("folder");
     let core = std::sync::Arc::new(support::live_core(&root.join("inocode.db"), None).await);
     let (addr, stop, handle) = support::start_server(core).await;

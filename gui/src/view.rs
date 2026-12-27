@@ -76,7 +76,10 @@ pub(crate) fn picker_state(st: &State, sel: Option<&ModelInfo>) -> IntelligenceS
                 rank: crate::models_enrich::rank_label(st, m).into(),
                 // The list is narrow: the badge's name before its colon ("CVP" of "CVP: Defense Access");
                 // a model ChatGPT offers a Daybreak program for is marked so.
-                badge: match enrich.and_then(|e| e.badge.split(':').next()).map(str::trim) {
+                badge: match enrich
+                    .and_then(|e| e.badge.split(':').next())
+                    .map(str::trim)
+                {
                     Some(name) if !name.is_empty() => name,
                     _ if m.daybreak() => "Daybreak",
                     _ => "",
@@ -139,7 +142,11 @@ pub(crate) fn picker_state(st: &State, sel: Option<&ModelInfo>) -> IntelligenceS
         rail: ModelRc::from(Rc::new(VecModel::from(rail_items))),
         rail_index,
         searching,
-        sorts: strings(crate::models_enrich::SORTS.iter().map(|s| crate::i18n::tr(s.1))),
+        sorts: strings(
+            crate::models_enrich::SORTS
+                .iter()
+                .map(|s| crate::i18n::tr(s.1)),
+        ),
         sort_index: crate::models_enrich::sort_index(st.use_filter.as_deref()) as i32,
         empty_text: if !searching && rail == FAVORITES {
             crate::i18n::tr("お気に入りはまだありません")
@@ -154,7 +161,9 @@ pub(crate) fn picker_state(st: &State, sel: Option<&ModelInfo>) -> IntelligenceS
         fast_shown: fast_tier.is_some(),
         fast_on: fast_tier.is_some() && tier_sel.as_deref() == fast_tier,
         fast_note: match sel.map(|m| m.provider.as_str()) {
-            Some("claude") => crate::i18n::tr("サブスクの枠ではなく、利用クレジットから請求されます"),
+            Some("claude") => {
+                crate::i18n::tr("サブスクの枠ではなく、利用クレジットから請求されます")
+            }
             _ => crate::i18n::tr("利用枠の消費が増えます"),
         }
         .into(),
@@ -196,7 +205,9 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
         limited(
             Perm::Ask,
             &crate::i18n::tr("承認を求める"),
-            &crate::i18n::tr("外部ファイルの編集やインターネットの利用について、常に確認を求めます"),
+            &crate::i18n::tr(
+                "外部ファイルの編集やインターネットの利用について、常に確認を求めます",
+            ),
         ),
         limited(
             Perm::Guardian,
@@ -206,7 +217,9 @@ pub(crate) fn refresh_pickers(app: &AppWindow, st: &State) {
         limited(
             Perm::Full,
             &crate::i18n::tr("フルアクセス"),
-            &crate::i18n::tr("インターネットとコンピューター上のすべてのファイルに無制限でアクセスします"),
+            &crate::i18n::tr(
+                "インターネットとコンピューター上のすべてのファイルに無制限でアクセスします",
+            ),
         ),
         row(
             &crate::i18n::tr("カスタム（config.toml）"),

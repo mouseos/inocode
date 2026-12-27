@@ -2292,7 +2292,10 @@ fn copy_database(connection: &Connection, to: &Path) -> Result<(), ErrorInfo> {
 }
 
 /// The JSON stored for a message, with large tool results moved to `blobs`.
-pub(crate) fn encode(db: &Connection, message: &Message) -> Result<(&'static str, String), ErrorInfo> {
+pub(crate) fn encode(
+    db: &Connection,
+    message: &Message,
+) -> Result<(&'static str, String), ErrorInfo> {
     let role = match &message.body {
         Body::User { .. } => "user",
         Body::Assistant { .. } => "assistant",

@@ -416,14 +416,22 @@ impl Repo {
 
     /// `git_all`, where the commands at `spares` are wanted only when the one before them failed.
     /// Another machine runs them all in one go; here they are left out when not needed.
-    fn git_with_spares(&self, commands: &[&[&str]], spares: &[usize]) -> Vec<Result<String, String>> {
+    fn git_with_spares(
+        &self,
+        commands: &[&[&str]],
+        spares: &[usize],
+    ) -> Vec<Result<String, String>> {
         if self.far {
             return self.far_run("git", commands);
         }
         let mut results: Vec<Result<String, String>> = Vec::new();
         for (i, args) in commands.iter().enumerate() {
             let needed = !spares.contains(&i) || results.last().is_some_and(|r| r.is_err());
-            results.push(if needed { git(&self.cwd, args) } else { Err(String::new()) });
+            results.push(if needed {
+                git(&self.cwd, args)
+            } else {
+                Err(String::new())
+            });
         }
         results
     }
@@ -465,8 +473,14 @@ impl Repo {
 
     fn read(&self, path: &str) -> Result<Vec<u8>, String> {
         let mut bytes = if self.far {
-            let v = far::rpc(self.connection, "fs/readFile", json!({ "path": self.far_path(path) }))?;
-            crate::side_panel::b64::decode(v.get("dataBase64").and_then(Value::as_str).unwrap_or(""))
+            let v = far::rpc(
+                self.connection,
+                "fs/readFile",
+                json!({ "path": self.far_path(path) }),
+            )?;
+            crate::side_panel::b64::decode(
+                v.get("dataBase64").and_then(Value::as_str).unwrap_or(""),
+            )
         } else {
             std::fs::read(std::path::Path::new(&self.cwd).join(path)).map_err(|e| e.to_string())?
         };
@@ -476,7 +490,12 @@ impl Repo {
 
     fn remove_file(&self, path: &str) -> Result<(), String> {
         if self.far {
-            return far::rpc(self.connection, "fs/remove", json!({ "path": self.far_path(path) })).map(|_| ());
+            return far::rpc(
+                self.connection,
+                "fs/remove",
+                json!({ "path": self.far_path(path) }),
+            )
+            .map(|_| ());
         }
         std::fs::remove_file(std::path::Path::new(&self.cwd).join(path)).map_err(|e| e.to_string())
     }
@@ -489,7 +508,11 @@ impl Repo {
         // The patch goes through a file beside the repository's own.
         let folder = self.git(&["rev-parse", "--absolute-git-dir"])?;
         let file = format!("{}/inocode-revert.patch", folder.trim());
-        far::rpc(self.connection, "fs/writeFile", json!({ "path": file, "text": patch }))?;
+        far::rpc(
+            self.connection,
+            "fs/writeFile",
+            json!({ "path": file, "text": patch }),
+        )?;
         let result = self.git(&[args[0], args[1], args[2], &file]).map(|_| ());
         let _ = far::rpc(self.connection, "fs/remove", json!({ "path": file }));
         result
@@ -724,7 +747,10 @@ fn refused(app: &AppWindow) -> bool {
         return false;
     }
     refresh(app);
-    set_note(app, &crate::i18n::tr("作業フォルダーが変わったので、変更を読み込み直しました"));
+    set_note(
+        app,
+        &crate::i18n::tr("作業フォルダーが変わったので、変更を読み込み直しました"),
+    );
     true
 }
 
@@ -740,7 +766,10 @@ fn refresh(app: &AppWindow) {
         DATA.with(|d| {
             let mut d = d.borrow_mut();
             let comments = std::mem::take(&mut d.comments);
-            *d = Data { comments, ..Data::default() };
+            *d = Data {
+                comments,
+                ..Data::default()
+            };
         });
         let g = app.global::<GitState>();
         g.set_mode(0);
@@ -873,7 +902,12 @@ fn read_diff(repo: &Repo, entry: &Entry, base: &str) -> (String, Stats) {
 
 /// Run a git command that changes something, then show the new state; `then` is done when it
 /// worked.
-fn change(app: &AppWindow, args: &[&str], done: &str, then: impl FnOnce(&AppWindow) + Send + 'static) {
+fn change(
+    app: &AppWindow,
+    args: &[&str],
+    done: &str,
+    then: impl FnOnce(&AppWindow) + Send + 'static,
+) {
     if refused(app) {
         return;
     }
@@ -1017,7 +1051,9 @@ fn confirmed(app: &AppWindow) {
         return;
     }
     match p {
-        Pending::RevertFile(Cur { path, untracked, x, .. }) => {
+        Pending::RevertFile(Cur {
+            path, untracked, x, ..
+        }) => {
             let of = path.clone();
             work(
                 app,
@@ -1057,7 +1093,10 @@ fn confirmed(app: &AppWindow) {
                 move |app, result| match result {
                     Ok(()) => {
                         refresh(app);
-                        set_note(app, &crate::i18n::trf("hunk を元に戻しました: {}", &[&path]));
+                        set_note(
+                            app,
+                            &crate::i18n::trf("hunk を元に戻しました: {}", &[&path]),
+                        );
                     }
                     Err(e) => set_note(app, &e),
                 },
@@ -1071,7 +1110,10 @@ fn confirmed(app: &AppWindow) {
                 move |app, result| match result {
                     Ok(_) => {
                         refresh_worktrees(app);
-                        set_note(app, &crate::i18n::trf("ワークツリーを削除しました: {}", &[&path]));
+                        set_note(
+                            app,
+                            &crate::i18n::trf("ワークツリーを削除しました: {}", &[&path]),
+                        );
                     }
                     Err(e) => set_note(app, &e),
                 },
@@ -1197,7 +1239,12 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             return;
         };
         if can_stage(&e) {
-            change(&app, &["add", "--", &e.path], &crate::i18n::tr("ステージしました"), |_| {});
+            change(
+                &app,
+                &["add", "--", &e.path],
+                &crate::i18n::tr("ステージしました"),
+                |_| {},
+            );
         } else {
             change(
                 &app,
@@ -1210,7 +1257,12 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     let weak = app.as_weak();
     g.on_stage_all(move || {
         if let Some(app) = weak.upgrade() {
-            change(&app, &["add", "-A"], &crate::i18n::tr("すべてステージしました"), |_| {});
+            change(
+                &app,
+                &["add", "-A"],
+                &crate::i18n::tr("すべてステージしました"),
+                |_| {},
+            );
         }
     });
     let weak = app.as_weak();
@@ -1219,16 +1271,24 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         let g = app.global::<GitState>();
         let message = g.get_commit_message().trim().to_string();
         if message.is_empty() {
-            set_note(&app, &crate::i18n::tr("コミットのメッセージを入力してください"));
+            set_note(
+                &app,
+                &crate::i18n::tr("コミットのメッセージを入力してください"),
+            );
             return;
         }
         if !ENTRIES.with(|x| x.borrow().iter().any(is_staged)) {
             set_note(&app, &crate::i18n::tr("ステージした変更がありません"));
             return;
         }
-        change(&app, &["commit", "-m", &message], &crate::i18n::tr("コミットしました"), |app| {
-            app.global::<GitState>().set_commit_message("".into());
-        });
+        change(
+            &app,
+            &["commit", "-m", &message],
+            &crate::i18n::tr("コミットしました"),
+            |app| {
+                app.global::<GitState>().set_commit_message("".into());
+            },
+        );
     });
     let weak = app.as_weak();
     g.on_switch_branch(move |name| {
@@ -1236,9 +1296,14 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         if name.as_str() == app.global::<GitState>().get_branch().as_str() {
             return;
         }
-        change(&app, &["switch", &name], &crate::i18n::tr("ブランチを切り替えました"), |app| {
-            app.global::<GitState>().set_mode(0);
-        });
+        change(
+            &app,
+            &["switch", &name],
+            &crate::i18n::tr("ブランチを切り替えました"),
+            |app| {
+                app.global::<GitState>().set_mode(0);
+            },
+        );
     });
     let weak = app.as_weak();
     g.on_create_branch(move || {
@@ -1246,14 +1311,22 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         let g = app.global::<GitState>();
         let name = g.get_new_branch().trim().to_string();
         if !valid_branch_name(&name) {
-            set_note(&app, &crate::i18n::tr("ブランチの名前に使えない文字があります"));
+            set_note(
+                &app,
+                &crate::i18n::tr("ブランチの名前に使えない文字があります"),
+            );
             return;
         }
-        change(&app, &["switch", "-c", &name], &crate::i18n::tr("ブランチを作成しました"), |app| {
-            let g = app.global::<GitState>();
-            g.set_new_branch("".into());
-            g.set_mode(0);
-        });
+        change(
+            &app,
+            &["switch", "-c", &name],
+            &crate::i18n::tr("ブランチを作成しました"),
+            |app| {
+                let g = app.global::<GitState>();
+                g.set_new_branch("".into());
+                g.set_mode(0);
+            },
+        );
     });
     let weak = app.as_weak();
     g.on_review(move || {
@@ -1309,7 +1382,10 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         }
         ask(
             &app,
-            &crate::i18n::trf("「{}」のこの hunk の変更を捨てます。この操作は元に戻せません。", &[&cur.path]),
+            &crate::i18n::trf(
+                "「{}」のこの hunk の変更を捨てます。この操作は元に戻せません。",
+                &[&cur.path],
+            ),
             &crate::i18n::tr("元に戻す"),
             Pending::RevertHunk(cur, h as usize),
         );
@@ -1414,40 +1490,48 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             set_note(&app, &crate::i18n::tr("ブランチがありません"));
             return;
         }
-        background(&app, &crate::i18n::tr("プッシュしています"), move |repo| {
-            let has_upstream = repo
-                .git(&["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"])
-                .is_ok();
-            if has_upstream {
-                repo.git(&["push"])?;
-            } else {
-                repo.git(&["push", "-u", "origin", &branch])?;
-            }
-            Ok(crate::i18n::trf("プッシュしました: {}", &[&branch]))
-        });
+        background(
+            &app,
+            &crate::i18n::tr("プッシュしています"),
+            move |repo| {
+                let has_upstream = repo
+                    .git(&["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"])
+                    .is_ok();
+                if has_upstream {
+                    repo.git(&["push"])?;
+                } else {
+                    repo.git(&["push", "-u", "origin", &branch])?;
+                }
+                Ok(crate::i18n::trf("プッシュしました: {}", &[&branch]))
+            },
+        );
     });
     let weak = app.as_weak();
     g.on_create_pr(move |draft| {
         let Some(app) = weak.upgrade() else { return };
-        background(&app, &crate::i18n::tr("PR を作成しています"), move |repo| {
-            let mut args = vec!["pr", "create", "--fill"];
-            if draft {
-                args.push("--draft");
-            }
-            let out = repo.gh(&args)?;
-            let url = out
-                .lines()
-                .rev()
-                .find(|l| l.trim().starts_with("http"))
-                .unwrap_or("")
-                .trim()
-                .to_string();
-            Ok(if url.is_empty() {
-                crate::i18n::tr("PR を作成しました")
-            } else {
-                crate::i18n::trf("PR を作成しました: {}", &[&url])
-            })
-        });
+        background(
+            &app,
+            &crate::i18n::tr("PR を作成しています"),
+            move |repo| {
+                let mut args = vec!["pr", "create", "--fill"];
+                if draft {
+                    args.push("--draft");
+                }
+                let out = repo.gh(&args)?;
+                let url = out
+                    .lines()
+                    .rev()
+                    .find(|l| l.trim().starts_with("http"))
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                Ok(if url.is_empty() {
+                    crate::i18n::tr("PR を作成しました")
+                } else {
+                    crate::i18n::trf("PR を作成しました: {}", &[&url])
+                })
+            },
+        );
     });
 
     // Worktrees.
@@ -1457,7 +1541,10 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         let g = app.global::<GitState>();
         let name = g.get_new_worktree_name().trim().to_string();
         if !valid_branch_name(&name) {
-            set_note(&app, &crate::i18n::tr("ブランチの名前に使えない文字があります"));
+            set_note(
+                &app,
+                &crate::i18n::tr("ブランチの名前に使えない文字があります"),
+            );
             return;
         }
         if refused(&app) {
@@ -1470,7 +1557,10 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
                 Ok(dir) => {
                     app.global::<GitState>().set_new_worktree_name("".into());
                     refresh_worktrees(app);
-                    set_note(app, &crate::i18n::trf("ワークツリーを作成しました: {}", &[&dir]));
+                    set_note(
+                        app,
+                        &crate::i18n::trf("ワークツリーを作成しました: {}", &[&dir]),
+                    );
                 }
                 Err(e) => set_note(app, &e),
             },

@@ -41,15 +41,22 @@ fn rpc(tag: &str, method: &str, params: Value) {
 }
 
 fn text(v: &Value, key: &str) -> String {
-    v.get(key).and_then(Value::as_str).unwrap_or_default().to_string()
+    v.get(key)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string()
 }
 
 /// The notice for `account` of inocode/accounts/list.
 pub(crate) fn notice(account: &Value) -> String {
-    let name = [text(account, "alias"), text(account, "email"), text(account, "account")]
-        .into_iter()
-        .find(|n| !n.is_empty())
-        .unwrap_or_default();
+    let name = [
+        text(account, "alias"),
+        text(account, "email"),
+        text(account, "account"),
+    ]
+    .into_iter()
+    .find(|n| !n.is_empty())
+    .unwrap_or_default();
     crate::i18n::trf(
         "{} のアカウント {} のサインインの有効期限が切れました。再サインインするまで使用できません。",
         &[&crate::settings_page::provider_name(&text(account, "provider")), &name],
@@ -156,7 +163,9 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     let weak = app.as_weak();
     st.on_signin_act(move || {
         let Some(app) = weak.upgrade() else { return };
-        let Some(account) = W.with(|w| w.borrow().shown.clone()) else { return };
+        let Some(account) = W.with(|w| w.borrow().shown.clone()) else {
+            return;
+        };
         let resend = app.global::<PromptState>().get_banner_signin();
         sign_in(&app, &account, resend);
     });
@@ -203,14 +212,20 @@ mod tests {
             "the claude-oauth account a1 was refused and needs a new sign-in: run /login claude-oauth"
         ));
         assert!(is_sign_in_error("provider returned HTTP 401: unauthorized"));
-        assert!(!is_sign_in_error("provider returned HTTP 403: You have no Theos"));
+        assert!(!is_sign_in_error(
+            "provider returned HTTP 403: You have no Theos"
+        ));
     }
 
     #[test]
     fn the_notice_names_the_provider_and_the_account() {
-        let account = json!({"id": "a1", "alias": null, "email": "me@example.test", "provider": "claude"});
+        let account =
+            json!({"id": "a1", "alias": null, "email": "me@example.test", "provider": "claude"});
         let text = notice(&account);
         assert!(text.contains("me@example.test"), "{text}");
-        assert!(text.contains(&crate::settings_page::provider_name("claude")), "{text}");
+        assert!(
+            text.contains(&crate::settings_page::provider_name("claude")),
+            "{text}"
+        );
     }
 }

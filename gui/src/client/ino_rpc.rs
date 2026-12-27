@@ -174,7 +174,10 @@ fn missing(what: &str) -> Translation {
 }
 
 pub(super) fn not_here(method: &str) -> Translation {
-    Translation::Local(Err(crate::i18n::trf("このサーバーがまだ対応していない機能です（{}）", &[&method])))
+    Translation::Local(Err(crate::i18n::trf(
+        "このサーバーがまだ対応していない機能です（{}）",
+        &[&method],
+    )))
 }
 
 /// `{provider, account}` of the account `params.id` names.
@@ -250,7 +253,11 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
         }
         // Files of the thread's project whose path matches the query (the composer's @).
         "fuzzyFileSearch" => match text(params, "query").filter(|q| !q.is_empty()) {
-            Some(q) => with_thread("files/search", json!({ "query": q, "limit": 30 }), Conv::Raw),
+            Some(q) => with_thread(
+                "files/search",
+                json!({ "query": q, "limit": 30 }),
+                Conv::Raw,
+            ),
             None => Local(Ok(json!({ "files": [] }))),
         },
         // The quoted messages, each in its own thread (the caller's when the quote names none).
@@ -313,7 +320,9 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
                 .collect::<Vec<_>>()
                 .join("\n");
             if prompt.trim().is_empty() {
-                return Local(Err(crate::i18n::tr("キューに追加できるのはテキストのみです")));
+                return Local(Err(crate::i18n::tr(
+                    "キューに追加できるのはテキストのみです",
+                )));
             }
             with_thread("thread/queue/add", json!({ "prompt": prompt }), Conv::Done)
         }
@@ -613,7 +622,11 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
                 (None, Some(m)) => json!(m),
                 _ => Value::Null,
             };
-            with_thread("thread/extract", json!({ "extract": true, "model": model }), Conv::Raw)
+            with_thread(
+                "thread/extract",
+                json!({ "extract": true, "model": model }),
+                Conv::Raw,
+            )
         }
         "inocode/import/decide" => match text(params, "decision").as_deref() {
             // With the model the person chose on the question bar (the thread's when none is).
@@ -623,7 +636,11 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
                     (None, Some(m)) => json!(m),
                     _ => Value::Null,
                 };
-                with_thread("thread/extract", json!({ "extract": true, "model": model }), Conv::Raw)
+                with_thread(
+                    "thread/extract",
+                    json!({ "extract": true, "model": model }),
+                    Conv::Raw,
+                )
             }
             Some("declined") => {
                 with_thread("thread/extract", json!({ "extract": false }), Conv::Done)
@@ -1730,8 +1747,15 @@ mod tests {
         ));
         assert_eq!(name, "thread/extract");
         assert_eq!(p["thread_id"].as_i64(), Some(29));
-        assert_eq!((p["extract"].as_bool(), p["model"].as_str()), (Some(true), Some("deepai/glm-5.3-flash")));
-        let (_, p, _) = sent(translate("inocode/import/analyse", &json!({ "threadId": "29" }), &ctx));
+        assert_eq!(
+            (p["extract"].as_bool(), p["model"].as_str()),
+            (Some(true), Some("deepai/glm-5.3-flash"))
+        );
+        let (_, p, _) = sent(translate(
+            "inocode/import/analyse",
+            &json!({ "threadId": "29" }),
+            &ctx,
+        ));
         assert_eq!(p["model"], Value::Null);
         let (name, p, _) = sent(translate(
             "inocode/import/decide",
@@ -1757,19 +1781,30 @@ mod tests {
             &json!({ "query": "lib", "threadId": "7" }),
             &ctx,
         ));
-        assert_eq!((name, p["thread_id"].as_i64(), p["query"].as_str()), ("files/search", Some(7), Some("lib")));
+        assert_eq!(
+            (name, p["thread_id"].as_i64(), p["query"].as_str()),
+            ("files/search", Some(7), Some("lib"))
+        );
 
         let quotes = json!({
             "callerThreadId": "7",
             "maxChars": 600,
             "refs": [{ "id": "#1.2" }, { "id": "#3.1", "threadId": "9", "range": [2, 5] }],
         });
-        let Translation::Gather(asks, conv) = translate("inocode/messages/resolveMany", &quotes, &ctx) else {
+        let Translation::Gather(asks, conv) =
+            translate("inocode/messages/resolveMany", &quotes, &ctx)
+        else {
             panic!("one request for each quote");
         };
         assert_eq!(conv, Conv::Quotes);
-        assert_eq!(asks[0].1, json!({ "thread_id": "7", "id": "#1.2", "maxChars": 600 }));
-        assert_eq!(asks[1].1, json!({ "thread_id": "9", "id": "#3.1", "maxChars": null }));
+        assert_eq!(
+            asks[0].1,
+            json!({ "thread_id": "7", "id": "#1.2", "maxChars": 600 })
+        );
+        assert_eq!(
+            asks[1].1,
+            json!({ "thread_id": "9", "id": "#3.1", "maxChars": null })
+        );
 
         let shaped = convert(
             Conv::Quotes,

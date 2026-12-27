@@ -175,8 +175,7 @@ mod android {
         let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) };
         vm.attach_current_thread(|env| {
             let activity = app.activity_as_ptr().cast();
-            let activity =
-                unsafe { env.as_cast_raw::<jni::refs::Global<JObject>>(&activity)? };
+            let activity = unsafe { env.as_cast_raw::<jni::refs::Global<JObject>>(&activity)? };
             let address = env.new_string(address)?;
             let uri = env
                 .call_static_method(

@@ -190,7 +190,8 @@ pub fn approval_info(
                 if info.lines.len() > MAX_LINES {
                     let rest = info.lines.len() - MAX_LINES;
                     info.lines.truncate(MAX_LINES);
-                    info.lines.push((crate::i18n::trf("… 以降 {} 行", &[&rest]), NOTE));
+                    info.lines
+                        .push((crate::i18n::trf("… 以降 {} 行", &[&rest]), NOTE));
                 }
             }
         }
@@ -222,7 +223,8 @@ pub fn approval_info(
                     .and_then(|m| m.get("tool_title").or_else(|| m.get("tool_name")))
                     .and_then(Value::as_str)
                     .unwrap_or("?");
-                info.title = crate::i18n::trf("{} のツール「{}」を実行しますか？", &[&server, &tool]);
+                info.title =
+                    crate::i18n::trf("{} のツール「{}」を実行しますか？", &[&server, &tool]);
                 info.persist_always = match meta.and_then(|m| m.get("persist")) {
                     Some(Value::Array(a)) => a.iter().any(|v| v.as_str() == Some("always")),
                     Some(Value::String(s)) => s == "always",

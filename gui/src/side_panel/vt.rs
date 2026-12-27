@@ -557,7 +557,11 @@ impl Screen {
                     continue;
                 }
                 let mut style = cell.style;
-                let cells = if row.get(x + 1).is_some_and(|next| next.tail) { 2 } else { 1 };
+                let cells = if row.get(x + 1).is_some_and(|next| next.tail) {
+                    2
+                } else {
+                    1
+                };
                 let alone = cells == 2 || (show_cursor && x == self.cx);
                 if show_cursor && x == self.cx {
                     style.inverse = !style.inverse;

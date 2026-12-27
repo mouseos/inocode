@@ -77,7 +77,14 @@ fn compose(v: &Value) -> Vec<SRow> {
     let mut fields: Vec<(String, Value)> = Vec::new();
     let mut extra: Vec<SRow> = Vec::new();
     if !listings.is_empty() {
-        extra.push(row("", &crate::i18n::tr("プラグインの設定"), "", "", 6, false));
+        extra.push(row(
+            "",
+            &crate::i18n::tr("プラグインの設定"),
+            "",
+            "",
+            6,
+            false,
+        ));
     }
     for (id, listing) in &listings {
         let settings = listing
@@ -90,7 +97,11 @@ fn compose(v: &Value) -> Vec<SRow> {
             &format!("plgopt:{id}"),
             id,
             &crate::i18n::trf("{} 個の設定", &[&settings.len()]),
-            &if shown { crate::i18n::tr("閉じる") } else { crate::i18n::tr("開く") },
+            &if shown {
+                crate::i18n::tr("閉じる")
+            } else {
+                crate::i18n::tr("開く")
+            },
             2,
             false,
         ));
@@ -153,7 +164,14 @@ fn setting_rows(n: usize, setting: &Value) -> Vec<SRow> {
     let mut desc = text("description").to_string();
     if setting.get("sensitive") == Some(&Value::Bool(true)) {
         let set = setting.get("set") == Some(&Value::Bool(true));
-        add_line(&mut desc, &if set { crate::i18n::tr("設定済み") } else { crate::i18n::tr("未設定") });
+        add_line(
+            &mut desc,
+            &if set {
+                crate::i18n::tr("設定済み")
+            } else {
+                crate::i18n::tr("未設定")
+            },
+        );
         let mut rows = vec![row(
             &id,
             title,
@@ -167,7 +185,14 @@ fn setting_rows(n: usize, setting: &Value) -> Vec<SRow> {
             false,
         )];
         if set {
-            rows.push(row(&format!("plgclr:{n}"), "", "", &crate::i18n::tr("クリア"), 2, false));
+            rows.push(row(
+                &format!("plgclr:{n}"),
+                "",
+                "",
+                &crate::i18n::tr("クリア"),
+                2,
+                false,
+            ));
         }
         return rows;
     }
@@ -180,7 +205,13 @@ fn setting_rows(n: usize, setting: &Value) -> Vec<SRow> {
                 .unwrap_or_else(|| d.to_string()),
             _ => match default {
                 Value::Array(items) => items.iter().map(text_of).collect::<Vec<_>>().join("、"),
-                Value::Bool(on) => if *on { crate::i18n::tr("オン") } else { crate::i18n::tr("オフ") },
+                Value::Bool(on) => {
+                    if *on {
+                        crate::i18n::tr("オン")
+                    } else {
+                        crate::i18n::tr("オフ")
+                    }
+                }
                 other => text_of(other),
             },
         };
@@ -353,7 +384,10 @@ pub fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>) -> boo
         if let Err(e) = result {
             status(
                 app,
-                &crate::i18n::trf("設定を保存できませんでした: {}", &[&crate::errmsg::short(e)]),
+                &crate::i18n::trf(
+                    "設定を保存できませんでした: {}",
+                    &[&crate::errmsg::short(e)],
+                ),
             );
         }
         rpc(

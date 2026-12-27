@@ -81,9 +81,18 @@ fn server_binary() -> Result<PathBuf, String> {
     }
     std::env::var_os("PATH")
         .into_iter()
-        .flat_map(|path| std::env::split_paths(&path).map(|d| d.join(name)).collect::<Vec<_>>())
+        .flat_map(|path| {
+            std::env::split_paths(&path)
+                .map(|d| d.join(name))
+                .collect::<Vec<_>>()
+        })
         .find(|p| p.is_file())
-        .ok_or_else(|| crate::i18n::trf("{} が見つかりません（INOCODE_SERVER で場所を指定できます）", &[&name]))
+        .ok_or_else(|| {
+            crate::i18n::trf(
+                "{} が見つかりません（INOCODE_SERVER で場所を指定できます）",
+                &[&name],
+            )
+        })
 }
 
 /// The file the server the GUI starts writes its output to: `~/.inocode/logs/server.log`. A log
@@ -163,7 +172,11 @@ fn start_server() -> Result<Child, String> {
     let (tx, rx) = mpsc::channel();
     let out_log = log.clone();
     std::thread::spawn(move || {
-        for (index, line) in BufReader::new(stdout).lines().map_while(Result::ok).enumerate() {
+        for (index, line) in BufReader::new(stdout)
+            .lines()
+            .map_while(Result::ok)
+            .enumerate()
+        {
             keep(out_log.clone(), &line);
             if index == 0 {
                 let _ = tx.send(line);
@@ -173,7 +186,9 @@ fn start_server() -> Result<Child, String> {
     let stderr = child.stderr.take();
     let (etx, erx) = mpsc::channel();
     std::thread::spawn(move || {
-        let lines = stderr.into_iter().flat_map(|e| BufReader::new(e).lines().map_while(Result::ok));
+        let lines = stderr
+            .into_iter()
+            .flat_map(|e| BufReader::new(e).lines().map_while(Result::ok));
         for (index, line) in lines.enumerate() {
             keep(log.clone(), &line);
             if index == 0 {
@@ -193,7 +208,9 @@ fn start_server() -> Result<Child, String> {
         }
         Err(_) => {
             let _ = child.kill();
-            Err(crate::i18n::tr("サーバーの起動が時間内に終わりませんでした"))
+            Err(crate::i18n::tr(
+                "サーバーの起動が時間内に終わりませんでした",
+            ))
         }
     }
 }
@@ -270,8 +287,8 @@ impl Tcp {
         let mut frame = vec![0, 0, 0, 0, 1, 0, 0, 0];
         frame.extend_from_slice(&id.to_be_bytes());
         serde_json::to_writer(&mut frame, value).map_err(|e| e.to_string())?;
-        let len =
-            u32::try_from(frame.len() - 4).map_err(|_| crate::i18n::tr("送る内容が大きすぎます"))?;
+        let len = u32::try_from(frame.len() - 4)
+            .map_err(|_| crate::i18n::tr("送る内容が大きすぎます"))?;
         frame[..4].copy_from_slice(&len.to_be_bytes());
         self.stream.write_all(&frame).map_err(|e| e.to_string())
     }
@@ -647,7 +664,8 @@ impl Sent {
     /// before this.
     fn covered_by(&self, read: &Value) -> bool {
         let first = read.pointer("/messages/0/seq").and_then(Value::as_i64);
-        self.after.is_some_and(|after| first.is_none_or(|first| first <= after + 1))
+        self.after
+            .is_some_and(|after| first.is_none_or(|first| first <= after + 1))
     }
 
     fn give_back(self, why: String) -> Event {
@@ -660,7 +678,14 @@ impl Sent {
 }
 
 /// Provider, model, effort and plan mode.
-type Told = (Option<String>, Option<String>, Option<String>, bool, bool, bool);
+type Told = (
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    bool,
+    bool,
+    bool,
+);
 
 struct Session<'a, F: Fn(Event)> {
     frames: Frames,
@@ -770,15 +795,24 @@ fn with_contents(items: &[Value]) -> Result<(Vec<Value>, Vec<Value>), String> {
     let local = |i: &&Value| i.get("local").and_then(Value::as_bool) == Some(true);
     let (files, others): (Vec<&Value>, Vec<&Value>) = items.iter().partition(local);
     if files.len() > ATTACHED_FILES {
-        return Err(crate::i18n::trf("添付できるファイルは {} 個までです", &[&ATTACHED_FILES]));
+        return Err(crate::i18n::trf(
+            "添付できるファイルは {} 個までです",
+            &[&ATTACHED_FILES],
+        ));
     }
     let mut sent = Vec::new();
     for file in files {
         let path = std::path::Path::new(file.get("path").and_then(Value::as_str).unwrap_or(""));
-        let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy();
+        let name = path
+            .file_name()
+            .unwrap_or(path.as_os_str())
+            .to_string_lossy();
         let cannot = |e: std::io::Error| crate::i18n::trf("{} を読み取れません: {}", &[&name, &e]);
         if std::fs::metadata(path).map_err(cannot)?.len() > ATTACHED_BYTES {
-            return Err(crate::i18n::trf("{} は 10 MB を超えているため添付できません", &[&name]));
+            return Err(crate::i18n::trf(
+                "{} は 10 MB を超えているため添付できません",
+                &[&name],
+            ));
         }
         let data = std::fs::read(path).map_err(cannot)?;
         sent.push(json!({ "name": name, "data": crate::side_panel::b64::encode(&data) }));
@@ -868,11 +902,17 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
         let unknown = || Err(crate::i18n::tr("接続が切れたため、結果を確認できません"));
         let gathers = std::mem::take(&mut self.gathers);
         for tag in gathers.into_values().map(|g| g.tag) {
-            self.emit(Event::Rpc { tag, result: unknown() });
+            self.emit(Event::Rpc {
+                tag,
+                result: unknown(),
+            });
         }
         for kind in std::mem::take(&mut self.pending).into_values() {
             if let Pending::Rpc(tag, _) | Pending::StopJobs(tag, _) = kind {
-                self.emit(Event::Rpc { tag, result: unknown() });
+                self.emit(Event::Rpc {
+                    tag,
+                    result: unknown(),
+                });
             }
         }
     }
@@ -1240,7 +1280,10 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     self.told = None;
                     self.open(t)?;
                 }
-                Err(_) => self.emit(Event::Error(crate::i18n::trf("スレッド ID を読み取れません: {}", &[&id]))),
+                Err(_) => self.emit(Event::Error(crate::i18n::trf(
+                    "スレッド ID を読み取れません: {}",
+                    &[&id],
+                ))),
             },
             Command::SetSettings(s) => *self.settings = *s,
             Command::SetDaybreak(_) => {}
@@ -1631,8 +1674,8 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             }
             Pending::Sent => {
                 if let Some(sent) = self.sent.take() {
-                    let arrived = !sent.wire.is_empty()
-                        && result.as_ref().is_ok_and(|read| sent.is_in(read));
+                    let arrived =
+                        !sent.wire.is_empty() && result.as_ref().is_ok_and(|read| sent.is_in(read));
                     // A turn that runs may not have written its message yet, and a long one can
                     // have moved it off the page. Without the number of the last message before
                     // it, the same words sent earlier could be taken for it.
@@ -1678,7 +1721,9 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             Pending::ThreadRead(thread, empty) => match result {
                 Ok(r) => {
                     if *self.active == Some(thread) {
-                        let last = r["messages"].as_array().and_then(|m| m.last()?["seq"].as_i64());
+                        let last = r["messages"]
+                            .as_array()
+                            .and_then(|m| m.last()?["seq"].as_i64());
                         self.last_seq = Some(last.unwrap_or(0).max(self.last_seq.unwrap_or(0)));
                     }
                     // The screens take a thread without a title for a new one, which gets the
@@ -1771,7 +1816,10 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             Pending::SettingsThenTurn(text, items) => {
                 if let Err(e) = &result {
                     *self.sent = None;
-                    self.emit(Event::Error(crate::i18n::trf("モデルの設定を変更できません: {}", &[&e])));
+                    self.emit(Event::Error(crate::i18n::trf(
+                        "モデルの設定を変更できません: {}",
+                        &[&e],
+                    )));
                     self.told = None;
                     self.emit(Event::TurnDone { interrupted: false });
                     return Ok(());
@@ -1786,7 +1834,10 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             }
             Pending::Answer(key) => {
                 if let Err(e) = result {
-                    self.emit(Event::Error(crate::i18n::trf("回答を送信できません: {}", &[&e])));
+                    self.emit(Event::Error(crate::i18n::trf(
+                        "回答を送信できません: {}",
+                        &[&e],
+                    )));
                 }
                 self.emit(Event::ApprovalResolved(key));
             }
@@ -2215,7 +2266,10 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 if r.get("kind").and_then(Value::as_str) == Some("extraction") {
                     let mut params = r.clone();
                     params["threadId"] = json!(thread.to_string());
-                    self.emit(Event::Notify { method: "inocode/import/extraction".into(), params });
+                    self.emit(Event::Notify {
+                        method: "inocode/import/extraction".into(),
+                        params,
+                    });
                     return Ok(());
                 }
                 self.emit(Event::Note {
@@ -2270,9 +2324,9 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                             .unwrap_or_else(|| crate::i18n::tr("失敗しました"));
                         self.emit(Event::Error(message));
                     }
-                    "length" => self.emit(Event::Error(
-                        crate::i18n::tr("回答が出力の上限に達したため停止しました"),
-                    )),
+                    "length" => self.emit(Event::Error(crate::i18n::tr(
+                        "回答が出力の上限に達したため停止しました",
+                    ))),
                     _ => {}
                 }
                 for w in v
@@ -2329,10 +2383,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 let args = q.get("arguments").and_then(Value::as_str).unwrap_or("");
                 let reason = q.get("reason").and_then(Value::as_str).unwrap_or("");
                 (
-                    crate::i18n::trf(
-                        "{} を許可しますか",
-                        &[&tool_head(tool, args)],
-                    ),
+                    crate::i18n::trf("{} を許可しますか", &[&tool_head(tool, args)]),
                     format!("{}\n\n{reason}", pretty(args)),
                 )
             }
@@ -2522,8 +2573,7 @@ fn own_ended(child: &mut Option<Child>) -> bool {
         .is_some_and(|c| c.try_wait().ok().flatten().is_some())
 }
 
-const NOT_SENT: &str =
-    crate::i18n::mark("接続が切れたため、このメッセージは送信されませんでした");
+const NOT_SENT: &str = crate::i18n::mark("接続が切れたため、このメッセージは送信されませんでした");
 const MAYBE_SENT: &str =
     crate::i18n::mark("接続が切れたため、このメッセージが届いたか確認できませんでした");
 
@@ -2662,9 +2712,7 @@ fn open_remote(
                 cmd => early.push_back(cmd),
             },
             Ok(Input::Frames(..) | Input::Opened(..)) => {}
-            Ok(Input::Closed) | Err(mpsc::RecvTimeoutError::Disconnected) => {
-                return Err(End::Quit)
-            }
+            Ok(Input::Closed) | Err(mpsc::RecvTimeoutError::Disconnected) => return Err(End::Quit),
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 return Err(End::Lost(crate::i18n::tr("サーバーからの応答がありません")))
             }
@@ -2724,7 +2772,9 @@ pub(super) fn supervise(
     loop {
         // A phone has no server of its own: without a machine there is nothing to connect to.
         let nowhere = host.is_none() && crate::platform::PHONE;
-        on_event(Event::Transport(if host.is_some() { "WS" } else { "TCP" }.into()));
+        on_event(Event::Transport(
+            if host.is_some() { "WS" } else { "TCP" }.into(),
+        ));
         if !nowhere {
             on_event(Event::Status(
                 if attempt == 0 {
@@ -2745,7 +2795,9 @@ pub(super) fn supervise(
         };
         let end = match frames {
             Ok(frames) => {
-                on_event(Event::OwnServer(host.is_none() && child.is_some() && !own_ended(&mut child)));
+                on_event(Event::OwnServer(
+                    host.is_none() && child.is_some() && !own_ended(&mut child),
+                ));
                 let mut session = Session {
                     frames,
                     remote: host.is_some(),
@@ -2954,13 +3006,19 @@ mod tests {
         let note = |refused: Value| refused_note(&refused);
         assert_eq!(
             note(json!({"by": "a", "answered_by": "b", "stays": false})),
-            Some(("a が拒否したため、b が回答しました".into(), "この会話のモデルは変わりません".into()))
+            Some((
+                "a が拒否したため、b が回答しました".into(),
+                "この会話のモデルは変わりません".into()
+            ))
         );
         assert_eq!(
             note(json!({"by": "a", "answered_by": "b", "stays": true})).map(|(_, detail)| detail),
             Some("この会話は今後 b が回答します".into())
         );
-        assert_eq!(note(json!({"by": "a", "answered_by": null, "stays": false})), None);
+        assert_eq!(
+            note(json!({"by": "a", "answered_by": null, "stays": false})),
+            None
+        );
     }
 
     #[test]
@@ -2997,8 +3055,14 @@ mod tests {
         assert_eq!(
             shown,
             [
-                ("tool", tool_line("mcp__ghidra__list_instances", "{}", Some(false)).as_str()),
-                ("tool", tool_line("apply_patch", "*** Begin Patch", Some(true)).as_str()),
+                (
+                    "tool",
+                    tool_line("mcp__ghidra__list_instances", "{}", Some(false)).as_str()
+                ),
+                (
+                    "tool",
+                    tool_line("apply_patch", "*** Begin Patch", Some(true)).as_str()
+                ),
                 ("assistant", "接続できています。"),
             ]
         );
@@ -3117,7 +3181,9 @@ mod tests {
         session.open(3).unwrap();
         answer_read(&mut session);
         // A new title is not another thread: that would end the running turn on the screen.
-        session.thread_event(3, "thread_renamed", &json!({"title": "x"})).unwrap();
+        session
+            .thread_event(3, "thread_renamed", &json!({"title": "x"}))
+            .unwrap();
         assert_eq!(*titles.borrow(), ["", "(無題)"]);
     }
 

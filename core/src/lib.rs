@@ -1397,9 +1397,9 @@ impl Core {
         let roles = &settings.roles;
         // Made whatever the mode, since the person may switch to `auto`
         // while the turn runs.
-        let reviewer =
-            self.role_client(&settings, conversation, roles.review.as_ref(), &current)
-                .await?;
+        let reviewer = self
+            .role_client(&settings, conversation, roles.review.as_ref(), &current)
+            .await?;
         let tuning = self.tuning().await?;
         let colleague = match roles.colleague.as_ref().filter(|_| tuning.advisor) {
             Some(role) => self.helper_client(&settings, conversation, role).await?,
@@ -3067,11 +3067,16 @@ impl Core {
     /// `connectors/set {name, enabled}`: turns an account connector off or
     /// back on for inocode only; the account's own setting stays.
     pub async fn set_connector(&self, params: &Value) -> Result<Value, ErrorInfo> {
-        let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
+        let name = params
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
         let enabled = params
             .get("enabled")
             .and_then(Value::as_bool)
-            .ok_or_else(|| ErrorInfo::new("invalid_params", "requires \"enabled\", true or false"))?;
+            .ok_or_else(|| {
+                ErrorInfo::new("invalid_params", "requires \"enabled\", true or false")
+            })?;
         mcp::set_connector(self.store()?, name, enabled)
             .await
             .map_err(|error| ErrorInfo::new("connectors", error))?;
@@ -3180,9 +3185,10 @@ impl Core {
                         "plugin": plugin,
                         "text": plugin_host::unmark_untrusted(&text),
                     })),
-                    Some(Err(error)) => {
-                        Err(ErrorInfo::new("plugins", plugin_host::unmark_untrusted(&error)))
-                    }
+                    Some(Err(error)) => Err(ErrorInfo::new(
+                        "plugins",
+                        plugin_host::unmark_untrusted(&error),
+                    )),
                     None => Err(ErrorInfo::new("plugins", format!("no tool {name}"))),
                 }
             }
