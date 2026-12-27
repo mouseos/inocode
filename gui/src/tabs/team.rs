@@ -765,6 +765,12 @@ pub(super) fn rfc3339(t: i64) -> String {
     )
 }
 
+/// The window works with another machine now: what the one before said is dropped.
+pub(crate) fn machine_changed(app: &AppWindow) {
+    DATA.with(|d| *d.borrow_mut() = Data::default());
+    render(app);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -823,10 +829,4 @@ mod tests {
         let r = task_row(&json!({ "name": "GUI", "estSeconds": 600, "writePaths": ["a/", "b/"] }));
         assert_eq!(r.value, "約 10 分 0 秒 · a/、b/");
     }
-}
-
-/// The window works with another machine now: what the one before said is dropped.
-pub(crate) fn machine_changed(app: &AppWindow) {
-    DATA.with(|d| *d.borrow_mut() = Data::default());
-    render(app);
 }

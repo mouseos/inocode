@@ -1869,6 +1869,20 @@ fn on_rpc(app: &AppWindow, host: &Host, tag: &str, result: &Result<Value, String
     }
 }
 
+/// The window works with another machine now: what the one before said is dropped.
+pub(crate) fn machine_changed(app: &AppWindow) {
+    K.with(|k| {
+        *k.borrow_mut() = K {
+            sel: -1,
+            extra_sel: -1,
+            ..K::default()
+        }
+    });
+    PLANS.with(|p| p.borrow_mut().clear());
+    render(app);
+    render_checklist(app);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2030,18 +2044,4 @@ c ",
             "taskkill、pkill"
         );
     }
-}
-
-/// The window works with another machine now: what the one before said is dropped.
-pub(crate) fn machine_changed(app: &AppWindow) {
-    K.with(|k| {
-        *k.borrow_mut() = K {
-            sel: -1,
-            extra_sel: -1,
-            ..K::default()
-        }
-    });
-    PLANS.with(|p| p.borrow_mut().clear());
-    render(app);
-    render_checklist(app);
 }

@@ -75,9 +75,11 @@ struct Channel {
     state: watch::Sender<State>,
 }
 
-/// The channel of each plugin server, by `(plugin, server)`.
-static CHANNELS: LazyLock<Mutex<HashMap<(String, String), Arc<Channel>>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+/// By `(plugin, server)`.
+type Channels = HashMap<(String, String), Arc<Channel>>;
+
+/// The channel of each plugin server.
+static CHANNELS: LazyLock<Mutex<Channels>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 /// The open views, by instance.
 static INSTANCES: LazyLock<Mutex<HashMap<u64, Arc<Channel>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));

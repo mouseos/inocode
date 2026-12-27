@@ -368,45 +368,6 @@ fn base64(bytes: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(bytes)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_po_file_written_here_gives_back_its_messages() {
-        let messages = vec!["保存".to_string(), "二\n\"行\"".to_string()];
-        let po = po_file("en", "English", "m", &messages, &["Save".to_string()]);
-        assert_eq!(po_messages(&po), messages);
-        assert!(po.contains("msgstr \"Save\""), "{po}");
-    }
-
-    #[test]
-    fn placeholders_must_match() {
-        assert!(same_placeholders("{} 件中 {} 件", "{} of {}"));
-        assert!(same_placeholders("{0} と {1}", "{1} and {0}"));
-        assert!(same_placeholders("{{x}}", "x"));
-        assert!(!same_placeholders("{} 件", "items"));
-        assert!(!same_placeholders("件", "{} items"));
-    }
-
-    #[test]
-    fn the_object_is_read_out_of_a_code_block() {
-        assert_eq!(
-            json_part("```json\n{\"translations\": []}\n```"),
-            "{\"translations\": []}"
-        );
-        assert_eq!(json_part("{\"a\": 1}"), "{\"a\": 1}");
-        assert_eq!(json_part("no object"), "no object");
-    }
-
-    #[test]
-    fn a_text_still_going_on_keeps_its_ellipsis() {
-        assert!(usable("思考しています…", "Thinking…"));
-        assert!(!usable("思考しています…", "Thinking..."));
-        assert!(!usable("完了", "Done…"));
-    }
-}
-
 impl crate::Core {
     /// `locale/translate {language, texts, model?}`: `texts` in `language`, with `model`
     /// (`provider/model`, or a model of the default provider) or the default model.
@@ -461,5 +422,44 @@ impl crate::Core {
         }
         let url = pull_request(text("code"), text("name"), text("po")).await?;
         Ok(json!({ "url": url }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_po_file_written_here_gives_back_its_messages() {
+        let messages = vec!["保存".to_string(), "二\n\"行\"".to_string()];
+        let po = po_file("en", "English", "m", &messages, &["Save".to_string()]);
+        assert_eq!(po_messages(&po), messages);
+        assert!(po.contains("msgstr \"Save\""), "{po}");
+    }
+
+    #[test]
+    fn placeholders_must_match() {
+        assert!(same_placeholders("{} 件中 {} 件", "{} of {}"));
+        assert!(same_placeholders("{0} と {1}", "{1} and {0}"));
+        assert!(same_placeholders("{{x}}", "x"));
+        assert!(!same_placeholders("{} 件", "items"));
+        assert!(!same_placeholders("件", "{} items"));
+    }
+
+    #[test]
+    fn the_object_is_read_out_of_a_code_block() {
+        assert_eq!(
+            json_part("```json\n{\"translations\": []}\n```"),
+            "{\"translations\": []}"
+        );
+        assert_eq!(json_part("{\"a\": 1}"), "{\"a\": 1}");
+        assert_eq!(json_part("no object"), "no object");
+    }
+
+    #[test]
+    fn a_text_still_going_on_keeps_its_ellipsis() {
+        assert!(usable("思考しています…", "Thinking…"));
+        assert!(!usable("思考しています…", "Thinking..."));
+        assert!(!usable("完了", "Done…"));
     }
 }

@@ -431,6 +431,11 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
     crate::compare::refresh_if_open(app);
 }
 
+/// The window works with another machine now: what the one before said is dropped.
+pub(crate) fn machine_changed() {
+    ASKED.with(|a| a.borrow_mut().clear());
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -575,9 +580,4 @@ mod tests {
         st.use_filter = Some("coding".into());
         assert_eq!(rank_label(&st, &st.models[2]), "—");
     }
-}
-
-/// The window works with another machine now: what the one before said is dropped.
-pub(crate) fn machine_changed() {
-    ASKED.with(|a| a.borrow_mut().clear());
 }

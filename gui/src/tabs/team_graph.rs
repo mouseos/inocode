@@ -195,8 +195,8 @@ pub fn build(agent_values: &[Value], messages: &[Value], main_id: &str, now: i64
         };
         if i == n {
             nodes.push(Node {
-                label: crate::i18n::tr("メイン").into(),
-                detail: crate::i18n::tr("メイン").into(),
+                label: crate::i18n::tr("メイン"),
+                detail: crate::i18n::tr("メイン"),
                 state: String::new(),
                 main: true,
                 x: x[i],

@@ -188,7 +188,7 @@ enum Attempt {
     /// The provider answered with an error status.
     Refused {
         error: ErrorInfo,
-        outcome: crate::pool::Outcome,
+        outcome: Box<crate::pool::Outcome>,
     },
 }
 
@@ -742,7 +742,7 @@ impl Llm {
                         outcome: outcome.clone(),
                     }
                     .error();
-                    record(outcome).await;
+                    record(*outcome).await;
                     let usable = members.iter().filter(|member| member.usable()).count();
                     let wait = match retry {
                         Retry::Same(wait) if !same_tried && !moved && usable > 1 => Some(wait),
@@ -1029,14 +1029,14 @@ impl Llm {
         };
         Err(Attempt::Refused {
             error: ErrorInfo::new(code, message.clone()),
-            outcome: crate::pool::Outcome::Status {
+            outcome: Box::new(crate::pool::Outcome::Status {
                 status,
                 retry_after,
                 resets,
                 denial,
                 refusal,
                 message,
-            },
+            }),
         })
     }
 

@@ -81,6 +81,9 @@ struct Pending {
 
 static NEXT_TAB: AtomicU64 = AtomicU64::new(1);
 
+/// Button, x, y, time and clicks.
+type Press = (String, f32, f32, Instant, u32);
+
 thread_local! {
     static TABS: RefCell<Vec<Tab>> = const { RefCell::new(Vec::new()) };
     /// The id of the tab shown; 0 when there is none.
@@ -90,9 +93,9 @@ thread_local! {
     static NOTE_TIMER: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
     /// Text is being composed in the view.
     static COMPOSING: RefCell<bool> = const { RefCell::new(false) };
-    /// Buttons held, and the last press (button, x, y, time, clicks) to count double clicks.
+    /// Buttons held, and the last press to count double clicks.
     static HELD: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
-    static LAST_DOWN: RefCell<Option<(String, f32, f32, Instant, u32)>> = const { RefCell::new(None) };
+    static LAST_DOWN: RefCell<Option<Press>> = const { RefCell::new(None) };
 }
 
 /// The name of a tab: the plugin's `view.title`, else the view's title, else a placeholder.
@@ -696,7 +699,7 @@ impl Conn {
         Ok(id)
     }
 
-    fn to_view(&mut self, instance: i64, message: Value) -> Result<(), String> {
+    fn send_to_view(&mut self, instance: i64, message: Value) -> Result<(), String> {
         self.request(
             "plugins/view/send",
             json!({"instance": instance, "message": message}),
@@ -757,7 +760,7 @@ fn run(
         loop {
             match rx.try_recv() {
                 Ok(Out::Send(message)) => match instance {
-                    Some(instance) => conn.to_view(instance, message)?,
+                    Some(instance) => conn.send_to_view(instance, message)?,
                     None => waiting.push(message),
                 },
                 Ok(Out::Run(command)) => {
@@ -796,7 +799,7 @@ fn run(
                     instance = v.pointer("/result/instance").and_then(Value::as_i64);
                     if let Some(instance) = instance {
                         for message in waiting.drain(..) {
-                            conn.to_view(instance, message)?;
+                            conn.send_to_view(instance, message)?;
                         }
                     }
                 }
@@ -835,7 +838,7 @@ fn from_plugin(m: &Value, conn: &mut Conn) -> Result<(), String> {
             };
             let picture = conn.buffers.get(&id).map(Buffer::picture);
             let instance = m.get("instance").and_then(Value::as_i64).unwrap_or(0);
-            conn.to_view(instance, json!({"type": "frame.release", "buffer": id}))?;
+            conn.send_to_view(instance, json!({"type": "frame.release", "buffer": id}))?;
             if let Some(picture) = picture {
                 paint(&conn.weak, tab, &conn.pending, picture);
             }

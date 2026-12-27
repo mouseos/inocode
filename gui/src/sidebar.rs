@@ -17,8 +17,6 @@ const PINNED: &str = "Pinned";
 enum Confirm {
     /// A request to send when accepted: (tag, method).
     Request(&'static str, &'static str),
-    /// Information only.
-    Info,
     Archive(String),
     Delete(String),
     Logout,
@@ -547,7 +545,6 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
                 rpc(&h, format!("chat.archive|{id}"), "thread/archive", json!({ "threadId": id }))
             }
             Some(Confirm::Delete(id)) => rpc(&h, format!("chat.delete|{id}"), "thread/delete", json!({ "threadId": id })),
-            Some(Confirm::Info) => {}
             Some(Confirm::RestartServer) => crate::settings_page::send(Command::RestartServer),
             Some(Confirm::RemoveHost(id)) => crate::hosts::remove(&app, &id),
             Some(Confirm::Request(tag, method)) => rpc(&h, tag.to_string(), method, json!({})),
@@ -833,18 +830,6 @@ pub(crate) fn ask_remove_host(app: &AppWindow, id: &str, name: &str) {
         &crate::i18n::trf("「{}」のアドレスとパスワードを削除します。", &[&name]),
         &crate::i18n::tr("削除"),
         true,
-    );
-}
-
-/// A message with one button (the version dialog).
-pub(crate) fn show_info(app: &AppWindow, title: &str, body: &str) {
-    confirm(
-        app,
-        Confirm::Info,
-        title,
-        body,
-        &crate::i18n::tr("閉じる"),
-        false,
     );
 }
 

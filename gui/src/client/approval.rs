@@ -130,7 +130,7 @@ pub fn approval_info(
     let mut detail: Vec<String> = Vec::new();
     match method {
         "item/commandExecution/requestApproval" => {
-            info.title = crate::i18n::tr("コマンドの実行を許可しますか？").into();
+            info.title = crate::i18n::tr("コマンドの実行を許可しますか？");
             if let Some(c) = text(params, "command") {
                 // What is to run: the command inside a shell's launch line, with the escaping of
                 // backslashes taken back (the same as the command row shows).
@@ -170,7 +170,7 @@ pub fn approval_info(
             }
         }
         "item/fileChange/requestApproval" => {
-            info.title = crate::i18n::tr("ファイルの変更を許可しますか？").into();
+            info.title = crate::i18n::tr("ファイルの変更を許可しますか？");
             if let Some(r) = text(params, "reason") {
                 detail.push(r.to_string());
             }
@@ -196,7 +196,7 @@ pub fn approval_info(
             }
         }
         "item/permissions/requestApproval" => {
-            info.title = crate::i18n::tr("追加の権限を許可しますか？").into();
+            info.title = crate::i18n::tr("追加の権限を許可しますか？");
             if let Some(d) = text(params, "cwd") {
                 detail.push(crate::i18n::trf("作業フォルダー: {}", &[&d]));
             }
@@ -236,7 +236,7 @@ pub fn approval_info(
                 {
                     let pretty =
                         serde_json::to_string_pretty(args).unwrap_or_else(|_| args.to_string());
-                    info.summary = crate::i18n::tr("引数").into();
+                    info.summary = crate::i18n::tr("引数");
                     info.lines = pretty
                         .lines()
                         .take(MAX_LINES)

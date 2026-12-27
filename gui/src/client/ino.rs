@@ -2093,8 +2093,8 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                         let content = body.get("content").and_then(Value::as_str).unwrap_or("");
                         self.emit(Event::Tool {
                             id: call,
-                            text: tool_line(&name, &args, Some(failed)),
-                            detail: format!("{}\n\n{content}", pretty(&args)),
+                            text: tool_line(name, args, Some(failed)),
+                            detail: format!("{}\n\n{content}", pretty(args)),
                         });
                     }
                     _ => {}

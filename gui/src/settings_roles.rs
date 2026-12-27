@@ -224,6 +224,11 @@ pub(crate) fn choose(id: &str, model: Option<crate::model_field::Chosen>) {
     );
 }
 
+/// The window works with another machine now: what the one before said is dropped.
+pub(crate) fn machine_changed() {
+    ROLES_NOW.with(|r| *r.borrow_mut() = Value::Null);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -264,9 +269,4 @@ mod tests {
         assert_eq!(pairs(&list[0]), [pair("a", "m")]);
         assert!(pairs(&Value::Null).is_empty());
     }
-}
-
-/// The window works with another machine now: what the one before said is dropped.
-pub(crate) fn machine_changed() {
-    ROLES_NOW.with(|r| *r.borrow_mut() = Value::Null);
 }

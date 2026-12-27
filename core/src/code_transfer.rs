@@ -277,7 +277,7 @@ pub(crate) async fn send(folder: &Path, url: &str, own: &Path) -> Result<Sent, S
 
 /// Takes the branch of [`send`] off the remote again.
 pub(crate) async fn withdraw(sent: &Sent, own: &Path) -> Result<(), String> {
-    let bare = own.join("sending").join(format!("{}-end", &sent.commit));
+    let bare = own.join("sending").join(format!("{}-end", sent.commit));
     let io = |error: std::io::Error| format!("{}: {error}", bare.display());
     tokio::fs::create_dir_all(&bare).await.map_err(io)?;
     let refspec = format!(":refs/heads/{}", sent.branch);

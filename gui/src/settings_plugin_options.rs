@@ -264,7 +264,7 @@ fn typed_value(setting: &Value, text: &str) -> Result<Option<Value>, String> {
                     },
                 )
                 .collect();
-        return Ok((!items.is_empty()).then(|| Value::Array(items)));
+        return Ok((!items.is_empty()).then_some(Value::Array(items)));
     }
     let text = text.trim();
     if text.is_empty() {

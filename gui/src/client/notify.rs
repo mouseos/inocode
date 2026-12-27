@@ -397,7 +397,7 @@ impl<F: Fn(Event)> Session<'_, F> {
                     };
                     (self.on_event)(Event::Note {
                         id: format!("guardian:{id}"),
-                        text: text.into(),
+                        text,
                         detail: why.to_string(),
                     });
                 }

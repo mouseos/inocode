@@ -995,6 +995,18 @@ pub(crate) fn act(app: &AppWindow, kind: &str, index: usize) -> bool {
     true
 }
 
+/// The window works with another machine now: what the one before said is dropped.
+pub(crate) fn machine_changed(app: &AppWindow) {
+    CHIPS.with(|c| c.borrow_mut().clear());
+    RESOLVED.with(|r| r.borrow_mut().clear());
+    ASKED_KEYS.with(|a| a.borrow_mut().clear());
+    PENDING_ACT.with(|p| *p.borrow_mut() = None);
+    PENDING_JUMP.with(|p| *p.borrow_mut() = None);
+    QUEUE.with(|q| q.borrow_mut().clear());
+    ASKED.with(|a| *a.borrow_mut() = 0);
+    render_chips(app);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1148,16 +1160,4 @@ mod tests {
         );
         assert_eq!(number_of(&json!({})), None);
     }
-}
-
-/// The window works with another machine now: what the one before said is dropped.
-pub(crate) fn machine_changed(app: &AppWindow) {
-    CHIPS.with(|c| c.borrow_mut().clear());
-    RESOLVED.with(|r| r.borrow_mut().clear());
-    ASKED_KEYS.with(|a| a.borrow_mut().clear());
-    PENDING_ACT.with(|p| *p.borrow_mut() = None);
-    PENDING_JUMP.with(|p| *p.borrow_mut() = None);
-    QUEUE.with(|q| q.borrow_mut().clear());
-    ASKED.with(|a| *a.borrow_mut() = 0);
-    render_chips(app);
 }
