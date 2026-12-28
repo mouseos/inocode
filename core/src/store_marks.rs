@@ -217,6 +217,26 @@ impl Store {
         .await
     }
 
+    /// Whether the reviewer refused a call of `session` between the person's
+    /// last two messages and the person has not allowed it: the last message
+    /// was written after a refusal.
+    pub(crate) async fn answered_a_denial(&self, session: SessionId) -> Result<bool, ErrorInfo> {
+        let spoken = self.person_messages(session).await?;
+        let [.., (_, before), (_, last)] = spoken[..] else {
+            return Ok(false);
+        };
+        self.read(std::time::Duration::from_secs(5), move |db| {
+            db.query_row(
+                "SELECT EXISTS(SELECT 1 FROM review_denials WHERE session_id = ?1
+                 AND approved IS NULL AND created BETWEEN ?2 AND ?3)",
+                params![session.0, before, last],
+                |row| row.get(0),
+            )
+            .map_err(store_error)
+        })
+        .await
+    }
+
     /// The refusal `id` of `session`, or with `None` its latest one not yet
     /// allowed.
     pub(crate) async fn denial(
@@ -419,6 +439,38 @@ mod tests {
         assert_eq!(next.denial_id, first);
         let other = store.start_session(None, "o").await.unwrap();
         assert_eq!(store.denial(other, Some(first)).await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn a_message_after_a_refusal_answers_it_until_the_next_message() {
+        let dir = crate::test_output::tempdir().unwrap();
+        let store = store(&dir).await;
+        let thread = store.start_session(None, "t").await.unwrap();
+        let say = |text: &str| Message {
+            id: text.to_string(),
+            body: Body::User {
+                from: Speaker::Person,
+                parts: vec![text.to_string()],
+                images: Vec::new(),
+            },
+        };
+        let pause = || tokio::time::sleep(std::time::Duration::from_millis(5));
+        store.append(thread, vec![say("clean up")]).await.unwrap();
+        pause().await;
+        let refused = store.add_denial(thread, "shell", "{}", "no").await.unwrap();
+        assert!(!store.answered_a_denial(thread).await.unwrap());
+        pause().await;
+        store.append(thread, vec![say("do it")]).await.unwrap();
+        assert!(store.answered_a_denial(thread).await.unwrap());
+        store.approve_denial(refused).await.unwrap();
+        assert!(!store.answered_a_denial(thread).await.unwrap());
+        store.add_denial(thread, "shell", "{}", "no").await.unwrap();
+        pause().await;
+        store.append(thread, vec![say("go on")]).await.unwrap();
+        assert!(store.answered_a_denial(thread).await.unwrap());
+        pause().await;
+        store.append(thread, vec![say("next")]).await.unwrap();
+        assert!(!store.answered_a_denial(thread).await.unwrap());
     }
 
     #[tokio::test]

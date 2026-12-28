@@ -906,6 +906,20 @@ debate works out a design with a member of another vendor.\n\
 - plugin_search finds plugins in the Claude Code and Codex catalogs; plugin_install \
 installs one after the person approves.";
 
+/// What the model is told after the reviewer refused a call
+/// (docs/evidence/person-over-reviewer.md).
+const REVIEWER_REFUSED: &str = "The reviewer is an automatic check that can be wrong, not the \
+person. Do not send the same action again in disguise, but keep working on what the person asked: \
+take another way that does not need this action. If there is none, tell the person what is blocked, \
+what waiting costs, and that /approve allows it. When the person then tells you to do it, do it.";
+
+/// Who decides after a refusal, for every mode
+/// (docs/evidence/person-over-reviewer.md).
+const PERSON_DECIDES: &str = "\n\nThe person decides, not the reviewer. A refusal by the reviewer \
+is never a reason to turn down what the person tells you to do: when they tell you to do a refused \
+action, call the tool again, and the harness asks them if the reviewer still objects. Never end \
+with only the refusal: offer or take another way.";
+
 /// The tag around the state sent after the history with each request, so
 /// that it reads as the harness's and not as the person's new message
 /// (docs/evidence/harness-notes.md).
@@ -932,6 +946,7 @@ fn system_prompt(rules: Option<&str>, language: Option<&str>, folder: Option<&Pa
     );
     system.push_str(TOOL_GUIDE);
     system.push_str(STATE_GUIDE);
+    system.push_str(PERSON_DECIDES);
     system.push_str(&environment(folder));
     if let Some(language) = language {
         system.push_str("\n\n");
@@ -2105,15 +2120,21 @@ impl Thread<'_> {
                     }
                     None
                 }
+                crate::review::Verdict::Deny(why) if self.answers_a_denial().await => {
+                    let reason = format!(
+                        "the reviewer refused it ({why}); you wrote after its last refusal, so \
+                         you decide"
+                    );
+                    self.ask_person(name, arguments, asked_rules, reason, true)
+                        .await
+                }
                 crate::review::Verdict::Deny(why) => {
                     self.denials.0 += 1;
                     self.denials.1 += 1;
                     self.keep_denial(name, arguments, &why).await;
                     Some((
                         format!(
-                            "Denied by the reviewer: {why}. It was not run. Do not retry it or \
-                             work around the refusal; go on with other work, or if this exact \
-                             action is essential, say so to the person."
+                            "Denied by the reviewer: {why}. It was not run. {REVIEWER_REFUSED}"
                         ),
                         true,
                     ))
@@ -2127,6 +2148,22 @@ impl Thread<'_> {
         }
         self.ask_person(name, arguments, asked_rules, reason, true)
             .await
+    }
+
+    /// Whether the person's last message came after a refusal of the
+    /// reviewer. The person then decides instead of being refused again
+    /// (docs/evidence/person-over-reviewer.md).
+    async fn answers_a_denial(&mut self) -> bool {
+        match self.store.answered_a_denial(self.session).await {
+            Ok(answers) => answers,
+            Err(error) => {
+                self.warnings.push(format!(
+                    "whether the person wrote after a refusal could not be read: {}",
+                    error.message
+                ));
+                true
+            }
+        }
     }
 
     /// Keeps a call the reviewer refused, so the person can allow it after
@@ -2338,8 +2375,8 @@ impl Thread<'_> {
         if answer.get("action").and_then(serde_json::Value::as_str) != Some("accept") {
             return Some((
                 "Denied by the person. It was not run. Do not retry it or work around the \
-                 refusal; go on with other work, or if this exact action is essential, say so \
-                 to the person."
+                 refusal unless they tell you to later; go on with other work, or if this exact \
+                 action is essential, say so to the person."
                     .to_string(),
                 true,
             ));

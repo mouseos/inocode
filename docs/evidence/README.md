@@ -55,6 +55,7 @@
 | [output-limit.md](output-limit.md) | 出力上限にモデルの上限を使う（公式の一覧、なければ models.dev）、切れたら続きを促す | UNSUPPORTED_APPROVED（公式仕様と公開実装） | `core/src/llm.rs`、`core/src/reasoning.rs`、`core/src/turn.rs` |
 | [harness-tools.md](harness-tools.md) | ファイル・シェルなどの道具：他のハーネスとの比較と研究 | シェルは UNSUPPORTED_APPROVED、read・find は RESEARCH_SUPPORTED、edit・write は `edit-write.md` | シェル・read・find・edit・write は実装済み |
 | [memory-integration.md](memory-integration.md) | 記憶を作業中に使わせる：ツール出力で確かめた発見の自動記録と差し込み、根拠・トークン費用・指示しないと使われない問題 | 自動記録は実測を受けて外した（コードなし）。ほかの案は研究を見て採らない | 外した。実測では効果なし、出力 +2〜3 千トークン・+12 秒／ターン。正しい答えを渡しても 2 問目は減らなかった |
+| [person-over-reviewer.md](person-over-reviewer.md) | 判定役の拒否より、本人の指示を優先する | UNSUPPORTED_APPROVED | `core/src/turn.rs`、`core/src/store_marks.rs`、`core/src/review.rs` |
 | [approval-modes.md](approval-modes.md) | 承認の 4 つのモード（いちいち承認・モデルに決めさせる・半自走・完全フルアクセス）、サンドボックスの外での実行の依頼、`auto`（モデルに決めさせる）での判定役（DeepAI は公式の審査 API） | UNSUPPORTED_APPROVED | `core/src/review.rs`、`core/src/turn.rs` |
 | [method-memory.md](method-memory.md) | 確かめた手法をメモにして、別のプロジェクトで使い回す（対照実験） | 使い回しは RESEARCH_SUPPORTED、識別子の必須・自動で見せる方式は UNSUPPORTED_APPROVED | `method` 道具、`recall` の全文表示を実装。実測（Haiku・Muse、各 8 回）：始めに 1 行で見せると、入力 −80〜84%、時間 −55〜66%。`recall` が抜粋しか返さないと効果なし |
 | [compaction-cost-and-overflow.md](compaction-cost-and-overflow.md) | 圧縮の要求でキャッシュを効かせる、送る前の見積もり、窓に入らない履歴を区切って要約する、要約できないときの代替、圧縮モデルの指定（`INOCODE_COMPACT_MODEL`） | 区切った要約は RESEARCH_SUPPORTED（題材は本）、ほかは UNSUPPORTED_APPROVED | `core/src/compaction.rs`、`core/src/turn.rs`。実測（Haiku、4 回ずつ、5abc52f）：要約 1 回のキャッシュ外の入力 −76%、実行全体 −29%（有意ではない） |

@@ -3966,6 +3966,50 @@ async fn repeated_refusals_and_unreadable_reviews_go_to_the_person() {
 }
 
 #[tokio::test]
+async fn after_a_refusal_the_persons_word_is_not_refused_again() {
+    with_timeout(async {
+        let (project, _) = project_and_outside("insist");
+        let deny = || reviewer_says("<block>yes</block><reason>no</reason>");
+        let mock = scripted(vec![
+            tool_turn("i1", "shell", shell_call("mkdir one")),
+            deny(),
+            vec![sse_delta("blocked"), finish("stop"), sse_done()],
+            // Worded otherwise than the refused call, and still refused.
+            tool_turn("i2", "shell", shell_call("mkdir ./one")),
+            deny(),
+            vec![sse_delta("done"), finish("stop"), sse_done()],
+            tool_turn("i3", "shell", shell_call("mkdir two")),
+            deny(),
+            vec![sse_delta("blocked"), finish("stop"), sse_done()],
+        ])
+        .await;
+        let (core, _store) = core_and_store(&mock).await;
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let thread = project_thread(&mut client, &project).await;
+        let turn = |prompt: &str| json!({"thread_id": thread, "prompt": prompt, "mode": "auto"});
+
+        let events = turn_with(&mut client, 2, turn("make it")).await;
+        assert!(tool_results(&events)[0].starts_with("Denied by the reviewer: no."));
+        assert!(!project.join("one").exists());
+
+        let accept = json!({"action": "accept"});
+        let (events, asked) = turn_answering(&mut client, 3, turn("do it"), vec![accept]).await;
+        assert!(asked[0]["reason"]
+            .as_str()
+            .unwrap()
+            .starts_with("the reviewer refused it (no)"));
+        assert!(tool_results(&events)[0].contains("exit code 0"));
+        assert!(project.join("one").is_dir());
+
+        let events = turn_with(&mut client, 4, turn("and another")).await;
+        assert!(tool_results(&events)[0].starts_with("Denied by the reviewer: no."));
+        assert!(!project.join("two").exists());
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn full_access_runs_commands_without_the_sandbox_or_approval() {
     with_timeout(async {
         let (project, outside) = project_and_outside("full");
