@@ -19,6 +19,10 @@ pub(crate) enum Entry {
     Models(String),
     /// A combo of the combos section; "" is the one being added.
     Combo(String),
+    /// The settings of an installed plugin.
+    Plugin(String),
+    /// A page of the plugin store: (category, plugin), one of them empty.
+    Store(String, String),
     /// The reset-credit history of an account (a modal over its screen): (provider, account).
     Modal(String, String),
 }
@@ -143,6 +147,10 @@ pub(crate) fn dialog_go(app: &AppWindow, back: bool) {
             crate::accounts_page::close_history_modal(app);
             crate::combos_page::show_at(app, name);
         }
+        Entry::Plugin(id) => {
+            crate::settings_page::open_plugins(app);
+            crate::plugin_store::show_managed(app, id);
+        }
         Entry::Modal(provider, account) => {
             crate::accounts_page::show_at(app, provider, account);
             crate::accounts_page::open_history_modal(app, account);
@@ -193,7 +201,11 @@ fn go(app: &AppWindow, back: bool) {
             s.set_open(false);
             app.global::<Tabs>().invoke_select(*i);
         }
-        Entry::Modal(..) | Entry::Models(_) | Entry::Combo(_) => {}
+        Entry::Store(category, plugin) => {
+            s.set_open(false);
+            crate::plugin_store::show_at(app, category, plugin);
+        }
+        Entry::Modal(..) | Entry::Models(_) | Entry::Combo(_) | Entry::Plugin(_) => {}
         Entry::Account(provider, account) => {
             app.global::<Tabs>().set_current(0);
             s.set_open(true);

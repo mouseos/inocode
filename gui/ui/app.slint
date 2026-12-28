@@ -11,6 +11,7 @@ import { IntelligenceState, PermState, ProjectState, FullAccessDialog, PickerDem
 import { CompareModal, CompareState } from "compare.slint";
 import { DiscoveryState, SettingsDialog } from "settings.slint";
 import { Tabs, TabStrip, TabHost } from "tabs.slint";
+import { PluginStoreState, PluginDialogs } from "plugin_store.slint";
 import { MenuOverlay } from "menus.slint";
 import { PaletteOverlay, PaletteState } from "palette.slint";
 import { PanelState } from "panel_data.slint";
@@ -29,6 +30,8 @@ component Sessions inherits Sidebar {
     user-name: AppState.account-label;
     logged-in: AppState.logged-in;
     callback left;
+    store-open: Tabs.current == Tabs.store;
+    open-store => { Tabs.select(Tabs.store); root.left(); }
     login => { AccountsState.begin(""); root.left(); }
     open-settings => { SettingsPageState.open-page(); root.left(); }
     new-chat-in(cwd) => { Tabs.select(0); AppState.new-chat-in(cwd); root.left(); }
@@ -45,6 +48,7 @@ component ChatPanel inherits SidePanel {
 
 // Rust から各タブの状態へ届くように、ここで書き出す(タブを足したら 1 行足す)。
 export { Tabs } from "tabs.slint";
+export { PluginStoreState, PlugCard, PlugSection, PlugLine, SkillCard, MarketRow } from "plugin_store.slint";
 export { AppState, Message, Approval, ALine, DiffRow } from "state.slint";
 export { MdState, MdRow, MdLine } from "markdown.slint";
 export { ReplyState, ReplyRef } from "reply.slint";
@@ -69,6 +73,7 @@ export { NavState } from "nav.slint";
 export { HostState, HostRow } from "hosts.slint";
 export { MetricsState } from "metrics.slint";
 export { Theme } from "theme.slint";
+export { Glyph } from "icons.slint";
 export { AttachState } from "attach.slint";
 export { PluginViewState, ViewTab } from "tabs/plugin_view.slint";
 export { TeamState } from "tabs/team.slint";
@@ -138,6 +143,8 @@ export component AppWindow inherits Window {
         if AttachState.preview-open { AttachState.preview-open = false; return true; }
         if CompareState.open { CompareState.open = false; return true; }
         if AppState.full-confirm-open { AppState.cancel-full(); return true; }
+        if PluginStoreState.install-open { PluginStoreState.cancel(); return true; }
+        if PluginStoreState.add-open { PluginStoreState.add-open = false; return true; }
         if SettingsPageState.open {
             SettingsPageState.step-back();
             return true;
@@ -146,6 +153,7 @@ export component AppWindow inherits Window {
         if root.compact && root.panel-open && SidePanelState.tab == 2 && FilesState.viewing { FilesState.close-file(); return true; }
         if root.compact && root.panel-open { root.panel-open = false; return true; }
         if root.compact && root.sidebar-open { root.sidebar-open = false; return true; }
+        if Tabs.current == Tabs.store && PluginStoreState.view != 0 { PluginStoreState.home(); return true; }
         if Tabs.current != 0 { Tabs.select(0); return true; }
         return false;
     }
@@ -217,7 +225,7 @@ export component AppWindow inherits Window {
                     padding-left: 6px;
                     spacing: 2px;
                     Text {
-                        text: Tabs.current == 0 ? AppState.session-title : Tabs.titles[Tabs.current];
+                        text: Tabs.current == 0 ? AppState.session-title : Tabs.title;
                         color: Theme.fg;
                         font-size: 14px;
                         font-weight: 500;
@@ -480,6 +488,13 @@ export component AppWindow inherits Window {
     }
 
     SettingsPage {
+        x: root.safe-area-insets.left;
+        y: root.safe-top;
+        width: root.safe-width;
+        height: root.safe-height;
+    }
+
+    PluginDialogs {
         x: root.safe-area-insets.left;
         y: root.safe-top;
         width: root.safe-width;

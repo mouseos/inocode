@@ -31,7 +31,7 @@ GUI が今のプロトコルで何をどこまで作れるか、何が足りな�
 | 許可の一覧 | 使ってよいモデル・リポジトリ | `allow/get`・`allow/set`・`allow/approve_repository` | ○ |
 | 会社 | 社員の追加・変更・削除 | `members/*` | ○ |
 | MCP | サーバーの一覧・サインイン・再起動、プロジェクトのサーバーの許可 | `mcp/list`・`mcp/restart`・`mcp/project/allow`・`mcp/login/*`・`mcp/logout` | ○ |
-| プラグイン | 探す・入れる・消す・オンオフ | `plugins/*` | ○ |
+| プラグイン | ストア（カテゴリー・検索・詳細・入れる）と、設定での管理（オンオフ・消す・マーケットプレイス） | `plugins/*`・`marketplace/*` | ○ |
 | スキルとコマンド | 一覧 | `commands/list`・`/skills` | ○ |
 | フック | 一覧・信頼 | `hooks/list`・`hooks/trust` | ○ |
 | 翻訳 | 設定・翻訳のモデル | `settings/translation`・`translation/models*` | ○ |

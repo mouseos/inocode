@@ -263,6 +263,9 @@ msgstr ""
 msgid "Git リポジトリではありません: {}"
 msgstr ""
 
+msgid "Git リポジトリの URL か、このサーバーにあるフォルダーの絶対パス"
+msgstr ""
+
 msgid "GitHub でこのコードを入力してください"
 msgstr ""
 
@@ -338,6 +341,9 @@ msgstr ""
 msgid "MCP サーバーを保存できませんでした: {}"
 msgstr ""
 
+msgid "MCP サーバーを追加"
+msgstr ""
+
 msgid "Markdown でコピー"
 msgstr ""
 
@@ -375,6 +381,9 @@ msgid "URL は http:// または https:// で入力してください"
 msgstr ""
 
 msgid "URL またはコード"
+msgstr ""
+
+msgid "Web サイト"
 msgstr ""
 
 msgid "Windows のセットアップが完了しました"
@@ -590,6 +599,9 @@ msgstr ""
 msgid "{} は inocode のリモート接続ではありません"
 msgstr ""
 
+msgid "{} をインストール"
+msgstr ""
+
 msgid "{} を許可しますか"
 msgstr ""
 
@@ -650,7 +662,7 @@ msgstr ""
 msgid "{} 件を送りました"
 msgstr ""
 
-msgid "{} 個の設定"
+msgid "{} 個のプラグイン"
 msgstr ""
 
 msgid "{} 分 {} 秒"
@@ -959,6 +971,9 @@ msgstr ""
 msgid "このフォルダーを信頼しますか？"
 msgstr ""
 
+msgid "このプラグイン"
+msgstr ""
+
 msgid "このプラグインのプログラムは、あなたと同じことができます"
 msgstr ""
 
@@ -1067,9 +1082,6 @@ msgstr ""
 msgid "すべて停止"
 msgstr ""
 
-msgid "すべて更新"
-msgstr ""
-
 msgid "すべて表示"
 msgstr ""
 
@@ -1089,6 +1101,9 @@ msgid "なし"
 msgstr ""
 
 msgid "はい"
+msgstr ""
+
+msgid "ほか {} 件を表示"
 msgstr ""
 
 msgid "ほかの PC に接続しているときは使用できません"
@@ -1160,6 +1175,9 @@ msgstr ""
 msgid "アップデートを確認"
 msgstr ""
 
+msgid "アップデート中"
+msgstr ""
+
 msgid "アドバイザー"
 msgstr ""
 
@@ -1193,9 +1211,6 @@ msgstr ""
 msgid "アンインストールする"
 msgstr ""
 
-msgid "アンインストール中"
-msgstr ""
-
 msgid "アーカイブ"
 msgstr ""
 
@@ -1214,13 +1229,7 @@ msgstr ""
 msgid "インストール"
 msgstr ""
 
-msgid "インストールできるプラグインはありません"
-msgstr ""
-
 msgid "インストール中"
-msgstr ""
-
-msgid "インストール前に確認してください"
 msgstr ""
 
 msgid "インストール済みバージョンからの変更点"
@@ -1313,6 +1322,9 @@ msgstr ""
 msgid "カスタム（config.toml）"
 msgstr ""
 
+msgid "カテゴリー"
+msgstr ""
+
 msgid "キャッシュ"
 msgstr ""
 
@@ -1394,6 +1406,9 @@ msgstr ""
 msgid "コマンド"
 msgstr ""
 
+msgid "コマンド {} 件"
+msgstr ""
+
 msgid "コマンドが失敗しました"
 msgstr ""
 
@@ -1422,6 +1437,9 @@ msgid "コミットしました"
 msgstr ""
 
 msgid "コミットのメッセージを入力してください"
+msgstr ""
+
+msgid "コミュニケーション"
 msgstr ""
 
 msgid "コメントをチャットに送る"
@@ -1589,6 +1607,15 @@ msgstr ""
 msgid "スキル"
 msgstr ""
 
+msgid "スキル {} 件"
+msgstr ""
+
+msgid "スキルはありません"
+msgstr ""
+
+msgid "スキルも MCP サーバーもありません"
+msgstr ""
+
 msgid "スキル内の実行可能ファイル"
 msgstr ""
 
@@ -1605,6 +1632,12 @@ msgid "ステージングを解除しました"
 msgstr ""
 
 msgid "ステージング解除"
+msgstr ""
+
+msgid "ストアのページ"
+msgstr ""
+
+msgid "ストアを開く"
 msgstr ""
 
 msgid "ストリーミング可能な HTTP"
@@ -1637,6 +1670,9 @@ msgstr ""
 msgid "スレッド別"
 msgstr ""
 
+msgid "セキュリティ"
+msgstr ""
+
 msgid "セッション"
 msgstr ""
 
@@ -1656,12 +1692,6 @@ msgid "セッションを検索、または開始…"
 msgstr ""
 
 msgid "セットアップを再試行"
-msgstr ""
-
-msgid "ソース(Git のリポジトリかフォルダー)"
-msgstr ""
-
-msgid "ソースを入力してください"
 msgstr ""
 
 msgid "タイトル"
@@ -1742,10 +1772,16 @@ msgstr ""
 msgid "テーマ"
 msgstr ""
 
+msgid "デザイン・制作"
+msgstr ""
+
 msgid "デバイスコードでログイン"
 msgstr ""
 
 msgid "データベースのバックアップ"
+msgstr ""
+
+msgid "データベース・分析"
 msgstr ""
 
 msgid "データ不足"
@@ -1961,6 +1997,9 @@ msgstr ""
 msgid "プラグイン"
 msgstr ""
 
+msgid "プラグインが見つかりません"
+msgstr ""
+
 msgid "プラグインのバッファの形式を読み取れません"
 msgstr ""
 
@@ -1973,19 +2012,16 @@ msgstr ""
 msgid "プラグインの画面が閉じました"
 msgstr ""
 
-msgid "プラグインの設定"
+msgid "プラグインをアンインストールできませんでした: {}"
 msgstr ""
 
-msgid "プラグインをアンインストールできませんでした"
+msgid "プラグインをインストールできませんでした: {}"
 msgstr ""
 
-msgid "プラグインをインストールできませんでした"
+msgid "プラグインを検索"
 msgstr ""
 
-msgid "プラグインを取得できませんでした"
-msgstr ""
-
-msgid "プラグインを更新できませんでした"
+msgid "プラグインを読み込めませんでした: {}"
 msgstr ""
 
 msgid "プラン"
@@ -2096,13 +2132,16 @@ msgstr ""
 msgid "マックス"
 msgstr ""
 
-msgid "マーケットプレース"
+msgid "マーケットプレイス"
 msgstr ""
 
-msgid "マーケットプレースを更新できませんでした"
+msgid "マーケットプレイスをアップデートできませんでした: {}"
 msgstr ""
 
-msgid "マーケットプレースを追加できませんでした"
+msgid "マーケットプレイスを削除できませんでした: {}"
+msgstr ""
+
+msgid "マーケットプレイスを追加"
 msgstr ""
 
 msgid "メイン"
@@ -2456,6 +2495,9 @@ msgstr ""
 msgid "今は使えません"
 msgstr ""
 
+msgid "仕事の効率化"
+msgstr ""
+
 msgid "他のデバイスでの使用 5時間枠 +{} · 週枠 +{}"
 msgstr ""
 
@@ -2753,6 +2795,12 @@ msgstr ""
 msgid "共通知識"
 msgstr ""
 
+msgid "内容を取得できませんでした: {}"
+msgstr ""
+
+msgid "内容を確認しています…"
+msgstr ""
+
 msgid "内部通信の簡略化"
 msgstr ""
 
@@ -2862,9 +2910,6 @@ msgid "別名を入力してください"
 msgstr ""
 
 msgid "別名を変更"
-msgstr ""
-
-msgid "利用できません"
 msgstr ""
 
 msgid "利用可能"
@@ -3269,6 +3314,9 @@ msgstr ""
 msgid "思考量を選ぶ"
 msgstr ""
 
+msgid "情報"
+msgstr ""
+
 msgid "戻す位置"
 msgstr ""
 
@@ -3294,9 +3342,6 @@ msgid "承認"
 msgstr ""
 
 msgid "承認が必要です"
-msgstr ""
-
-msgid "承認してインストール"
 msgstr ""
 
 msgid "承認する"
@@ -3431,6 +3476,9 @@ msgstr ""
 msgid "推論の要約の詳細度(Responses API の reasoning.summary)。"
 msgstr ""
 
+msgid "提供元: {}"
+msgstr ""
+
 msgid "撤回"
 msgstr ""
 
@@ -3441,6 +3489,9 @@ msgid "操作のガード"
 msgstr ""
 
 msgid "改行"
+msgstr ""
+
+msgid "教育・研究"
 msgstr ""
 
 msgid "教訓"
@@ -3836,6 +3887,9 @@ msgstr ""
 msgid "登録しました"
 msgstr ""
 
+msgid "監視・運用"
+msgstr ""
+
 msgid "目標"
 msgstr ""
 
@@ -3918,6 +3972,9 @@ msgid "禁止事項を開く"
 msgstr ""
 
 msgid "種類"
+msgstr ""
+
+msgid "管理"
 msgstr ""
 
 msgid "管理対象"
@@ -4271,6 +4328,9 @@ msgstr ""
 msgid "追加"
 msgstr ""
 
+msgid "追加されるもの"
+msgstr ""
+
 msgid "追加しています…"
 msgstr ""
 
@@ -4284,6 +4344,9 @@ msgid "追加の権限 {}"
 msgstr ""
 
 msgid "追加の権限を許可しますか？"
+msgstr ""
+
+msgid "追加中…"
 msgstr ""
 
 msgid "追記案"
@@ -4415,6 +4478,9 @@ msgstr ""
 msgid "重みは1から100までの数字で入力してください"
 msgstr ""
 
+msgid "金融"
+msgstr ""
+
 msgid "閉じる"
 msgstr ""
 
@@ -4425,6 +4491,12 @@ msgid "開けません: {}"
 msgstr ""
 
 msgid "開始中…"
+msgstr ""
+
+msgid "開発"
+msgstr ""
+
+msgid "開発者"
 msgstr ""
 
 msgid "非公開リポジトリ inocode-sync を作成"

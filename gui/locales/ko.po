@@ -263,6 +263,9 @@ msgstr "GNU AGPL-3.0에 Anthropic 제외 조항을 추가한 라이선스입니�
 msgid "Git リポジトリではありません: {}"
 msgstr "Git 저장소가 아닙니다: {}"
 
+msgid "Git リポジトリの URL か、このサーバーにあるフォルダーの絶対パス"
+msgstr "Git 저장소의 URL 또는 이 서버에 있는 폴더의 절대 경로"
+
 msgid "GitHub でこのコードを入力してください"
 msgstr "GitHub에서 이 코드를 입력하세요"
 
@@ -338,6 +341,9 @@ msgstr "MCP 서버 상태"
 msgid "MCP サーバーを保存できませんでした: {}"
 msgstr "MCP 서버를 저장할 수 없었습니다: {}"
 
+msgid "MCP サーバーを追加"
+msgstr "MCP 서버 추가"
+
 msgid "Markdown でコピー"
 msgstr "Markdown으로 복사"
 
@@ -376,6 +382,9 @@ msgstr "URL은 http:// 또는 https://로 입력하세요"
 
 msgid "URL またはコード"
 msgstr "URL 또는 코드"
+
+msgid "Web サイト"
+msgstr "웹사이트"
 
 msgid "Windows のセットアップが完了しました"
 msgstr "Windows 설정이 완료되었습니다"
@@ -590,6 +599,9 @@ msgstr "{}은(는) 10MB를 초과하여 첨부할 수 없습니다"
 msgid "{} は inocode のリモート接続ではありません"
 msgstr "{}은(는) inocode 원격 연결이 아닙니다"
 
+msgid "{} をインストール"
+msgstr "{} 설치"
+
 msgid "{} を許可しますか"
 msgstr "{}을(를) 허용할까요"
 
@@ -650,8 +662,8 @@ msgstr "{}개 복원, {}개에 이어서 추가했습니다"
 msgid "{} 件を送りました"
 msgstr "{}개를 보냈습니다"
 
-msgid "{} 個の設定"
-msgstr "{}개의 설정"
+msgid "{} 個のプラグイン"
+msgstr "플러그인 {}개"
 
 msgid "{} 分 {} 秒"
 msgstr "{}분 {}초"
@@ -959,6 +971,9 @@ msgstr "이 폴더에는 쓸 수 없습니다. 계속하려면 Windows 설정을
 msgid "このフォルダーを信頼しますか？"
 msgstr "이 폴더를 신뢰하시겠습니까?"
 
+msgid "このプラグイン"
+msgstr "이 플러그인"
+
 msgid "このプラグインのプログラムは、あなたと同じことができます"
 msgstr "이 플러그인의 프로그램은 사용자와 같은 작업을 할 수 있습니다"
 
@@ -1067,9 +1082,6 @@ msgstr "모두 스테이지했습니다"
 msgid "すべて停止"
 msgstr "모두 중지"
 
-msgid "すべて更新"
-msgstr "모두 새로 고침"
-
 msgid "すべて表示"
 msgstr "모두 표시"
 
@@ -1090,6 +1102,9 @@ msgstr "없음"
 
 msgid "はい"
 msgstr "예"
+
+msgid "ほか {} 件を表示"
+msgstr "{}개 더 보기"
 
 msgid "ほかの PC に接続しているときは使用できません"
 msgstr "다른 PC에 연결되어 있을 때는 사용할 수 없습니다"
@@ -1160,6 +1175,9 @@ msgstr "업데이트"
 msgid "アップデートを確認"
 msgstr "업데이트 확인"
 
+msgid "アップデート中"
+msgstr "업데이트 중"
+
 msgid "アドバイザー"
 msgstr "어드바이저"
 
@@ -1193,9 +1211,6 @@ msgstr "제거"
 msgid "アンインストールする"
 msgstr "제거하기"
 
-msgid "アンインストール中"
-msgstr "제거 중"
-
 msgid "アーカイブ"
 msgstr "보관"
 
@@ -1214,14 +1229,8 @@ msgstr "보관된 채팅"
 msgid "インストール"
 msgstr "설치"
 
-msgid "インストールできるプラグインはありません"
-msgstr "설치할 수 있는 플러그인이 없습니다"
-
 msgid "インストール中"
 msgstr "설치 중"
-
-msgid "インストール前に確認してください"
-msgstr "적용하기 전에 확인하세요"
 
 msgid "インストール済みバージョンからの変更点"
 msgstr "설치된 버전에서 바뀐 부분"
@@ -1313,6 +1322,9 @@ msgstr "사용자 지정"
 msgid "カスタム（config.toml）"
 msgstr "사용자 지정(config.toml)"
 
+msgid "カテゴリー"
+msgstr "카테고리"
+
 msgid "キャッシュ"
 msgstr "캐시"
 
@@ -1394,6 +1406,9 @@ msgstr "복사할 수 없습니다: {}"
 msgid "コマンド"
 msgstr "명령"
 
+msgid "コマンド {} 件"
+msgstr "명령어 {}개"
+
 msgid "コマンドが失敗しました"
 msgstr "명령이 실패했습니다"
 
@@ -1423,6 +1438,9 @@ msgstr "커밋했습니다"
 
 msgid "コミットのメッセージを入力してください"
 msgstr "커밋 메시지를 입력하세요"
+
+msgid "コミュニケーション"
+msgstr "커뮤니케이션"
 
 msgid "コメントをチャットに送る"
 msgstr "댓글을 채팅에 보내기"
@@ -1589,6 +1607,15 @@ msgstr "건너뛰기"
 msgid "スキル"
 msgstr "스킬"
 
+msgid "スキル {} 件"
+msgstr "스킬 {}개"
+
+msgid "スキルはありません"
+msgstr "스킬이 없습니다"
+
+msgid "スキルも MCP サーバーもありません"
+msgstr "스킬도 MCP 서버도 없습니다"
+
 msgid "スキル内の実行可能ファイル"
 msgstr "스킬 안의 실행 파일"
 
@@ -1606,6 +1633,12 @@ msgstr "스테이지를 해제했습니다"
 
 msgid "ステージング解除"
 msgstr "스테이지 해제"
+
+msgid "ストアのページ"
+msgstr "스토어 페이지"
+
+msgid "ストアを開く"
+msgstr "스토어 열기"
 
 msgid "ストリーミング可能な HTTP"
 msgstr "스트리밍 가능한 HTTP"
@@ -1637,6 +1670,9 @@ msgstr "스레드를 열 수 없습니다: {}"
 msgid "スレッド別"
 msgstr "스레드별"
 
+msgid "セキュリティ"
+msgstr "보안"
+
 msgid "セッション"
 msgstr "세션"
 
@@ -1657,12 +1693,6 @@ msgstr "세션 검색 또는 시작…"
 
 msgid "セットアップを再試行"
 msgstr "설정 다시 시도"
-
-msgid "ソース(Git のリポジトリかフォルダー)"
-msgstr "소스(Git 저장소 또는 폴더)"
-
-msgid "ソースを入力してください"
-msgstr "소스를 입력하세요"
 
 msgid "タイトル"
 msgstr "제목"
@@ -1742,11 +1772,17 @@ msgstr "도구를 가져올 수 없습니다"
 msgid "テーマ"
 msgstr "테마"
 
+msgid "デザイン・制作"
+msgstr "디자인 및 제작"
+
 msgid "デバイスコードでログイン"
 msgstr "기기 코드로 로그인"
 
 msgid "データベースのバックアップ"
 msgstr "데이터베이스 백업"
+
+msgid "データベース・分析"
+msgstr "데이터베이스 및 분석"
 
 msgid "データ不足"
 msgstr "데이터 부족"
@@ -1961,6 +1997,9 @@ msgstr "푸시했습니다: {}"
 msgid "プラグイン"
 msgstr "플러그인"
 
+msgid "プラグインが見つかりません"
+msgstr "플러그인을 찾을 수 없습니다"
+
 msgid "プラグインのバッファの形式を読み取れません"
 msgstr "플러그인 버퍼 형식을 읽을 수 없습니다"
 
@@ -1973,20 +2012,17 @@ msgstr "플러그인 공유 메모리 {}을(를) 열 수 없습니다"
 msgid "プラグインの画面が閉じました"
 msgstr "플러그인 화면이 닫혔습니다"
 
-msgid "プラグインの設定"
-msgstr "플러그인 설정"
+msgid "プラグインをアンインストールできませんでした: {}"
+msgstr "플러그인을 제거하지 못했습니다: {}"
 
-msgid "プラグインをアンインストールできませんでした"
-msgstr "플러그인을 제거할 수 없었습니다"
+msgid "プラグインをインストールできませんでした: {}"
+msgstr "플러그인을 설치하지 못했습니다: {}"
 
-msgid "プラグインをインストールできませんでした"
-msgstr "플러그인을 설치할 수 없었습니다"
+msgid "プラグインを検索"
+msgstr "플러그인 검색"
 
-msgid "プラグインを取得できませんでした"
-msgstr "플러그인을 가져올 수 없었습니다"
-
-msgid "プラグインを更新できませんでした"
-msgstr "플러그인을 업데이트할 수 없었습니다"
+msgid "プラグインを読み込めませんでした: {}"
+msgstr "플러그인을 불러오지 못했습니다: {}"
 
 msgid "プラン"
 msgstr "플랜"
@@ -2096,14 +2132,17 @@ msgstr "마인드맵"
 msgid "マックス"
 msgstr "맥스"
 
-msgid "マーケットプレース"
+msgid "マーケットプレイス"
 msgstr "마켓플레이스"
 
-msgid "マーケットプレースを更新できませんでした"
-msgstr "마켓플레이스를 업데이트할 수 없었습니다"
+msgid "マーケットプレイスをアップデートできませんでした: {}"
+msgstr "마켓플레이스를 업데이트하지 못했습니다: {}"
 
-msgid "マーケットプレースを追加できませんでした"
-msgstr "마켓플레이스를 추가할 수 없었습니다"
+msgid "マーケットプレイスを削除できませんでした: {}"
+msgstr "마켓플레이스를 삭제하지 못했습니다: {}"
+
+msgid "マーケットプレイスを追加"
+msgstr "마켓플레이스 추가"
 
 msgid "メイン"
 msgstr "메인"
@@ -2456,6 +2495,9 @@ msgstr "현재 사고량: {}"
 msgid "今は使えません"
 msgstr "지금은 사용할 수 없습니다"
 
+msgid "仕事の効率化"
+msgstr "생산성"
+
 msgid "他のデバイスでの使用 5時間枠 +{} · 週枠 +{}"
 msgstr "다른 기기에서의 사용 5시간 한도 +{} · 주간 한도 +{}"
 
@@ -2753,6 +2795,12 @@ msgstr "아직 공개된 버전이 없습니다."
 msgid "共通知識"
 msgstr "공통 지식"
 
+msgid "内容を取得できませんでした: {}"
+msgstr "내용을 가져오지 못했습니다: {}"
+
+msgid "内容を確認しています…"
+msgstr "내용을 확인하는 중…"
+
 msgid "内部通信の簡略化"
 msgstr "내부 통신 간소화"
 
@@ -2863,9 +2911,6 @@ msgstr "별칭을 입력하세요"
 
 msgid "別名を変更"
 msgstr "별칭 변경"
-
-msgid "利用できません"
-msgstr "사용할 수 없음"
 
 msgid "利用可能"
 msgstr "사용 가능"
@@ -3269,6 +3314,9 @@ msgstr "생각량: {}"
 msgid "思考量を選ぶ"
 msgstr "생각량 선택"
 
+msgid "情報"
+msgstr "정보"
+
 msgid "戻す位置"
 msgstr "되돌릴 위치"
 
@@ -3295,9 +3343,6 @@ msgstr "승인"
 
 msgid "承認が必要です"
 msgstr "승인이 필요합니다"
-
-msgid "承認してインストール"
-msgstr "승인하고 설치"
 
 msgid "承認する"
 msgstr "승인"
@@ -3431,6 +3476,9 @@ msgstr "추론 요약"
 msgid "推論の要約の詳細度(Responses API の reasoning.summary)。"
 msgstr "추론 요약의 상세도(Responses API의 reasoning.summary)."
 
+msgid "提供元: {}"
+msgstr "제공: {}"
+
 msgid "撤回"
 msgstr "철회"
 
@@ -3442,6 +3490,9 @@ msgstr "작업 가드"
 
 msgid "改行"
 msgstr "줄바꿈"
+
+msgid "教育・研究"
+msgstr "교육 및 연구"
 
 msgid "教訓"
 msgstr "교훈"
@@ -3836,6 +3887,9 @@ msgstr "등록"
 msgid "登録しました"
 msgstr "등록했습니다"
 
+msgid "監視・運用"
+msgstr "모니터링 및 운영"
+
 msgid "目標"
 msgstr "목표"
 
@@ -3919,6 +3973,9 @@ msgstr "금지 사항 열기"
 
 msgid "種類"
 msgstr "종류"
+
+msgid "管理"
+msgstr "관리"
 
 msgid "管理対象"
 msgstr "관리 대상"
@@ -4271,6 +4328,9 @@ msgstr "답장에 추가했습니다(채팅으로 전송)"
 msgid "追加"
 msgstr "추가"
 
+msgid "追加されるもの"
+msgstr "추가되는 항목"
+
 msgid "追加しています…"
 msgstr "추가하는 중…"
 
@@ -4285,6 +4345,9 @@ msgstr "추가 권한 {}"
 
 msgid "追加の権限を許可しますか？"
 msgstr "추가 권한을 허용하시겠습니까?"
+
+msgid "追加中…"
+msgstr "추가 중…"
 
 msgid "追記案"
 msgstr "추가 기록 초안"
@@ -4415,6 +4478,9 @@ msgstr "가중치"
 msgid "重みは1から100までの数字で入力してください"
 msgstr "가중치는 1부터 100까지의 숫자로 입력하세요"
 
+msgid "金融"
+msgstr "금융"
+
 msgid "閉じる"
 msgstr "닫기"
 
@@ -4426,6 +4492,12 @@ msgstr "열 수 없습니다: {}"
 
 msgid "開始中…"
 msgstr "시작 중…"
+
+msgid "開発"
+msgstr "개발"
+
+msgid "開発者"
+msgstr "개발자"
 
 msgid "非公開リポジトリ inocode-sync を作成"
 msgstr "비공개 저장소 inocode-sync 만들기"

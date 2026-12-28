@@ -40,6 +40,7 @@ mod os_notify;
 mod palette;
 mod panel_data;
 mod platform;
+mod plugin_store;
 mod plugin_waiting;
 mod projects;
 mod prompts;

@@ -263,6 +263,9 @@ msgstr "GNU AGPL-3.0 with an added exclusion for Anthropic. Anthropic and its af
 msgid "Git リポジトリではありません: {}"
 msgstr "Not a Git repository: {}"
 
+msgid "Git リポジトリの URL か、このサーバーにあるフォルダーの絶対パス"
+msgstr "URL of a Git repository, or the absolute path of a folder on this server"
+
 msgid "GitHub でこのコードを入力してください"
 msgstr "Enter this code on GitHub"
 
@@ -338,6 +341,9 @@ msgstr "MCP server status"
 msgid "MCP サーバーを保存できませんでした: {}"
 msgstr "Could not save MCP server: {}"
 
+msgid "MCP サーバーを追加"
+msgstr "Add MCP server"
+
 msgid "Markdown でコピー"
 msgstr "Copy as Markdown"
 
@@ -376,6 +382,9 @@ msgstr "Please enter a URL starting with http:// or https://"
 
 msgid "URL またはコード"
 msgstr "URL or code"
+
+msgid "Web サイト"
+msgstr "Website"
 
 msgid "Windows のセットアップが完了しました"
 msgstr "Windows setup complete"
@@ -590,6 +599,9 @@ msgstr "{} is larger than 10 MB and cannot be attached"
 msgid "{} は inocode のリモート接続ではありません"
 msgstr "{} is not an inocode remote connection"
 
+msgid "{} をインストール"
+msgstr "Install {}"
+
 msgid "{} を許可しますか"
 msgstr "Allow {}?"
 
@@ -650,8 +662,8 @@ msgstr "Restored {}, continued {}"
 msgid "{} 件を送りました"
 msgstr "Sent {}"
 
-msgid "{} 個の設定"
-msgstr "{} settings"
+msgid "{} 個のプラグイン"
+msgstr "{} plugins"
 
 msgid "{} 分 {} 秒"
 msgstr "{} min {} sec"
@@ -959,6 +971,9 @@ msgstr "This folder is not writable. To continue, complete the Windows setup."
 msgid "このフォルダーを信頼しますか？"
 msgstr "Trust this folder?"
 
+msgid "このプラグイン"
+msgstr "This plugin"
+
 msgid "このプラグインのプログラムは、あなたと同じことができます"
 msgstr "This plugin's programs can do everything you can do"
 
@@ -1067,9 +1082,6 @@ msgstr "All staged"
 msgid "すべて停止"
 msgstr "Stop all"
 
-msgid "すべて更新"
-msgstr "Refresh all"
-
 msgid "すべて表示"
 msgstr "Show all"
 
@@ -1090,6 +1102,9 @@ msgstr "None"
 
 msgid "はい"
 msgstr "Yes"
+
+msgid "ほか {} 件を表示"
+msgstr "Show {} more"
 
 msgid "ほかの PC に接続しているときは使用できません"
 msgstr "Not available while connected to another PC"
@@ -1160,6 +1175,9 @@ msgstr "Updates"
 msgid "アップデートを確認"
 msgstr "Check for updates"
 
+msgid "アップデート中"
+msgstr "Updating"
+
 msgid "アドバイザー"
 msgstr "Advisor"
 
@@ -1193,9 +1211,6 @@ msgstr "Uninstall"
 msgid "アンインストールする"
 msgstr "Uninstall"
 
-msgid "アンインストール中"
-msgstr "Uninstalling"
-
 msgid "アーカイブ"
 msgstr "Archive"
 
@@ -1214,14 +1229,8 @@ msgstr "Archived chats"
 msgid "インストール"
 msgstr "Install"
 
-msgid "インストールできるプラグインはありません"
-msgstr "No plugins available to install"
-
 msgid "インストール中"
 msgstr "Installing"
-
-msgid "インストール前に確認してください"
-msgstr "Please check before installing"
 
 msgid "インストール済みバージョンからの変更点"
 msgstr "Changes from the installed version"
@@ -1313,6 +1322,9 @@ msgstr "Custom"
 msgid "カスタム（config.toml）"
 msgstr "Custom (config.toml)"
 
+msgid "カテゴリー"
+msgstr "Category"
+
 msgid "キャッシュ"
 msgstr "Cache"
 
@@ -1394,6 +1406,9 @@ msgstr "Could not copy: {}"
 msgid "コマンド"
 msgstr "Command"
 
+msgid "コマンド {} 件"
+msgstr "{} commands"
+
 msgid "コマンドが失敗しました"
 msgstr "Command failed"
 
@@ -1423,6 +1438,9 @@ msgstr "Committed"
 
 msgid "コミットのメッセージを入力してください"
 msgstr "Enter a commit message"
+
+msgid "コミュニケーション"
+msgstr "Communication"
 
 msgid "コメントをチャットに送る"
 msgstr "Send comment to chat"
@@ -1589,6 +1607,15 @@ msgstr "Skip"
 msgid "スキル"
 msgstr "Skills"
 
+msgid "スキル {} 件"
+msgstr "{} skills"
+
+msgid "スキルはありません"
+msgstr "No skills"
+
+msgid "スキルも MCP サーバーもありません"
+msgstr "No skills or MCP servers"
+
 msgid "スキル内の実行可能ファイル"
 msgstr "Executable files in the skill"
 
@@ -1606,6 +1633,12 @@ msgstr "Unstaged"
 
 msgid "ステージング解除"
 msgstr "Unstage"
+
+msgid "ストアのページ"
+msgstr "Store page"
+
+msgid "ストアを開く"
+msgstr "Open store"
 
 msgid "ストリーミング可能な HTTP"
 msgstr "Streamable HTTP"
@@ -1637,6 +1670,9 @@ msgstr "Cannot open thread: {}"
 msgid "スレッド別"
 msgstr "By thread"
 
+msgid "セキュリティ"
+msgstr "Security"
+
 msgid "セッション"
 msgstr "Session"
 
@@ -1657,12 +1693,6 @@ msgstr "Search sessions or start one…"
 
 msgid "セットアップを再試行"
 msgstr "Retry setup"
-
-msgid "ソース(Git のリポジトリかフォルダー)"
-msgstr "Source (a Git repository or folder)"
-
-msgid "ソースを入力してください"
-msgstr "Enter a source"
 
 msgid "タイトル"
 msgstr "Title"
@@ -1742,11 +1772,17 @@ msgstr "Could not load tools"
 msgid "テーマ"
 msgstr "Theme"
 
+msgid "デザイン・制作"
+msgstr "Design & creation"
+
 msgid "デバイスコードでログイン"
 msgstr "Log in with device code"
 
 msgid "データベースのバックアップ"
 msgstr "Database backup"
+
+msgid "データベース・分析"
+msgstr "Databases & analytics"
 
 msgid "データ不足"
 msgstr "Not enough data"
@@ -1961,6 +1997,9 @@ msgstr "Pushed: {}"
 msgid "プラグイン"
 msgstr "Plugins"
 
+msgid "プラグインが見つかりません"
+msgstr "No plugins found"
+
 msgid "プラグインのバッファの形式を読み取れません"
 msgstr "Cannot read the plugin buffer format"
 
@@ -1973,20 +2012,17 @@ msgstr "Cannot open plugin shared memory {}"
 msgid "プラグインの画面が閉じました"
 msgstr "Plugin window closed"
 
-msgid "プラグインの設定"
-msgstr "Plugin settings"
+msgid "プラグインをアンインストールできませんでした: {}"
+msgstr "Could not uninstall the plugin: {}"
 
-msgid "プラグインをアンインストールできませんでした"
-msgstr "Could not uninstall the plugin"
+msgid "プラグインをインストールできませんでした: {}"
+msgstr "Could not install the plugin: {}"
 
-msgid "プラグインをインストールできませんでした"
-msgstr "Could not install the plugin"
+msgid "プラグインを検索"
+msgstr "Search plugins"
 
-msgid "プラグインを取得できませんでした"
-msgstr "Could not fetch the plugin"
-
-msgid "プラグインを更新できませんでした"
-msgstr "Could not update the plugin"
+msgid "プラグインを読み込めませんでした: {}"
+msgstr "Could not load plugins: {}"
 
 msgid "プラン"
 msgstr "Plan"
@@ -2096,14 +2132,17 @@ msgstr "Mind map"
 msgid "マックス"
 msgstr "Max"
 
-msgid "マーケットプレース"
-msgstr "Marketplace"
+msgid "マーケットプレイス"
+msgstr "Marketplaces"
 
-msgid "マーケットプレースを更新できませんでした"
-msgstr "Could not update the marketplace"
+msgid "マーケットプレイスをアップデートできませんでした: {}"
+msgstr "Could not update the marketplace: {}"
 
-msgid "マーケットプレースを追加できませんでした"
-msgstr "Could not add the marketplace"
+msgid "マーケットプレイスを削除できませんでした: {}"
+msgstr "Could not remove the marketplace: {}"
+
+msgid "マーケットプレイスを追加"
+msgstr "Add marketplace"
 
 msgid "メイン"
 msgstr "Main"
@@ -2456,6 +2495,9 @@ msgstr "Current thinking amount: {}"
 msgid "今は使えません"
 msgstr "Not available now"
 
+msgid "仕事の効率化"
+msgstr "Productivity"
+
 msgid "他のデバイスでの使用 5時間枠 +{} · 週枠 +{}"
 msgstr "Use on other devices: 5-hour window +{} · weekly window +{}"
 
@@ -2753,6 +2795,12 @@ msgstr "No published version yet."
 msgid "共通知識"
 msgstr "Shared knowledge"
 
+msgid "内容を取得できませんでした: {}"
+msgstr "Could not get the details: {}"
+
+msgid "内容を確認しています…"
+msgstr "Checking the contents…"
+
 msgid "内部通信の簡略化"
 msgstr "Terse internal messages"
 
@@ -2863,9 +2911,6 @@ msgstr "Please enter an alias"
 
 msgid "別名を変更"
 msgstr "Change alias"
-
-msgid "利用できません"
-msgstr "Unavailable"
 
 msgid "利用可能"
 msgstr "Available"
@@ -3269,6 +3314,9 @@ msgstr "Thinking amount: {}"
 msgid "思考量を選ぶ"
 msgstr "Choose thinking amount"
 
+msgid "情報"
+msgstr "Information"
+
 msgid "戻す位置"
 msgstr "Return position"
 
@@ -3295,9 +3343,6 @@ msgstr "Approval"
 
 msgid "承認が必要です"
 msgstr "Approval required"
-
-msgid "承認してインストール"
-msgstr "Approve and install"
 
 msgid "承認する"
 msgstr "Approve"
@@ -3431,6 +3476,9 @@ msgstr "Reasoning summary"
 msgid "推論の要約の詳細度(Responses API の reasoning.summary)。"
 msgstr "Level of detail for reasoning summaries (Responses API reasoning.summary)."
 
+msgid "提供元: {}"
+msgstr "By {}"
+
 msgid "撤回"
 msgstr "Undo"
 
@@ -3442,6 +3490,9 @@ msgstr "Operation guard"
 
 msgid "改行"
 msgstr "Line break"
+
+msgid "教育・研究"
+msgstr "Education & research"
 
 msgid "教訓"
 msgstr "Lesson"
@@ -3836,6 +3887,9 @@ msgstr "Register"
 msgid "登録しました"
 msgstr "Registered"
 
+msgid "監視・運用"
+msgstr "Monitoring & operations"
+
 msgid "目標"
 msgstr "Goal"
 
@@ -3919,6 +3973,9 @@ msgstr "Open prohibitions"
 
 msgid "種類"
 msgstr "Type"
+
+msgid "管理"
+msgstr "Manage"
 
 msgid "管理対象"
 msgstr "Managed"
@@ -4271,6 +4328,9 @@ msgstr "Added to reply (sent in chat)"
 msgid "追加"
 msgstr "Add"
 
+msgid "追加されるもの"
+msgstr "What will be added"
+
 msgid "追加しています…"
 msgstr "Adding…"
 
@@ -4285,6 +4345,9 @@ msgstr "Additional permission {}"
 
 msgid "追加の権限を許可しますか？"
 msgstr "Allow additional permission?"
+
+msgid "追加中…"
+msgstr "Adding…"
 
 msgid "追記案"
 msgstr "Suggested addition"
@@ -4415,6 +4478,9 @@ msgstr "Weight"
 msgid "重みは1から100までの数字で入力してください"
 msgstr "Enter a weight from 1 to 100"
 
+msgid "金融"
+msgstr "Finance"
+
 msgid "閉じる"
 msgstr "Close"
 
@@ -4426,6 +4492,12 @@ msgstr "Cannot open: {}"
 
 msgid "開始中…"
 msgstr "Starting…"
+
+msgid "開発"
+msgstr "Development"
+
+msgid "開発者"
+msgstr "Developer"
 
 msgid "非公開リポジトリ inocode-sync を作成"
 msgstr "Create the private repository inocode-sync"

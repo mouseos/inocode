@@ -51,8 +51,8 @@ struct Tab {
     event: fn(&AppWindow, &Host, &Event),
 }
 
-/// ui/tabs.slint の Tabs.titles と同じ順 (チャットを除く: 添字 i が Tabs.current == i + 1)。
-const TABS: [Tab; 2] = [
+/// 添字 i が Tabs.current == i + 1 (ui/tabs.slint)。
+const TABS: [Tab; 3] = [
     Tab {
         install: team::install,
         opened: team::opened,
@@ -62,6 +62,11 @@ const TABS: [Tab; 2] = [
         install: settings::install,
         opened: settings::opened,
         event: settings::event,
+    },
+    Tab {
+        install: crate::plugin_store::install,
+        opened: crate::plugin_store::opened,
+        event: crate::plugin_store::event,
     },
 ];
 
@@ -103,6 +108,7 @@ pub fn event(app: &AppWindow, host: &Host, event: &Event) {
 /// The window works with another machine now: what the one before said is dropped.
 pub(crate) fn machine_changed(app: &AppWindow) {
     team::machine_changed(app);
+    crate::plugin_store::machine_changed(app);
     team_log::machine_changed(app);
     stats::machine_changed(app);
     kb::machine_changed(app);

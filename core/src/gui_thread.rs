@@ -167,9 +167,9 @@ impl Core {
         Ok(json!({ "removed": name }))
     }
 
-    /// `marketplace/upgrade`: fetches every catalog again.
-    pub async fn upgrade_catalogs(&self) -> Result<Value, ErrorInfo> {
-        let unavailable = plugins::upgrade_catalogs(&plugins::folder(self.store()?)).await;
+    /// `marketplace/upgrade`: fetches every catalog again, or the one named `only`.
+    pub async fn upgrade_catalogs(&self, only: Option<&str>) -> Result<Value, ErrorInfo> {
+        let unavailable = plugins::upgrade_catalogs(&plugins::folder(self.store()?), only).await;
         Ok(json!({ "unavailable": unavailable }))
     }
 

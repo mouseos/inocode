@@ -69,6 +69,7 @@ component GroupHeader inherits Rectangle {
 
 component ProjectGroup inherits VerticalLayout {
     in property <ProjectItem> project;
+    in property <bool> away;
     callback open-thread(string);
     callback new-in(string);
     property <bool> open: true;
@@ -85,7 +86,7 @@ component ProjectGroup inherits VerticalLayout {
         for chat in root.project.chats: NavRow {
             label: chat.title;
             status: chat.status;
-            selected: chat.selected;
+            selected: chat.selected && !root.away;
             tree: chat.depth > 0;
             indent: chat.depth > 0 ? 8px : 0px;
             has-menu: true;
@@ -103,6 +104,9 @@ export component Sidebar inherits Rectangle {
     in property <[ProjectItem]> projects;
     in property <string> user-name: @tr("ローカル");
     in property <bool> logged-in: true;
+    // The plugin store fills the window's main part
+    in property <bool> store-open: false;
+    callback open-store;
     callback new-chat;
     callback new-chat-in(string);
     callback open-thread(string);
@@ -146,6 +150,7 @@ export component Sidebar inherits Rectangle {
             }
             if MockData.inbox.length == 0: Text { text: @tr("対応待ちの項目はありません"); color: Theme.fg-tertiary; font-size: 12px; height: 28px; vertical-alignment: center; }
         }
+        NavRow { glyph: Glyph.widgets; label: @tr("プラグイン"); selected: root.store-open; clicked => { root.open-store(); } }
         more := NavRow {
             glyph: Glyph.more-horiz;
             label: @tr("その他");
@@ -169,6 +174,7 @@ export component Sidebar inherits Rectangle {
                 }
                 for project in root.projects: ProjectGroup {
                     project: project;
+                    away: root.store-open;
                     open-thread(id) => { root.open-thread(id); }
                     new-in(cwd) => { root.new-chat-in(cwd); }
                 }

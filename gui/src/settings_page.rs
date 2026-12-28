@@ -311,15 +311,16 @@ pub(crate) fn plugins_shown(app: &AppWindow) -> bool {
     open && nav().get(section).map(|s| s.0) == Some(S::Plugins)
 }
 
-/// Reads the plugins again when that page is open.
-pub(crate) fn refresh_plugins(app: &AppWindow) {
-    if plugins_shown(app) {
-        rpc(
-            "spage.plugins",
-            "plugin/list",
-            crate::settings_plugins::list_params(),
-        );
-    }
+/// Opens the settings at the installed plugins.
+pub(crate) fn open_plugins(app: &AppWindow) {
+    begin_dialog(app);
+    load(app, index_of(S::Plugins));
+}
+
+/// Opens the settings at the MCP servers.
+pub(crate) fn open_mcp(app: &AppWindow) {
+    begin_dialog(app);
+    load(app, index_of(S::Mcp));
 }
 
 pub(crate) fn set_rows(app: &AppWindow, rows: Vec<SRow>) {
@@ -644,11 +645,12 @@ fn load(app: &AppWindow, section: i32) {
             let cwd = STATE.with(|st| st.borrow().active_cwd.clone());
             rpc("spage.skills", "skills/list", json!({ "cwds": [cwd] }));
         }
-        S::Plugins => rpc(
-            "spage.plugins",
-            "plugin/list",
-            crate::settings_plugins::list_params(),
-        ),
+        S::Plugins => {
+            s.set_layout(12);
+            s.set_loading(false);
+            crate::plugin_store::show_managed(app, "");
+            crate::plugin_store::refresh(app);
+        }
         S::Mcp => crate::settings_mcp::start(),
         S::Inocode => {
             s.set_layout(1);
@@ -873,8 +875,8 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             a if crate::settings_remote::action(&app, a) => {}
             a if crate::settings_github::action(&app, a) => {}
             a if crate::settings_mcp::action(&app, a) => {}
-            a if crate::settings_plugins::action(&app, a) => {}
-            a if crate::settings_plugin_options::action(&app, a) => {}
+            a if crate::plugin_store::action(&app, a) => {}
+            a if crate::settings_plugin_options::action(a) => {}
             "memory-reset" => crate::sidebar::ask_request(
                 &app,
                 "spage.memory.reset",
@@ -902,7 +904,6 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         if crate::settings_remote::toggle(&app, id.as_str(), on)
             || crate::settings_phone::toggle(&app, id.as_str())
             || crate::settings_mcp::toggle(id.as_str(), on)
-            || crate::settings_plugins::toggle(id.as_str(), on)
             || crate::settings_plugin_options::toggle(id.as_str(), on)
         {
             return;
@@ -955,7 +956,6 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         let _ = crate::settings_remote::text(&app, id.as_str(), text.as_str())
             || crate::settings_github::text(&app, id.as_str(), text.as_str())
             || crate::settings_mcp::text(id.as_str(), text.as_str())
-            || crate::settings_plugins::text(id.as_str(), text.as_str())
             || crate::settings_plugin_options::text(&app, id.as_str(), text.as_str());
     });
     let weak = app.as_weak();
@@ -1032,7 +1032,6 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         || crate::settings_roles::on_rpc(app, tag, result)
         || crate::combos_page::on_rpc(app, tag, result)
         || crate::settings_mcp::on_rpc(app, tag, result)
-        || crate::settings_plugins::on_rpc(app, tag, result)
         || crate::settings_plugin_options::on_rpc(app, tag, result)
     {
         return;
@@ -1183,7 +1182,6 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
             set_rows(app, rows);
         }
         "spage.mcp" => set_rows(app, crate::settings_mcp::rows(v)),
-        "spage.plugins" => set_rows(app, crate::settings_plugin_options::rows(v)),
         "spage.mcp.reload" => load(app, current as i32),
         "spage.skills" => {
             let mut rows = Vec::new();
@@ -1280,7 +1278,6 @@ pub(crate) fn machine_changed(app: &AppWindow) {
     crate::settings_remote::machine_changed();
     crate::settings_github::machine_changed();
     crate::settings_mcp::machine_changed();
-    crate::settings_plugins::machine_changed();
     crate::settings_plugin_options::machine_changed();
     crate::settings_roles::machine_changed();
 }

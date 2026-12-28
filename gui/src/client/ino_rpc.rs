@@ -755,6 +755,8 @@ pub(super) const SAME_SHAPE: &[&str] = &[
     "store/backup",
     "locale/translate",
     "locale/pullRequest",
+    "plugins/details",
+    "plugins/icon",
     "plugins/settings/get",
     "plugins/settings/set",
     "plugins/waiting",

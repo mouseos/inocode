@@ -263,6 +263,9 @@ msgstr "GNU AGPL-3.0 加上 Anthropic 的排除條款。Anthropic 及其關係�
 msgid "Git リポジトリではありません: {}"
 msgstr "不是 Git 儲存庫: {}"
 
+msgid "Git リポジトリの URL か、このサーバーにあるフォルダーの絶対パス"
+msgstr "Git 儲存庫的 URL，或此伺服器上資料夾的絕對路徑"
+
 msgid "GitHub でこのコードを入力してください"
 msgstr "請在 GitHub 上輸入此代碼"
 
@@ -338,6 +341,9 @@ msgstr "MCP 伺服器狀態"
 msgid "MCP サーバーを保存できませんでした: {}"
 msgstr "無法儲存 MCP 伺服器: {}"
 
+msgid "MCP サーバーを追加"
+msgstr "新增 MCP 伺服器"
+
 msgid "Markdown でコピー"
 msgstr "以 Markdown 複製"
 
@@ -376,6 +382,9 @@ msgstr "URL 請以 http:// 或 https:// 開頭"
 
 msgid "URL またはコード"
 msgstr "URL 或程式碼"
+
+msgid "Web サイト"
+msgstr "網站"
 
 msgid "Windows のセットアップが完了しました"
 msgstr "Windows 設定已完成"
@@ -590,6 +599,9 @@ msgstr "{} 超過 10 MB，無法附加"
 msgid "{} は inocode のリモート接続ではありません"
 msgstr "{} 不是 inocode 的遠端連線"
 
+msgid "{} をインストール"
+msgstr "安裝 {}"
+
 msgid "{} を許可しますか"
 msgstr "要允許 {} 嗎"
 
@@ -650,8 +662,8 @@ msgstr "已還原 {} 個，已接續 {} 個"
 msgid "{} 件を送りました"
 msgstr "已傳送 {} 個"
 
-msgid "{} 個の設定"
-msgstr "{} 項設定"
+msgid "{} 個のプラグイン"
+msgstr "{} 個外掛程式"
 
 msgid "{} 分 {} 秒"
 msgstr "{} 分 {} 秒"
@@ -959,6 +971,9 @@ msgstr "無法寫入此資料夾。若要繼續，請完成 Windows 設定。"
 msgid "このフォルダーを信頼しますか？"
 msgstr "要信任此資料夾嗎？"
 
+msgid "このプラグイン"
+msgstr "此外掛程式"
+
 msgid "このプラグインのプログラムは、あなたと同じことができます"
 msgstr "此外掛程式的程式可執行與您相同的操作"
 
@@ -1067,9 +1082,6 @@ msgstr "已全部加入暫存區"
 msgid "すべて停止"
 msgstr "全部停止"
 
-msgid "すべて更新"
-msgstr "全部更新"
-
 msgid "すべて表示"
 msgstr "顯示全部"
 
@@ -1090,6 +1102,9 @@ msgstr "無"
 
 msgid "はい"
 msgstr "是"
+
+msgid "ほか {} 件を表示"
+msgstr "顯示其餘 {} 項"
 
 msgid "ほかの PC に接続しているときは使用できません"
 msgstr "連線到其他電腦時無法使用"
@@ -1160,6 +1175,9 @@ msgstr "更新"
 msgid "アップデートを確認"
 msgstr "檢查更新"
 
+msgid "アップデート中"
+msgstr "正在更新"
+
 msgid "アドバイザー"
 msgstr "顧問"
 
@@ -1193,9 +1211,6 @@ msgstr "解除安裝"
 msgid "アンインストールする"
 msgstr "解除安裝"
 
-msgid "アンインストール中"
-msgstr "解除安裝中"
-
 msgid "アーカイブ"
 msgstr "封存"
 
@@ -1214,14 +1229,8 @@ msgstr "已封存的對話"
 msgid "インストール"
 msgstr "安裝"
 
-msgid "インストールできるプラグインはありません"
-msgstr "沒有可安裝的外掛程式"
-
 msgid "インストール中"
 msgstr "安裝中"
-
-msgid "インストール前に確認してください"
-msgstr "放入前請先確認"
 
 msgid "インストール済みバージョンからの変更点"
 msgstr "與已安裝版本相比的變更"
@@ -1313,6 +1322,9 @@ msgstr "自訂"
 msgid "カスタム（config.toml）"
 msgstr "自訂（config.toml）"
 
+msgid "カテゴリー"
+msgstr "類別"
+
 msgid "キャッシュ"
 msgstr "快取"
 
@@ -1394,6 +1406,9 @@ msgstr "無法複製：{}"
 msgid "コマンド"
 msgstr "指令"
 
+msgid "コマンド {} 件"
+msgstr "{} 個命令"
+
 msgid "コマンドが失敗しました"
 msgstr "指令執行失敗"
 
@@ -1423,6 +1438,9 @@ msgstr "已提交"
 
 msgid "コミットのメッセージを入力してください"
 msgstr "請輸入提交訊息"
+
+msgid "コミュニケーション"
+msgstr "溝通"
 
 msgid "コメントをチャットに送る"
 msgstr "將註解傳送到聊天"
@@ -1589,6 +1607,15 @@ msgstr "略過"
 msgid "スキル"
 msgstr "技能"
 
+msgid "スキル {} 件"
+msgstr "{} 個技能"
+
+msgid "スキルはありません"
+msgstr "沒有技能"
+
+msgid "スキルも MCP サーバーもありません"
+msgstr "沒有技能或 MCP 伺服器"
+
 msgid "スキル内の実行可能ファイル"
 msgstr "技能中可執行的檔案"
 
@@ -1606,6 +1633,12 @@ msgstr "已取消暫存"
 
 msgid "ステージング解除"
 msgstr "取消暫存"
+
+msgid "ストアのページ"
+msgstr "商店頁面"
+
+msgid "ストアを開く"
+msgstr "開啟商店"
 
 msgid "ストリーミング可能な HTTP"
 msgstr "可串流的 HTTP"
@@ -1637,6 +1670,9 @@ msgstr "無法開啟討論串：{}"
 msgid "スレッド別"
 msgstr "依討論串"
 
+msgid "セキュリティ"
+msgstr "安全性"
+
 msgid "セッション"
 msgstr "工作階段"
 
@@ -1657,12 +1693,6 @@ msgstr "搜尋或開始工作階段…"
 
 msgid "セットアップを再試行"
 msgstr "重試設定"
-
-msgid "ソース(Git のリポジトリかフォルダー)"
-msgstr "來源（Git 儲存庫或資料夾）"
-
-msgid "ソースを入力してください"
-msgstr "請輸入來源"
 
 msgid "タイトル"
 msgstr "標題"
@@ -1742,11 +1772,17 @@ msgstr "無法取得工具"
 msgid "テーマ"
 msgstr "主題"
 
+msgid "デザイン・制作"
+msgstr "設計與創作"
+
 msgid "デバイスコードでログイン"
 msgstr "使用裝置代碼登入"
 
 msgid "データベースのバックアップ"
 msgstr "資料庫備份"
+
+msgid "データベース・分析"
+msgstr "資料庫與分析"
 
 msgid "データ不足"
 msgstr "資料不足"
@@ -1961,6 +1997,9 @@ msgstr "已推送：{}"
 msgid "プラグイン"
 msgstr "外掛"
 
+msgid "プラグインが見つかりません"
+msgstr "找不到外掛程式"
+
 msgid "プラグインのバッファの形式を読み取れません"
 msgstr "無法讀取外掛緩衝區格式"
 
@@ -1973,20 +2012,17 @@ msgstr "無法開啟外掛共享記憶體 {}"
 msgid "プラグインの画面が閉じました"
 msgstr "外掛畫面已關閉"
 
-msgid "プラグインの設定"
-msgstr "外掛設定"
+msgid "プラグインをアンインストールできませんでした: {}"
+msgstr "無法解除安裝外掛程式：{}"
 
-msgid "プラグインをアンインストールできませんでした"
-msgstr "無法解除安裝外掛"
+msgid "プラグインをインストールできませんでした: {}"
+msgstr "無法安裝外掛程式：{}"
 
-msgid "プラグインをインストールできませんでした"
-msgstr "無法安裝外掛"
+msgid "プラグインを検索"
+msgstr "搜尋外掛程式"
 
-msgid "プラグインを取得できませんでした"
-msgstr "無法取得外掛"
-
-msgid "プラグインを更新できませんでした"
-msgstr "無法更新外掛"
+msgid "プラグインを読み込めませんでした: {}"
+msgstr "無法載入外掛程式：{}"
 
 msgid "プラン"
 msgstr "方案"
@@ -2096,14 +2132,17 @@ msgstr "心智圖"
 msgid "マックス"
 msgstr "最大"
 
-msgid "マーケットプレース"
-msgstr "應用程式市集"
+msgid "マーケットプレイス"
+msgstr "市集"
 
-msgid "マーケットプレースを更新できませんでした"
-msgstr "無法更新市集"
+msgid "マーケットプレイスをアップデートできませんでした: {}"
+msgstr "無法更新市集：{}"
 
-msgid "マーケットプレースを追加できませんでした"
-msgstr "無法新增市集"
+msgid "マーケットプレイスを削除できませんでした: {}"
+msgstr "無法刪除市集：{}"
+
+msgid "マーケットプレイスを追加"
+msgstr "新增市集"
 
 msgid "メイン"
 msgstr "主要"
@@ -2456,6 +2495,9 @@ msgstr "目前思考量: {}"
 msgid "今は使えません"
 msgstr "目前無法使用"
 
+msgid "仕事の効率化"
+msgstr "生產力"
+
 msgid "他のデバイスでの使用 5時間枠 +{} · 週枠 +{}"
 msgstr "其他裝置的使用量 5 小時額度 +{} · 週額度 +{}"
 
@@ -2753,6 +2795,12 @@ msgstr "尚無公開版本。"
 msgid "共通知識"
 msgstr "共用知識"
 
+msgid "内容を取得できませんでした: {}"
+msgstr "無法取得詳細資料：{}"
+
+msgid "内容を確認しています…"
+msgstr "正在檢查內容…"
+
 msgid "内部通信の簡略化"
 msgstr "精簡內部通訊"
 
@@ -2863,9 +2911,6 @@ msgstr "請輸入別名"
 
 msgid "別名を変更"
 msgstr "變更別名"
-
-msgid "利用できません"
-msgstr "無法使用"
 
 msgid "利用可能"
 msgstr "可用"
@@ -3269,6 +3314,9 @@ msgstr "思考量: {}"
 msgid "思考量を選ぶ"
 msgstr "選擇思考量"
 
+msgid "情報"
+msgstr "資訊"
+
 msgid "戻す位置"
 msgstr "回復位置"
 
@@ -3295,9 +3343,6 @@ msgstr "核准"
 
 msgid "承認が必要です"
 msgstr "需要核准"
-
-msgid "承認してインストール"
-msgstr "核准並安裝"
 
 msgid "承認する"
 msgstr "核准"
@@ -3431,6 +3476,9 @@ msgstr "推理摘要"
 msgid "推論の要約の詳細度(Responses API の reasoning.summary)。"
 msgstr "推理摘要的詳細程度(Responses API 的 reasoning.summary)。"
 
+msgid "提供元: {}"
+msgstr "提供者：{}"
+
 msgid "撤回"
 msgstr "撤回"
 
@@ -3442,6 +3490,9 @@ msgstr "操作防護"
 
 msgid "改行"
 msgstr "換行"
+
+msgid "教育・研究"
+msgstr "教育與研究"
 
 msgid "教訓"
 msgstr "教訓"
@@ -3836,6 +3887,9 @@ msgstr "註冊"
 msgid "登録しました"
 msgstr "已登錄"
 
+msgid "監視・運用"
+msgstr "監控與維運"
+
 msgid "目標"
 msgstr "目標"
 
@@ -3919,6 +3973,9 @@ msgstr "開啟禁止事項"
 
 msgid "種類"
 msgstr "種類"
+
+msgid "管理"
+msgstr "管理"
 
 msgid "管理対象"
 msgstr "管理對象"
@@ -4271,6 +4328,9 @@ msgstr "已加入回覆（於聊天中傳送）"
 msgid "追加"
 msgstr "新增"
 
+msgid "追加されるもの"
+msgstr "將新增的內容"
+
 msgid "追加しています…"
 msgstr "新增中…"
 
@@ -4285,6 +4345,9 @@ msgstr "額外權限 {}"
 
 msgid "追加の権限を許可しますか？"
 msgstr "要允許額外權限嗎？"
+
+msgid "追加中…"
+msgstr "正在新增…"
 
 msgid "追記案"
 msgstr "補充提案"
@@ -4415,6 +4478,9 @@ msgstr "權重"
 msgid "重みは1から100までの数字で入力してください"
 msgstr "請輸入 1 到 100 的權重"
 
+msgid "金融"
+msgstr "金融"
+
 msgid "閉じる"
 msgstr "關閉"
 
@@ -4426,6 +4492,12 @@ msgstr "無法開啟：{}"
 
 msgid "開始中…"
 msgstr "開始中…"
+
+msgid "開発"
+msgstr "開發"
+
+msgid "開発者"
+msgstr "開發者"
 
 msgid "非公開リポジトリ inocode-sync を作成"
 msgstr "建立私人儲存庫 inocode-sync"

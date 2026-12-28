@@ -20,7 +20,7 @@ globset = "0.4"
 grep-regex = "0.1"
 grep-searcher = "0.1"
 html2text = "0.17"
-image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
+image = { version = "0.25", default-features = false, features = ["gif", "ico", "jpeg", "png", "webp"] }
 ignore = "0.4"
 hayro = "0.9"
 hmac = "0.12"

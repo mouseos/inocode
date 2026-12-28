@@ -1,0 +1,872 @@
+import { Theme, PopupLimit } from "theme.slint";
+import { Icon, Glyph } from "icons.slint";
+import { IconButton, Switch, Pulse } from "widgets.slint";
+import { Field } from "controls.slint";
+import { SettingsFit } from "setting_rows.slint";
+
+// The plugin store, laid out as Codex Desktop's (docs/evidence/plugin-store.md): sections of cards, a
+// page per plugin, what an installation adds before it is made, and the list of the installed ones in
+// the settings. src/plugin_store.rs fills it.
+
+export struct PlugCard {
+    id: string,
+    name: string,
+    desc: string,
+    icon: image,
+    installed: bool,
+    enabled: bool,
+    busy: bool,
+}
+
+export struct PlugSection {
+    key: string,
+    title: string,
+    cards: [PlugCard],
+}
+
+export struct PlugLine {
+    glyph: string,
+    title: string,
+    detail: string,
+}
+
+export struct SkillCard {
+    path: string,
+    name: string,
+    desc: string,
+    on: bool,
+}
+
+export struct MarketRow {
+    name: string,
+    title: string,
+    count: string,
+    source: string,
+    removable: bool,
+    busy: bool,
+}
+
+export global PluginStoreState {
+    // 0 the store, 1 a category, 2 a plugin
+    in property <int> view: 0;
+    // 0 plugins, 1 skills
+    in-out property <int> tab: 0;
+    in-out property <string> query;
+    in property <bool> loading: false;
+    in property <string> error;
+    in property <[PlugSection]> sections;
+    in property <[PlugCard]> found;
+    in property <[SkillCard]> skills;
+    // The category that is open
+    in property <string> category-title;
+    in property <[PlugCard]> category-cards;
+    // The plugin that is open
+    in property <PlugCard> plugin;
+    in property <string> by-line;
+    in property <[string]> prompts;
+    in property <string> long-text;
+    in property <[PlugLine]> servers;
+    in property <[PlugLine]> plugin-skills;
+    in property <[PlugLine]> commands;
+    in property <[PlugLine]> info;
+    in property <string> website;
+    in property <bool> detail-loading: false;
+    in property <string> detail-error;
+    // The question before an installation
+    in property <bool> install-open: false;
+    in property <PlugCard> install-plugin;
+    in property <string> install-by;
+    in property <[PlugLine]> install-lines;
+    in property <bool> install-ready: false;
+    in property <bool> install-busy: false;
+    in property <string> install-error;
+    // A marketplace is added
+    in-out property <bool> add-open: false;
+    in-out property <string> add-source;
+    in property <bool> add-busy: false;
+    in property <string> add-error;
+    // The settings
+    in-out property <int> manage-tab: 0;
+    in-out property <string> manage-query;
+    in property <int> installed-count;
+    in property <[PlugCard]> installed;
+    in property <[MarketRow]> markets;
+    // The plugin whose settings are shown ("" for the list)
+    in property <string> managed;
+    in property <string> managed-name;
+
+    callback home;
+    callback open(string);
+    callback open-category(string);
+    callback search(string);
+    callback want-icon(string);
+    callback ask-install(string);
+    callback install;
+    callback cancel;
+    callback card-menu(string, length, length);
+    callback add-menu(length, length);
+    callback refresh;
+    callback manage;
+    callback open-store;
+    callback skill-toggle(string, bool);
+    callback try-prompt(int);
+    callback open-website;
+    callback add-market;
+    callback manage-search(string);
+    callback manage-open(string);
+    callback enable(string, bool);
+    callback update-market(string);
+    callback remove-market(string);
+}
+
+// The picture of a plugin; asks for it once the tile stays in the window.
+component Tile inherits Rectangle {
+    in property <string> plugin;
+    in property <image> picture;
+    in property <length> size: 40px;
+    property <string> asked;
+    Timer {
+        interval: 120ms;
+        running: root.picture.width == 0 && root.plugin != "" && root.asked != root.plugin
+            && root.absolute-position.y + root.height > 0px && root.absolute-position.y < PopupLimit.window-height;
+        triggered => {
+            root.asked = root.plugin;
+            PluginStoreState.want-icon(root.plugin);
+        }
+    }
+    width: root.size;
+    height: root.size;
+    border-radius: root.size * 0.225;
+    background: Theme.hover;
+    if root.picture.width > 0: Image {
+        width: 100%;
+        height: 100%;
+        source: root.picture;
+        image-fit: contain;
+    }
+    if root.picture.width == 0: Icon {
+        text: Glyph.extension;
+        font-size: root.size * 0.5;
+        color: Theme.fg-tertiary;
+    }
+}
+
+component StoreButton inherits Rectangle {
+    in property <string> label;
+    in property <string> glyph;
+    in property <bool> primary: true;
+    in property <bool> menu: false;
+    in property <bool> enabled: true;
+    property <color> ink: root.primary ? Theme.surface : Theme.fg;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    height: max(32px, Theme.press-size);
+    min-width: content.preferred-width;
+    horizontal-stretch: 0;
+    border-radius: Theme.radius-row;
+    opacity: root.enabled ? (root.primary && ta.has-hover ? 0.88 : 1.0) : 0.4;
+    background: root.primary ? Theme.fg : ta.has-hover ? Theme.pressed : Theme.selected;
+    content := HorizontalLayout {
+        padding-left: 14px;
+        padding-right: root.menu ? 8px : 14px;
+        spacing: 4px;
+        alignment: center;
+        if root.glyph != "": Icon { width: 18px; text: root.glyph; font-size: 17px; color: root.ink; }
+        Text { text: root.label; color: root.ink; font-size: 13px; font-weight: root.primary ? 600 : 400; vertical-alignment: center; }
+        if root.menu: Icon { width: 18px; text: Glyph.expand-more; font-size: 17px; color: root.ink; }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+component SearchField inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    callback edited(string);
+    height: max(32px, Theme.press-size);
+    border-radius: Theme.radius-row;
+    border-width: 1px;
+    border-color: ti.has-focus ? Theme.accent : Theme.pressed;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 2px;
+        spacing: 8px;
+        Icon { width: 17px; text: Glyph.search; font-size: 17px; color: Theme.fg-tertiary; }
+        Rectangle {
+            horizontal-stretch: 1;
+            clip: true;
+            if root.text == "" && ti.preedit-text == "": Text {
+                x: 0px;
+                width: parent.width;
+                height: parent.height;
+                text: root.placeholder;
+                color: Theme.fg-tertiary;
+                font-size: 13px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            ti := TextInput {
+                accessible-label: root.placeholder;
+                selection-foreground-color: Theme.fg;
+                selection-background-color: #4d8ff566;
+                width: parent.width;
+                height: parent.height;
+                text <=> root.text;
+                font-size: 13px;
+                color: Theme.fg;
+                vertical-alignment: center;
+                single-line: true;
+                edited => { root.edited(self.text); }
+            }
+        }
+        if root.text != "": VerticalLayout {
+            alignment: center;
+            IconButton {
+                glyph: Glyph.close;
+                label: @tr("クリア");
+                icon-size: 15px;
+                clicked => { root.text = ""; root.edited(""); }
+            }
+        }
+    }
+}
+
+component Tab inherits Rectangle {
+    in property <string> label;
+    in property <bool> active;
+    in property <string> count;
+    callback clicked;
+    accessible-role: tab;
+    accessible-label: root.label;
+    accessible-item-selected: root.active;
+    accessible-action-default => { root.clicked(); }
+    height: max(32px, Theme.press-size);
+    min-width: row.preferred-width;
+    horizontal-stretch: 0;
+    border-radius: Theme.radius-row;
+    background: root.active ? Theme.selected : ta.has-hover ? Theme.hover : transparent;
+    row := HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 6px;
+        Text { text: root.label; color: root.active ? Theme.fg : Theme.fg-secondary; font-size: 13px; vertical-alignment: center; }
+        if root.count != "": Text { text: root.count; color: Theme.fg-tertiary; font-size: 13px; vertical-alignment: center; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Card inherits Rectangle {
+    in property <PlugCard> card;
+    accessible-role: button;
+    accessible-label: root.card.name;
+    accessible-description: root.card.desc;
+    accessible-action-default => { PluginStoreState.open(root.card.id); }
+    Rectangle {
+        x: -8px;
+        width: parent.width + 16px;
+        border-radius: 9px;
+        background: ta.has-hover ? Theme.hover : transparent;
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { PluginStoreState.open(root.card.id); } }
+    HorizontalLayout {
+        spacing: 12px;
+        VerticalLayout { alignment: center; Tile { plugin: root.card.id; picture: root.card.icon; } }
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            horizontal-stretch: 1;
+            Text { text: root.card.name; color: Theme.fg; font-size: 13px; font-weight: 600; min-width: 0px; overflow: elide; }
+            Text { text: root.card.desc; color: Theme.fg-secondary; font-size: 12px; min-width: 0px; overflow: elide; }
+        }
+        VerticalLayout {
+            alignment: center;
+            if root.card.busy: Rectangle { width: max(30px, Theme.press-size); height: self.width; Pulse { } }
+            if !root.card.busy: act := IconButton {
+                box-size: 30px;
+                icon-size: 18px;
+                glyph: root.card.installed ? Glyph.more-horiz : Glyph.add;
+                label: root.card.installed ? @tr("メニュー") : @tr("インストール");
+                clicked => {
+                    if root.card.installed {
+                        PluginStoreState.card-menu(root.card.id, self.absolute-position.x + self.width - 190px, self.absolute-position.y + self.height);
+                    } else {
+                        PluginStoreState.ask-install(root.card.id);
+                    }
+                }
+            }
+        }
+    }
+}
+
+component Cards inherits Rectangle {
+    in property <[PlugCard]> cards;
+    property <int> columns: root.width < 560px ? 1 : 2;
+    property <length> cell: (root.width - (root.columns - 1) * 32px) / root.columns;
+    height: ceil(root.cards.length / root.columns) * 62px;
+    for card[i] in root.cards: Card {
+        x: mod(i, root.columns) * (root.cell + 32px);
+        y: floor(i / root.columns) * 62px;
+        width: root.cell;
+        height: 62px;
+        card: card;
+    }
+}
+
+component SkillCards inherits Rectangle {
+    property <int> columns: root.width < 560px ? 1 : 2;
+    property <length> cell: (root.width - (root.columns - 1) * 32px) / root.columns;
+    height: ceil(PluginStoreState.skills.length / root.columns) * 62px;
+    for skill[i] in PluginStoreState.skills: HorizontalLayout {
+        x: mod(i, root.columns) * (root.cell + 32px);
+        y: floor(i / root.columns) * 62px;
+        width: root.cell;
+        height: 62px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 40px;
+                height: 40px;
+                border-radius: 9px;
+                background: Theme.hover;
+                Icon { text: Glyph.book; font-size: 20px; color: Theme.fg-tertiary; }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            horizontal-stretch: 1;
+            Text { text: skill.name; color: Theme.fg; font-size: 13px; font-weight: 600; min-width: 0px; overflow: elide; }
+            Text { text: skill.desc; color: Theme.fg-secondary; font-size: 12px; min-width: 0px; overflow: elide; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Switch { on: skill.on; toggled(v) => { PluginStoreState.skill-toggle(skill.path, v); } }
+        }
+    }
+}
+
+component Note inherits Text {
+    color: Theme.fg-tertiary;
+    font-size: 13px;
+    min-width: 0px;
+    wrap: word-wrap;
+}
+
+component SectionHead inherits Rectangle {
+    in property <string> title;
+    callback clicked;
+    height: max(32px, Theme.press-size);
+    accessible-role: button;
+    accessible-label: root.title;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 4px;
+        Text { text: root.title; color: Theme.fg; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+        Icon { width: 18px; text: Glyph.chevron-right; font-size: 18px; color: ta.has-hover ? Theme.fg : Theme.fg-tertiary; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component AddButton inherits StoreButton {
+    label: @tr("追加");
+    menu: true;
+    clicked => { PluginStoreState.add-menu(self.absolute-position.x + self.width - 230px, self.absolute-position.y + self.height + 4px); }
+}
+
+component Home inherits VerticalLayout {
+    property <bool> narrow: self.width < 560px;
+    alignment: start;
+    spacing: 16px;
+    HorizontalLayout {
+        spacing: 10px;
+        Text { text: @tr("プラグイン"); color: Theme.fg; font-size: 20px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; overflow: elide; }
+        if !root.narrow: SearchField {
+            width: 250px;
+            placeholder: @tr("プラグインを検索");
+            text <=> PluginStoreState.query;
+            edited(t) => { PluginStoreState.search(t); }
+        }
+        VerticalLayout {
+            alignment: center;
+            IconButton { glyph: Glyph.sync; label: @tr("更新"); box-size: 30px; icon-size: 18px; enabled: !PluginStoreState.loading; clicked => { PluginStoreState.refresh(); } }
+        }
+        AddButton { }
+    }
+    if root.narrow: SearchField {
+        placeholder: @tr("プラグインを検索");
+        text <=> PluginStoreState.query;
+        edited(t) => { PluginStoreState.search(t); }
+    }
+    if PluginStoreState.query == "": HorizontalLayout {
+        spacing: 4px;
+        Tab { label: @tr("プラグイン"); active: PluginStoreState.tab == 0; clicked => { PluginStoreState.tab = 0; } }
+        Tab { label: @tr("スキル"); active: PluginStoreState.tab == 1; clicked => { PluginStoreState.tab = 1; } }
+        Rectangle { horizontal-stretch: 1; min-width: 0px; }
+        Tab { label: @tr("管理") + " ↗"; clicked => { PluginStoreState.manage(); } }
+    }
+    if PluginStoreState.error != "": HorizontalLayout {
+        spacing: 12px;
+        Text { text: PluginStoreState.error; color: Theme.warning; font-size: 12px; min-width: 0px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+        VerticalLayout { alignment: center; StoreButton { primary: false; label: @tr("再試行"); clicked => { PluginStoreState.refresh(); } } }
+    }
+    if PluginStoreState.loading && PluginStoreState.sections.length == 0: Note { text: @tr("読み込み中…"); }
+    if PluginStoreState.query != "": VerticalLayout {
+        Cards { cards: PluginStoreState.found; }
+        if PluginStoreState.found.length == 0 && !PluginStoreState.loading: Note { text: @tr("プラグインが見つかりません"); }
+    }
+    if PluginStoreState.query == "" && PluginStoreState.tab == 0: VerticalLayout {
+        spacing: 18px;
+        for section in PluginStoreState.sections: VerticalLayout {
+            spacing: 4px;
+            SectionHead { title: section.title; clicked => { PluginStoreState.open-category(section.key); } }
+            Cards { cards: section.cards; }
+        }
+    }
+    if PluginStoreState.query == "" && PluginStoreState.tab == 1: VerticalLayout {
+        SkillCards { }
+        if PluginStoreState.skills.length == 0: Note { text: @tr("スキルはありません"); }
+    }
+}
+
+component Crumbs inherits HorizontalLayout {
+    in property <string> here;
+    height: max(24px, Theme.press-size);
+    spacing: 6px;
+    back := Text {
+        text: @tr("プラグイン");
+        color: ta.has-hover ? Theme.fg : Theme.fg-secondary;
+        font-size: 13px;
+        vertical-alignment: center;
+        accessible-role: button;
+        accessible-label: self.text;
+        accessible-action-default => { PluginStoreState.home(); }
+        ta := TouchArea { mouse-cursor: pointer; clicked => { PluginStoreState.home(); } }
+    }
+    Icon { width: 16px; text: Glyph.chevron-right; font-size: 16px; color: Theme.fg-tertiary; }
+    Text { text: root.here; color: Theme.fg; font-size: 13px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; overflow: elide; }
+}
+
+component Line inherits HorizontalLayout {
+    in property <PlugLine> line;
+    in property <bool> whole: false;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    spacing: 14px;
+    min-height: 50px;
+    Icon { width: 20px; text: root.line.glyph; font-size: 20px; color: Theme.fg-tertiary; }
+    VerticalLayout {
+        alignment: center;
+        spacing: 3px;
+        horizontal-stretch: 1;
+        Text { text: root.line.title; color: Theme.fg; font-size: 13px; font-weight: 600; min-width: 0px; wrap: word-wrap; }
+        if root.line.detail != "" && root.whole: Text { text: root.line.detail; color: Theme.fg-secondary; font-size: 12px; min-width: 0px; wrap: word-wrap; }
+        if root.line.detail != "" && !root.whole: Text { text: root.line.detail; color: Theme.fg-secondary; font-size: 12px; min-width: 0px; overflow: elide; }
+    }
+}
+
+component Lines inherits VerticalLayout {
+    in property <string> title;
+    in property <[PlugLine]> lines;
+    property <bool> all: false;
+    HorizontalLayout {
+        height: 44px;
+        spacing: 8px;
+        alignment: start;
+        Text { text: root.title; color: Theme.fg; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+        Text { text: root.lines.length; color: Theme.fg-tertiary; font-size: 15px; vertical-alignment: center; }
+    }
+    Rectangle { height: 1px; background: Theme.border; }
+    for line[i] in root.lines: VerticalLayout {
+        if i < 4 || root.all: Line { line: line; }
+    }
+    if root.lines.length > 4 && !root.all: Rectangle {
+        height: max(40px, Theme.press-size);
+        HorizontalLayout {
+            spacing: 14px;
+            Icon { width: 20px; text: Glyph.expand-more; font-size: 18px; color: Theme.fg-tertiary; }
+            Text { text: @tr("ほか {} 件を表示", root.lines.length - 4); color: more.has-hover ? Theme.fg : Theme.fg-secondary; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
+        }
+        more := TouchArea { mouse-cursor: pointer; clicked => { root.all = true; } }
+    }
+}
+
+component Prompt inherits Rectangle {
+    in property <string> text;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    height: max(40px, Theme.press-size, shown.preferred-height + 20px);
+    whole := Text { visible: false; text: root.text; font-size: 13px; }
+    pill := Rectangle {
+        width: min(parent.width, whole.preferred-width + 84px);
+        border-radius: 12px;
+        background: ta.has-hover ? Theme.composer : Theme.surface;
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 14px;
+            spacing: 10px;
+            VerticalLayout { alignment: center; Tile { size: 20px; picture: PluginStoreState.plugin.icon; } }
+            shown := Text { text: root.text; color: Theme.fg; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; wrap: word-wrap; }
+            Icon { width: 16px; text: Glyph.arrow-forward; font-size: 16px; }
+        }
+        ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    }
+}
+
+// What can be done with the plugin that is open.
+component Act inherits HorizontalLayout {
+    spacing: 8px;
+    alignment: start;
+    if !PluginStoreState.plugin.installed: StoreButton {
+        glyph: Glyph.add;
+        label: @tr("インストール");
+        enabled: !PluginStoreState.plugin.busy;
+        clicked => { PluginStoreState.ask-install(PluginStoreState.plugin.id); }
+    }
+    if PluginStoreState.plugin.installed: StoreButton {
+        primary: false;
+        label: @tr("設定");
+        clicked => { PluginStoreState.manage-open(PluginStoreState.plugin.id); }
+    }
+    if PluginStoreState.plugin.installed: VerticalLayout {
+        alignment: center;
+        IconButton {
+            box-size: 32px;
+            icon-size: 18px;
+            glyph: Glyph.more-horiz;
+            label: @tr("メニュー");
+            enabled: !PluginStoreState.plugin.busy;
+            clicked => { PluginStoreState.card-menu(PluginStoreState.plugin.id, self.absolute-position.x + self.width - 190px, self.absolute-position.y + self.height); }
+        }
+    }
+}
+
+component Detail inherits VerticalLayout {
+    property <bool> narrow: self.width < 560px;
+    alignment: start;
+    spacing: 20px;
+    Crumbs { here: PluginStoreState.plugin.name; }
+    HorizontalLayout {
+        spacing: 16px;
+        VerticalLayout {
+            alignment: start;
+            Tile { size: 64px; plugin: PluginStoreState.plugin.id; picture: PluginStoreState.plugin.icon; }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 4px;
+            horizontal-stretch: 1;
+            Text { text: PluginStoreState.plugin.name; color: Theme.fg; font-size: 20px; font-weight: 700; min-width: 0px; wrap: word-wrap; }
+            Text { text: PluginStoreState.by-line; color: Theme.fg-secondary; font-size: 12px; min-width: 0px; wrap: word-wrap; }
+        }
+        if !root.narrow: VerticalLayout { alignment: center; Act { } }
+    }
+    if root.narrow: Act { }
+    if PluginStoreState.prompts.length > 0: Rectangle {
+        border-radius: 12px;
+        background: Theme.bubble;
+        VerticalLayout {
+            padding: root.narrow ? 12px : 24px;
+            spacing: 12px;
+            for prompt[i] in PluginStoreState.prompts: Prompt { text: prompt; clicked => { PluginStoreState.try-prompt(i); } }
+        }
+    }
+    if PluginStoreState.long-text != "": Text { text: PluginStoreState.long-text; color: Theme.fg; font-size: 13px; min-width: 0px; wrap: word-wrap; }
+    if PluginStoreState.detail-loading: Note { text: @tr("読み込み中…"); }
+    if PluginStoreState.detail-error != "": Note { text: PluginStoreState.detail-error; color: Theme.warning; }
+    if PluginStoreState.servers.length > 0: Lines { title: @tr("MCP サーバー"); lines: PluginStoreState.servers; }
+    if PluginStoreState.plugin-skills.length > 0: Lines { title: @tr("スキル"); lines: PluginStoreState.plugin-skills; }
+    if PluginStoreState.commands.length > 0: Lines { title: @tr("コマンド"); lines: PluginStoreState.commands; }
+    VerticalLayout {
+        Text { height: 44px; text: @tr("情報"); color: Theme.fg; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+        Rectangle { height: 1px; background: Theme.border; }
+        Rectangle { height: 6px; }
+        for fact in PluginStoreState.info: HorizontalLayout {
+            min-height: 32px;
+            spacing: 12px;
+            Text { width: root.narrow ? 120px : 158px; text: fact.title; color: Theme.fg-secondary; font-size: 13px; vertical-alignment: center; }
+            Text { text: fact.detail; color: Theme.fg; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; wrap: word-wrap; }
+        }
+        if PluginStoreState.website != "": HorizontalLayout {
+            min-height: max(32px, Theme.press-size);
+            spacing: 12px;
+            Text { width: root.narrow ? 120px : 158px; text: @tr("Web サイト"); color: Theme.fg-secondary; font-size: 13px; vertical-alignment: center; }
+            Text {
+                text: PluginStoreState.website;
+                color: Theme.accent;
+                font-size: 13px;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                min-width: 0px;
+                overflow: elide;
+                accessible-role: button;
+                accessible-label: self.text;
+                accessible-action-default => { PluginStoreState.open-website(); }
+                TouchArea { mouse-cursor: pointer; clicked => { PluginStoreState.open-website(); } }
+            }
+        }
+    }
+}
+
+component Category inherits VerticalLayout {
+    alignment: start;
+    spacing: 16px;
+    Crumbs { here: PluginStoreState.category-title; }
+    Text { text: PluginStoreState.category-title; color: Theme.fg; font-size: 20px; font-weight: 700; min-width: 0px; wrap: word-wrap; }
+    Cards { cards: PluginStoreState.category-cards; }
+}
+
+component Page inherits Flickable {
+    out property <length> side: PopupLimit.narrow ? 16px : 32px;
+    out property <length> room: min(860px, self.width);
+    out property <length> left: (self.width - self.room) / 2;
+}
+
+export component PluginStore inherits Rectangle {
+    // Stays while a plugin is looked at: the way back leads to the same place.
+    home := Page {
+        visible: PluginStoreState.view == 0;
+        content-height: body.preferred-height;
+        body := VerticalLayout {
+            x: home.left;
+            width: home.room;
+            padding: home.side;
+            padding-top: PopupLimit.narrow ? 14px : 28px;
+            Home { }
+        }
+        property <bool> searching: PluginStoreState.query != "";
+        changed searching => { self.content-y = 0px; }
+    }
+    if PluginStoreState.view == 1: category := Page {
+        content-height: list.preferred-height;
+        list := VerticalLayout {
+            x: category.left;
+            width: category.room;
+            padding: category.side;
+            padding-top: PopupLimit.narrow ? 14px : 28px;
+            Category { }
+        }
+    }
+    if PluginStoreState.view == 2: detail := Page {
+        content-height: page.preferred-height;
+        page := VerticalLayout {
+            x: detail.left;
+            width: detail.room;
+            padding: detail.side;
+            padding-top: PopupLimit.narrow ? 14px : 28px;
+            Detail { }
+        }
+    }
+}
+
+component Dialog inherits Rectangle {
+    callback dismissed;
+    background: #00000080;
+    TouchArea { clicked => { root.dismissed(); } }
+    box := Rectangle {
+        width: min(440px, parent.width - 24px);
+        height: min(inner.preferred-height, parent.height - 24px);
+        border-radius: 14px;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 30px;
+        drop-shadow-color: #00000066;
+        TouchArea { }
+        inner := VerticalLayout {
+            padding: PopupLimit.narrow ? 18px : 26px;
+            @children
+        }
+        IconButton {
+            x: parent.width - self.width - 10px;
+            y: 10px;
+            glyph: Glyph.close;
+            box-size: 30px;
+            clicked => { root.dismissed(); }
+        }
+    }
+}
+
+export component PluginDialogs inherits Rectangle {
+    if PluginStoreState.install-open: Dialog {
+        dismissed => { PluginStoreState.cancel(); }
+        HorizontalLayout { alignment: center; Tile { size: 56px; plugin: PluginStoreState.install-plugin.id; picture: PluginStoreState.install-plugin.icon; } }
+        Rectangle { height: 12px; }
+        Text { text: @tr("{} をインストール", PluginStoreState.install-plugin.name); color: Theme.fg; font-size: 18px; font-weight: 700; horizontal-alignment: center; min-width: 0px; wrap: word-wrap; }
+        Rectangle { height: 6px; }
+        Text { text: PluginStoreState.install-by; color: Theme.fg-tertiary; font-size: 13px; horizontal-alignment: center; min-width: 0px; wrap: word-wrap; }
+        Rectangle { height: 22px; }
+        Text { text: @tr("追加されるもの"); color: Theme.fg-secondary; font-size: 12px; }
+        Rectangle { height: 8px; }
+        Rectangle {
+            border-radius: 8px;
+            background: Theme.bubble;
+            vertical-stretch: 1;
+            min-height: min(lines.preferred-height, 120px);
+            preferred-height: lines.preferred-height;
+            clip: true;
+            Flickable {
+                content-height: lines.preferred-height;
+                lines := VerticalLayout {
+                    width: parent.width;
+                    padding: 4px;
+                    padding-left: 14px;
+                    padding-right: 14px;
+                    alignment: start;
+                    if !PluginStoreState.install-ready && PluginStoreState.install-error == "": Text { height: 50px; text: @tr("内容を確認しています…"); color: Theme.fg-tertiary; font-size: 13px; vertical-alignment: center; }
+                    if PluginStoreState.install-ready && PluginStoreState.install-lines.length == 0: Text { height: 50px; text: @tr("スキルも MCP サーバーもありません"); color: Theme.fg-tertiary; font-size: 13px; vertical-alignment: center; }
+                    for line in PluginStoreState.install-lines: Line { line: line; whole: true; }
+                    if PluginStoreState.install-error != "": Text { text: PluginStoreState.install-error; color: Theme.danger; font-size: 12px; min-width: 0px; wrap: word-wrap; }
+                }
+            }
+        }
+        Rectangle { height: 18px; }
+        StoreButton {
+            height: max(40px, Theme.press-size);
+            horizontal-stretch: 1;
+            enabled: PluginStoreState.install-ready && !PluginStoreState.install-busy;
+            label: PluginStoreState.install-busy ? @tr("インストール中") : @tr("{} をインストール", PluginStoreState.install-plugin.name);
+            clicked => { PluginStoreState.install(); }
+        }
+    }
+    if PluginStoreState.add-open: Dialog {
+        dismissed => { PluginStoreState.add-open = false; }
+        Text { text: @tr("マーケットプレイスを追加"); color: Theme.fg; font-size: 18px; font-weight: 700; min-width: 0px; wrap: word-wrap; }
+        Rectangle { height: 10px; }
+        Text { text: @tr("Git リポジトリの URL か、このサーバーにあるフォルダーの絶対パス"); color: Theme.fg-secondary; font-size: 12px; min-width: 0px; wrap: word-wrap; }
+        Rectangle { height: 10px; }
+        Field {
+            text <=> PluginStoreState.add-source;
+            placeholder: "https://github.com/owner/repo";
+            accepted => { PluginStoreState.add-market(); }
+        }
+        if PluginStoreState.add-error != "": Text { text: PluginStoreState.add-error; color: Theme.danger; font-size: 12px; min-width: 0px; wrap: word-wrap; }
+        Rectangle { height: 18px; }
+        StoreButton {
+            height: max(40px, Theme.press-size);
+            horizontal-stretch: 1;
+            enabled: !PluginStoreState.add-busy && PluginStoreState.add-source != "";
+            label: PluginStoreState.add-busy ? @tr("追加中…") : @tr("追加");
+            clicked => { PluginStoreState.add-market(); }
+        }
+    }
+}
+
+component ManagedRow inherits Rectangle {
+    in property <PlugCard> card;
+    height: 66px;
+    accessible-role: button;
+    accessible-label: root.card.name;
+    accessible-description: root.card.desc;
+    accessible-action-default => { PluginStoreState.manage-open(root.card.id); }
+    background: ta.has-hover ? Theme.hover : transparent;
+    ta := TouchArea { mouse-cursor: pointer; clicked => { PluginStoreState.manage-open(root.card.id); } }
+    HorizontalLayout {
+        spacing: 12px;
+        padding-left: 4px;
+        padding-right: 4px;
+        VerticalLayout { alignment: center; Tile { plugin: root.card.id; picture: root.card.icon; } }
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            horizontal-stretch: 1;
+            Text { text: root.card.name; color: Theme.fg; font-size: 13px; font-weight: 600; min-width: 0px; overflow: elide; }
+            Text { text: root.card.desc; color: Theme.fg-secondary; font-size: 12px; min-width: 0px; overflow: elide; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Switch { on: root.card.enabled; toggled(v) => { PluginStoreState.enable(root.card.id, v); } }
+        }
+        Icon { width: 18px; text: Glyph.chevron-right; font-size: 18px; color: Theme.fg-tertiary; }
+    }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+}
+
+component MarketLine inherits Rectangle {
+    in property <MarketRow> market;
+    height: max(66px, text.preferred-height + 20px);
+    HorizontalLayout {
+        spacing: 12px;
+        padding-left: 4px;
+        padding-right: 4px;
+        text := VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            horizontal-stretch: 1;
+            Text { text: root.market.title; color: Theme.fg; font-size: 13px; font-weight: 600; min-width: 0px; overflow: elide; }
+            Text { text: root.market.count; color: Theme.fg-secondary; font-size: 12px; min-width: 0px; wrap: word-wrap; }
+            if root.market.source != "": Text { text: root.market.source; color: Theme.fg-tertiary; font-size: 12px; min-width: 0px; overflow: elide; }
+        }
+        VerticalLayout {
+            alignment: center;
+            StoreButton { primary: false; enabled: !root.market.busy; label: root.market.busy ? @tr("アップデート中") : @tr("アップデート"); clicked => { PluginStoreState.update-market(root.market.name); } }
+        }
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                visible: root.market.removable;
+                glyph: Glyph.delete;
+                label: @tr("削除");
+                box-size: 32px;
+                icon-size: 18px;
+                clicked => { PluginStoreState.remove-market(root.market.name); }
+            }
+        }
+    }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+}
+
+// The section 「プラグイン」 of the settings.
+export component PluginManage inherits Flickable {
+    content-height: col.preferred-height;
+    property <bool> narrow: self.width < 560px;
+    col := VerticalLayout {
+        width: root.width;
+        padding: SettingsFit.side(28px);
+        padding-top: 20px;
+        padding-bottom: 28px;
+        spacing: 12px;
+        alignment: start;
+        HorizontalLayout {
+            spacing: 8px;
+            Text { text: @tr("プラグイン"); color: Theme.fg; font-size: 18px; font-weight: 700; height: max(40px, Theme.press-size); vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; overflow: elide; }
+            VerticalLayout { alignment: center; StoreButton { primary: false; label: @tr("ストアを開く"); clicked => { PluginStoreState.open-store(); } } }
+            VerticalLayout { alignment: center; AddButton { } }
+        }
+        HorizontalLayout {
+            spacing: 4px;
+            Tab { label: @tr("プラグイン"); count: PluginStoreState.installed-count; active: PluginStoreState.manage-tab == 0; clicked => { PluginStoreState.manage-tab = 0; } }
+            Tab { label: @tr("マーケットプレイス"); count: PluginStoreState.markets.length; active: PluginStoreState.manage-tab == 1; clicked => { PluginStoreState.manage-tab = 1; } }
+            Rectangle { horizontal-stretch: 1; min-width: 0px; }
+            if !root.narrow && PluginStoreState.manage-tab == 0: SearchField {
+                width: 170px;
+                placeholder: @tr("検索");
+                text <=> PluginStoreState.manage-query;
+                edited(t) => { PluginStoreState.manage-search(t); }
+            }
+        }
+        if root.narrow && PluginStoreState.manage-tab == 0: SearchField {
+            placeholder: @tr("検索");
+            text <=> PluginStoreState.manage-query;
+            edited(t) => { PluginStoreState.manage-search(t); }
+        }
+        if PluginStoreState.error != "": Text { text: PluginStoreState.error; color: Theme.warning; font-size: 12px; min-width: 0px; wrap: word-wrap; }
+        if PluginStoreState.loading && PluginStoreState.markets.length == 0: Note { text: @tr("読み込み中…"); }
+        if PluginStoreState.manage-tab == 0: VerticalLayout {
+            for card in PluginStoreState.installed: ManagedRow { card: card; }
+            if PluginStoreState.installed.length == 0 && !PluginStoreState.loading: Note { text: @tr("プラグインが見つかりません"); }
+        }
+        if PluginStoreState.manage-tab == 1: VerticalLayout {
+            for market in PluginStoreState.markets: MarketLine { market: market; }
+        }
+    }
+}

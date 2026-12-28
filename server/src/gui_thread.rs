@@ -168,7 +168,10 @@ pub(crate) async fn gui_request(request: Request, core: &Core) -> Result<Value, 
         "plugin/list" => core.marketplaces().await,
         "marketplace/add" => core.add_catalog(text(params, "source")?).await,
         "marketplace/remove" => core.remove_catalog(text(params, "marketplaceName")?).await,
-        "marketplace/upgrade" => core.upgrade_catalogs().await,
+        "marketplace/upgrade" => {
+            core.upgrade_catalogs(text(params, "marketplaceName").ok())
+                .await
+        }
         "thread/goal/set" => set_goal(params, core).await,
         "thread/approveGuardianDeniedActionById" => {
             let review = match field(params, "reviewId") {

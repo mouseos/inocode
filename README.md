@@ -212,6 +212,8 @@ Claude でサインインしていれば claude.ai のコネクタ、ChatGPT で
 
 モデルは `plugin_search` で Claude Code と Codex の公式カタログ（GitHub の `anthropics/claude-plugins-official` と `openai/plugins`）からプラグインを探し、`plugin_install` で入れる。入れる前に必ず本人の承認を待つ（`full` モードを除く）。
 
+人は、GUI のサイドバーの「プラグイン」から、カテゴリーと検索で探し、中身を見て入れる。CUI では `/plugins browse`・`/plugins search`・`/plugins details`・`/plugins install`。画面に出たプラグインのアイコンは、プラグインに絵が無ければ提供元のサイトから取るので、そのサイトに IP アドレスが伝わる。根拠：[docs/evidence/plugin-store.md](docs/evidence/plugin-store.md)。
+
 `inocode-server import history` で、Claude Code と Codex の会話を一覧から番号（`1,3,5-9` か `all`）で選んでスレッドにする（プロトコルでは `import/history/list` と `import/history`）。inocode に同じ働きの道具がある呼び出しはその道具の呼び出しに、ないものは文にする。取り込んだスレッドで初めてターンを始めると、失敗の教訓と人が言ったルールを抜き出すか聞く（抜き出したものは候補として残り、確かめるまで使われない。プロトコルでは `thread/extract`）。根拠：[docs/evidence/harness-import.md](docs/evidence/harness-import.md)。
 
 `inocode-server import plugins` で、Claude Code と Codex で入れ済みのプラグインのフォルダーを、オンオフもそのまま写す（Codex アプリ内蔵の `openai-bundled`・`openai-primary-runtime` は写さない）。inocode に別の版があれば置き換えるか聞く。根拠：[docs/evidence/harness-import.md](docs/evidence/harness-import.md)。

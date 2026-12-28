@@ -1,9 +1,8 @@
-//! 設定の「プラグイン」の、inocode のプラグインが説明書で宣言した設定(docs/plugin-spec.md、VS Code の
-//! contributes.configuration と同じ分け方)。plugin/list の応答ごとに、入っているプラグインそれぞれの
-//! plugins/settings/get を聞き、設定を持つものに「開く」の行を足す。開くと、その下に型に合わせた行を出す:
-//! 文字は入力欄、enum のある文字は選択の欄(enumItemLabels の名前)、真偽はスイッチ、数は入力欄、
-//! 配列は 1 行 1 つの複数行、秘密は伏せた入力欄(設定済みかどうかだけを見せる)。変えると plugins/settings/set。
-//! 空にした値は消し、既定に戻す。
+//! 設定の「プラグイン」で選んだプラグイン 1 つの画面: 有効・無効、ストアのページ、アンインストールと、inocode の
+//! プラグインが説明書で宣言した設定(docs/plugin-spec.md、VS Code の contributes.configuration と同じ分け方)。
+//! 設定は型に合わせた行にする: 文字は入力欄、enum のある文字は選択の欄(enumItemLabels の名前)、真偽はスイッチ、
+//! 数は入力欄、配列は 1 行 1 つの複数行、秘密は伏せた入力欄(設定済みかどうかだけを見せる)。変えると
+//! plugins/settings/set。空にした値は消し、既定に戻す。
 
 use crate::settings_page::{choice, plugins_shown, row, rpc, set_rows};
 use crate::{AppState, AppWindow, SRow};
@@ -13,14 +12,12 @@ use std::cell::RefCell;
 
 #[derive(Default)]
 struct Data {
-    /// The last answer of plugin/list.
-    last: Option<Value>,
-    /// The answers of plugins/settings/get of the plugins that declare settings, in the order listed.
-    listings: Vec<(String, Value)>,
-    /// The plugin whose settings are shown.
-    open: Option<String>,
-    /// The rows' plugin and setting, by the number in their id.
-    fields: Vec<(String, Value)>,
+    /// The plugin that is shown, its description and whether it is on.
+    plugin: String,
+    desc: String,
+    enabled: bool,
+    /// The settings it declares, by the number in the rows' id.
+    fields: Vec<Value>,
 }
 
 thread_local! {
@@ -32,91 +29,67 @@ fn status(app: &AppWindow, text: &str) {
     app.global::<AppState>().set_status_level(2);
 }
 
-/// The installed plugins of a plugin/list answer.
-fn installed(v: &Value) -> Vec<String> {
-    v.get("marketplaces")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .flat_map(|m| {
-            m.get("plugins")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-        })
-        .filter(|p| p.get("installed").and_then(Value::as_bool) == Some(true))
-        .filter_map(|p| p.get("id").and_then(Value::as_str).map(str::to_string))
-        .collect()
-}
-
-/// The rows of the plugins page: the plugins' settings, then settings_plugins' rows. Asks each installed plugin
-/// for its settings.
-pub fn rows(v: &Value) -> Vec<SRow> {
-    let ids = installed(v);
+/// Shows the plugin and asks for its settings.
+pub fn show(app: &AppWindow, id: &str, desc: &str, enabled: bool) {
     D.with(|d| {
         let mut d = d.borrow_mut();
-        d.last = Some(v.clone());
-        d.listings.retain(|(id, _)| ids.contains(id));
+        if d.plugin != id {
+            d.fields.clear();
+        }
+        d.plugin = id.to_string();
+        d.desc = desc.to_string();
+        d.enabled = enabled;
     });
-    for id in &ids {
-        rpc(
-            &format!("spage.plgopt.get:{id}"),
-            "plugins/settings/get",
-            json!({ "plugin": id }),
-        );
-    }
-    compose(v)
+    ask(id);
+    draw(app);
 }
 
-fn compose(v: &Value) -> Vec<SRow> {
-    let mut out = crate::settings_plugins::rows(v);
-    let (listings, open) = D.with(|d| {
+fn ask(id: &str) {
+    rpc(
+        &format!("spage.plgopt.get:{id}"),
+        "plugins/settings/get",
+        json!({ "plugin": id }),
+    );
+}
+
+fn draw(app: &AppWindow) {
+    if !plugins_shown(app) {
+        return;
+    }
+    let rows = D.with(|d| {
         let d = d.borrow();
-        (d.listings.clone(), d.open.clone())
+        let button = |id: &str, title: &str, label: &str| {
+            row(&format!("{id}:{}", d.plugin), title, "", label, 2, false)
+        };
+        let mut rows = vec![
+            row(
+                &format!("plug-on:{}", d.plugin),
+                &crate::i18n::tr("有効"),
+                &d.desc,
+                "",
+                1,
+                d.enabled,
+            ),
+            button(
+                "plug-page",
+                &crate::i18n::tr("ストアのページ"),
+                &crate::i18n::tr("開く"),
+            ),
+            button(
+                "plug-remove",
+                &crate::i18n::tr("このプラグイン"),
+                &crate::i18n::tr("アンインストール"),
+            ),
+        ];
+        if !d.fields.is_empty() {
+            rows.push(row("", &crate::i18n::tr("設定"), "", "", 6, false));
+        }
+        for (at, setting) in d.fields.iter().enumerate() {
+            rows.extend(setting_rows(at, setting));
+        }
+        rows
     });
-    let mut fields: Vec<(String, Value)> = Vec::new();
-    let mut extra: Vec<SRow> = Vec::new();
-    if !listings.is_empty() {
-        extra.push(row(
-            "",
-            &crate::i18n::tr("プラグインの設定"),
-            "",
-            "",
-            6,
-            false,
-        ));
-    }
-    for (id, listing) in &listings {
-        let settings = listing
-            .get("settings")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        let shown = open.as_deref() == Some(id.as_str());
-        extra.push(row(
-            &format!("plgopt:{id}"),
-            id,
-            &crate::i18n::trf("{} 個の設定", &[&settings.len()]),
-            &if shown {
-                crate::i18n::tr("閉じる")
-            } else {
-                crate::i18n::tr("開く")
-            },
-            2,
-            false,
-        ));
-        if !shown {
-            continue;
-        }
-        for setting in settings {
-            let at = fields.len();
-            extra.extend(setting_rows(at, &setting));
-            fields.push((id.clone(), setting));
-        }
-    }
-    D.with(|d| d.borrow_mut().fields = fields);
-    out.splice(0..0, extra);
-    out
+    set_rows(app, rows);
 }
 
 fn text_of(v: &Value) -> String {
@@ -287,7 +260,10 @@ fn typed_value(setting: &Value, text: &str) -> Result<Option<Value>, String> {
 
 fn field(id: &str, prefix: &str) -> Option<(String, Value)> {
     let n = id.strip_prefix(prefix)?.parse::<usize>().ok()?;
-    D.with(|d| d.borrow().fields.get(n).cloned())
+    D.with(|d| {
+        let d = d.borrow();
+        Some((d.plugin.clone(), d.fields.get(n)?.clone()))
+    })
 }
 
 fn save(plugin: &str, setting: &Value, value: Value) {
@@ -299,37 +275,22 @@ fn save(plugin: &str, setting: &Value, value: Value) {
     );
 }
 
-/// Draw the page again from the last plugin/list, when it is open.
-fn redraw(app: &AppWindow) {
-    let last = D.with(|d| d.borrow().last.clone());
-    if let Some(v) = last.filter(|_| plugins_shown(app)) {
-        set_rows(app, compose(&v));
-    }
-}
-
 /// The buttons' rows. True when the row was this page's.
-pub fn action(app: &AppWindow, id: &str) -> bool {
-    if let Some(picked) = id.strip_prefix("plgopt:") {
-        D.with(|d| {
-            let mut d = d.borrow_mut();
-            d.open = match d.open.as_deref() == Some(picked) {
-                true => None,
-                false => Some(picked.to_string()),
-            };
-        });
-        redraw(app);
-        return true;
+pub fn action(id: &str) -> bool {
+    if !id.starts_with("plgclr:") {
+        return false;
     }
-    if id.starts_with("plgclr:") {
-        if let Some((plugin, setting)) = field(id, "plgclr:") {
-            save(&plugin, &setting, Value::Null);
-        }
-        return true;
+    if let Some((plugin, setting)) = field(id, "plgclr:") {
+        save(&plugin, &setting, Value::Null);
     }
-    false
+    true
 }
 
 pub fn toggle(id: &str, on: bool) -> bool {
+    if let Some(plugin) = id.strip_prefix("plug-on:") {
+        crate::plugin_store::enable(plugin, on);
+        return true;
+    }
     let Some((plugin, setting)) = field(id, "plgset:") else {
         return false;
     };
@@ -361,23 +322,21 @@ pub fn text(app: &AppWindow, id: &str, text: &str) -> bool {
 /// The answers of this page's requests. True when the request was this page's.
 pub fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>) -> bool {
     if let Some(id) = tag.strip_prefix("spage.plgopt.get:") {
-        let declares = result.as_ref().ok().filter(|v| {
-            v.get("settings")
-                .and_then(Value::as_array)
-                .is_some_and(|settings| !settings.is_empty())
-        });
-        let order = D.with(|d| d.borrow().last.as_ref().map(installed).unwrap_or_default());
-        D.with(|d| {
+        let here = D.with(|d| {
             let mut d = d.borrow_mut();
-            d.listings.retain(|(listed, _)| listed != id);
-            if let Some(listing) = declares {
-                d.listings.push((id.to_string(), listing.clone()));
-                d.listings.sort_by_key(|(listed, _)| {
-                    order.iter().position(|o| o == listed).unwrap_or(usize::MAX)
-                });
+            let here = d.plugin == id;
+            if here {
+                d.fields = result
+                    .as_ref()
+                    .ok()
+                    .and_then(|v| v.get("settings").and_then(Value::as_array).cloned())
+                    .unwrap_or_default();
             }
+            here
         });
-        redraw(app);
+        if here {
+            draw(app);
+        }
         return true;
     }
     if let Some(id) = tag.strip_prefix("spage.plgopt.set:") {
@@ -390,11 +349,7 @@ pub fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>) -> boo
                 ),
             );
         }
-        rpc(
-            &format!("spage.plgopt.get:{id}"),
-            "plugins/settings/get",
-            json!({ "plugin": id }),
-        );
+        ask(id);
         return true;
     }
     false
@@ -407,7 +362,7 @@ pub(crate) fn machine_changed() {
 
 #[cfg(test)]
 mod tests {
-    use super::{enum_of, installed, typed_value};
+    use super::{enum_of, typed_value};
     use serde_json::json;
 
     #[test]
@@ -449,14 +404,5 @@ mod tests {
         let bare = json!({"enum": ["a"], "enumItemLabels": ["A", "B"]});
         assert_eq!(enum_of(&bare), Some((vec!["a".into()], vec!["a".into()])));
         assert_eq!(enum_of(&json!({"type": "string"})), None);
-    }
-
-    #[test]
-    fn only_installed_plugins_are_asked_for_settings() {
-        let list = json!({"marketplaces": [{"plugins": [
-            {"id": "a@x", "installed": true},
-            {"id": "b@x", "installed": false},
-        ]}, {"plugins": [{"id": "c@y", "installed": true}]}]});
-        assert_eq!(installed(&list), ["a@x", "c@y"]);
     }
 }

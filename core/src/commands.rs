@@ -1194,6 +1194,18 @@ pub const BUILTINS: &[Builtin] = &[
                 Now,
             ),
             sub(
+                "browse",
+                "The categories of the plugin store, or the plugins of one.",
+                &[optional("category", Text)],
+                Now,
+            ),
+            sub(
+                "details",
+                "What a plugin is and holds, installed or not, as name@catalog.",
+                &[arg("plugin", Text)],
+                Now,
+            ),
+            sub(
                 "preview",
                 "Show what a plugin brings and asks for before installing it, as name@catalog.",
                 &[arg("plugin", Text)],
@@ -1274,7 +1286,12 @@ pub const BUILTINS: &[Builtin] = &[
                 &[arg("name", Text)],
                 Now,
             ),
-            sub("update", "Fetch every catalog again.", &[], Now),
+            sub(
+                "update",
+                "Fetch every catalog again, or the one of this name.",
+                &[optional("name", Text)],
+                Now,
+            ),
         ],
         Some("list"),
     ),
@@ -2933,7 +2950,7 @@ impl Core {
             ("catalogs", Some("remove")) => {
                 self.remove_catalog(value(0).unwrap_or_default()).await?
             }
-            ("catalogs", Some("update")) => self.upgrade_catalogs().await?,
+            ("catalogs", Some("update")) => self.upgrade_catalogs(value(0)).await?,
             ("catalogs", _) => self.marketplaces().await?,
             ("goal", Some(_)) => json!({ "goal": self.stop_goal(thread).await? }),
             ("plan", Some(sub)) => {
@@ -3335,6 +3352,10 @@ impl Core {
             ("plugins", Some("recommended")) => self.recommended_plugins().await?,
             ("plugins", Some("search")) => {
                 self.search_plugins(value(0).unwrap_or_default()).await?
+            }
+            ("plugins", Some("browse")) => self.browse_plugins(value(0)).await?,
+            ("plugins", Some("details")) => {
+                self.plugin_details(value(0).unwrap_or_default()).await?
             }
             ("plugins", Some("remove")) => {
                 self.remove_plugin(value(0).unwrap_or_default(), false, false)

@@ -55,6 +55,7 @@ pub mod phone;
 mod picture;
 mod plan_mode;
 mod plugin_host;
+mod plugin_store;
 mod plugins;
 pub mod pool;
 mod promise;
@@ -2976,10 +2977,32 @@ impl Core {
     /// Fetches `name@catalog` and tells what it brings and asks for, before
     /// the person installs it.
     pub async fn preview_plugin(&self, plugin: &str) -> Result<Value, ErrorInfo> {
-        let (text, items, approve) = plugins::preview_for_person(self.store()?, plugin)
+        plugins::preview_for_person(self.store()?, plugin)
+            .await
+            .map_err(|error| ErrorInfo::new("plugins", error))
+    }
+
+    /// What the store shows on the page of `name@catalog`
+    /// (docs/evidence/plugin-store.md).
+    pub async fn plugin_details(&self, plugin: &str) -> Result<Value, ErrorInfo> {
+        plugins::details(self.store()?, plugin)
+            .await
+            .map_err(|error| ErrorInfo::new("plugins", error))
+    }
+
+    /// The picture of `name@catalog`: a PNG in base64, or null.
+    pub async fn plugin_icon(&self, plugin: &str, dark: bool) -> Result<Value, ErrorInfo> {
+        use base64::Engine;
+        let png = plugins::icon(self.store()?, plugin, dark)
             .await
             .map_err(|error| ErrorInfo::new("plugins", error))?;
-        Ok(json!({ "plugin": plugin, "text": text, "items": items, "approve": approve }))
+        let png = png.map(|png| base64::engine::general_purpose::STANDARD.encode(png));
+        Ok(json!({ "plugin": plugin, "png": png }))
+    }
+
+    /// The plugins of a category of the store, or its categories.
+    pub async fn browse_plugins(&self, category: Option<&str>) -> Result<Value, ErrorInfo> {
+        Ok(plugins::browse(&plugins::folder(self.store()?), category).await)
     }
 
     /// Deletes an installed plugin; its data folder and settings go with

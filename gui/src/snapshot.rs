@@ -596,7 +596,8 @@ pub(crate) fn install(app: &AppWindow) {
     // second from delay+3 (the picture is taken three seconds after the last): text:<row id>=<text> | action:<row id> | toggle:<row id>=on|off |
     // choose:<row id>=<index> | enter:<section> (a tap on the list of sections) | back (the back key) |
     // combo:<name> | begin:<kind of sign-in> | host:<menu, add, edit or folder> |
-    // menu:<action of a menu row> | confirm (the button of the confirmation dialog).
+    // menu:<action of a menu row> | confirm (the button of the confirmation dialog) |
+    // store:<open, category, search, skills, ask, install, menu, add, manage or markets>=<its id or text>.
     // The rows are the ones of src/settings_page.rs (row-text, row-action,
     // row-toggle, row-choose): the same callbacks the page's own controls call.
     if let Ok(steps) = std::env::var("INOCODE_GUI_ACT") {
@@ -629,6 +630,26 @@ pub(crate) fn install(app: &AppWindow) {
                         "host" => crate::hosts::demo(&app, rest),
                         "menu" => app.global::<SidebarState>().invoke_menu_pick(rest.into()),
                         "confirm" => app.global::<SidebarState>().invoke_confirm(),
+                        "store" => {
+                            let store = app.global::<PluginStoreState>();
+                            let (what, arg) = rest.split_once('=').unwrap_or((rest, ""));
+                            match what {
+                                "open" => store.invoke_open(arg.into()),
+                                "category" => store.invoke_open_category(arg.into()),
+                                "search" => {
+                                    store.set_query(arg.into());
+                                    store.invoke_search(arg.into());
+                                }
+                                "skills" => store.set_tab(1),
+                                "ask" => store.invoke_ask_install(arg.into()),
+                                "install" => store.invoke_install(),
+                                "menu" => store.invoke_card_menu(arg.into(), 400.0, 200.0),
+                                "add" => store.invoke_add_menu(700.0, 80.0),
+                                "manage" => store.invoke_manage_open(arg.into()),
+                                "markets" => store.set_manage_tab(1),
+                                _ => {}
+                            }
+                        }
                         "back" => {
                             app.invoke_step_back();
                         }

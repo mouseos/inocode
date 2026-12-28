@@ -263,6 +263,9 @@ msgstr "GNU AGPL-3.0 có thêm ngoại lệ dành cho Anthropic. Anthropic và c
 msgid "Git リポジトリではありません: {}"
 msgstr "Không phải kho Git: {}"
 
+msgid "Git リポジトリの URL か、このサーバーにあるフォルダーの絶対パス"
+msgstr "URL của kho Git, hoặc đường dẫn tuyệt đối của thư mục trên máy chủ này"
+
 msgid "GitHub でこのコードを入力してください"
 msgstr "Nhập mã này trên GitHub"
 
@@ -338,6 +341,9 @@ msgstr "Trạng thái máy chủ MCP"
 msgid "MCP サーバーを保存できませんでした: {}"
 msgstr "Không thể lưu máy chủ MCP: {}"
 
+msgid "MCP サーバーを追加"
+msgstr "Thêm máy chủ MCP"
+
 msgid "Markdown でコピー"
 msgstr "Sao chép dạng Markdown"
 
@@ -376,6 +382,9 @@ msgstr "Vui lòng nhập URL bắt đầu bằng http:// hoặc https://"
 
 msgid "URL またはコード"
 msgstr "URL hoặc mã"
+
+msgid "Web サイト"
+msgstr "Trang web"
 
 msgid "Windows のセットアップが完了しました"
 msgstr "Đã hoàn tất thiết lập Windows"
@@ -590,6 +599,9 @@ msgstr "{} lớn hơn 10 MB nên không thể đính kèm"
 msgid "{} は inocode のリモート接続ではありません"
 msgstr "{} không phải là kết nối từ xa của inocode"
 
+msgid "{} をインストール"
+msgstr "Cài đặt {}"
+
 msgid "{} を許可しますか"
 msgstr "Cho phép {}?"
 
@@ -650,8 +662,8 @@ msgstr "Đã khôi phục {}, bổ sung tiếp {}"
 msgid "{} 件を送りました"
 msgstr "Đã gửi {}"
 
-msgid "{} 個の設定"
-msgstr "{} cài đặt"
+msgid "{} 個のプラグイン"
+msgstr "{} plugin"
 
 msgid "{} 分 {} 秒"
 msgstr "{} phút {} giây"
@@ -959,6 +971,9 @@ msgstr "Không thể ghi vào thư mục này. Để tiếp tục, hãy hoàn t�
 msgid "このフォルダーを信頼しますか？"
 msgstr "Tin cậy thư mục này?"
 
+msgid "このプラグイン"
+msgstr "Plugin này"
+
 msgid "このプラグインのプログラムは、あなたと同じことができます"
 msgstr "Mã của plugin này có thể làm mọi việc mà bạn làm được"
 
@@ -1067,9 +1082,6 @@ msgstr "Đã đưa tất cả vào stage"
 msgid "すべて停止"
 msgstr "Dừng tất cả"
 
-msgid "すべて更新"
-msgstr "Làm mới tất cả"
-
 msgid "すべて表示"
 msgstr "Hiển thị tất cả"
 
@@ -1090,6 +1102,9 @@ msgstr "Không"
 
 msgid "はい"
 msgstr "Có"
+
+msgid "ほか {} 件を表示"
+msgstr "Hiện thêm {} mục"
 
 msgid "ほかの PC に接続しているときは使用できません"
 msgstr "Không dùng được khi đang kết nối với PC khác"
@@ -1160,6 +1175,9 @@ msgstr "Cập nhật"
 msgid "アップデートを確認"
 msgstr "Kiểm tra bản cập nhật"
 
+msgid "アップデート中"
+msgstr "Đang cập nhật"
+
 msgid "アドバイザー"
 msgstr "Cố vấn"
 
@@ -1193,9 +1211,6 @@ msgstr "Gỡ cài đặt"
 msgid "アンインストールする"
 msgstr "Gỡ cài đặt"
 
-msgid "アンインストール中"
-msgstr "Đang gỡ cài đặt"
-
 msgid "アーカイブ"
 msgstr "Lưu trữ"
 
@@ -1214,14 +1229,8 @@ msgstr "Cuộc trò chuyện đã lưu trữ"
 msgid "インストール"
 msgstr "Cài đặt"
 
-msgid "インストールできるプラグインはありません"
-msgstr "Không có plugin nào có thể cài đặt"
-
 msgid "インストール中"
 msgstr "Đang cài đặt"
-
-msgid "インストール前に確認してください"
-msgstr "Hãy kiểm tra trước khi áp dụng"
 
 msgid "インストール済みバージョンからの変更点"
 msgstr "Thay đổi so với phiên bản đã cài"
@@ -1313,6 +1322,9 @@ msgstr "Tùy chỉnh"
 msgid "カスタム（config.toml）"
 msgstr "Tùy chỉnh (config.toml)"
 
+msgid "カテゴリー"
+msgstr "Danh mục"
+
 msgid "キャッシュ"
 msgstr "Bộ nhớ đệm"
 
@@ -1394,6 +1406,9 @@ msgstr "Không thể sao chép: {}"
 msgid "コマンド"
 msgstr "Lệnh"
 
+msgid "コマンド {} 件"
+msgstr "{} lệnh"
+
 msgid "コマンドが失敗しました"
 msgstr "Lệnh thất bại"
 
@@ -1423,6 +1438,9 @@ msgstr "Đã commit"
 
 msgid "コミットのメッセージを入力してください"
 msgstr "Vui lòng nhập thông điệp commit"
+
+msgid "コミュニケーション"
+msgstr "Giao tiếp"
 
 msgid "コメントをチャットに送る"
 msgstr "Gửi bình luận vào chat"
@@ -1589,6 +1607,15 @@ msgstr "Bỏ qua"
 msgid "スキル"
 msgstr "Skill"
 
+msgid "スキル {} 件"
+msgstr "{} kỹ năng"
+
+msgid "スキルはありません"
+msgstr "Không có kỹ năng"
+
+msgid "スキルも MCP サーバーもありません"
+msgstr "Không có kỹ năng hay máy chủ MCP"
+
 msgid "スキル内の実行可能ファイル"
 msgstr "File có thể thực thi trong skill"
 
@@ -1606,6 +1633,12 @@ msgstr "Đã bỏ stage"
 
 msgid "ステージング解除"
 msgstr "Bỏ stage"
+
+msgid "ストアのページ"
+msgstr "Trang trong cửa hàng"
+
+msgid "ストアを開く"
+msgstr "Mở cửa hàng"
 
 msgid "ストリーミング可能な HTTP"
 msgstr "HTTP có thể truyền luồng"
@@ -1637,6 +1670,9 @@ msgstr "Không thể mở luồng: {}"
 msgid "スレッド別"
 msgstr "Theo luồng"
 
+msgid "セキュリティ"
+msgstr "Bảo mật"
+
 msgid "セッション"
 msgstr "Phiên"
 
@@ -1657,12 +1693,6 @@ msgstr "Tìm hoặc bắt đầu phiên…"
 
 msgid "セットアップを再試行"
 msgstr "Thử lại thiết lập"
-
-msgid "ソース(Git のリポジトリかフォルダー)"
-msgstr "Nguồn (kho Git hoặc thư mục)"
-
-msgid "ソースを入力してください"
-msgstr "Vui lòng nhập nguồn"
 
 msgid "タイトル"
 msgstr "Tiêu đề"
@@ -1742,11 +1772,17 @@ msgstr "Không thể lấy công cụ"
 msgid "テーマ"
 msgstr "Chủ đề"
 
+msgid "デザイン・制作"
+msgstr "Thiết kế và sáng tạo"
+
 msgid "デバイスコードでログイン"
 msgstr "Đăng nhập bằng mã thiết bị"
 
 msgid "データベースのバックアップ"
 msgstr "Sao lưu cơ sở dữ liệu"
+
+msgid "データベース・分析"
+msgstr "Cơ sở dữ liệu và phân tích"
 
 msgid "データ不足"
 msgstr "Thiếu dữ liệu"
@@ -1961,6 +1997,9 @@ msgstr "Đã push: {}"
 msgid "プラグイン"
 msgstr "Plugin"
 
+msgid "プラグインが見つかりません"
+msgstr "Không tìm thấy plugin"
+
 msgid "プラグインのバッファの形式を読み取れません"
 msgstr "Không đọc được định dạng bộ đệm của plugin"
 
@@ -1973,20 +2012,17 @@ msgstr "Không mở được bộ nhớ dùng chung {} của plugin"
 msgid "プラグインの画面が閉じました"
 msgstr "Màn hình plugin đã đóng"
 
-msgid "プラグインの設定"
-msgstr "Cài đặt plugin"
+msgid "プラグインをアンインストールできませんでした: {}"
+msgstr "Không thể gỡ cài đặt plugin: {}"
 
-msgid "プラグインをアンインストールできませんでした"
-msgstr "Không thể gỡ cài đặt plugin"
+msgid "プラグインをインストールできませんでした: {}"
+msgstr "Không thể cài đặt plugin: {}"
 
-msgid "プラグインをインストールできませんでした"
-msgstr "Không thể cài đặt plugin"
+msgid "プラグインを検索"
+msgstr "Tìm plugin"
 
-msgid "プラグインを取得できませんでした"
-msgstr "Không thể tải plugin"
-
-msgid "プラグインを更新できませんでした"
-msgstr "Không thể cập nhật plugin"
+msgid "プラグインを読み込めませんでした: {}"
+msgstr "Không thể tải plugin: {}"
 
 msgid "プラン"
 msgstr "Gói"
@@ -2096,14 +2132,17 @@ msgstr "Sơ đồ tư duy"
 msgid "マックス"
 msgstr "Max"
 
-msgid "マーケットプレース"
+msgid "マーケットプレイス"
 msgstr "Marketplace"
 
-msgid "マーケットプレースを更新できませんでした"
-msgstr "Không thể cập nhật marketplace"
+msgid "マーケットプレイスをアップデートできませんでした: {}"
+msgstr "Không thể cập nhật marketplace: {}"
 
-msgid "マーケットプレースを追加できませんでした"
-msgstr "Không thể thêm marketplace"
+msgid "マーケットプレイスを削除できませんでした: {}"
+msgstr "Không thể xóa marketplace: {}"
+
+msgid "マーケットプレイスを追加"
+msgstr "Thêm marketplace"
 
 msgid "メイン"
 msgstr "Chính"
@@ -2456,6 +2495,9 @@ msgstr "Mức suy nghĩ hiện tại: {}"
 msgid "今は使えません"
 msgstr "Hiện không dùng được"
 
+msgid "仕事の効率化"
+msgstr "Năng suất"
+
 msgid "他のデバイスでの使用 5時間枠 +{} · 週枠 +{}"
 msgstr "Sử dụng trên thiết bị khác: khung 5 giờ +{} · khung tuần +{}"
 
@@ -2753,6 +2795,12 @@ msgstr "Chưa có bản phát hành nào được công khai."
 msgid "共通知識"
 msgstr "Kiến thức chung"
 
+msgid "内容を取得できませんでした: {}"
+msgstr "Không thể lấy chi tiết: {}"
+
+msgid "内容を確認しています…"
+msgstr "Đang kiểm tra nội dung…"
+
 msgid "内部通信の簡略化"
 msgstr "Rút gọn giao tiếp nội bộ"
 
@@ -2863,9 +2911,6 @@ msgstr "Vui lòng nhập biệt danh"
 
 msgid "別名を変更"
 msgstr "Đổi biệt danh"
-
-msgid "利用できません"
-msgstr "Không khả dụng"
 
 msgid "利用可能"
 msgstr "Khả dụng"
@@ -3269,6 +3314,9 @@ msgstr "Mức suy nghĩ: {}"
 msgid "思考量を選ぶ"
 msgstr "Chọn mức suy nghĩ"
 
+msgid "情報"
+msgstr "Thông tin"
+
 msgid "戻す位置"
 msgstr "Vị trí khôi phục"
 
@@ -3295,9 +3343,6 @@ msgstr "Phê duyệt"
 
 msgid "承認が必要です"
 msgstr "Cần phê duyệt"
-
-msgid "承認してインストール"
-msgstr "Phê duyệt và cài đặt"
 
 msgid "承認する"
 msgstr "Phê duyệt"
@@ -3431,6 +3476,9 @@ msgstr "Tóm tắt suy luận"
 msgid "推論の要約の詳細度(Responses API の reasoning.summary)。"
 msgstr "Mức chi tiết của tóm tắt suy luận (reasoning.summary của Responses API)."
 
+msgid "提供元: {}"
+msgstr "Nhà cung cấp: {}"
+
 msgid "撤回"
 msgstr "Thu hồi"
 
@@ -3442,6 +3490,9 @@ msgstr "Chặn thao tác"
 
 msgid "改行"
 msgstr "Xuống dòng"
+
+msgid "教育・研究"
+msgstr "Giáo dục và nghiên cứu"
 
 msgid "教訓"
 msgstr "Bài học"
@@ -3836,6 +3887,9 @@ msgstr "Đăng ký"
 msgid "登録しました"
 msgstr "Đã đăng ký"
 
+msgid "監視・運用"
+msgstr "Giám sát và vận hành"
+
 msgid "目標"
 msgstr "Mục tiêu"
 
@@ -3919,6 +3973,9 @@ msgstr "Mở điều cấm"
 
 msgid "種類"
 msgstr "Loại"
+
+msgid "管理"
+msgstr "Quản lý"
 
 msgid "管理対象"
 msgstr "Đối tượng quản lý"
@@ -4271,6 +4328,9 @@ msgstr "Đã thêm vào phản hồi (gửi trong chat)"
 msgid "追加"
 msgstr "Thêm"
 
+msgid "追加されるもの"
+msgstr "Những gì sẽ được thêm"
+
 msgid "追加しています…"
 msgstr "Đang thêm…"
 
@@ -4285,6 +4345,9 @@ msgstr "Quyền bổ sung {}"
 
 msgid "追加の権限を許可しますか？"
 msgstr "Cho phép quyền bổ sung?"
+
+msgid "追加中…"
+msgstr "Đang thêm…"
 
 msgid "追記案"
 msgstr "Đề xuất nội dung bổ sung"
@@ -4415,6 +4478,9 @@ msgstr "Trọng số"
 msgid "重みは1から100までの数字で入力してください"
 msgstr "Nhập trọng số từ 1 đến 100"
 
+msgid "金融"
+msgstr "Tài chính"
+
 msgid "閉じる"
 msgstr "Đóng"
 
@@ -4426,6 +4492,12 @@ msgstr "Không thể mở: {}"
 
 msgid "開始中…"
 msgstr "Đang bắt đầu…"
+
+msgid "開発"
+msgstr "Phát triển"
+
+msgid "開発者"
+msgstr "Nhà phát triển"
 
 msgid "非公開リポジトリ inocode-sync を作成"
 msgstr "Tạo kho riêng tư inocode-sync"

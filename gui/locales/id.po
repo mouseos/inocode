@@ -263,6 +263,9 @@ msgstr "GNU AGPL-3.0 ditambah pengecualian untuk Anthropic. Anthropic dan afilia
 msgid "Git リポジトリではありません: {}"
 msgstr "Bukan repositori Git: {}"
 
+msgid "Git リポジトリの URL か、このサーバーにあるフォルダーの絶対パス"
+msgstr "URL repositori Git, atau jalur absolut folder di server ini"
+
 msgid "GitHub でこのコードを入力してください"
 msgstr "Masukkan kode ini di GitHub"
 
@@ -338,6 +341,9 @@ msgstr "Status server MCP"
 msgid "MCP サーバーを保存できませんでした: {}"
 msgstr "Gagal menyimpan server MCP: {}"
 
+msgid "MCP サーバーを追加"
+msgstr "Tambahkan server MCP"
+
 msgid "Markdown でコピー"
 msgstr "Salin sebagai Markdown"
 
@@ -376,6 +382,9 @@ msgstr "Masukkan URL dengan awalan http:// atau https://"
 
 msgid "URL またはコード"
 msgstr "URL atau kode"
+
+msgid "Web サイト"
+msgstr "Situs web"
 
 msgid "Windows のセットアップが完了しました"
 msgstr "Penyiapan Windows selesai"
@@ -590,6 +599,9 @@ msgstr "{} lebih besar dari 10 MB sehingga tidak dapat dilampirkan"
 msgid "{} は inocode のリモート接続ではありません"
 msgstr "{} bukan koneksi jarak jauh inocode"
 
+msgid "{} をインストール"
+msgstr "Instal {}"
+
 msgid "{} を許可しますか"
 msgstr "Izinkan {}?"
 
@@ -650,8 +662,8 @@ msgstr "{} dipulihkan, {} dilanjutkan"
 msgid "{} 件を送りました"
 msgstr "{} terkirim"
 
-msgid "{} 個の設定"
-msgstr "{} pengaturan"
+msgid "{} 個のプラグイン"
+msgstr "{} plugin"
 
 msgid "{} 分 {} 秒"
 msgstr "{} menit {} detik"
@@ -959,6 +971,9 @@ msgstr "Folder ini tidak dapat ditulis. Untuk melanjutkan, selesaikan penyiapan 
 msgid "このフォルダーを信頼しますか？"
 msgstr "Percayai folder ini?"
 
+msgid "このプラグイン"
+msgstr "Plugin ini"
+
 msgid "このプラグインのプログラムは、あなたと同じことができます"
 msgstr "Program dari plugin ini dapat melakukan hal yang sama seperti Anda"
 
@@ -1067,9 +1082,6 @@ msgstr "Semua sudah di-stage"
 msgid "すべて停止"
 msgstr "Hentikan semua"
 
-msgid "すべて更新"
-msgstr "Perbarui semua"
-
 msgid "すべて表示"
 msgstr "Tampilkan semua"
 
@@ -1090,6 +1102,9 @@ msgstr "Tidak ada"
 
 msgid "はい"
 msgstr "Ya"
+
+msgid "ほか {} 件を表示"
+msgstr "Tampilkan {} lainnya"
 
 msgid "ほかの PC に接続しているときは使用できません"
 msgstr "Tidak dapat digunakan saat terhubung ke PC lain"
@@ -1160,6 +1175,9 @@ msgstr "Pembaruan"
 msgid "アップデートを確認"
 msgstr "Periksa pembaruan"
 
+msgid "アップデート中"
+msgstr "Memperbarui"
+
 msgid "アドバイザー"
 msgstr "Penasihat"
 
@@ -1193,9 +1211,6 @@ msgstr "Copot pemasangan"
 msgid "アンインストールする"
 msgstr "Copot"
 
-msgid "アンインストール中"
-msgstr "Sedang dicopot"
-
 msgid "アーカイブ"
 msgstr "Arsip"
 
@@ -1214,14 +1229,8 @@ msgstr "Obrolan yang diarsipkan"
 msgid "インストール"
 msgstr "Pasang"
 
-msgid "インストールできるプラグインはありません"
-msgstr "Tidak ada plugin yang dapat dipasang"
-
 msgid "インストール中"
 msgstr "Sedang dipasang"
-
-msgid "インストール前に確認してください"
-msgstr "Periksa sebelum memasukkan"
 
 msgid "インストール済みバージョンからの変更点"
 msgstr "Perubahan dari versi yang terpasang"
@@ -1313,6 +1322,9 @@ msgstr "Kustom"
 msgid "カスタム（config.toml）"
 msgstr "Kustom (config.toml)"
 
+msgid "カテゴリー"
+msgstr "Kategori"
+
 msgid "キャッシュ"
 msgstr "Cache"
 
@@ -1394,6 +1406,9 @@ msgstr "Tidak dapat menyalin: {}"
 msgid "コマンド"
 msgstr "Perintah"
 
+msgid "コマンド {} 件"
+msgstr "{} perintah"
+
 msgid "コマンドが失敗しました"
 msgstr "Perintah gagal"
 
@@ -1423,6 +1438,9 @@ msgstr "Di-commit"
 
 msgid "コミットのメッセージを入力してください"
 msgstr "Masukkan pesan commit"
+
+msgid "コミュニケーション"
+msgstr "Komunikasi"
 
 msgid "コメントをチャットに送る"
 msgstr "Kirim komentar ke chat"
@@ -1589,6 +1607,15 @@ msgstr "Lewati"
 msgid "スキル"
 msgstr "Skill"
 
+msgid "スキル {} 件"
+msgstr "{} skill"
+
+msgid "スキルはありません"
+msgstr "Tidak ada skill"
+
+msgid "スキルも MCP サーバーもありません"
+msgstr "Tidak ada skill atau server MCP"
+
 msgid "スキル内の実行可能ファイル"
 msgstr "File yang dapat dijalankan dalam skill"
 
@@ -1606,6 +1633,12 @@ msgstr "Stage dibatalkan"
 
 msgid "ステージング解除"
 msgstr "Batalkan stage"
+
+msgid "ストアのページ"
+msgstr "Halaman toko"
+
+msgid "ストアを開く"
+msgstr "Buka toko"
 
 msgid "ストリーミング可能な HTTP"
 msgstr "Streamable HTTP"
@@ -1637,6 +1670,9 @@ msgstr "Tidak dapat membuka thread: {}"
 msgid "スレッド別"
 msgstr "Per thread"
 
+msgid "セキュリティ"
+msgstr "Keamanan"
+
 msgid "セッション"
 msgstr "Sesi"
 
@@ -1657,12 +1693,6 @@ msgstr "Cari atau mulai sesi…"
 
 msgid "セットアップを再試行"
 msgstr "Coba lagi pengaturan"
-
-msgid "ソース(Git のリポジトリかフォルダー)"
-msgstr "Sumber (repositori Git atau folder)"
-
-msgid "ソースを入力してください"
-msgstr "Masukkan sumber"
 
 msgid "タイトル"
 msgstr "Judul"
@@ -1742,11 +1772,17 @@ msgstr "Tidak dapat mengambil alat"
 msgid "テーマ"
 msgstr "Tema"
 
+msgid "デザイン・制作"
+msgstr "Desain & kreasi"
+
 msgid "デバイスコードでログイン"
 msgstr "Masuk dengan kode perangkat"
 
 msgid "データベースのバックアップ"
 msgstr "Cadangan database"
+
+msgid "データベース・分析"
+msgstr "Basis data & analitik"
 
 msgid "データ不足"
 msgstr "Data tidak cukup"
@@ -1961,6 +1997,9 @@ msgstr "Push berhasil: {}"
 msgid "プラグイン"
 msgstr "Plugin"
 
+msgid "プラグインが見つかりません"
+msgstr "Plugin tidak ditemukan"
+
 msgid "プラグインのバッファの形式を読み取れません"
 msgstr "Format buffer plugin tidak dapat dibaca"
 
@@ -1973,20 +2012,17 @@ msgstr "Tidak dapat membuka memori bersama plugin {}"
 msgid "プラグインの画面が閉じました"
 msgstr "Jendela plugin ditutup"
 
-msgid "プラグインの設定"
-msgstr "Pengaturan plugin"
+msgid "プラグインをアンインストールできませんでした: {}"
+msgstr "Tidak dapat menghapus instalan plugin: {}"
 
-msgid "プラグインをアンインストールできませんでした"
-msgstr "Plugin gagal dihapus"
+msgid "プラグインをインストールできませんでした: {}"
+msgstr "Tidak dapat menginstal plugin: {}"
 
-msgid "プラグインをインストールできませんでした"
-msgstr "Plugin gagal dipasang"
+msgid "プラグインを検索"
+msgstr "Cari plugin"
 
-msgid "プラグインを取得できませんでした"
-msgstr "Plugin gagal diambil"
-
-msgid "プラグインを更新できませんでした"
-msgstr "Plugin gagal diperbarui"
+msgid "プラグインを読み込めませんでした: {}"
+msgstr "Tidak dapat memuat plugin: {}"
 
 msgid "プラン"
 msgstr "Paket"
@@ -2096,14 +2132,17 @@ msgstr "Peta pikiran"
 msgid "マックス"
 msgstr "Maks"
 
-msgid "マーケットプレース"
+msgid "マーケットプレイス"
 msgstr "Marketplace"
 
-msgid "マーケットプレースを更新できませんでした"
-msgstr "Marketplace gagal diperbarui"
+msgid "マーケットプレイスをアップデートできませんでした: {}"
+msgstr "Tidak dapat memperbarui marketplace: {}"
 
-msgid "マーケットプレースを追加できませんでした"
-msgstr "Marketplace gagal ditambahkan"
+msgid "マーケットプレイスを削除できませんでした: {}"
+msgstr "Tidak dapat menghapus marketplace: {}"
+
+msgid "マーケットプレイスを追加"
+msgstr "Tambahkan marketplace"
 
 msgid "メイン"
 msgstr "Utama"
@@ -2456,6 +2495,9 @@ msgstr "Tingkat berpikir saat ini: {}"
 msgid "今は使えません"
 msgstr "Belum bisa digunakan"
 
+msgid "仕事の効率化"
+msgstr "Produktivitas"
+
 msgid "他のデバイスでの使用 5時間枠 +{} · 週枠 +{}"
 msgstr "Penggunaan di perangkat lain: jendela 5 jam +{} · jendela mingguan +{}"
 
@@ -2753,6 +2795,12 @@ msgstr "Belum ada versi yang dirilis."
 msgid "共通知識"
 msgstr "Pengetahuan bersama"
 
+msgid "内容を取得できませんでした: {}"
+msgstr "Tidak dapat mengambil detail: {}"
+
+msgid "内容を確認しています…"
+msgstr "Memeriksa isi…"
+
 msgid "内部通信の簡略化"
 msgstr "Pesan internal ringkas"
 
@@ -2863,9 +2911,6 @@ msgstr "Masukkan nama alias"
 
 msgid "別名を変更"
 msgstr "Ubah nama alias"
-
-msgid "利用できません"
-msgstr "Tidak tersedia"
 
 msgid "利用可能"
 msgstr "Tersedia"
@@ -3269,6 +3314,9 @@ msgstr "Jumlah pemikiran: {}"
 msgid "思考量を選ぶ"
 msgstr "Pilih jumlah pemikiran"
 
+msgid "情報"
+msgstr "Informasi"
+
 msgid "戻す位置"
 msgstr "Posisi kembali"
 
@@ -3295,9 +3343,6 @@ msgstr "Persetujuan"
 
 msgid "承認が必要です"
 msgstr "Perlu persetujuan"
-
-msgid "承認してインストール"
-msgstr "Setujui dan pasang"
 
 msgid "承認する"
 msgstr "Setujui"
@@ -3431,6 +3476,9 @@ msgstr "Ringkasan penalaran"
 msgid "推論の要約の詳細度(Responses API の reasoning.summary)。"
 msgstr "Tingkat detail ringkasan penalaran (reasoning.summary Responses API)."
 
+msgid "提供元: {}"
+msgstr "Penyedia: {}"
+
 msgid "撤回"
 msgstr "Tarik kembali"
 
@@ -3442,6 +3490,9 @@ msgstr "Pengaman operasi"
 
 msgid "改行"
 msgstr "Baris baru"
+
+msgid "教育・研究"
+msgstr "Pendidikan & riset"
 
 msgid "教訓"
 msgstr "Pelajaran"
@@ -3836,6 +3887,9 @@ msgstr "Daftarkan"
 msgid "登録しました"
 msgstr "Terdaftar"
 
+msgid "監視・運用"
+msgstr "Pemantauan & operasi"
+
 msgid "目標"
 msgstr "Sasaran"
 
@@ -3919,6 +3973,9 @@ msgstr "Buka larangan"
 
 msgid "種類"
 msgstr "Jenis"
+
+msgid "管理"
+msgstr "Kelola"
 
 msgid "管理対象"
 msgstr "Dikelola"
@@ -4271,6 +4328,9 @@ msgstr "Ditambahkan ke balasan (kirim di chat)"
 msgid "追加"
 msgstr "Tambah"
 
+msgid "追加されるもの"
+msgstr "Yang akan ditambahkan"
+
 msgid "追加しています…"
 msgstr "Menambahkan…"
 
@@ -4285,6 +4345,9 @@ msgstr "Izin tambahan {}"
 
 msgid "追加の権限を許可しますか？"
 msgstr "Izinkan izin tambahan?"
+
+msgid "追加中…"
+msgstr "Menambahkan…"
 
 msgid "追記案"
 msgstr "Usulan tambahan"
@@ -4415,6 +4478,9 @@ msgstr "Bobot"
 msgid "重みは1から100までの数字で入力してください"
 msgstr "Masukkan bobot dari 1 sampai 100"
 
+msgid "金融"
+msgstr "Keuangan"
+
 msgid "閉じる"
 msgstr "Tutup"
 
@@ -4426,6 +4492,12 @@ msgstr "Tidak dapat membuka: {}"
 
 msgid "開始中…"
 msgstr "Memulai…"
+
+msgid "開発"
+msgstr "Pengembangan"
+
+msgid "開発者"
+msgstr "Pengembang"
 
 msgid "非公開リポジトリ inocode-sync を作成"
 msgstr "Buat repositori privat inocode-sync"
