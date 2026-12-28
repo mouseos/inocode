@@ -312,13 +312,20 @@ pub(crate) async fn details(store: &Store, plugin: &str) -> Result<Value, String
     }
 }
 
-/// The plugins of the store's `category`, or how many each category has.
-pub(crate) async fn browse(root: &Path, category: Option<&str>) -> Value {
-    browse_in(root, &catalogs(root), category).await
+/// The plugins of the store's `category` (`all` for every one), or how many
+/// each category and catalog has; only those of `catalog` when it is given.
+pub(crate) async fn browse(root: &Path, category: Option<&str>, catalog: Option<&str>) -> Value {
+    browse_in(root, &catalogs(root), category, catalog).await
 }
 
-async fn browse_in(root: &Path, catalogs: &[Catalog], category: Option<&str>) -> Value {
-    let (entries, unavailable) = entries(root, catalogs).await;
+async fn browse_in(
+    root: &Path,
+    catalogs: &[Catalog],
+    category: Option<&str>,
+    catalog: Option<&str>,
+) -> Value {
+    let (mut entries, unavailable) = entries(root, catalogs).await;
+    entries.retain(|entry| catalog.is_none_or(|catalog| entry.catalog == catalog));
     let of = |entry: &Entry| {
         entry.interface["category"]
             .as_str()
@@ -328,9 +335,10 @@ async fn browse_in(root: &Path, catalogs: &[Catalog], category: Option<&str>) ->
     let mut answer = match category {
         Some(category) => json!({"category": category, "plugins": entries
             .iter()
-            .filter(|entry| of(entry) == category)
+            .filter(|entry| category == "all" || of(entry) == category)
             .map(|entry| json!({
                 "plugin": format!("{}@{}", entry.name, entry.catalog),
+                "catalog": entry.catalog,
                 "name": entry.interface["displayName"],
                 "description": entry.interface["shortDescription"],
                 "installed": installed_at(root, &entry.catalog, &entry.name).is_dir(),
@@ -338,10 +346,12 @@ async fn browse_in(root: &Path, catalogs: &[Catalog], category: Option<&str>) ->
             .collect::<Vec<_>>()}),
         None => {
             let mut counts = std::collections::BTreeMap::new();
+            let mut sources = std::collections::BTreeMap::new();
             for entry in &entries {
                 *counts.entry(of(entry)).or_insert(0) += 1;
+                *sources.entry(entry.catalog.as_str()).or_insert(0) += 1;
             }
-            json!({ "categories": counts })
+            json!({ "categories": counts, "catalogs": sources })
         }
     };
     if !unavailable.is_empty() {

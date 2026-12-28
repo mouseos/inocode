@@ -3001,8 +3001,12 @@ impl Core {
     }
 
     /// The plugins of a category of the store, or its categories.
-    pub async fn browse_plugins(&self, category: Option<&str>) -> Result<Value, ErrorInfo> {
-        Ok(plugins::browse(&plugins::folder(self.store()?), category).await)
+    pub async fn browse_plugins(
+        &self,
+        category: Option<&str>,
+        catalog: Option<&str>,
+    ) -> Result<Value, ErrorInfo> {
+        Ok(plugins::browse(&plugins::folder(self.store()?), category, catalog).await)
     }
 
     /// Deletes an installed plugin; its data folder and settings go with

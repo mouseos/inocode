@@ -24,6 +24,8 @@ struct Plugin {
     category: String,
     developer: String,
     website: String,
+    /// The marketplace by its name in the requests, and as it is shown.
+    market: String,
     marketplace: String,
     logo: bool,
     recommended: bool,
@@ -66,6 +68,8 @@ struct Data {
     /// The example request to start a chat with once its plugin is installed.
     prompt: Option<String>,
     managed: Option<String>,
+    /// The marketplace the store shows; all of them when there is none.
+    source: Option<String>,
 }
 
 thread_local! {
@@ -116,18 +120,28 @@ fn category_title(key: &str) -> String {
         .unwrap_or_default()
 }
 
+/// The marketplaces that come with inocode are called after whose plugins they hold.
+fn market_title(m: &Value) -> String {
+    match (m["removable"] == Value::Bool(false), s(m, "name")) {
+        (true, "claude-plugins-official") => crate::i18n::tr("Claude 公式"),
+        (true, "openai-curated") => crate::i18n::tr("Codex 公式"),
+        (true, "inocode-plugins") => crate::i18n::tr("inocode 公式"),
+        (_, name) => match m.pointer("/interface/displayName").and_then(Value::as_str) {
+            Some(title) if !title.is_empty() => title.to_string(),
+            _ => name.to_string(),
+        },
+    }
+}
+
 /// The marketplaces and plugins of a plugin/list answer.
 fn read(v: &Value) -> (Vec<Market>, Vec<Plugin>) {
     let mut markets = Vec::new();
     let mut plugins = Vec::new();
     for m in list(v, "marketplaces") {
-        let title = match m.pointer("/interface/displayName").and_then(Value::as_str) {
-            Some(title) if !title.is_empty() => title,
-            _ => s(m, "name"),
-        };
+        let title = market_title(m);
         markets.push(Market {
             name: s(m, "name").to_string(),
-            title: title.to_string(),
+            title: title.clone(),
             count: list(m, "plugins").count(),
             source: match s(m, "path") {
                 "" => s(m, "source").to_string(),
@@ -148,7 +162,8 @@ fn read(v: &Value) -> (Vec<Market>, Vec<Plugin>) {
                 category: s(shown, "category").to_string(),
                 developer: s(shown, "developerName").to_string(),
                 website: s(shown, "websiteUrl").to_string(),
-                marketplace: title.to_string(),
+                market: s(m, "name").to_string(),
+                marketplace: title.clone(),
                 logo: is(shown, "logo"),
                 recommended: is(p, "recommended"),
                 installed: is(p, "installed"),
@@ -206,11 +221,21 @@ fn search<'a>(plugins: &'a [Plugin], query: &str) -> Vec<&'a Plugin> {
     found.into_iter().map(|(_, p)| p).collect()
 }
 
+/// The plugins of the marketplace the store shows.
+fn of_source(d: &Data) -> Vec<Plugin> {
+    d.plugins
+        .iter()
+        .filter(|p| d.source.as_ref().is_none_or(|market| *market == p.market))
+        .cloned()
+        .collect()
+}
+
 fn card(d: &Data, p: &Plugin) -> PlugCard {
     PlugCard {
         id: p.id.as_str().into(),
         name: p.name.as_str().into(),
         desc: p.desc.as_str().into(),
+        source: p.marketplace.as_str().into(),
         icon: d.icons.get(&p.id).cloned().unwrap_or_default(),
         installed: p.installed,
         enabled: p.enabled,
@@ -245,12 +270,25 @@ fn render(app: &AppWindow) {
     let manage_query = st.get_manage_query().to_string();
     D.with(|d| {
         let d = d.borrow();
+        let shown = of_source(&d);
+        let all = crate::i18n::tr("すべてのソース");
+        let chosen = d
+            .markets
+            .iter()
+            .find(|m| Some(&m.name) == d.source.as_ref());
+        st.set_source(chosen.map_or(all.as_str(), |m| m.title.as_str()).into());
+        st.set_sources(model(
+            std::iter::once(all.as_str())
+                .chain(d.markets.iter().map(|m| m.title.as_str()))
+                .map(SharedString::from)
+                .collect(),
+        ));
         let mut keys = vec![RECOMMENDED];
         keys.extend(categories().into_iter().map(|(key, _)| key));
         let sections: Vec<PlugSection> = keys
             .into_iter()
             .filter_map(|key| {
-                let plugins = in_category(&d.plugins, key);
+                let plugins = in_category(&shown, key);
                 (!plugins.is_empty()).then(|| PlugSection {
                     key: key.into(),
                     title: category_title(key).into(),
@@ -259,7 +297,7 @@ fn render(app: &AppWindow) {
             })
             .collect();
         st.set_sections(model(sections));
-        st.set_found(cards(&d, search(&d.plugins, &query)));
+        st.set_found(cards(&d, search(&shown, &query)));
         let installed: Vec<&Plugin> = d.plugins.iter().filter(|p| p.installed).collect();
         st.set_installed_count(installed.len() as i32);
         let shown: Vec<&Plugin> = match manage_query.trim() {
@@ -297,7 +335,7 @@ fn render_place(app: &AppWindow) {
             Place::Home => st.set_view(0),
             Place::Category(key) => {
                 st.set_category_title(category_title(key).into());
-                st.set_category_cards(cards(&d, in_category(&d.plugins, key)));
+                st.set_category_cards(cards(&d, in_category(&of_source(&d), key)));
                 st.set_view(1);
             }
             Place::Plugin(id) => {
@@ -357,10 +395,7 @@ fn show_plugin(app: &AppWindow, d: &Data, p: &Plugin) {
                 category_title(&p.category).as_str(),
             ),
             (crate::i18n::tr("バージョン"), s(contents, "version")),
-            (
-                crate::i18n::tr("マーケットプレイス"),
-                p.marketplace.as_str(),
-            ),
+            (crate::i18n::tr("ソース"), p.marketplace.as_str()),
         ]
         .into_iter()
         .filter(|(_, value)| !value.is_empty())
@@ -647,9 +682,17 @@ pub(crate) fn install(app: &AppWindow, _host: &Host) {
     on!(on_search, |app, query| {
         let found = D.with(|d| {
             let d = d.borrow();
-            cards(&d, search(&d.plugins, &query))
+            cards(&d, search(&of_source(&d), &query))
         });
         app.global::<PluginStoreState>().set_found(found);
+    });
+    on!(on_pick_source, |app, index| {
+        D.with(|d| {
+            let mut d = d.borrow_mut();
+            let chosen = usize::try_from(index - 1).ok();
+            d.source = chosen.and_then(|i| d.markets.get(i).map(|m| m.name.clone()));
+        });
+        render(app);
     });
     on!(on_manage_search, |app, _query| render(app));
     on!(on_want_icon, |app, id| want_icon(app, &id));
@@ -851,6 +894,9 @@ pub(crate) fn event(app: &AppWindow, _host: &Host, event: &client::Event) {
             let (markets, plugins) = read(v);
             D.with(|d| {
                 let mut d = d.borrow_mut();
+                // a marketplace that was removed is not the chosen one any more
+                let kept = |name: &String| markets.iter().any(|m| m.name == *name);
+                d.source = d.source.take().filter(kept);
                 d.markets = markets;
                 d.plugins = plugins;
             });
@@ -1091,6 +1137,23 @@ mod tests {
             ["git@theirs", "files@theirs"]
         );
         assert!(in_category(&plugins, "finance").is_empty());
+    }
+
+    #[test]
+    fn a_marketplace_can_be_chosen_and_the_built_in_ones_are_named() {
+        let (markets, plugins) = read(&json!({"marketplaces": [
+            {"name": "openai-curated", "removable": false, "plugins": [plugin("a@openai-curated", "design", false, false)]},
+            {"name": "mine", "removable": true, "interface": {"displayName": "Mine"}, "plugins": [plugin("b@mine", "design", false, false)]},
+        ]}));
+        assert_eq!(markets[0].title, crate::i18n::tr("Codex 公式"));
+        assert_eq!(markets[1].title, "Mine");
+        let mut d = Data {
+            plugins,
+            ..Data::default()
+        };
+        assert_eq!(of_source(&d).len(), 2);
+        d.source = Some("mine".into());
+        assert_eq!(ids(of_source(&d).iter().collect()), ["b@mine"]);
     }
 
     #[test]

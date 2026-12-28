@@ -4519,3 +4519,18 @@ msgstr "Cao"
 
 msgid "（名前のない会話）"
 msgstr "(Cuộc trò chuyện không có tên)"
+
+msgid "すべてのソース"
+msgstr "Tất cả nguồn"
+
+msgid "ソース"
+msgstr "Nguồn"
+
+msgid "Claude 公式"
+msgstr "Claude chính thức"
+
+msgid "Codex 公式"
+msgstr "Codex chính thức"
+
+msgid "inocode 公式"
+msgstr "inocode chính thức"

@@ -4519,3 +4519,18 @@ msgstr "높음"
 
 msgid "（名前のない会話）"
 msgstr "(이름 없는 대화)"
+
+msgid "すべてのソース"
+msgstr "모든 소스"
+
+msgid "ソース"
+msgstr "소스"
+
+msgid "Claude 公式"
+msgstr "Claude 공식"
+
+msgid "Codex 公式"
+msgstr "Codex 공식"
+
+msgid "inocode 公式"
+msgstr "inocode 공식"

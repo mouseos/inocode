@@ -1555,7 +1555,10 @@ async fn plugin_request(request: &Request, core: &Arc<Core>) -> Result<Value, Er
         "plugins/list" => core.plugins().await,
         "plugins/recommended" => core.recommended_plugins().await,
         "plugins/search" => core.search_plugins(text("query")?).await,
-        "plugins/browse" => core.browse_plugins(text("category").ok()).await,
+        "plugins/browse" => {
+            core.browse_plugins(text("category").ok(), text("catalog").ok())
+                .await
+        }
         "plugins/details" => core.plugin_details(text("plugin")?).await,
         "plugins/icon" => core.plugin_icon(text("plugin")?, flag("dark")).await,
         "plugins/preview" => core.preview_plugin(text("plugin")?).await,

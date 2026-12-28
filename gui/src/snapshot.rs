@@ -597,7 +597,7 @@ pub(crate) fn install(app: &AppWindow) {
     // choose:<row id>=<index> | enter:<section> (a tap on the list of sections) | back (the back key) |
     // combo:<name> | begin:<kind of sign-in> | host:<menu, add, edit or folder> |
     // menu:<action of a menu row> | confirm (the button of the confirmation dialog) |
-    // store:<open, category, search, skills, ask, install, menu, add, manage or markets>=<its id or text>.
+    // store:<open, category, search, source, skills, ask, install, menu, add, manage or markets>=<its id or text>.
     // The rows are the ones of src/settings_page.rs (row-text, row-action,
     // row-toggle, row-choose): the same callbacks the page's own controls call.
     if let Ok(steps) = std::env::var("INOCODE_GUI_ACT") {
@@ -640,6 +640,7 @@ pub(crate) fn install(app: &AppWindow) {
                                     store.set_query(arg.into());
                                     store.invoke_search(arg.into());
                                 }
+                                "source" => store.invoke_pick_source(arg.parse().unwrap_or(0)),
                                 "skills" => store.set_tab(1),
                                 "ask" => store.invoke_ask_install(arg.into()),
                                 "install" => store.invoke_install(),

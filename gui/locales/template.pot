@@ -242,7 +242,13 @@ msgstr ""
 msgid "Claude にコネクターを追加"
 msgstr ""
 
+msgid "Claude 公式"
+msgstr ""
+
 msgid "Claude(サブスクリプション)"
+msgstr ""
+
+msgid "Codex 公式"
 msgstr ""
 
 msgid "DeepAI でログイン"
@@ -429,6 +435,9 @@ msgid "initialize が失敗しました"
 msgstr ""
 
 msgid "initialize が失敗しました: {}"
+msgstr ""
+
+msgid "inocode 公式"
 msgstr ""
 
 msgid "inocode-server につながりません: {}"
@@ -1070,6 +1079,9 @@ msgstr ""
 msgid "すべて"
 msgstr ""
 
+msgid "すべてのソース"
+msgstr ""
+
 msgid "すべてのファイルへのアクセス"
 msgstr ""
 
@@ -1692,6 +1704,9 @@ msgid "セッションを検索、または開始…"
 msgstr ""
 
 msgid "セットアップを再試行"
+msgstr ""
+
+msgid "ソース"
 msgstr ""
 
 msgid "タイトル"

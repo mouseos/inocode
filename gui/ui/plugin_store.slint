@@ -2,7 +2,7 @@ import { Theme, PopupLimit } from "theme.slint";
 import { Icon, Glyph } from "icons.slint";
 import { IconButton, Switch, Pulse } from "widgets.slint";
 import { Field } from "controls.slint";
-import { SettingsFit } from "setting_rows.slint";
+import { SettingsFit, Dropdown } from "setting_rows.slint";
 
 // The plugin store, laid out as Codex Desktop's (docs/evidence/plugin-store.md): sections of cards, a
 // page per plugin, what an installation adds before it is made, and the list of the installed ones in
@@ -12,6 +12,8 @@ export struct PlugCard {
     id: string,
     name: string,
     desc: string,
+    // The marketplace it comes from
+    source: string,
     icon: image,
     installed: bool,
     enabled: bool,
@@ -54,6 +56,10 @@ export global PluginStoreState {
     in-out property <string> query;
     in property <bool> loading: false;
     in property <string> error;
+    // The marketplaces to choose from, the first being all of them, and the chosen one
+    in property <[string]> sources;
+    in property <string> source;
+    callback pick-source(int);
     in property <[PlugSection]> sections;
     in property <[PlugCard]> found;
     in property <[SkillCard]> skills;
@@ -261,6 +267,35 @@ component Tab inherits Rectangle {
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
+component SourceTag inherits Rectangle {
+    in property <string> text;
+    height: 17px;
+    width: tag.preferred-width + 12px;
+    border-radius: 4px;
+    background: Theme.selected;
+    tag := Text { text: root.text; color: Theme.fg-secondary; font-size: 10px; vertical-alignment: center; horizontal-alignment: center; }
+}
+
+// The name of a plugin and the marketplace it comes from.
+component CardName inherits HorizontalLayout {
+    in property <PlugCard> card;
+    spacing: 8px;
+    alignment: start;
+    Text { text: root.card.name; color: Theme.fg; font-size: 13px; font-weight: 600; min-width: 0px; overflow: elide; vertical-alignment: center; }
+    if root.card.source != "": SourceTag { text: root.card.source; }
+}
+
+component SourcePick inherits VerticalLayout {
+    in property <bool> fill: false;
+    alignment: center;
+    Dropdown {
+        fill: root.fill;
+        options: PluginStoreState.sources;
+        current: PluginStoreState.source;
+        selected(i) => { PluginStoreState.pick-source(i); }
+    }
+}
+
 component Card inherits Rectangle {
     in property <PlugCard> card;
     accessible-role: button;
@@ -281,7 +316,7 @@ component Card inherits Rectangle {
             alignment: center;
             spacing: 3px;
             horizontal-stretch: 1;
-            Text { text: root.card.name; color: Theme.fg; font-size: 13px; font-weight: 600; min-width: 0px; overflow: elide; }
+            CardName { card: root.card; }
             Text { text: root.card.desc; color: Theme.fg-secondary; font-size: 12px; min-width: 0px; overflow: elide; }
         }
         VerticalLayout {
@@ -405,12 +440,14 @@ component Home inherits VerticalLayout {
         text <=> PluginStoreState.query;
         edited(t) => { PluginStoreState.search(t); }
     }
-    if PluginStoreState.query == "": HorizontalLayout {
+    if root.narrow && (PluginStoreState.query != "" || PluginStoreState.tab == 0): SourcePick { fill: true; }
+    if PluginStoreState.query == "" || !root.narrow: HorizontalLayout {
         spacing: 4px;
-        Tab { label: @tr("プラグイン"); active: PluginStoreState.tab == 0; clicked => { PluginStoreState.tab = 0; } }
-        Tab { label: @tr("スキル"); active: PluginStoreState.tab == 1; clicked => { PluginStoreState.tab = 1; } }
+        if PluginStoreState.query == "": Tab { label: @tr("プラグイン"); active: PluginStoreState.tab == 0; clicked => { PluginStoreState.tab = 0; } }
+        if PluginStoreState.query == "": Tab { label: @tr("スキル"); active: PluginStoreState.tab == 1; clicked => { PluginStoreState.tab = 1; } }
         Rectangle { horizontal-stretch: 1; min-width: 0px; }
-        Tab { label: @tr("管理") + " ↗"; clicked => { PluginStoreState.manage(); } }
+        if !root.narrow && (PluginStoreState.query != "" || PluginStoreState.tab == 0): SourcePick { }
+        if PluginStoreState.query == "": Tab { label: @tr("管理") + " ↗"; clicked => { PluginStoreState.manage(); } }
     }
     if PluginStoreState.error != "": HorizontalLayout {
         spacing: 12px;
@@ -621,8 +658,13 @@ component Category inherits VerticalLayout {
     alignment: start;
     spacing: 16px;
     Crumbs { here: PluginStoreState.category-title; }
-    Text { text: PluginStoreState.category-title; color: Theme.fg; font-size: 20px; font-weight: 700; min-width: 0px; wrap: word-wrap; }
+    HorizontalLayout {
+        spacing: 12px;
+        Text { text: PluginStoreState.category-title; color: Theme.fg; font-size: 20px; font-weight: 700; min-width: 0px; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
+        SourcePick { }
+    }
     Cards { cards: PluginStoreState.category-cards; }
+    if PluginStoreState.category-cards.length == 0 && !PluginStoreState.loading: Note { text: @tr("プラグインが見つかりません"); }
 }
 
 component Page inherits Flickable {
@@ -779,7 +821,7 @@ component ManagedRow inherits Rectangle {
             alignment: center;
             spacing: 3px;
             horizontal-stretch: 1;
-            Text { text: root.card.name; color: Theme.fg; font-size: 13px; font-weight: 600; min-width: 0px; overflow: elide; }
+            CardName { card: root.card; }
             Text { text: root.card.desc; color: Theme.fg-secondary; font-size: 12px; min-width: 0px; overflow: elide; }
         }
         VerticalLayout {

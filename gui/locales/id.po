@@ -4519,3 +4519,18 @@ msgstr "Tinggi"
 
 msgid "（名前のない会話）"
 msgstr "(Percakapan tanpa nama)"
+
+msgid "すべてのソース"
+msgstr "Semua sumber"
+
+msgid "ソース"
+msgstr "Sumber"
+
+msgid "Claude 公式"
+msgstr "Claude resmi"
+
+msgid "Codex 公式"
+msgstr "Codex resmi"
+
+msgid "inocode 公式"
+msgstr "inocode resmi"

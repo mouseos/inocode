@@ -1195,8 +1195,8 @@ pub const BUILTINS: &[Builtin] = &[
             ),
             sub(
                 "browse",
-                "The categories of the plugin store, or the plugins of one.",
-                &[optional("category", Text)],
+                "The categories and catalogs of the plugin store, or the plugins of a category (all for every one), of one catalog when it is given.",
+                &[optional("category", Text), optional("catalog", Text)],
                 Now,
             ),
             sub(
@@ -3353,7 +3353,7 @@ impl Core {
             ("plugins", Some("search")) => {
                 self.search_plugins(value(0).unwrap_or_default()).await?
             }
-            ("plugins", Some("browse")) => self.browse_plugins(value(0)).await?,
+            ("plugins", Some("browse")) => self.browse_plugins(value(0), value(1)).await?,
             ("plugins", Some("details")) => {
                 self.plugin_details(value(0).unwrap_or_default()).await?
             }
