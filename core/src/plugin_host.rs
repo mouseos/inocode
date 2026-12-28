@@ -473,7 +473,7 @@ pub(crate) fn read_consent(root: &Path) -> Option<Consent> {
     serde_json::from_str(&text).ok()
 }
 
-fn write_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
+pub(crate) fn write_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
     let text = serde_json::to_string_pretty(value).map_err(|error| error.to_string())?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)

@@ -27,11 +27,13 @@ pub const RUNNER_ARGUMENT: &str = "sandbox-run";
 pub(crate) const RUNNER_PREFIX: &str = "inocode-sandbox:";
 pub(crate) const RUNNER_FAILURE: i32 = 127;
 
-/// The folders a confined command may write in.
+/// The folders a confined command may write in, and those with programs it
+/// may read and run even inside the hidden folder ([`hide`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Roots {
     pub folder: PathBuf,
     pub temp: PathBuf,
+    pub programs: Vec<PathBuf>,
 }
 
 #[derive(Debug)]
@@ -79,7 +81,7 @@ pub fn set_enabled(enabled: bool) {
 
 /// Keeps confined commands from reading `folder` (inocode's own folder,
 /// with the credentials and the server's token), except the roots inside
-/// it that they write to. On Windows the folder's DACL is changed at once, so
+/// it that they write to and the plugins' programs. On Windows the folder's DACL is changed at once, so
 /// a failure is returned; elsewhere the rule is added to each command's
 /// confinement. Where the OS gives no way to do it (Landlock without
 /// bwrap), commands can still read the folder.

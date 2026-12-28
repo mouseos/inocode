@@ -399,6 +399,7 @@ impl Core {
             logs: store.files_folder().join("logs"),
             cancel,
             sandboxed: crate::sandbox::enabled(),
+            programs: crate::plugins::programs(store),
             activity: store.activity(),
         };
         let arguments = params.to_string();

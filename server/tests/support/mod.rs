@@ -34,6 +34,18 @@ pub async fn with_timeout_of<T>(timeout: Duration, future: impl Future<Output = 
         .expect("test timed out")
 }
 
+/// Records in `home` that the plugins inocode comes with were installed, so
+/// that a server started there does not fetch them from the internet.
+pub fn without_default_plugins(home: &std::path::Path) {
+    let plugins = home.join(".inocode").join("plugins");
+    std::fs::create_dir_all(&plugins).expect("plugins");
+    std::fs::write(
+        plugins.join("defaults-installed.json"),
+        r#"["cli-printing-press"]"#,
+    )
+    .expect("default plugins");
+}
+
 /// The one folder every test writes under. It is emptied when a run starts,
 /// so runs do not pile up. The lock keeps a second run from emptying it
 /// under the first: it waits until the first process has ended.

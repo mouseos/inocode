@@ -17,6 +17,7 @@ fn home(name: &str, settings: &str) -> PathBuf {
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(home.join(".inocode")).expect("home");
     std::fs::write(home.join(".inocode").join("settings.json"), settings).expect("settings");
+    without_default_plugins(&home);
     home
 }
 
@@ -42,7 +43,8 @@ fn free_port() -> u16 {
         .port()
 }
 
-/// Waits for the line that says the server listens.
+/// Waits for the line that says the server listens. The rest is read and
+/// dropped: writing to a closed pipe would end the server.
 fn until_listening(child: &mut Child) {
     let stdout = child.stdout.take().expect("stdout");
     let mut lines = BufReader::new(stdout).lines();
@@ -52,6 +54,7 @@ fn until_listening(child: &mut Child) {
             .expect("the server ended before it listened")
             .expect("line");
         if line.contains("listening on") {
+            std::thread::spawn(move || lines.for_each(drop));
             return;
         }
     }

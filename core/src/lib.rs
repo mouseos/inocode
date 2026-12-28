@@ -2939,6 +2939,16 @@ impl Core {
         Ok(json!({ "plugins": plugins }))
     }
 
+    /// Installs the plugins inocode comes with
+    /// (docs/evidence/default-plugins.md); gives those installed now and
+    /// what went wrong with the others.
+    pub async fn install_default_plugins(&self) -> (Vec<String>, Vec<String>) {
+        match self.store() {
+            Ok(store) => plugins::install_defaults(store).await,
+            Err(error) => (Vec::new(), vec![error.message]),
+        }
+    }
+
     /// The plugins inocode's own catalog recommends.
     pub async fn recommended_plugins(&self) -> Result<Value, ErrorInfo> {
         plugins::recommended(&plugins::folder(self.store()?))

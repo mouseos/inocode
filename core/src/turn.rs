@@ -2813,6 +2813,7 @@ impl Thread<'_> {
             logs: self.store.files_folder().join("logs"),
             cancel: cancel.clone(),
             sandboxed: false,
+            programs: crate::plugins::programs(self.store),
             activity: self.store.activity(),
         };
         let job = crate::shell::PersonJob::start(place, command)

@@ -57,6 +57,12 @@ pub(super) fn confine(
                     confined.extend(["--bind".to_string(), root.clone(), root.clone()]);
                 }
             }
+            for programs in &roots.programs {
+                let programs = canonical(programs)?;
+                if Path::new(&programs).starts_with(&hidden) {
+                    confined.extend(["--ro-bind".to_string(), programs.clone(), programs]);
+                }
+            }
         }
     } else {
         let runner = runner
@@ -347,6 +353,7 @@ mod tests {
         let roots = Roots {
             folder: base.path().join("folder"),
             temp: base.path().join("temp"),
+            programs: Vec::new(),
         };
         std::fs::create_dir_all(&roots.folder).unwrap();
         std::fs::create_dir_all(&roots.temp).unwrap();
@@ -371,6 +378,7 @@ mod tests {
         let roots = Roots {
             folder: base.path().to_path_buf(),
             temp: base.path().to_path_buf(),
+            programs: Vec::new(),
         };
         let output = Command::new(std::env::current_exe().unwrap())
             .args([
@@ -392,6 +400,7 @@ mod tests {
         let roots = Roots {
             folder: base.path().to_path_buf(),
             temp: base.path().to_path_buf(),
+            programs: Vec::new(),
         };
         let root = canonical(base.path()).unwrap();
         let argv = ["sh", "-c", "true"].map(String::from);

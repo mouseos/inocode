@@ -385,6 +385,7 @@ fn place<'a>(context: &Context<'a>) -> shell::Place<'a> {
         logs: context.store.files_folder().join("logs"),
         cancel: context.cancel.clone(),
         sandboxed: context.sandboxed,
+        programs: crate::plugins::programs(context.store),
         activity: context.store.activity(),
     }
 }

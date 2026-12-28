@@ -187,6 +187,92 @@ pub(crate) async fn install_by_person(store: &Store, plugin: &str) -> Result<Str
     Ok(answer)
 }
 
+/// The plugins of inocode's own catalog installed without being asked for
+/// (docs/evidence/default-plugins.md). They are named here, not in the
+/// catalog, so that a change of the catalog cannot install a plugin on
+/// everyone's machine.
+const DEFAULTS: [&str; 1] = ["cli-printing-press"];
+
+/// The names of [`DEFAULTS`] installed once: one the person removed stays
+/// removed.
+const DEFAULTS_FILE: &str = "defaults-installed.json";
+
+/// Installs the plugins inocode comes with that were not installed before;
+/// gives those installed now and what went wrong with the others, which are
+/// tried again the next time.
+pub(crate) async fn install_defaults(store: &Store) -> (Vec<String>, Vec<String>) {
+    let own: Vec<Catalog> = official()
+        .into_iter()
+        .filter(|catalog| catalog.folder == OWN_CATALOG)
+        .collect();
+    let answer = install_defaults_from(&folder(store), &own, &DEFAULTS).await;
+    if !answer.0.is_empty() {
+        store.forget_mcp().await;
+    }
+    answer
+}
+
+async fn install_defaults_from(
+    root: &Path,
+    catalogs: &[Catalog],
+    names: &[&str],
+) -> (Vec<String>, Vec<String>) {
+    let record = root.join(DEFAULTS_FILE);
+    let mut done: std::collections::BTreeSet<String> = std::fs::read_to_string(&record)
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+    let missing: Vec<&str> = names
+        .iter()
+        .copied()
+        .filter(|name| !done.contains(*name))
+        .collect();
+    let (mut installed, mut failed) = (Vec::new(), Vec::new());
+    if missing.is_empty() {
+        return (installed, failed);
+    }
+    let (entries, unavailable) = entries(root, catalogs).await;
+    for name in missing {
+        let Some(entry) = entries.iter().find(|entry| entry.name == name) else {
+            failed.push(match unavailable.is_empty() {
+                true => format!("{name}: the catalog does not list it"),
+                false => format!("{name}: {}", unavailable.join("; ")),
+            });
+            continue;
+        };
+        let id = format!("{name}@{}", entry.catalog);
+        if !installed_at(root, &entry.catalog, name).is_dir() {
+            let arguments = json!({ "plugin": id }).to_string();
+            if let Err(error) = install_from(root, catalogs, &arguments, false).await {
+                failed.push(format!("{id}: {error}"));
+                continue;
+            }
+            installed.push(id);
+        }
+        done.insert(name.to_string());
+        if let Err(error) = crate::plugin_host::write_json(&record, &done) {
+            failed.push(error);
+        }
+    }
+    (installed, failed)
+}
+
+/// The folders of the programs that the skills of the plugins turned on
+/// call, for the `PATH` of commands.
+pub(crate) fn programs(store: &Store) -> Vec<PathBuf> {
+    programs_in(&folder(store))
+}
+
+fn programs_in(root: &Path) -> Vec<PathBuf> {
+    let off = disabled(root);
+    Installed::every(root)
+        .iter()
+        .filter(|plugin| !off.contains(&plugin.id()) && !plugin.skills().is_empty())
+        .map(|plugin| plugin.root().join(crate::plugin_host::BIN_FOLDER))
+        .filter(|folder| folder.is_dir())
+        .collect()
+}
+
 /// What the person is shown before installing `plugin` from a screen, and
 /// whether they must approve it first (an inocode plugin); the plugin is
 /// kept so that what they approve is what is installed.
@@ -2082,6 +2168,49 @@ mod tests {
         remove_in(&root, "busy@test", false, false).expect("removed once it ended");
         assert!(!folder.exists());
         running.wait().expect("ended");
+    }
+
+    #[tokio::test]
+    async fn default_plugins_are_installed_once_and_stay_removed() {
+        let temp = crate::test_output::tempdir().expect("temp");
+        let marketplace = json!({
+            "name": "own",
+            "plugins": [{"name": "press", "source": "./press"}, {"name": "other", "source": "./press"}]
+        });
+        let repository = repository(
+            &temp.path().join("catalog"),
+            &[
+                (".claude-plugin/marketplace.json", &marketplace.to_string()),
+                (
+                    "press/skills/print/SKILL.md",
+                    "---\nname: print\ndescription: Prints\n---\nPrint it.",
+                ),
+                ("press/bin/press", "the program"),
+            ],
+        );
+        let catalogs = [Catalog {
+            folder: "own".into(),
+            repository,
+            reference: "HEAD".into(),
+            file: ".claude-plugin/marketplace.json".into(),
+            local: None,
+        }];
+        let root = temp.path().join("plugins");
+        let names = ["press", "missing"];
+
+        let (installed, failed) = install_defaults_from(&root, &catalogs, &names).await;
+        assert_eq!(installed, ["press@own"]);
+        assert_eq!(failed, ["missing: the catalog does not list it"]);
+        assert!(!installed_at(&root, "own", "other").exists());
+        let bin = installed_at(&root, "own", "press").join("bin");
+        assert_eq!(programs_in(&root), [bin]);
+        write_disabled(&root, &["press@own".to_string()].into()).expect("turn off");
+        assert!(programs_in(&root).is_empty());
+
+        remove_in(&root, "press@own", true, true).expect("remove");
+        let (installed, _) = install_defaults_from(&root, &catalogs, &names).await;
+        assert!(installed.is_empty());
+        assert!(!installed_at(&root, "own", "press").exists());
     }
 
     #[tokio::test]

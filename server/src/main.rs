@@ -507,6 +507,25 @@ async fn serve(port: u16, sandbox_flag: Option<bool>, server: &settings::Server)
         "inocode-server listening on {address}; clients authenticate with the token in {}",
         folder.join(TOKEN_FILE).display()
     );
+    // Their programs are not made for Android.
+    #[cfg(not(target_os = "android"))]
+    tokio::spawn({
+        let core = Arc::clone(&core);
+        async move {
+            let (installed, failed) = core.install_default_plugins().await;
+            for plugin in installed {
+                eprintln!(
+                    "inocode-server: the plugin {plugin} that comes with inocode is installed"
+                );
+            }
+            for failure in failed {
+                eprintln!(
+                    "inocode-server: a plugin that comes with inocode was not installed and is tried again \
+                     at the next start: {failure}"
+                );
+            }
+        }
+    });
     let stopped = || async {
         let _ = tokio::signal::ctrl_c().await;
     };

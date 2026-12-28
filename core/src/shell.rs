@@ -4,7 +4,7 @@
 //! and approval: docs/evidence/harness-tools.md.
 
 use std::collections::HashMap;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -328,6 +328,7 @@ impl PersonJob {
             folder,
             command.to_string(),
             false,
+            place.programs,
             place.activity,
         )?;
         Ok(Self(job))
@@ -411,6 +412,9 @@ pub(crate) struct Place<'a> {
     /// Whether commands run confined; a call that asked to run outside the
     /// sandbox reaches [`shell`] only once approved.
     pub sandboxed: bool,
+    /// Folders put at the end of the command's `PATH`: the programs of the
+    /// installed plugins ([`crate::plugins::programs`]).
+    pub programs: Vec<PathBuf>,
     pub activity: broadcast::Sender<(SessionId, crate::Activity)>,
 }
 
@@ -1358,6 +1362,7 @@ pub(crate) async fn shell(place: Place<'_>, arguments: &str) -> Result<String, S
         folder,
         arguments.command,
         confined,
+        place.programs,
         place.activity,
     )?;
     let wait = wait_time(arguments.wait_seconds, DEFAULT_WAIT);
@@ -1444,6 +1449,7 @@ fn start(
     folder: &Path,
     command: String,
     confined: bool,
+    programs: Vec<PathBuf>,
     activity: broadcast::Sender<(SessionId, crate::Activity)>,
 ) -> Result<Arc<Job>, String> {
     let id = {
@@ -1462,6 +1468,7 @@ fn start(
     let roots = crate::sandbox::Roots {
         folder: folder.to_path_buf(),
         temp: temp.clone(),
+        programs: programs.clone(),
     };
     let argv = if confined {
         crate::sandbox::confine(&shell_command(&command), &roots)?
@@ -1484,6 +1491,7 @@ fn start(
             argv,
             folder,
             env,
+            programs,
             size: (ROWS, COLUMNS),
             log,
             answers_cursor: true,
@@ -1511,12 +1519,22 @@ struct Launch<'a> {
     argv: Vec<String>,
     folder: &'a Path,
     env: Vec<(String, OsString)>,
+    /// Folders put at the end of `PATH`.
+    programs: Vec<PathBuf>,
     /// Rows and columns.
     size: (u16, u16),
     log: (PathBuf, File),
     /// Whether the terminal's questions for the cursor position are
     /// answered here; a terminal shown on a screen has its emulator answer.
     answers_cursor: bool,
+}
+
+/// `path` with `programs` after it, so that a plugin's program never takes
+/// the place of one the person has.
+fn path_with(path: Option<&OsStr>, programs: &[PathBuf]) -> Result<OsString, String> {
+    let folders = std::env::split_paths(path.unwrap_or_default());
+    std::env::join_paths(folders.chain(programs.iter().cloned()))
+        .map_err(|error| format!("could not add the plugins' programs to PATH: {error}"))
 }
 
 /// Starts `launch` in a pseudo terminal. `register` is given the job before
@@ -1540,6 +1558,10 @@ fn launch(
     builder.cwd(launch.folder);
     for (name, value) in launch.env {
         builder.env(name, value);
+    }
+    if !launch.programs.is_empty() {
+        let path = path_with(builder.get_env("PATH"), &launch.programs)?;
+        builder.env("PATH", path);
     }
     let mut child = pair
         .slave
@@ -1662,6 +1684,7 @@ pub(crate) fn start_terminal(
                 .into_iter()
                 .map(|(name, value)| (name, value.into()))
                 .collect(),
+            programs: Vec::new(),
             size: (start.rows, start.columns),
             log,
             answers_cursor: false,
@@ -2113,6 +2136,13 @@ pub(crate) fn cut(text: &str, chars: usize) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn plugins_programs_come_after_the_persons_own() {
+        let folders = ["own", "press"].map(PathBuf::from);
+        let path = path_with(Some(OsStr::new("own")), &folders[1..]).expect("path");
+        assert_eq!(std::env::split_paths(&path).collect::<Vec<_>>(), folders);
+    }
 
     #[test]
     fn commands_that_delete_or_discard_are_told_apart() {

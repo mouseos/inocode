@@ -38,6 +38,7 @@ fn home(name: &str, mock: &MockApi) -> PathBuf {
             |credential| credential.api_key = Some("test-key".into()),
         )
         .expect("key");
+    without_default_plugins(&home);
     home
 }
 
