@@ -29,3 +29,4 @@
 - `core/src/store_marks.rs` の `a_message_after_a_refusal_answers_it_until_the_next_message`。
 - `server/tests/turn_tcp.rs` の `after_a_refusal_the_persons_word_is_not_refused_again`：拒否の後に指示すると、書き方を変えた呼び出しがまた拒否されても問いになり、許すと動く。次の発言での拒否は、また判定役が決める。
 - 全テスト 1,074 件が通った（2026-12-28、Windows）。モデルへの文に本物のモデルがどう従うかは未検証。
+- GitHub Actions（2026-12-28、`abf0e80`、<https://github.com/mouseos/inocode/actions/runs/52213295602>）で、Clippy・リリースビルド・全テストが 3 つの OS で通った：Windows 1,074 件、Linux 1,069 件、macOS 1,071 件。実 API のテストは実行していない。
