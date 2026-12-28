@@ -46,6 +46,9 @@ const CATALOG_FILES: [&str; 2] = [
 /// (docs/evidence/gui-thread-features.md).
 const ADDED: &str = "catalogs.json";
 
+/// The folder of inocode's own catalog, the only one that can recommend plugins.
+const OWN_CATALOG: &str = "inocode";
+
 /// The official catalogs of Claude Code, Codex and inocode.
 fn official() -> Vec<Catalog> {
     vec![
@@ -64,7 +67,7 @@ fn official() -> Vec<Catalog> {
             local: None,
         },
         Catalog {
-            folder: "inocode".into(),
+            folder: OWN_CATALOG.into(),
             repository: "https://github.com/mouseos/inocode-plugins.git".into(),
             reference: "HEAD".into(),
             file: CATALOG_FILES[0].into(),
@@ -203,9 +206,38 @@ struct Entry {
     catalog: String,
     description: String,
     category: String,
+    recommended: bool,
     source: Value,
     /// The catalog's checkout, which relative sources are in.
     checkout: PathBuf,
+}
+
+/// The plugins inocode's own catalog recommends.
+pub(crate) async fn recommended(root: &Path) -> Result<Value, String> {
+    let own: Vec<Catalog> = official()
+        .into_iter()
+        .filter(|catalog| catalog.folder == OWN_CATALOG)
+        .collect();
+    recommended_in(root, &own).await
+}
+
+async fn recommended_in(root: &Path, catalogs: &[Catalog]) -> Result<Value, String> {
+    let (entries, unavailable) = entries(root, catalogs).await;
+    if entries.is_empty() && !unavailable.is_empty() {
+        return Err(unavailable.join("; "));
+    }
+    let plugins: Vec<Value> = entries
+        .iter()
+        .filter(|entry| entry.recommended)
+        .map(|entry| {
+            json!({
+                "plugin": format!("{}@{}", entry.name, entry.catalog),
+                "description": entry.description,
+                "installed": installed_at(root, &entry.catalog, &entry.name).is_dir(),
+            })
+        })
+        .collect();
+    Ok(json!({ "plugins": plugins }))
 }
 
 async fn search_in(root: &Path, catalogs: &[Catalog], arguments: &str) -> Result<String, String> {
@@ -805,7 +837,12 @@ async fn read_catalogs(root: &Path, catalogs: &[Catalog]) -> Vec<(Vec<Entry>, Op
             }
         }
         read.push(match read_catalog(&checkout, &catalog.file) {
-            Ok(listed) => (listed, failed),
+            Ok(mut listed) => {
+                for entry in &mut listed {
+                    entry.recommended &= catalog.folder == OWN_CATALOG;
+                }
+                (listed, failed)
+            }
             // A catalog whose fetch failed is reported once, for the fetch.
             Err(error) => (Vec::new(), Some(failed.unwrap_or(error))),
         });
@@ -973,7 +1010,11 @@ async fn marketplaces_in(root: &Path, catalogs: &[Catalog]) -> Value {
             "interface": {"displayName": name},
             "plugins": entries
                 .iter()
-                .map(|entry| plugin(&entry.name, &entry.catalog, &entry.description))
+                .map(|entry| {
+                    let mut row = plugin(&entry.name, &entry.catalog, &entry.description);
+                    row["recommended"] = json!(entry.recommended);
+                    row
+                })
                 .collect::<Vec<_>>(),
         }));
     }
@@ -1057,6 +1098,7 @@ fn read_catalog(checkout: &Path, file: &str) -> Result<Vec<Entry>, String> {
                 catalog: catalog.clone(),
                 description,
                 category: text(plugin, "category"),
+                recommended: plugin.get("recommended") == Some(&Value::Bool(true)),
                 source,
                 checkout: checkout.to_path_buf(),
             })
@@ -2040,6 +2082,46 @@ mod tests {
         remove_in(&root, "busy@test", false, false).expect("removed once it ended");
         assert!(!folder.exists());
         running.wait().expect("ended");
+    }
+
+    #[tokio::test]
+    async fn only_inocodes_own_catalog_recommends() {
+        let temp = crate::test_output::tempdir().expect("temp");
+        let root = temp.path().join("plugins");
+        let catalog = |folder: &str, name: &str| {
+            let at = temp.path().join(name);
+            let list = json!({"name": name, "plugins": [
+                {"name": "papers", "description": "Read papers", "source": "./papers", "recommended": true},
+                {"name": "other", "description": "Else", "source": "./other"}
+            ]});
+            write(&at.join(CATALOG_FILES[0]), &list.to_string());
+            Catalog {
+                folder: folder.into(),
+                repository: String::new(),
+                reference: "HEAD".into(),
+                file: CATALOG_FILES[0].into(),
+                local: Some(at),
+            }
+        };
+        let catalogs = [
+            catalog(OWN_CATALOG, "own"),
+            catalog("added-theirs", "theirs"),
+        ];
+
+        let found = recommended_in(&root, &catalogs).await.expect("recommended");
+        assert_eq!(
+            found["plugins"],
+            json!([{"plugin": "papers@own", "description": "Read papers", "installed": false}])
+        );
+        let listed = marketplaces_in(&root, &catalogs).await;
+        let marks: Vec<&Value> = listed["marketplaces"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|catalog| catalog["plugins"].as_array().unwrap())
+            .map(|plugin| &plugin["recommended"])
+            .collect();
+        assert_eq!(marks, [true, false, false, false]);
     }
 
     #[tokio::test]

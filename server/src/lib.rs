@@ -780,6 +780,7 @@ async fn dispatch(
         | "pc/receive"
         | "pc/screen"
         | "plugins/list"
+        | "plugins/recommended"
         | "plugins/search"
         | "plugins/install"
         | "plugins/remove"
@@ -1549,6 +1550,7 @@ async fn plugin_request(request: &Request, core: &Arc<Core>) -> Result<Value, Er
     };
     match request.method.as_str() {
         "plugins/list" => core.plugins().await,
+        "plugins/recommended" => core.recommended_plugins().await,
         "plugins/search" => core.search_plugins(text("query")?).await,
         "plugins/preview" => core.preview_plugin(text("plugin")?).await,
         "plugins/install" => core.install_plugin(text("plugin")?).await,

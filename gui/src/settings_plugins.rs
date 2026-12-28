@@ -55,6 +55,33 @@ pub fn list_params() -> Value {
     }
 }
 
+/// 見出しごとのプラグイン(マーケットプレースと組)。おすすめを先頭にまとめ、元の一覧には重ねて出さない。
+fn groups(list: &[Value]) -> Vec<(String, Vec<(&Value, &Value)>)> {
+    let mut recommended = Vec::new();
+    let mut groups = Vec::new();
+    for m in list {
+        let title = m
+            .get("interface")
+            .and_then(|i| i.get("displayName"))
+            .and_then(Value::as_str)
+            .filter(|t| !t.is_empty())
+            .unwrap_or(s(m, "name"));
+        let (first, rest): (Vec<_>, Vec<_>) = m
+            .get("plugins")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .map(|p| (m, p))
+            .partition(|(_, p)| p.get("recommended") == Some(&Value::Bool(true)));
+        recommended.extend(first);
+        groups.push((title.to_string(), rest));
+    }
+    if !recommended.is_empty() {
+        groups.insert(0, (crate::i18n::tr("おすすめ"), recommended));
+    }
+    groups
+}
+
 /// 画面の行。v は plugin/list の応答。
 pub fn rows(v: &Value) -> Vec<SRow> {
     let mut out: Vec<SRow> = Vec::new();
@@ -68,22 +95,13 @@ pub fn rows(v: &Value) -> Vec<SRow> {
         .cloned()
         .unwrap_or_default();
     for m in &list {
-        let mname = s(m, "name");
-        marketplaces.push(mname.to_string());
-        let title = m
-            .get("interface")
-            .and_then(|i| i.get("displayName"))
-            .and_then(Value::as_str)
-            .filter(|t| !t.is_empty())
-            .unwrap_or(mname);
-        out.push(row("", title, "", "", 6, false));
-        let path = m.get("path").and_then(Value::as_str).map(str::to_string);
-        for p in m
-            .get("plugins")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
+        marketplaces.push(s(m, "name").to_string());
+    }
+    for (title, plugins) in groups(&list) {
+        out.push(row("", &title, "", "", 6, false));
+        for (m, p) in plugins {
+            let mname = s(m, "name");
+            let path = m.get("path").and_then(Value::as_str).map(str::to_string);
             let idx = items.len();
             let name = s(p, "name");
             let id = s(p, "id");
@@ -91,7 +109,7 @@ pub fn rows(v: &Value) -> Vec<SRow> {
                 id: id.to_string(),
                 name: name.to_string(),
                 marketplace: mname.to_string(),
-                path: path.clone(),
+                path,
             });
             let iface = p.get("interface");
             let shown = iface
@@ -599,4 +617,34 @@ pub fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>) -> boo
 /// The window works with another machine now: what the one before said is dropped.
 pub(crate) fn machine_changed() {
     D.with(|d| *d.borrow_mut() = Data::default());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recommended_plugins_come_first_and_once() {
+        let plugin = |id: &str, recommended: bool| json!({"id": id, "name": id, "installed": false, "recommended": recommended});
+        let list = [
+            json!({"name": "theirs", "plugins": [plugin("a", false)]}),
+            json!({"name": "own", "plugins": [plugin("b", false), plugin("c", true)]}),
+        ];
+        let shown: Vec<(String, Vec<(&str, &str)>)> = groups(&list)
+            .into_iter()
+            .map(|(title, plugins)| {
+                let ids = plugins.iter().map(|(m, p)| (s(m, "name"), s(p, "id")));
+                (title, ids.collect())
+            })
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                (crate::i18n::tr("おすすめ"), vec![("own", "c")]),
+                ("theirs".to_string(), vec![("theirs", "a")]),
+                ("own".to_string(), vec![("own", "b")]),
+            ]
+        );
+        assert_eq!(groups(&list[..1]).len(), 1);
+    }
 }

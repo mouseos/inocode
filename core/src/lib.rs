@@ -2939,6 +2939,13 @@ impl Core {
         Ok(json!({ "plugins": plugins }))
     }
 
+    /// The plugins inocode's own catalog recommends.
+    pub async fn recommended_plugins(&self) -> Result<Value, ErrorInfo> {
+        plugins::recommended(&plugins::folder(self.store()?))
+            .await
+            .map_err(|error| ErrorInfo::new("plugins", error))
+    }
+
     pub async fn search_plugins(&self, query: &str) -> Result<Value, ErrorInfo> {
         let found = plugins::search(self.store()?, &json!({ "query": query }).to_string())
             .await

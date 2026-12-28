@@ -1182,6 +1182,12 @@ pub const BUILTINS: &[Builtin] = &[
         &[
             sub("list", "The installed plugins.", &[], Now),
             sub(
+                "recommended",
+                "The plugins inocode's own catalog recommends.",
+                &[],
+                Now,
+            ),
+            sub(
                 "search",
                 "Search the catalogs.",
                 &[arg("query", Text)],
@@ -3326,6 +3332,7 @@ impl Core {
                 json!({ "text": text })
             }
             ("plugins", Some("list")) => self.plugins().await?,
+            ("plugins", Some("recommended")) => self.recommended_plugins().await?,
             ("plugins", Some("search")) => {
                 self.search_plugins(value(0).unwrap_or_default()).await?
             }
