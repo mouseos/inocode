@@ -38,7 +38,7 @@
 - 「Claude 公式」に絞ると、一覧がそのプラグインだけになった。
 - Claude 公式のプラグインを GPT で使う（ユーザーの許可「試して」、2026-12-28、`gpt-6-luna` を 1 ターン、4 要求）：`frontend-design` のスキルの一覧から `SKILL.md` を読み、最初の見出しを正しく答えた。`context7` の MCP サーバーはサインインを求めたので起動せず、道具は呼べなかった。
 - 同じく MCP サーバー（ユーザーの許可「もう1回試して」、2026-12-28、`gpt-6-luna` を 1 ターン、3 要求）：サインインの要らない `microsoft-docs` で、`microsoft_docs_search` を 1 回呼び、結果の先頭の題名と URL を答えた。
-- CI（protocol-test 52245665079、コミット `aaee1b9`）：Ubuntu・Windows・macOS で成功。
+- CI（protocol-test 52245665079 と 52254245339、コミット `aaee1b9` と `fd7d100`）：Ubuntu・Windows・macOS で成功。
 - CUI の `/plugins browse`・`/plugins details`・`/catalogs update` が答えた。
 
 ## 確かめていないこと
