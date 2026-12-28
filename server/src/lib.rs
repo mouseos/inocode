@@ -119,6 +119,7 @@ where
 {
     let token: Arc<str> = Arc::from(token);
     let keeper = tokio::spawn(keep_signed_in(Arc::clone(&core)));
+    let cleaner = tokio::spawn(clear_temporary_files(Arc::clone(&core)));
     let served = accept(listener, shutdown, move |stream| {
         let (read_half, write_half) = stream.into_split();
         serve_connection(
@@ -130,6 +131,7 @@ where
     })
     .await;
     keeper.abort();
+    cleaner.abort();
     served
 }
 
@@ -142,6 +144,26 @@ async fn keep_signed_in(core: Arc<Core>) {
     loop {
         core.refresh_expiring_sign_ins().await;
         tokio::time::sleep(SIGN_IN_CHECK).await;
+    }
+}
+
+/// How often [`clear_temporary_files`] looks for old files.
+const TEMPORARY_CHECK: std::time::Duration = std::time::Duration::from_secs(60 * 60);
+
+/// Clears the threads' old temporary files when the server starts and every
+/// [`TEMPORARY_CHECK`] while it runs (docs/evidence/temporary-files.md).
+async fn clear_temporary_files(core: Arc<Core>) {
+    loop {
+        let core = Arc::clone(&core);
+        match tokio::task::spawn_blocking(move || core.clear_temporary_files()).await {
+            Ok(failed) => {
+                for failure in failed {
+                    eprintln!("inocode-server: a temporary file was not deleted: {failure}");
+                }
+            }
+            Err(error) => eprintln!("inocode-server: clearing temporary files failed: {error}"),
+        }
+        tokio::time::sleep(TEMPORARY_CHECK).await;
     }
 }
 

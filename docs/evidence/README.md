@@ -80,6 +80,7 @@
 | [reply-language.md](reply-language.md) | 返答の言語（OS の表示言語か設定ファイルの既定、会話の中の指定で変わる、指示の位置） | UNSUPPORTED_APPROVED | 実装済み（`core/src/language.rs`） |
 | [mcp-client.md](mcp-client.md) | MCP の受け口（stdio と HTTP のサーバーの道具を `mcp__<サーバー>__<道具>` としてモデルに渡す） | UNSUPPORTED_APPROVED（仕様は MCP 2026-07-28 と、それより前の版） | `core/src/mcp/`。単体テストと、偽のサーバーを起動する結合テスト |
 | [edit-write.md](edit-write.md) | edit・write の道具、空白を無視した照合、編集後の構文検査、効率化の候補 | 置換形式・完全一致・空白を無視した照合・構文検査は RESEARCH_SUPPORTED（査読前を含む）、細部は UNSUPPORTED_APPROVED | `core/src/edit.rs`、構文検査は `core/src/outline.rs` |
+| [temporary-files.md](temporary-files.md) | 一時ファイルの置き場をモデルに伝え、古いものを自動で消す | UNSUPPORTED_APPROVED | `core/src/temporary.rs`、`core/src/turn.rs` |
 | [environment-context.md](environment-context.md) | 日時・OS・シェル・作業フォルダをモデルに伝える | UNSUPPORTED_APPROVED | `core/src/turn.rs`、`core/src/shell.rs` |
 | [file-type-tool.md](file-type-tool.md) | ファイルのパスと種類（MIME）を返す道具 | UNSUPPORTED_PENDING | 未実装 |
 | [pdf-reading.md](pdf-reading.md) | PDF を読む | UNSUPPORTED_APPROVED | `core/src/pdf.rs`、`core/src/read.rs` |

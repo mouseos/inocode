@@ -87,6 +87,7 @@ pub mod store_imports;
 mod store_marks;
 mod store_pool;
 mod store_threads;
+mod temporary;
 mod title;
 mod transcribe;
 pub mod translate;
@@ -1746,6 +1747,20 @@ impl Core {
         self.turns
             .lock()
             .is_ok_and(|turns| turns.contains_key(&thread))
+    }
+
+    /// Deletes what the threads left in their temporary folders and has not
+    /// changed for days; a thread with a running turn or command keeps its
+    /// own. What could not be deleted is returned, each with why
+    /// (docs/evidence/temporary-files.md).
+    pub fn clear_temporary_files(&self) -> Vec<String> {
+        let Some(store) = &self.store else {
+            return Vec::new();
+        };
+        let logs = store.files_folder().join("logs");
+        temporary::clear(&logs, std::time::SystemTime::now(), |thread| {
+            self.turn_running(thread) || shell::list(&logs, thread).iter().any(|job| job.running)
+        })
     }
 
     pub fn end_turn(&self, thread: SessionId) {

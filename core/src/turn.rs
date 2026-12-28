@@ -945,7 +945,15 @@ fn system_prompt(rules: Option<&str>, language: Option<&str>, folder: Option<&Pa
     system
 }
 
-/// The system and shell the commands run on, and the project folder.
+/// Where files needed only during the work go (docs/evidence/temporary-files.md).
+const TEMPORARY_FILES: &str = " Put temporary files, such as downloads, recordings and \
+intermediate results, in the folder that the environment variable TMP names in shell, never in \
+the root of a drive, the home folder or another folder of your choice. Have a program that makes \
+large ones delete them when it ends, also when it fails; the rest is deleted when it has not \
+changed for three days. What the person should keep goes in the project folder.";
+
+/// The system and shell the commands run on, the project folder, and the
+/// place of temporary files.
 fn environment(folder: Option<&Path>) -> String {
     let mut text = format!(
         "\n\nThe person's computer runs {} ({}). shell runs commands in {}.",
@@ -959,6 +967,7 @@ fn environment(folder: Option<&Path>) -> String {
             folder.display()
         ));
     }
+    text.push_str(TEMPORARY_FILES);
     text
 }
 
@@ -4736,7 +4745,9 @@ mod tests {
         assert!(system.contains(shell::COMMAND_SHELL));
         assert!(system.contains(&format!("is {}.", folder.display())));
         assert_eq!(cfg!(windows), shell::COMMAND_SHELL.contains("PowerShell"));
-        assert!(!system_prompt(None, None, None).contains("project folder"));
+        let bare = system_prompt(None, None, None);
+        assert!(!bare.contains("The project folder, where commands run"));
+        assert!(bare.contains(TEMPORARY_FILES));
     }
 
     #[test]

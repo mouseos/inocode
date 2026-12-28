@@ -52,7 +52,7 @@ fn models() -> MockReply {
     MockReply::status(
         200,
         &json!({"data": [
-            {"id": "test-model", "context_length": 10000},
+            {"id": "test-model", "context_length": 11000},
             {"id": SMALL, "context_length": 2000}
         ]})
         .to_string(),
@@ -504,10 +504,10 @@ async fn the_context_is_told_by_kind_and_follows_the_measured_input() {
                 .clone();
             assert_eq!(context["rate"], "measured", "{context}");
             assert_eq!(context["estimated"], true);
-            assert_eq!(context["window"], 10_000);
+            assert_eq!(context["window"], 11_000);
             assert_eq!(
                 context["compact_at"],
-                if auto { json!(8_000) } else { Value::Null }
+                if auto { json!(8_800) } else { Value::Null }
             );
             let parts = context["parts"].as_array().expect("parts");
             let tokens = |kind: &str| {
@@ -526,7 +526,7 @@ async fn the_context_is_told_by_kind_and_follows_the_measured_input() {
                     .sum::<u64>(),
                 used
             );
-            assert_eq!(context["free"], 10_000 - used);
+            assert_eq!(context["free"], 11_000 - used);
             for kind in ["system_prompt", "tools", "memory", "messages", "state"] {
                 assert!(tokens(kind) > 0, "{kind}: {context}");
             }
