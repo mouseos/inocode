@@ -1,9 +1,10 @@
 # 操作と許可の履歴
 
 - **対象と範囲：** モデルが何をしたか、誰がそれを許したか、どこから許したかを残し、後から見られるようにする。
-- **関連コード：** `core/src/operations.rs`、`core/src/turn.rs`（`record_operation`、`Decided`）、`core/src/store.rs`（`operations` 表、`answer_elicitation`）、`server/src/lib.rs`（`serve_connection`、`operations/list`）、`core/src/commands.rs`（`/operations`）。
+- **関連コード：** `core/src/operations.rs`、`core/src/turn.rs`（`record_operation`、`Decided`）、`core/src/store.rs`（`operations` 表、`answer_elicitation`）、`server/src/lib.rs`（`serve_connection`、`operations/list`）、`core/src/commands.rs`（`/operations`）、`gui/src/operations_page.rs`、`gui/ui/operations_page.slint`。
 - **根拠の状態：** `UNSUPPORTED_APPROVED`
   - ユーザーの言葉：「操作の履歴記録して。後どこから許可したのかも。リモートかローカルか」「こんなもんの実装に研究調べる必要ないだろ」
+  - 画面：2026-12-30 に見本を見て「この見本で実装」と承認。
 
 ## 残すもの
 
@@ -16,6 +17,7 @@
 ## 見方
 
 - `operations/list {thread_id?, before?, limit?}`、CUI は `/operations [件数]` と `/operations all [件数]`。新しい順。
+- GUI：設定 › このコンピューター › 操作の履歴。日ごとに分け、すべてのチャットか現在のチャットを選ぶ。遠隔のサーバーを操作しているとき、`local` は「接続先の PC」と出す。
 - チャットを消しても残る。
 
 ## 限界
@@ -26,4 +28,4 @@
 
 ## 検証
 
-- `server/tests/turn_tcp.rs` の `the_history_of_operations_says_who_allowed_them_and_from_where`（遠隔の接続から実際に許可して確かめる）と `files_of_secrets_in_the_project_wait_for_the_person`。
+- `server/tests/turn_tcp.rs` の `the_history_of_operations_says_who_allowed_them_and_from_where`（遠隔の接続から実際に許可して確かめる）と `files_of_secrets_in_the_project_wait_for_the_person`、`gui/src/operations_page.rs` の単体テスト。画面は、履歴の表に見本の行を入れた本物のサーバーにつないで撮って確かめた。

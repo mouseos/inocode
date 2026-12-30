@@ -4534,3 +4534,285 @@ msgstr "Codex 공식"
 
 msgid "inocode 公式"
 msgstr "inocode 공식"
+
+msgid "1 つ以上のモデルをオンにしてください"
+msgstr "모델을 하나 이상 켜세요"
+
+msgid "1 回だけ"
+msgstr "한 번만"
+
+msgid "1 時間ごとに、変更のあったチャットを暗号化して送ります。"
+msgstr "1시간마다 변경된 채팅을 암호화하여 보냅니다. "
+
+msgid "InoCode の起動中に、決めた時刻に依頼を実行します。"
+msgstr "InoCode가 실행 중일 때 정해진 시간에 요청을 실행합니다."
+
+msgid "{} / {} モデル"
+msgstr "모델 {} / {}"
+
+msgid "{} の読み取りを許可しますか？"
+msgstr "{} 읽기를 허용할까요?"
+
+msgid "{}モード"
+msgstr "{} 모드"
+
+msgid "{}年{}月{}日"
+msgstr "{}년 {}월 {}일"
+
+msgid "{}月{}日"
+msgstr "{}월 {}일"
+
+msgid "「{}」の続き"
+msgstr "‘{}’ 이어서"
+
+msgid "このチャットで使うモデル"
+msgstr "이 채팅에서 사용할 모델"
+
+msgid "このチャットで使うモデル: 限定中"
+msgstr "이 채팅에서 사용할 모델: 제한됨"
+
+msgid "この定期実行を削除"
+msgstr "이 예약 실행 삭제"
+
+msgid "すべてのチャット"
+msgstr "모든 채팅"
+
+msgid "すべてのモデル"
+msgstr "모든 모델"
+
+msgid "その日時は過ぎているか、存在しません"
+msgstr "이미 지났거나 존재하지 않는 날짜와 시간입니다"
+
+msgid "ウェブページの取得"
+msgstr "웹 페이지 가져오기"
+
+msgid "ウェブ検索"
+msgstr "웹 검색"
+
+msgid "オフのモデルには、このチャットの内容を送りません。"
+msgstr "꺼진 모델에는 이 채팅의 내용을 보내지 않습니다."
+
+msgid "カスタム（cron）"
+msgstr "사용자 지정(cron)"
+
+msgid "ファイルの編集"
+msgstr "파일 편집"
+
+msgid "ファイルの読み取り"
+msgstr "파일 읽기"
+
+msgid "フックが拒否"
+msgstr "훅이 거부"
+
+msgid "フックが許可"
+msgstr "훅이 허용"
+
+msgid "プロジェクト"
+msgstr "프로젝트"
+
+msgid "プロジェクトのフォルダーが見つかりません"
+msgstr "프로젝트 폴더를 찾을 수 없습니다"
+
+msgid "モデルを限定する"
+msgstr "모델 제한"
+
+msgid "リモート {}"
+msgstr "원격 {}"
+
+msgid "ルールで拒否"
+msgstr "규칙으로 거부"
+
+msgid "ルールで許可"
+msgstr "규칙으로 허용"
+
+msgid "中断"
+msgstr "중단됨"
+
+msgid "今すぐ実行"
+msgstr "지금 실행"
+
+msgid "今回だけ許可"
+msgstr "이번만 허용"
+
+msgid "今日"
+msgstr "오늘"
+
+msgid "以前の許可を適用"
+msgstr "이전 허용 적용"
+
+msgid "使うモデルの変更"
+msgstr "사용할 모델 변경"
+
+msgid "依頼"
+msgstr "요청"
+
+msgid "依頼を入力してください"
+msgstr "요청을 입력하세요"
+
+msgid "分・時・日・月・曜日の順です。"
+msgstr "분, 시, 일, 월, 요일 순서입니다."
+
+msgid "制限なし"
+msgstr "제한 없음"
+
+msgid "削除したチャット"
+msgstr "삭제된 채팅"
+
+msgid "前回 {}"
+msgstr "이전: {}"
+
+msgid "前回 {} {} · {} 件"
+msgstr "이전: {} {} · {}개"
+
+msgid "前回 {} {} · 失敗: {}"
+msgstr "이전: {} {} · 실패: {}"
+
+msgid "回答の生成が終わってから変更してください"
+msgstr "답변 생성이 끝난 후 변경하세요"
+
+msgid "土曜"
+msgstr "토요일"
+
+msgid "変更のたびに確認"
+msgstr "변경할 때마다 확인"
+
+msgid "定期実行"
+msgstr "예약 실행"
+
+msgid "定期実行は 50 件までです"
+msgstr "예약 실행은 50개까지 만들 수 있습니다"
+
+msgid "定期実行はありません"
+msgstr "예약 실행이 없습니다"
+
+msgid "定期実行を編集"
+msgstr "예약 실행 편집"
+
+msgid "定期実行を追加"
+msgstr "예약 실행 추가"
+
+msgid "実行する場所"
+msgstr "실행 위치"
+
+msgid "平日"
+msgstr "평일"
+
+msgid "平日 {}"
+msgstr "평일 {}"
+
+msgid "承認方法"
+msgstr "승인 방식"
+
+msgid "承認方法の変更"
+msgstr "승인 방식 변경"
+
+msgid "接続先の PC"
+msgstr "연결된 PC"
+
+msgid "操作の履歴"
+msgstr "작업 기록"
+
+msgid "操作の履歴はありません"
+msgstr "작업 기록이 없습니다"
+
+msgid "日"
+msgstr "일"
+
+msgid "日付"
+msgstr "날짜"
+
+msgid "日時の書き方が正しくありません"
+msgstr "날짜와 시간 형식이 올바르지 않습니다"
+
+msgid "日曜"
+msgstr "일요일"
+
+msgid "昨日"
+msgstr "어제"
+
+msgid "時刻"
+msgstr "시간"
+
+msgid "曜日"
+msgstr "요일"
+
+msgid "月曜"
+msgstr "월요일"
+
+msgid "木曜"
+msgstr "목요일"
+
+msgid "次回 {} {}"
+msgstr "다음: {} {}"
+
+msgid "毎回新しいチャット"
+msgstr "매번 새 채팅"
+
+msgid "毎日"
+msgstr "매일"
+
+msgid "毎日 {}"
+msgstr "매일 {}"
+
+msgid "毎月"
+msgstr "매월"
+
+msgid "毎月{}日 {}"
+msgstr "매월 {}일 {}"
+
+msgid "毎週"
+msgstr "매주"
+
+msgid "毎週{} {}"
+msgstr "매주 {} {}"
+
+msgid "水曜"
+msgstr "수요일"
+
+msgid "火曜"
+msgstr "화요일"
+
+msgid "現在のチャット"
+msgstr "현재 채팅"
+
+msgid "現在のモデル {} はオフです。別のモデルを選択してください。"
+msgstr "현재 모델 {}이(가) 꺼져 있습니다. 다른 모델을 선택하세요."
+
+msgid "確認せずに、このコンピューター上のすべての操作を行います。"
+msgstr "확인 없이 이 컴퓨터에서 모든 작업을 수행합니다."
+
+msgid "確認なし"
+msgstr "확인 없음"
+
+msgid "秘密の情報が入ったファイルです。許可すると、内容がモデルに送信されます。"
+msgstr "비밀 정보가 들어 있는 파일입니다. 허용하면 내용이 모델로 전송됩니다."
+
+msgid "繰り返し"
+msgstr "반복"
+
+msgid "自分が変更"
+msgstr "내가 변경"
+
+msgid "自分が拒否"
+msgstr "내가 거부"
+
+msgid "自分が許可"
+msgstr "내가 허용"
+
+msgid "自動バックアップ"
+msgstr "자동 백업"
+
+msgid "自動審査が拒否"
+msgstr "자동 심사가 거부"
+
+msgid "自動審査が許可"
+msgstr "자동 심사가 허용"
+
+msgid "許可がないため中止"
+msgstr "허용되지 않아 중지"
+
+msgid "許可待ち"
+msgstr "승인 대기 중"
+
+msgid "金曜"
+msgstr "금요일"

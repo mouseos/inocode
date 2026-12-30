@@ -202,6 +202,30 @@ pub(crate) struct NewSchedule {
     pub same_thread: bool,
 }
 
+/// What a schedule's own threads run on, over the settings it has.
+#[derive(Debug, Default)]
+struct Runs {
+    project: Option<String>,
+    settings: Option<String>,
+}
+
+/// The name of a schedule nobody named.
+fn name_of(prompt: &str) -> String {
+    let line = prompt.lines().next().unwrap_or_default();
+    line.chars().take(NAME_CHARS).collect()
+}
+
+/// `when` with single spaces, and the first time it comes.
+fn first_time(when: &str) -> Result<(String, i64), ErrorInfo> {
+    let when = when.split_whitespace().collect::<Vec<_>>().join(" ");
+    let next = Timing::parse(&when)
+        .map_err(invalid)?
+        .next(Local::now())
+        .ok_or_else(|| invalid(format!("\"{when}\" never comes")))?
+        .timestamp_millis();
+    Ok((when, next))
+}
+
 impl Store {
     /// Adds a schedule made in `thread`, whose project, model and approval
     /// mode its runs take.
@@ -210,13 +234,19 @@ impl Store {
         thread: SessionId,
         new: NewSchedule,
     ) -> Result<Value, ErrorInfo> {
+        self.insert_schedule(Some(thread), new, Runs::default())
+            .await
+    }
+
+    /// Adds a schedule that takes from `thread` what `runs` does not say.
+    async fn insert_schedule(
+        &self,
+        thread: Option<SessionId>,
+        new: NewSchedule,
+        runs: Runs,
+    ) -> Result<Value, ErrorInfo> {
         let prompt = new.prompt.trim().to_string();
-        let when = new.when.split_whitespace().collect::<Vec<_>>().join(" ");
-        let next = Timing::parse(&when)
-            .map_err(invalid)?
-            .next(Local::now())
-            .ok_or_else(|| invalid(format!("\"{when}\" never comes")))?
-            .timestamp_millis();
+        let (when, next) = first_time(&new.when)?;
         if prompt.is_empty() {
             return Err(invalid("\"prompt\" must not be empty"));
         }
@@ -225,10 +255,11 @@ impl Store {
             .as_deref()
             .map(str::trim)
             .filter(|name| !name.is_empty())
-            .unwrap_or_else(|| prompt.lines().next().unwrap_or_default())
-            .chars()
-            .take(NAME_CHARS)
-            .collect::<String>();
+            .map_or_else(|| name_of(&prompt), name_of);
+        let project = match &runs.project {
+            Some(key) => Some(self.project(key).await?.0),
+            None => None,
+        };
         let id = self
             .write(move |db| {
                 let count: i64 = db
@@ -239,28 +270,40 @@ impl Store {
                         "there are {MOST} schedules already; remove one first"
                     )));
                 }
-                let added = db
-                    .execute(
-                        "INSERT INTO schedules(name, prompt, timing, project_id, settings,
-                                               session_id, enabled, next_at, created)
-                         SELECT ?1, ?2, ?3, s.project_id,
-                                (SELECT settings FROM thread_settings WHERE session_id = s.id),
-                                CASE WHEN ?4 THEN s.id END, 1, ?5, ?6
-                         FROM sessions s WHERE s.id = ?7",
-                        params![
-                            name,
-                            prompt,
-                            when,
-                            new.same_thread,
-                            next,
-                            Local::now().timestamp_millis(),
-                            thread.0
-                        ],
-                    )
-                    .map_err(store_error)?;
-                if added == 0 {
+                let there = match thread {
+                    Some(thread) => db
+                        .query_row("SELECT 1 FROM sessions WHERE id = ?1", [thread.0], |_| {
+                            Ok(())
+                        })
+                        .optional()
+                        .map_err(store_error)?
+                        .is_some(),
+                    None => !new.same_thread,
+                };
+                if !there {
                     return Err(crate::unknown_thread());
                 }
+                db.execute(
+                    "INSERT INTO schedules(name, prompt, timing, project_id, settings,
+                                               session_id, enabled, next_at, created)
+                         VALUES (?1, ?2, ?3,
+                                 coalesce(?8, (SELECT project_id FROM sessions WHERE id = ?7)),
+                                 coalesce(?9, (SELECT settings FROM thread_settings
+                                               WHERE session_id = ?7)),
+                                 CASE WHEN ?4 THEN ?7 END, 1, ?5, ?6)",
+                    params![
+                        name,
+                        prompt,
+                        when,
+                        new.same_thread,
+                        next,
+                        Local::now().timestamp_millis(),
+                        thread.map(|thread| thread.0),
+                        project,
+                        runs.settings,
+                    ],
+                )
+                .map_err(store_error)?;
                 Ok(db.last_insert_rowid())
             })
             .await?;
@@ -271,7 +314,7 @@ impl Store {
         self.read(Duration::from_secs(10), move |db| {
             let mut runs = db
                 .prepare_cached(
-                    "SELECT due, at, session_id, outcome, reason FROM schedule_runs
+                    "SELECT due, at, session_id, outcome, reason, ended FROM schedule_runs
                      WHERE schedule_id = ?1 ORDER BY id DESC LIMIT ?2",
                 )
                 .map_err(store_error)?;
@@ -293,6 +336,7 @@ impl Store {
                                 "thread_id": run.get::<_, Option<i64>>(2)?,
                                 "outcome": run.get::<_, String>(3)?,
                                 "reason": run.get::<_, Option<String>>(4)?,
+                                "ended": run.get::<_, Option<String>>(5)?,
                             }))
                         })?
                         .collect::<Result<_, _>>()?;
@@ -328,6 +372,24 @@ impl Store {
             .into_iter()
             .find(|schedule| schedule["id"] == id)
             .ok_or_else(|| invalid(format!("there is no schedule {id}")))
+    }
+
+    /// A schedule and the thread settings it keeps for its runs.
+    async fn schedule_settings(&self, id: i64) -> Result<(Value, Value), ErrorInfo> {
+        let schedule = self.schedule(id).await?;
+        let settings = self
+            .read(Duration::from_secs(5), move |db| {
+                db.query_row(
+                    "SELECT settings FROM schedules WHERE id = ?1",
+                    [id],
+                    |row| row.get::<_, Option<String>>(0),
+                )
+                .map_err(store_error)
+            })
+            .await?
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default();
+        Ok((schedule, settings))
     }
 
     pub(crate) async fn remove_schedule(&self, id: i64) -> Result<(), ErrorInfo> {
@@ -441,7 +503,7 @@ impl Store {
         thread: Option<SessionId>,
         outcome: &'static str,
         reason: Option<String>,
-    ) -> Result<(), ErrorInfo> {
+    ) -> Result<i64, ErrorInfo> {
         self.write(move |db| {
             db.execute(
                 "INSERT INTO schedule_runs(schedule_id, due, at, session_id, outcome, reason)
@@ -456,20 +518,225 @@ impl Store {
                 ],
             )
             .map_err(store_error)?;
+            let run = db.last_insert_rowid();
             db.execute(
                 "DELETE FROM schedule_runs WHERE schedule_id = ?1 AND id NOT IN
                     (SELECT id FROM schedule_runs WHERE schedule_id = ?1
                      ORDER BY id DESC LIMIT ?2)",
                 params![id, RUNS_KEPT as i64],
             )
+            .map(|_| run)
+            .map_err(store_error)
+        })
+        .await
+    }
+
+    /// Notes that the run `run` could not start.
+    async fn fail_run(&self, run: i64, reason: String) -> Result<(), ErrorInfo> {
+        self.write(move |db| {
+            db.execute(
+                "UPDATE schedule_runs SET outcome = 'failed', reason = ?1 WHERE id = ?2",
+                params![reason, run],
+            )
             .map(|_| ())
             .map_err(store_error)
         })
         .await
     }
+
+    /// Keeps how the turn of the run in `thread` ended, if it was one's.
+    pub(crate) async fn end_run(
+        &self,
+        thread: SessionId,
+        ended: &'static str,
+    ) -> Result<(), ErrorInfo> {
+        self.write(move |db| {
+            db.execute(
+                "UPDATE schedule_runs SET ended = ?1
+                 WHERE id = (SELECT max(id) FROM schedule_runs
+                             WHERE session_id = ?2 AND outcome IN ('started', 'late'))
+                   AND ended IS NULL",
+                params![ended, thread.0],
+            )
+            .map(|_| ())
+            .map_err(store_error)
+        })
+        .await
+    }
+
+    /// Changes the fields of a schedule; `None` leaves one as it is.
+    async fn update_schedule(&self, id: i64, change: Change) -> Result<Value, ErrorInfo> {
+        let project = match &change.runs.project {
+            Some(key) => Some(self.project(key).await?.0),
+            None => None,
+        };
+        let (when, next) = change.when.unzip();
+        self.write(move |db| {
+            db.execute(
+                "UPDATE schedules SET
+                     name = coalesce(?1, name), prompt = coalesce(?2, prompt),
+                     timing = coalesce(?3, timing),
+                     next_at = CASE WHEN enabled THEN coalesce(?4, next_at) END,
+                     project_id = coalesce(?5, project_id), settings = coalesce(?6, settings),
+                     session_id = CASE WHEN ?7 THEN ?8 ELSE session_id END
+                 WHERE id = ?9",
+                params![
+                    change.name,
+                    change.prompt,
+                    when,
+                    next,
+                    project,
+                    change.runs.settings,
+                    change.thread.is_some(),
+                    change.thread.flatten().map(|thread| thread.0),
+                    id
+                ],
+            )
+            .map(|_| ())
+            .map_err(store_error)
+        })
+        .await?;
+        self.schedule(id).await
+    }
+}
+
+/// What [`Store::update_schedule`] changes.
+#[derive(Debug, Default)]
+struct Change {
+    name: Option<String>,
+    prompt: Option<String>,
+    when: Option<(String, i64)>,
+    /// The thread every run continues, or none.
+    thread: Option<Option<SessionId>>,
+    runs: Runs,
 }
 
 impl Core {
+    /// The `project`, `provider`, `model` and `mode` of `params` for a
+    /// schedule that has the thread settings `kept`.
+    async fn schedule_runs(&self, params: &Value, kept: Value) -> Result<Runs, ErrorInfo> {
+        let text = |name: &str| match &params[name] {
+            Value::Null => Ok(None),
+            Value::String(text) if !text.trim().is_empty() => Ok(Some(text.trim().to_string())),
+            _ => Err(invalid(format!("\"{name}\" must be a string"))),
+        };
+        let project = text("project")?;
+        if let Some(folder) = &project {
+            if !std::path::Path::new(folder).is_dir() {
+                return Err(invalid(format!("{folder} is not a folder")));
+            }
+        }
+        let mut chosen: crate::ThreadChoice = match kept {
+            Value::Null => Default::default(),
+            kept => serde_json::from_value(kept)
+                .map_err(|error| ErrorInfo::new("store", format!("thread settings: {error}")))?,
+        };
+        let before = chosen.clone();
+        // Both `null` is the settings' own choice.
+        if params.get("provider").is_some() || params.get("model").is_some() {
+            let (provider, model) = (text("provider")?, text("model")?);
+            if (&provider, &model) != (&chosen.provider, &chosen.model) {
+                chosen.combo_target = None;
+                chosen.effort = None;
+            }
+            (chosen.provider, chosen.model) = (provider, model);
+            let settings = self.settings().await?;
+            if chosen.provider.is_some() {
+                self.client(&settings, &crate::Choice::of(&chosen, &settings.default))?;
+            }
+        }
+        if let Some(mode) = text("mode")? {
+            crate::turn::Mode::parse(&mode)
+                .ok_or_else(|| invalid(format!("\"{mode}\" is no approval mode")))?;
+            chosen.mode = Some(mode);
+        }
+        let settings = match chosen == before {
+            true => None,
+            false => Some(
+                serde_json::to_string(&chosen)
+                    .map_err(|error| ErrorInfo::new("internal", error.to_string()))?,
+            ),
+        };
+        Ok(Runs { project, settings })
+    }
+
+    /// `schedule` with the state of its last run in place of how its turn
+    /// ended: `running`, `waiting` for the person, `completed`, `length`,
+    /// `cancelled` or `failed`.
+    async fn schedule_view(&self, mut schedule: Value) -> Result<Value, ErrorInfo> {
+        let mode = crate::turn::Mode::default().as_str();
+        if schedule["mode"].is_null() {
+            schedule["mode"] = json!(mode);
+        }
+        let Some(run) = schedule["runs"].get_mut(0) else {
+            return Ok(schedule);
+        };
+        let Some(thread) = run["thread_id"].as_i64().map(SessionId) else {
+            return Ok(schedule);
+        };
+        if !matches!(run["outcome"].as_str(), Some("started" | "late")) {
+            return Ok(schedule);
+        }
+        let questions = self.store()?.waiting(thread).await?;
+        let status = self.listed_status(thread, questions.as_deref())?;
+        let state = match (status, run["ended"].is_null()) {
+            (crate::ThreadStatus::Waiting, _) => json!("waiting"),
+            (crate::ThreadStatus::Running, true) => json!("running"),
+            // The server stopped under it.
+            (crate::ThreadStatus::Idle, true) => json!("cancelled"),
+            (_, false) => run["ended"].clone(),
+        };
+        run["state"] = state;
+        Ok(schedule)
+    }
+
+    /// `schedule/update {id, ...}`: changes any of `when`, `prompt`, `name`,
+    /// `project`, `provider` and `model`, `mode`, and `same_thread` with the
+    /// `thread_id` it is to continue.
+    async fn update_schedule(&self, id: i64, params: &Value) -> Result<Value, ErrorInfo> {
+        let store = self.store()?;
+        let (now, kept) = store.schedule_settings(id).await?;
+        let text = |name: &str| match &params[name] {
+            Value::Null => Ok(None),
+            Value::String(text) if !text.trim().is_empty() => Ok(Some(text.trim().to_string())),
+            Value::String(_) => Err(invalid(format!("\"{name}\" must not be empty"))),
+            _ => Err(invalid(format!("\"{name}\" must be a string"))),
+        };
+        let when = match text("when")? {
+            Some(when) if Some(when.as_str()) != now["when"].as_str() => Some(first_time(&when)?),
+            _ => None,
+        };
+        let prompt = text("prompt")?;
+        let unnamed = now["name"].as_str() == now["prompt"].as_str().map(name_of).as_deref();
+        let name = match text("name")? {
+            Some(name) => Some(name_of(&name)),
+            None => prompt.as_deref().filter(|_| unnamed).map(name_of),
+        };
+        let thread = match &params["same_thread"] {
+            Value::Null => None,
+            Value::Bool(false) => Some(None),
+            Value::Bool(true) => {
+                let thread = params["thread_id"]
+                    .as_i64()
+                    .map(SessionId)
+                    .ok_or_else(|| invalid("\"thread_id\" must be a number"))?;
+                if !store.session_exists(thread).await? {
+                    return Err(crate::unknown_thread());
+                }
+                Some(Some(thread))
+            }
+            _ => return Err(invalid("\"same_thread\" must be true or false")),
+        };
+        let change = Change {
+            name,
+            prompt,
+            when,
+            thread,
+            runs: self.schedule_runs(params, kept).await?,
+        };
+        store.update_schedule(id, change).await
+    }
+
     /// Starts the runs that are due, each as a turn no connection asked
     /// for. Runs missed while no server ran are made up for by one, unless
     /// they are [`MISSED_DAYS`] old. Gives how many turns started.
@@ -518,25 +785,31 @@ impl Core {
                 .await?;
             return Ok(None);
         }
-        match self.start_run(due).await {
-            Ok(thread) => {
-                store
-                    .record_run(due.id, due.due, Some(thread), outcome, None)
-                    .await?;
-                Ok(Some(thread))
-            }
+        let thread = match self.run_thread(due).await {
+            Ok(thread) => thread,
             Err(error) => {
                 store
                     .record_run(due.id, due.due, None, "failed", Some(error.message))
                     .await?;
+                return Ok(None);
+            }
+        };
+        // Kept before the turn starts, which may end at once.
+        let run = store
+            .record_run(due.id, due.due, Some(thread), outcome, None)
+            .await?;
+        match self.start_run(thread, due).await {
+            Ok(()) => Ok(Some(thread)),
+            Err(error) => {
+                store.fail_run(run, error.message).await?;
                 Ok(None)
             }
         }
     }
 
-    async fn start_run(self: &Arc<Self>, due: &Due) -> Result<SessionId, ErrorInfo> {
+    async fn run_thread(&self, due: &Due) -> Result<SessionId, ErrorInfo> {
         let store = self.store()?;
-        let thread = match due.thread {
+        Ok(match due.thread {
             Some(thread) => SessionId(thread),
             None => {
                 let project = match &due.project {
@@ -553,7 +826,11 @@ impl Core {
                 ));
                 thread
             }
-        };
+        })
+    }
+
+    async fn start_run(self: &Arc<Self>, thread: SessionId, due: &Due) -> Result<(), ErrorInfo> {
+        let store = self.store()?;
         let (id, _) = self.add_to_queue(thread, due.prompt.clone()).await?;
         // Still queued: it could not be sent. Asking again tells why.
         let waits = |queue: Vec<crate::store::Queued>| queue.iter().any(|one| one.queue_id == id);
@@ -563,26 +840,40 @@ impl Core {
                 return Err(error);
             }
         }
-        Ok(thread)
+        Ok(())
     }
 
     /// `schedule/list`.
     pub async fn list_schedules(&self) -> Result<Value, ErrorInfo> {
-        Ok(json!({ "schedules": self.store()?.schedules().await? }))
+        let mut schedules = Vec::new();
+        for schedule in self.store()?.schedules().await? {
+            schedules.push(self.schedule_view(schedule).await?);
+        }
+        Ok(json!({ "schedules": schedules }))
     }
 
-    /// `schedule/add {thread_id, when, prompt, name?, same_thread?}`.
+    /// `schedule/add {when, prompt, thread_id?, name?, same_thread?,
+    /// project?, provider?, model?, mode?}`: what is not given is taken from
+    /// the thread, when one is.
     pub async fn add_schedule(
         &self,
-        thread: SessionId,
+        thread: Option<SessionId>,
         params: &Value,
     ) -> Result<Value, ErrorInfo> {
         let new = NewSchedule::deserialize(params).map_err(|error| invalid(error.to_string()))?;
-        self.store()?.add_schedule(thread, new).await
+        let store = self.store()?;
+        let kept = match thread {
+            Some(thread) => store.thread_settings(thread).await?,
+            None => None,
+        };
+        let kept = kept.and_then(|text| serde_json::from_str(&text).ok());
+        let runs = self.schedule_runs(params, kept.unwrap_or_default()).await?;
+        let added = store.insert_schedule(thread, new, runs).await?;
+        self.schedule_view(added).await
     }
 
-    /// `schedule/remove`, `schedule/enable` and `schedule/run`, each with
-    /// the `id` of a schedule.
+    /// `schedule/remove`, `schedule/enable`, `schedule/update` and
+    /// `schedule/run`, each with the `id` of a schedule.
     pub async fn change_schedule(
         self: &Arc<Self>,
         method: &str,
@@ -592,16 +883,17 @@ impl Core {
             .as_i64()
             .ok_or_else(|| invalid("\"id\" must be a number"))?;
         let store = self.store()?;
-        match method {
+        let schedule = match method {
             "schedule/remove" => {
                 store.remove_schedule(id).await?;
-                Ok(json!({ "removed": id }))
+                return Ok(json!({ "removed": id }));
             }
+            "schedule/update" => self.update_schedule(id, params).await?,
             "schedule/enable" => {
                 let on = params["enabled"]
                     .as_bool()
                     .ok_or_else(|| invalid("\"enabled\" must be true or false"))?;
-                store.enable_schedule(id, on).await
+                store.enable_schedule(id, on).await?
             }
             _ => {
                 let now = Local::now().timestamp_millis();
@@ -612,9 +904,10 @@ impl Core {
                     .ok_or_else(|| invalid(format!("there is no schedule {id}")))?;
                 due.due = now;
                 self.run_schedule(&due, "started").await?;
-                store.schedule(id).await
+                store.schedule(id).await?
             }
-        }
+        };
+        self.schedule_view(schedule).await
     }
 }
 

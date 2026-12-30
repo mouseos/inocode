@@ -17,6 +17,7 @@ const CONFLICT: &str = "github:conflict";
 const ADDRESSES: &str = "github:addresses";
 const PASSPHRASE: &str = "github:passphrase";
 const CHATS: &str = "github:chats";
+const AUTO: &str = "github:auto";
 const REGISTER: &str = "github:register";
 const MACHINE: &str = "github:machine:";
 
@@ -299,6 +300,15 @@ fn rows(d: &Data) -> Vec<SRow> {
         [tr("復元"), tr("バックアップ")],
     ));
 
+    rows.push(row(
+        AUTO,
+        &tr("自動バックアップ"),
+        &said(AUTO, auto_text(&d.status, set, chrono::Local::now())),
+        "",
+        1,
+        d.status["auto_backup"] == true,
+    ));
+
     rows.push(heading("PC"));
     let machines = || d.machines["machines"].as_array().into_iter().flatten();
     let here = machines().any(|one| one["here"] == true);
@@ -330,6 +340,42 @@ fn rows(d: &Data) -> Vec<SRow> {
         ));
     }
     rows
+}
+
+/// What the automatic backup does, and what the last one came to.
+fn auto_text(status: &Value, set: bool, now: chrono::DateTime<chrono::Local>) -> String {
+    if !set {
+        return tr("先にパスフレーズを設定してください");
+    }
+    let what = tr("1 時間ごとに、変更のあったチャットを暗号化して送ります。");
+    let last = &status["last_backup"];
+    let Some(at) = last["at"].as_i64().and_then(crate::operations_page::local) else {
+        return what;
+    };
+    let day = crate::operations_page::day_label(at, now);
+    let time = at.format("%-H:%M");
+    let result = match last["error"]["message"].as_str().or(last["error"].as_str()) {
+        Some(error) => trf("前回 {} {} · 失敗: {}", &[&day, &time, &error_text(error)]),
+        None => trf(
+            "前回 {} {} · {} 件",
+            &[&day, &time, &last["sent"].as_i64().unwrap_or(0)],
+        ),
+    };
+    format!("{what}{result}")
+}
+
+/// The switch of the automatic backup.
+pub(crate) fn toggle(app: &AppWindow, id: &str, on: bool) -> bool {
+    if id != AUTO {
+        return false;
+    }
+    if on && D.with(|d| d.borrow().status["passphrase_set"] != true) {
+        show(app);
+    } else {
+        let params = json!({ "server": { "github_backup": on } });
+        start(app, id, "settings/set", params);
+    }
+    true
 }
 
 fn section_name(section: &str) -> String {
@@ -541,6 +587,9 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                         d.status = json!({ "sign_in": answer });
                     }
                     PASSPHRASE => d.status["passphrase_set"] = json!(true),
+                    AUTO => {
+                        d.status["auto_backup"] = answer["server"]["github_backup"].clone();
+                    }
                     REGISTER => d.machines = answer.clone(),
                     _ => {}
                 }
@@ -597,7 +646,7 @@ mod tests {
             { "id": "a", "here": true },
             { "id": "b", "name": "linux", "endpoint": "100.64.0.2:8788", "password_set": false },
         ] });
-        let ready = [SIGN_OUT, SETTINGS, PASSPHRASE, CHATS, REGISTER];
+        let ready = [SIGN_OUT, SETTINGS, PASSPHRASE, CHATS, AUTO, REGISTER];
         let mut all: Vec<String> = ready.iter().map(|id| id.to_string()).collect();
         all.push(format!("{MACHINE}b"));
         assert_eq!(ids(&d), all);

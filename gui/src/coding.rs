@@ -32,6 +32,7 @@ pub(crate) fn to_approval(info: &client::ApprovalInfo) -> Approval {
         long: info.long,
         simple: info.simple,
         persist_always: info.persist_always,
+        once: info.once,
     }
 }
 

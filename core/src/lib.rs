@@ -3600,9 +3600,13 @@ impl Core {
         let outcome = self
             .run_claimed(thread, prompt, approvals, claim, cancel, events)
             .await;
-        let _ = self
-            .activity
-            .send((thread, Activity::TurnEnded(TurnEnd::of(&outcome))));
+        let end = TurnEnd::of(&outcome);
+        if let Some(store) = &self.store {
+            if let Err(error) = store.end_run(thread, end.ending).await {
+                eprintln!("inocode: a schedule's run was not kept: {}", error.message);
+            }
+        }
+        let _ = self.activity.send((thread, Activity::TurnEnded(end)));
         outcome
     }
 

@@ -37,6 +37,7 @@ pub(crate) fn install(app: &AppWindow) {
 /// Reads what the open thread chose.
 pub(crate) fn read(app: &AppWindow) {
     app.global::<RefusedState>().set_ready(false);
+    crate::model_limit::forget(app);
     if let Some(thread) = open_thread() {
         rpc(
             "refused.model",
@@ -61,6 +62,7 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
     if v.get("thread_id").and_then(Value::as_i64) != open_thread() {
         return;
     }
+    crate::model_limit::take(app, v);
     let models = STATE.with(|s| listed(&s.borrow()));
     let (values, labels, index) = shown(&models, v);
     CHOICES.with(|c| *c.borrow_mut() = values);
@@ -103,6 +105,7 @@ fn shown(models: &[(Pair, String)], v: &Value) -> (Vec<Option<Vec<Pair>>>, Vec<S
 pub(crate) fn machine_changed(app: &AppWindow) {
     CHOICES.with(|c| c.borrow_mut().clear());
     app.global::<RefusedState>().set_ready(false);
+    crate::model_limit::forget(app);
 }
 
 #[cfg(test)]

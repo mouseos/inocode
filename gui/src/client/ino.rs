@@ -391,6 +391,26 @@ fn tool_head(name: &str, args: &str) -> String {
     }
 }
 
+/// The title and the text of a question about files that hold secrets, which the server tells apart
+/// by its reason; `None` for the other ones.
+fn secret_question(q: &Value) -> Option<(String, String)> {
+    let text = |key: &str| q[key].as_str().unwrap_or_default();
+    let (files, _) = text("reason")
+        .strip_prefix("it reads a file that holds secrets (")?
+        .split_once("), and what is in it is sent")?;
+    let title = crate::i18n::trf("{} の読み取りを許可しますか？", &[&files]);
+    let note =
+        crate::i18n::tr("秘密の情報が入ったファイルです。許可すると、内容がモデルに送信されます。");
+    // A command does more than read them.
+    Some(match text("tool") {
+        "shell" => (
+            title,
+            format!("{}\n\n{note}", argument(text("arguments"), &["command"])),
+        ),
+        _ => (title, note),
+    })
+}
+
 fn pretty(args: &str) -> String {
     serde_json::from_str::<Value>(args)
         .ok()
@@ -2378,7 +2398,9 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             self.emit(Event::Questions { key, items });
             return;
         }
-        let (title, detail) = match mode {
+        let secret = secret_question(q).filter(|_| mode == "approval");
+        let once = secret.is_some();
+        let (title, detail) = secret.unwrap_or_else(|| match mode {
             "approval" => {
                 let tool = q.get("tool").and_then(Value::as_str).unwrap_or("");
                 let args = q.get("arguments").and_then(Value::as_str).unwrap_or("");
@@ -2415,7 +2437,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     .to_string(),
                 serde_json::to_string_pretty(q).unwrap_or_default(),
             ),
-        };
+        });
         let lines = detail
             .lines()
             .map(|l| (l.to_string(), 0))
@@ -2430,7 +2452,8 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             lines,
             long,
             simple: mode != "approval",
-            persist_always: mode == "approval",
+            persist_always: mode == "approval" && !once,
+            once,
         }));
     }
 
@@ -3025,6 +3048,21 @@ fn refused_note(refused: &Value) -> Option<(String, String)> {
 mod tests {
     use super::*;
     use std::cell::RefCell;
+
+    #[test]
+    fn a_question_about_secrets_names_the_files_and_shows_the_command() {
+        let note = "秘密の情報が入ったファイルです。許可すると、内容がモデルに送信されます。";
+        let mut q = json!({ "tool": "read", "arguments": "{\"path\":\".env\"}",
+            "reason": "it reads a file that holds secrets (.env), and what is in it is sent to the model" });
+        let title = ".env の読み取りを許可しますか？".to_string();
+        assert_eq!(secret_question(&q), Some((title.clone(), note.into())));
+        q["tool"] = json!("shell");
+        q["arguments"] = json!("{\"command\":\"cat .env\"}");
+        let detail = format!("cat .env\n\n{note}");
+        assert_eq!(secret_question(&q), Some((title, detail)));
+        q["reason"] = json!("it writes outside the project");
+        assert_eq!(secret_question(&q), None);
+    }
 
     #[test]
     fn a_refused_turn_tells_who_answered_and_whether_the_thread_moved() {

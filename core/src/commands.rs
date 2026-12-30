@@ -760,6 +760,18 @@ pub const BUILTINS: &[Builtin] = &[
                 &[arg("when and prompt", Text)],
                 Now,
             ),
+            sub(
+                "edit",
+                "Give its number, the new times and the new prompt.",
+                &[arg("number", Number), arg("when and prompt", Text)],
+                Now,
+            ),
+            sub(
+                "take",
+                "Let its runs use this thread's project, model and approval mode.",
+                NUMBER,
+                Now,
+            ),
             sub("run", "Run it once now.", NUMBER, Now),
             sub("off", "Stop it for now.", NUMBER, Now),
             sub("on", "Go on from its next time.", NUMBER, Now),
@@ -3216,7 +3228,7 @@ impl Core {
             ("schedule", Some(sub @ ("add" | "here"))) => {
                 let (when, prompt) = crate::schedule::split(value(0).unwrap_or_default());
                 Box::pin(self.add_schedule(
-                    thread,
+                    Some(thread),
                     &json!({ "when": when, "prompt": prompt, "same_thread": sub == "here" }),
                 ))
                 .await?
@@ -3230,6 +3242,31 @@ impl Core {
                 };
                 Box::pin(self.change_schedule(method, &json!({ "id": id, "enabled": sub == "on" })))
                     .await?
+            }
+            ("schedule", Some("edit")) => {
+                let (when, prompt) = crate::schedule::split(value(1).unwrap_or_default());
+                let id = value(0).and_then(|id| id.parse::<i64>().ok());
+                Box::pin(self.change_schedule(
+                    "schedule/update",
+                    &json!({ "id": id, "when": when, "prompt": prompt }),
+                ))
+                .await?
+            }
+            ("schedule", Some("take")) => {
+                let id = value(0).and_then(|id| id.parse::<i64>().ok());
+                let now = self.thread_settings(thread).await?;
+                let project = self.store()?.session_project(thread).await?;
+                let mut change = json!({
+                    "id": id,
+                    "provider": now["provider"],
+                    "model": now["model"],
+                    "mode": now["mode"],
+                    "same_thread": false,
+                });
+                if let Some((_, folder)) = project {
+                    change["project"] = json!(folder);
+                }
+                Box::pin(self.change_schedule("schedule/update", &change)).await?
             }
             ("schedule", _) => self.list_schedules().await?,
             ("operations", sub) => {

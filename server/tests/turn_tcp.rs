@@ -8058,6 +8058,72 @@ async fn a_schedule_runs_its_prompt_in_a_new_thread_and_waits_for_the_person() {
         let summary = store.session_summary(session).await.expect("thread");
         assert_eq!(summary.expect("thread").title, "Morning");
 
+        let ended = call(&mut client, 11, listed(11)).await;
+        let runs = &ended["result"]["schedules"][0]["runs"];
+        assert_eq!(runs[0]["outcome"], "skipped", "{ended}");
+        assert!(runs[1]["ended"].is_string(), "{ended}");
+
+        let update = |id_of: u64, params: Value| {
+            let mut params = params;
+            params["id"] = id.clone();
+            json!({"id": id_of, "method": "schedule/update", "params": params})
+        };
+        let changed = call(
+            &mut client,
+            12,
+            update(
+                12,
+                json!({"when": "0 7 * * *", "prompt": "sum up the news", "mode": "auto"}),
+            ),
+        )
+        .await;
+        let changed = &changed["result"];
+        assert_eq!(changed["when"], "0 7 * * *", "{changed}");
+        assert_eq!(changed["prompt"], "sum up the news");
+        assert_eq!(changed["mode"], "auto");
+        assert_eq!(changed["name"], "Morning", "a given name stays");
+        for (id_of, wrong) in [
+            (13, json!({"when": "soon"})),
+            (14, json!({"prompt": " "})),
+            (15, json!({"mode": "whatever"})),
+            (17, json!({"project": "Z:/no/such/folder"})),
+            (18, json!({"same_thread": true})),
+        ] {
+            let refused = call(&mut client, id_of, update(id_of, wrong)).await;
+            assert_eq!(refused["error"]["code"], "invalid_params", "{refused}");
+        }
+
+        let unknown = call(&mut client, 16, update(16, json!({"provider": "nowhere"}))).await;
+        assert_eq!(unknown["error"]["code"], "provider_config", "{unknown}");
+
+        // Without a thread to take from, everything is said.
+        let alone = call(
+            &mut client,
+            19,
+            json!({"id": 19, "method": "schedule/add", "params": {
+                "when": "0 8 * * *", "prompt": "look around", "project": project,
+                "mode": "on-request"}}),
+        )
+        .await;
+        let alone = &alone["result"];
+        assert_eq!(alone["name"], "look around", "{alone}");
+        assert_eq!(alone["mode"], "on-request");
+        assert_eq!(alone["project"], json!(project), "{alone}");
+        let renamed = call(
+            &mut client,
+            20,
+            json!({"id": 20, "method": "schedule/update",
+                   "params": {"id": alone["id"], "prompt": "look again"}}),
+        )
+        .await;
+        assert_eq!(renamed["result"]["name"], "look again", "{renamed}");
+        call(
+            &mut client,
+            21,
+            json!({"id": 21, "method": "schedule/remove", "params": {"id": alone["id"]}}),
+        )
+        .await;
+
         let off = call(
             &mut client,
             8,

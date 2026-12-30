@@ -4534,3 +4534,285 @@ msgstr "Codex official"
 
 msgid "inocode 公式"
 msgstr "inocode official"
+
+msgid "1 つ以上のモデルをオンにしてください"
+msgstr "Turn on at least one model"
+
+msgid "1 回だけ"
+msgstr "Once"
+
+msgid "1 時間ごとに、変更のあったチャットを暗号化して送ります。"
+msgstr "Every hour, encrypts and sends the chats that changed. "
+
+msgid "InoCode の起動中に、決めた時刻に依頼を実行します。"
+msgstr "Runs a prompt at the times you set, while InoCode is running."
+
+msgid "{} / {} モデル"
+msgstr "{} of {} models"
+
+msgid "{} の読み取りを許可しますか？"
+msgstr "Allow reading {}?"
+
+msgid "{}モード"
+msgstr "Mode: {}"
+
+msgid "{}年{}月{}日"
+msgstr "{}-{}-{}"
+
+msgid "{}月{}日"
+msgstr "{}/{}"
+
+msgid "「{}」の続き"
+msgstr "Continue “{}”"
+
+msgid "このチャットで使うモデル"
+msgstr "Models for this chat"
+
+msgid "このチャットで使うモデル: 限定中"
+msgstr "Models for this chat: limited"
+
+msgid "この定期実行を削除"
+msgstr "Delete this scheduled run"
+
+msgid "すべてのチャット"
+msgstr "All chats"
+
+msgid "すべてのモデル"
+msgstr "All models"
+
+msgid "その日時は過ぎているか、存在しません"
+msgstr "That date and time is in the past or does not exist"
+
+msgid "ウェブページの取得"
+msgstr "Fetch web page"
+
+msgid "ウェブ検索"
+msgstr "Web search"
+
+msgid "オフのモデルには、このチャットの内容を送りません。"
+msgstr "This chat is not sent to models that are off."
+
+msgid "カスタム（cron）"
+msgstr "Custom (cron)"
+
+msgid "ファイルの編集"
+msgstr "Edit file"
+
+msgid "ファイルの読み取り"
+msgstr "Read file"
+
+msgid "フックが拒否"
+msgstr "Denied by a hook"
+
+msgid "フックが許可"
+msgstr "Allowed by a hook"
+
+msgid "プロジェクト"
+msgstr "Project"
+
+msgid "プロジェクトのフォルダーが見つかりません"
+msgstr "The project folder was not found"
+
+msgid "モデルを限定する"
+msgstr "Limit the models"
+
+msgid "リモート {}"
+msgstr "Remote {}"
+
+msgid "ルールで拒否"
+msgstr "Denied by a rule"
+
+msgid "ルールで許可"
+msgstr "Allowed by a rule"
+
+msgid "中断"
+msgstr "Stopped"
+
+msgid "今すぐ実行"
+msgstr "Run now"
+
+msgid "今回だけ許可"
+msgstr "Allow once"
+
+msgid "今日"
+msgstr "Today"
+
+msgid "以前の許可を適用"
+msgstr "Allowed earlier"
+
+msgid "使うモデルの変更"
+msgstr "Allowed models changed"
+
+msgid "依頼"
+msgstr "Prompt"
+
+msgid "依頼を入力してください"
+msgstr "Enter a prompt"
+
+msgid "分・時・日・月・曜日の順です。"
+msgstr "In this order: minute, hour, day, month, day of the week."
+
+msgid "制限なし"
+msgstr "No limit"
+
+msgid "削除したチャット"
+msgstr "Deleted chat"
+
+msgid "前回 {}"
+msgstr "Last: {}"
+
+msgid "前回 {} {} · {} 件"
+msgstr "Last: {} {} · {} chats"
+
+msgid "前回 {} {} · 失敗: {}"
+msgstr "Last: {} {} · Failed: {}"
+
+msgid "回答の生成が終わってから変更してください"
+msgstr "Change this after the answer is finished"
+
+msgid "土曜"
+msgstr "Saturday"
+
+msgid "変更のたびに確認"
+msgstr "Ask for every change"
+
+msgid "定期実行"
+msgstr "Scheduled runs"
+
+msgid "定期実行は 50 件までです"
+msgstr "You can have up to 50 scheduled runs"
+
+msgid "定期実行はありません"
+msgstr "No scheduled runs"
+
+msgid "定期実行を編集"
+msgstr "Edit the scheduled run"
+
+msgid "定期実行を追加"
+msgstr "Add a scheduled run"
+
+msgid "実行する場所"
+msgstr "Run in"
+
+msgid "平日"
+msgstr "Weekdays"
+
+msgid "平日 {}"
+msgstr "Weekdays at {}"
+
+msgid "承認方法"
+msgstr "Approvals"
+
+msgid "承認方法の変更"
+msgstr "Approvals changed"
+
+msgid "接続先の PC"
+msgstr "Connected PC"
+
+msgid "操作の履歴"
+msgstr "Activity history"
+
+msgid "操作の履歴はありません"
+msgstr "No activity yet"
+
+msgid "日"
+msgstr "Day of the month"
+
+msgid "日付"
+msgstr "Date"
+
+msgid "日時の書き方が正しくありません"
+msgstr "The date and time are not written correctly"
+
+msgid "日曜"
+msgstr "Sunday"
+
+msgid "昨日"
+msgstr "Yesterday"
+
+msgid "時刻"
+msgstr "Time"
+
+msgid "曜日"
+msgstr "Day of the week"
+
+msgid "月曜"
+msgstr "Monday"
+
+msgid "木曜"
+msgstr "Thursday"
+
+msgid "次回 {} {}"
+msgstr "Next: {} {}"
+
+msgid "毎回新しいチャット"
+msgstr "A new chat each time"
+
+msgid "毎日"
+msgstr "Every day"
+
+msgid "毎日 {}"
+msgstr "Every day at {}"
+
+msgid "毎月"
+msgstr "Every month"
+
+msgid "毎月{}日 {}"
+msgstr "Day {} of every month at {}"
+
+msgid "毎週"
+msgstr "Every week"
+
+msgid "毎週{} {}"
+msgstr "Every {} at {}"
+
+msgid "水曜"
+msgstr "Wednesday"
+
+msgid "火曜"
+msgstr "Tuesday"
+
+msgid "現在のチャット"
+msgstr "Current chat"
+
+msgid "現在のモデル {} はオフです。別のモデルを選択してください。"
+msgstr "The current model, {}, is off. Choose another model."
+
+msgid "確認せずに、このコンピューター上のすべての操作を行います。"
+msgstr "Does everything on this computer without asking."
+
+msgid "確認なし"
+msgstr "Not asked"
+
+msgid "秘密の情報が入ったファイルです。許可すると、内容がモデルに送信されます。"
+msgstr "This file holds secrets. If you allow it, its contents are sent to the model."
+
+msgid "繰り返し"
+msgstr "Repeat"
+
+msgid "自分が変更"
+msgstr "Changed by you"
+
+msgid "自分が拒否"
+msgstr "Denied by you"
+
+msgid "自分が許可"
+msgstr "Allowed by you"
+
+msgid "自動バックアップ"
+msgstr "Automatic backup"
+
+msgid "自動審査が拒否"
+msgstr "Denied by automatic review"
+
+msgid "自動審査が許可"
+msgstr "Allowed by automatic review"
+
+msgid "許可がないため中止"
+msgstr "Stopped without approval"
+
+msgid "許可待ち"
+msgstr "Waiting for approval"
+
+msgid "金曜"
+msgstr "Friday"

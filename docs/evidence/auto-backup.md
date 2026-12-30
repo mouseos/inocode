@@ -1,13 +1,14 @@
 # チャットの自動バックアップ（GitHub）
 
 - **対象と範囲：** 今ある GitHub への暗号化バックアップ（`github-sync.md`）を、決まった間隔で自動で行う。
-- **関連コード：** `core/src/github_history.rs`（`github_backup`、`github_backup_if_due`、`last_backup`）、`core/src/github_sync.rs`（`github_status`）、`core/src/settings.rs`（`server.github_backup`）、`server/src/lib.rs`（`back_up_chats`）、`core/src/commands.rs`（`/github auto`）。
+- **関連コード：** `core/src/github_history.rs`（`github_backup`、`github_backup_if_due`、`last_backup`）、`core/src/github_sync.rs`（`github_status`）、`core/src/settings.rs`（`server.github_backup`）、`server/src/lib.rs`（`back_up_chats`）、`core/src/commands.rs`（`/github auto`）、`gui/src/settings_github.rs`（`auto_text`、`toggle`）。
 - **根拠の状態：** `UNSUPPORTED_APPROVED`
   - ユーザーの言葉：「自動バックアップはgithubへ。」「こんなもんの実装に研究調べる必要ないだろ」
+  - 画面：2026-12-30 に見本を見て「この見本で実装」と承認。
 
 ## 動作
 
-- `server.github_backup` が `true` のとき、サーバーが動いている間、前のバックアップから 1 時間たったら変わったチャットだけを送る。CUI は `/github auto on|off`。
+- `server.github_backup` が `true` のとき、サーバーが動いている間、前のバックアップから 1 時間たったら変わったチャットだけを送る。GUI は GitHub 同期の「自動バックアップ」のスイッチ、CUI は `/github auto on|off`。
 - 既定はオフ。会話を外へ送るので、使う人が自分で入れる。この設定はほかの PC と共有しない。
 - 送り先と暗号化は手動のものと同じ。自分の非公開リポジトリ `inocode-sync` だけに、パスフレーズから作った鍵で暗号化して送る。サインインかパスフレーズがなければ送らない。
 - 最後の結果（時刻、送った数、大きすぎて送れなかったチャット、失敗の理由）を `github-backup.json` に残し、`github/status` の `last_backup` で返す。失敗しても次は 1 時間後。

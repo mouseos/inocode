@@ -30,6 +30,65 @@ export global SettingsFit {
     }
 }
 
+// Text of several lines that scrolls in the space it is given and keeps the caret in view.
+// By finger it is given `full-height` and the page scrolls.
+export component ScrolledInput inherits Flickable {
+    in-out property <string> text;
+    in property <length> inset-x;
+    in property <length> inset-y;
+    in property <bool> read-only: false;
+    out property <bool> has-focus: input.has-focus;
+    out property <length> full-height: input.preferred-height + 2 * root.inset-y;
+    property <length> caret-y;
+    // The last report of the caret that this field made
+    property <int> mine;
+    // A mouse dragged over the text selects it.
+    interactive: false;
+    content-width: self.width;
+    content-height: max(self.height, root.full-height);
+    changed content-height => { root.content-y = max(root.content-y, root.height - root.content-height); }
+    function tell() {
+        if (Theme.touch && input.has-focus) {
+            SettingsFit.caret = input.absolute-position.y + root.caret-y;
+            SettingsFit.caret-told += 1;
+            SettingsFit.editing = true;
+            root.mine = SettingsFit.caret-told;
+        }
+    }
+    input := TextInput {
+        selection-foreground-color: Theme.fg;
+        selection-background-color: #4d8ff566;
+        x: root.inset-x;
+        y: root.inset-y;
+        width: root.width - 2 * root.inset-x;
+        height: root.content-height - 2 * root.inset-y;
+        text <=> root.text;
+        read-only: root.read-only;
+        font-size: 13px;
+        color: Theme.fg;
+        wrap: word-wrap;
+        single-line: false;
+        cursor-position-changed(at) => {
+            root.content-y = max(-at.y, root.height - root.content-height, min(root.content-y, root.height - at.y - 20px - 2 * root.inset-y));
+            root.caret-y = at.y;
+            root.tell();
+        }
+        changed has-focus => {
+            if (self.has-focus) {
+                root.tell();
+            } else if (root.mine == SettingsFit.caret-told) {
+                SettingsFit.editing = false;
+            }
+        }
+    }
+    // The lines break elsewhere: setting the selection again reports the new place of the caret.
+    changed width => {
+        if (Theme.touch && input.has-focus) {
+            input.set-selection-offsets(input.anchor-position-byte-offset, input.cursor-position-byte-offset);
+        }
+    }
+}
+
 // A section's rows.
 export component Group inherits Rectangle {
     VerticalLayout {
@@ -50,6 +109,8 @@ export component GroupTitle inherits Text {
 export component Dropdown inherits Rectangle {
     in property <[string]> options;
     in property <string> current;
+    // Where the current one is, to have it in sight in a long list
+    in property <int> cur: 0;
     // As wide as the place it is in
     in property <bool> fill: false;
     callback selected(int);
@@ -84,6 +145,9 @@ export component Dropdown inherits Rectangle {
             border-color: Theme.border;
             Flickable {
               content-height: root.list-height;
+              init => {
+                  self.content-y = -max(0px, min(root.list-height - self.height, root.cur * root.item-height - self.height / 2));
+              }
               VerticalLayout {
                 width: parent.width;
                 padding: 4px;

@@ -1,5 +1,5 @@
 //! The fields that choose one model with the chat's model picker: the translation's, the roles',
-//! a new member's, a combo's and the one that draws from an imported conversation. One picker is open at a time, so they
+//! a new member's, a combo's, a schedule's and the one that draws from an imported conversation. One picker is open at a time, so they
 //! share its contents. ui/model_field.slint.
 
 use crate::state::{current_rail, shown_models, visible_models, Item, State, FAVORITES, STATE};
@@ -26,6 +26,7 @@ fn chosen(st: &State, field: &str) -> Option<(String, String)> {
         "translate" => crate::about_page::chosen(),
         "import" => crate::import_page::chosen(),
         "member" => crate::mock_data::chosen(),
+        "schedule" => crate::schedule_page::chosen(),
         _ => crate::settings_roles::chosen(st, field),
     }
 }
@@ -74,6 +75,7 @@ pub(crate) fn install(app: &AppWindow) {
             ("translate", Some(model)) => crate::about_page::choose(&app, model),
             ("import", Some(model)) => crate::import_page::choose(&app, model),
             ("member", Some(model)) => crate::mock_data::choose(&app, model),
+            ("schedule", model) => crate::schedule_page::choose_model(&app, model),
             ("combo", Some(model)) => crate::combos_page::add(&app, model),
             ("translate" | "import" | "member" | "combo", None) => {}
             (role, model) => crate::settings_roles::choose(role, model),

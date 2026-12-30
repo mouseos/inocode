@@ -899,6 +899,7 @@ async fn dispatch(
         | "schedule/add"
         | "schedule/remove"
         | "schedule/enable"
+        | "schedule/update"
         | "schedule/run"
         | "locale/translate"
         | "locale/pullRequest"
@@ -1258,11 +1259,14 @@ async fn settings_request(
             "store/backup" => core.backup_store(&params).await,
             "operations/list" => core.list_operations(&params).await,
             "schedule/list" => core.list_schedules().await,
+            "schedule/add" if params["thread_id"].is_null() => {
+                core.add_schedule(None, &params).await
+            }
             "schedule/add" => match request.thread() {
-                Ok(thread) => core.add_schedule(thread, &params).await,
+                Ok(thread) => core.add_schedule(Some(thread), &params).await,
                 Err(error) => Err(error),
             },
-            "schedule/remove" | "schedule/enable" | "schedule/run" => {
+            "schedule/remove" | "schedule/enable" | "schedule/update" | "schedule/run" => {
                 core.change_schedule(&request.method, &params).await
             }
             "locale/translate" => core.translate_screen(&params).await,

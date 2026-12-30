@@ -28,6 +28,8 @@ enum S {
     Remote,
     Phone,
     GitHub,
+    Schedules,
+    Operations,
     Plugins,
     Skills,
     Mcp,
@@ -53,6 +55,8 @@ fn nav() -> Vec<(S, String)> {
         (S::Hooks, crate::i18n::tr("フック")),
         (S::Remote, crate::i18n::tr("リモート接続")),
         (S::GitHub, crate::i18n::tr("GitHub 同期")),
+        (S::Schedules, crate::i18n::tr("定期実行")),
+        (S::Operations, crate::i18n::tr("操作の履歴")),
         (S::Head, crate::i18n::tr("連携")),
         (S::Plugins, crate::i18n::tr("プラグイン")),
         (S::Skills, crate::i18n::tr("スキル")),
@@ -91,6 +95,8 @@ fn glyph_of(s: S) -> &'static str {
         S::Remote => "\u{e30a}",
         S::Phone => "\u{e325}",
         S::GitHub => "\u{e627}",
+        S::Schedules => "\u{e8b5}",
+        S::Operations => "\u{e889}",
         S::Plugins => "\u{e1bd}",
         S::Skills => "\u{e87b}",
         S::Mcp => "\u{e9f4}",
@@ -276,6 +282,15 @@ pub(crate) fn github_shown(app: &AppWindow) -> bool {
     open && nav().get(section).map(|s| s.0) == Some(S::GitHub)
 }
 
+/// Whether the page of the schedules is the one open.
+pub(crate) fn schedules_shown(app: &AppWindow) -> bool {
+    let (open, section) = (
+        app.global::<SettingsPageState>().get_open(),
+        DATA.with(|d| d.borrow().section),
+    );
+    open && nav().get(section).map(|s| s.0) == Some(S::Schedules)
+}
+
 /// Whether the page of the phone the window runs on is the one open.
 pub(crate) fn phone_shown(app: &AppWindow) -> bool {
     let (open, section) = (
@@ -403,6 +418,11 @@ pub(crate) fn show_accounts(app: &AppWindow) {
 /// Show the list of the combos.
 pub(crate) fn show_combos(app: &AppWindow) {
     load(app, index_of(S::Combos));
+}
+
+/// Show the list of the schedules.
+pub(crate) fn show_schedules(app: &AppWindow) {
+    load(app, index_of(S::Schedules));
 }
 
 pub(crate) fn open(app: &AppWindow) {
@@ -641,6 +661,16 @@ fn load(app: &AppWindow, section: i32) {
         S::Remote => crate::settings_remote::open(app),
         S::Phone => crate::settings_phone::open(app),
         S::GitHub => crate::settings_github::open(),
+        S::Schedules => {
+            s.set_layout(13);
+            s.set_loading(false);
+            crate::schedule_page::open(app);
+        }
+        S::Operations => {
+            s.set_layout(14);
+            s.set_loading(false);
+            crate::operations_page::open(app);
+        }
         S::Skills => {
             let cwd = STATE.with(|st| st.borrow().active_cwd.clone());
             rpc("spage.skills", "skills/list", json!({ "cwds": [cwd] }));
@@ -903,6 +933,7 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         let Some(app) = weak.upgrade() else { return };
         if crate::settings_remote::toggle(&app, id.as_str(), on)
             || crate::settings_phone::toggle(&app, id.as_str())
+            || crate::settings_github::toggle(&app, id.as_str(), on)
             || crate::settings_mcp::toggle(id.as_str(), on)
             || crate::settings_plugin_options::toggle(id.as_str(), on)
         {
@@ -1031,6 +1062,8 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         || crate::import_page::on_rpc(app, tag, result)
         || crate::settings_roles::on_rpc(app, tag, result)
         || crate::combos_page::on_rpc(app, tag, result)
+        || crate::schedule_page::on_rpc(app, tag, result)
+        || crate::operations_page::on_rpc(app, tag, result)
         || crate::settings_mcp::on_rpc(app, tag, result)
         || crate::settings_plugin_options::on_rpc(app, tag, result)
     {
@@ -1277,6 +1310,7 @@ pub(crate) fn machine_changed(app: &AppWindow) {
     set_rows(app, Vec::new());
     crate::settings_remote::machine_changed();
     crate::settings_github::machine_changed();
+    crate::schedule_page::machine_changed();
     crate::settings_mcp::machine_changed();
     crate::settings_plugin_options::machine_changed();
     crate::settings_roles::machine_changed();

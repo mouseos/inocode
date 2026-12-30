@@ -271,6 +271,8 @@ pub struct ApprovalInfo {
     pub simple: bool,
     /// An MCP tool approval the server can remember for good ("always" is among its persist choices).
     pub persist_always: bool,
+    /// Allowed this one time only.
+    pub once: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

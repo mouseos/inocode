@@ -127,9 +127,9 @@ component ApprovalCard inherits Rectangle {
             spacing: 6px;
             alignment: end;
             ApprovalButton { label: root.item.simple ? @tr("辞退") : @tr("拒否"); clicked => { root.decide(root.item.key, "decline"); } }
-            if !root.item.simple: ApprovalButton { label: @tr("このセッションで許可"); clicked => { root.decide(root.item.key, "session"); } }
+            if !root.item.simple && !root.item.once: ApprovalButton { label: @tr("このセッションで許可"); clicked => { root.decide(root.item.key, "session"); } }
             if root.item.persist-always: ApprovalButton { label: @tr("常に許可"); clicked => { root.decide(root.item.key, "always"); } }
-            ApprovalButton { label: root.item.simple ? @tr("続行") : @tr("許可"); primary: true; clicked => { root.decide(root.item.key, "accept"); } }
+            ApprovalButton { label: root.item.simple ? @tr("続行") : root.item.once ? @tr("今回だけ許可") : @tr("許可"); primary: true; clicked => { root.decide(root.item.key, "accept"); } }
         }
     }
 }

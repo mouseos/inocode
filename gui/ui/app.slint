@@ -9,6 +9,7 @@ import { SidePanel, SidePanelState, FilesState } from "side_panel.slint";
 export { SidePanelState, TerminalState, FilesState, TermRun, TermLine, TermTab, FileEntry } from "side_panel.slint";
 import { IntelligenceState, PermState, ProjectState, FullAccessDialog, PickerDemo } from "pickers.slint";
 import { CompareModal, CompareState } from "compare.slint";
+import { ModelLimitModal, ModelLimitState } from "model_limit.slint";
 import { DiscoveryState, SettingsDialog } from "settings.slint";
 import { Tabs, TabStrip, TabHost } from "tabs.slint";
 import { PluginStoreState, PluginDialogs } from "plugin_store.slint";
@@ -63,6 +64,9 @@ export { PanelState } from "panel_data.slint";
 export { SettingsPageState } from "settings_page.slint";
 export { AccountsState } from "accounts_page.slint";
 export { CombosState } from "combos_page.slint";
+export { ScheduleState, ScheduleRow } from "schedule_page.slint";
+export { OperationsState, OperationRow } from "operations_page.slint";
+export { ModelLimitState, LimitRow } from "model_limit.slint";
 export { AboutState, LangRow } from "about_page.slint";
 export { ModelFieldState } from "model_field.slint";
 export { PickerDemo, RefusedState, ModelRow, RailItem, EffortRow } from "pickers.slint";
@@ -142,6 +146,8 @@ export component AppWindow inherits Window {
         if PaletteState.open { PaletteState.open = false; return true; }
         if AttachState.preview-open { AttachState.preview-open = false; return true; }
         if CompareState.open { CompareState.open = false; return true; }
+        if ModelLimitState.open && ModelLimitState.provider != "" { ModelLimitState.back(); return true; }
+        if ModelLimitState.open { ModelLimitState.open = false; return true; }
         if AppState.full-confirm-open { AppState.cancel-full(); return true; }
         if PluginStoreState.install-open { PluginStoreState.cancel(); return true; }
         if PluginStoreState.add-open { PluginStoreState.add-open = false; return true; }
@@ -469,6 +475,13 @@ export component AppWindow inherits Window {
         headroom-up => { AppState.headroom-up(); }
         headroom-down => { AppState.headroom-down(); }
         run-now => { AppState.run-discovery(); }
+    }
+
+    if ModelLimitState.open: ModelLimitModal {
+        x: root.safe-area-insets.left;
+        y: root.safe-top;
+        width: root.safe-width;
+        height: root.safe-height;
     }
 
     if CompareState.open: CompareModal {

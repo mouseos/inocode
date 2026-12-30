@@ -4534,3 +4534,285 @@ msgstr "Codex 官方"
 
 msgid "inocode 公式"
 msgstr "inocode 官方"
+
+msgid "1 つ以上のモデルをオンにしてください"
+msgstr "请至少开启一个模型"
+
+msgid "1 回だけ"
+msgstr "仅一次"
+
+msgid "1 時間ごとに、変更のあったチャットを暗号化して送ります。"
+msgstr "每小时将有更改的对话加密后发送。"
+
+msgid "InoCode の起動中に、決めた時刻に依頼を実行します。"
+msgstr "InoCode 运行期间，会在设定的时间执行请求。"
+
+msgid "{} / {} モデル"
+msgstr "{} / {} 个模型"
+
+msgid "{} の読み取りを許可しますか？"
+msgstr "是否允许读取 {}？"
+
+msgid "{}モード"
+msgstr "{}模式"
+
+msgid "{}年{}月{}日"
+msgstr "{}年{}月{}日"
+
+msgid "{}月{}日"
+msgstr "{}月{}日"
+
+msgid "「{}」の続き"
+msgstr "继续“{}”"
+
+msgid "このチャットで使うモデル"
+msgstr "此对话使用的模型"
+
+msgid "このチャットで使うモデル: 限定中"
+msgstr "此对话使用的模型：已限定"
+
+msgid "この定期実行を削除"
+msgstr "删除此定时运行"
+
+msgid "すべてのチャット"
+msgstr "所有对话"
+
+msgid "すべてのモデル"
+msgstr "所有模型"
+
+msgid "その日時は過ぎているか、存在しません"
+msgstr "该日期时间已过或不存在"
+
+msgid "ウェブページの取得"
+msgstr "获取网页"
+
+msgid "ウェブ検索"
+msgstr "网页搜索"
+
+msgid "オフのモデルには、このチャットの内容を送りません。"
+msgstr "不会将此对话的内容发送给已关闭的模型。"
+
+msgid "カスタム（cron）"
+msgstr "自定义（cron）"
+
+msgid "ファイルの編集"
+msgstr "编辑文件"
+
+msgid "ファイルの読み取り"
+msgstr "读取文件"
+
+msgid "フックが拒否"
+msgstr "钩子已拒绝"
+
+msgid "フックが許可"
+msgstr "钩子已批准"
+
+msgid "プロジェクト"
+msgstr "项目"
+
+msgid "プロジェクトのフォルダーが見つかりません"
+msgstr "找不到项目文件夹"
+
+msgid "モデルを限定する"
+msgstr "限定模型"
+
+msgid "リモート {}"
+msgstr "远程 {}"
+
+msgid "ルールで拒否"
+msgstr "按规则拒绝"
+
+msgid "ルールで許可"
+msgstr "按规则批准"
+
+msgid "中断"
+msgstr "已中断"
+
+msgid "今すぐ実行"
+msgstr "立即运行"
+
+msgid "今回だけ許可"
+msgstr "仅允许这一次"
+
+msgid "今日"
+msgstr "今天"
+
+msgid "以前の許可を適用"
+msgstr "沿用之前的批准"
+
+msgid "使うモデルの変更"
+msgstr "更改可用模型"
+
+msgid "依頼"
+msgstr "请求"
+
+msgid "依頼を入力してください"
+msgstr "请输入请求"
+
+msgid "分・時・日・月・曜日の順です。"
+msgstr "顺序为：分、时、日、月、星期。"
+
+msgid "制限なし"
+msgstr "无限制"
+
+msgid "削除したチャット"
+msgstr "已删除的对话"
+
+msgid "前回 {}"
+msgstr "上次：{}"
+
+msgid "前回 {} {} · {} 件"
+msgstr "上次：{} {} · {} 个对话"
+
+msgid "前回 {} {} · 失敗: {}"
+msgstr "上次：{} {} · 失败：{}"
+
+msgid "回答の生成が終わってから変更してください"
+msgstr "请在回答生成结束后更改"
+
+msgid "土曜"
+msgstr "星期六"
+
+msgid "変更のたびに確認"
+msgstr "每次更改都确认"
+
+msgid "定期実行"
+msgstr "定时运行"
+
+msgid "定期実行は 50 件までです"
+msgstr "最多可设置 50 个定时运行"
+
+msgid "定期実行はありません"
+msgstr "没有定时运行"
+
+msgid "定期実行を編集"
+msgstr "编辑定时运行"
+
+msgid "定期実行を追加"
+msgstr "添加定时运行"
+
+msgid "実行する場所"
+msgstr "运行位置"
+
+msgid "平日"
+msgstr "工作日"
+
+msgid "平日 {}"
+msgstr "工作日 {}"
+
+msgid "承認方法"
+msgstr "批准方式"
+
+msgid "承認方法の変更"
+msgstr "更改批准方式"
+
+msgid "接続先の PC"
+msgstr "所连接的电脑"
+
+msgid "操作の履歴"
+msgstr "操作历史"
+
+msgid "操作の履歴はありません"
+msgstr "没有操作历史"
+
+msgid "日"
+msgstr "日期"
+
+msgid "日付"
+msgstr "日期"
+
+msgid "日時の書き方が正しくありません"
+msgstr "日期时间的格式不正确"
+
+msgid "日曜"
+msgstr "星期日"
+
+msgid "昨日"
+msgstr "昨天"
+
+msgid "時刻"
+msgstr "时间"
+
+msgid "曜日"
+msgstr "星期"
+
+msgid "月曜"
+msgstr "星期一"
+
+msgid "木曜"
+msgstr "星期四"
+
+msgid "次回 {} {}"
+msgstr "下次：{} {}"
+
+msgid "毎回新しいチャット"
+msgstr "每次新建对话"
+
+msgid "毎日"
+msgstr "每天"
+
+msgid "毎日 {}"
+msgstr "每天 {}"
+
+msgid "毎月"
+msgstr "每月"
+
+msgid "毎月{}日 {}"
+msgstr "每月{}日 {}"
+
+msgid "毎週"
+msgstr "每周"
+
+msgid "毎週{} {}"
+msgstr "每{} {}"
+
+msgid "水曜"
+msgstr "星期三"
+
+msgid "火曜"
+msgstr "星期二"
+
+msgid "現在のチャット"
+msgstr "当前对话"
+
+msgid "現在のモデル {} はオフです。別のモデルを選択してください。"
+msgstr "当前模型 {} 已关闭。请选择其他模型。"
+
+msgid "確認せずに、このコンピューター上のすべての操作を行います。"
+msgstr "不经确认即可执行此计算机上的所有操作。"
+
+msgid "確認なし"
+msgstr "未询问"
+
+msgid "秘密の情報が入ったファイルです。許可すると、内容がモデルに送信されます。"
+msgstr "此文件包含机密信息。允许后，其内容会发送给模型。"
+
+msgid "繰り返し"
+msgstr "重复"
+
+msgid "自分が変更"
+msgstr "由您更改"
+
+msgid "自分が拒否"
+msgstr "由您拒绝"
+
+msgid "自分が許可"
+msgstr "由您批准"
+
+msgid "自動バックアップ"
+msgstr "自动备份"
+
+msgid "自動審査が拒否"
+msgstr "自动审查已拒绝"
+
+msgid "自動審査が許可"
+msgstr "自动审查已批准"
+
+msgid "許可がないため中止"
+msgstr "未获批准而中止"
+
+msgid "許可待ち"
+msgstr "等待批准"
+
+msgid "金曜"
+msgstr "星期五"

@@ -4534,3 +4534,285 @@ msgstr "Codex chính thức"
 
 msgid "inocode 公式"
 msgstr "inocode chính thức"
+
+msgid "1 つ以上のモデルをオンにしてください"
+msgstr "Hãy bật ít nhất một mô hình"
+
+msgid "1 回だけ"
+msgstr "Một lần"
+
+msgid "1 時間ごとに、変更のあったチャットを暗号化して送ります。"
+msgstr "Mỗi giờ, mã hóa và gửi các cuộc trò chuyện đã thay đổi. "
+
+msgid "InoCode の起動中に、決めた時刻に依頼を実行します。"
+msgstr "Chạy yêu cầu vào giờ đã đặt khi InoCode đang mở."
+
+msgid "{} / {} モデル"
+msgstr "{} / {} mô hình"
+
+msgid "{} の読み取りを許可しますか？"
+msgstr "Cho phép đọc {}?"
+
+msgid "{}モード"
+msgstr "Chế độ: {}"
+
+msgid "{}年{}月{}日"
+msgstr "{2}/{1}/{0}"
+
+msgid "{}月{}日"
+msgstr "{1}/{0}"
+
+msgid "「{}」の続き"
+msgstr "Tiếp tục “{}”"
+
+msgid "このチャットで使うモデル"
+msgstr "Mô hình cho cuộc trò chuyện này"
+
+msgid "このチャットで使うモデル: 限定中"
+msgstr "Mô hình cho cuộc trò chuyện này: có giới hạn"
+
+msgid "この定期実行を削除"
+msgstr "Xóa lịch chạy này"
+
+msgid "すべてのチャット"
+msgstr "Tất cả cuộc trò chuyện"
+
+msgid "すべてのモデル"
+msgstr "Tất cả mô hình"
+
+msgid "その日時は過ぎているか、存在しません"
+msgstr "Ngày giờ đó đã qua hoặc không tồn tại"
+
+msgid "ウェブページの取得"
+msgstr "Tải trang web"
+
+msgid "ウェブ検索"
+msgstr "Tìm kiếm web"
+
+msgid "オフのモデルには、このチャットの内容を送りません。"
+msgstr "Nội dung cuộc trò chuyện này không được gửi tới các mô hình đã tắt."
+
+msgid "カスタム（cron）"
+msgstr "Tùy chỉnh (cron)"
+
+msgid "ファイルの編集"
+msgstr "Sửa tệp"
+
+msgid "ファイルの読み取り"
+msgstr "Đọc tệp"
+
+msgid "フックが拒否"
+msgstr "Hook từ chối"
+
+msgid "フックが許可"
+msgstr "Hook cho phép"
+
+msgid "プロジェクト"
+msgstr "Dự án"
+
+msgid "プロジェクトのフォルダーが見つかりません"
+msgstr "Không tìm thấy thư mục dự án"
+
+msgid "モデルを限定する"
+msgstr "Giới hạn mô hình"
+
+msgid "リモート {}"
+msgstr "Từ xa {}"
+
+msgid "ルールで拒否"
+msgstr "Quy tắc từ chối"
+
+msgid "ルールで許可"
+msgstr "Quy tắc cho phép"
+
+msgid "中断"
+msgstr "Đã dừng"
+
+msgid "今すぐ実行"
+msgstr "Chạy ngay"
+
+msgid "今回だけ許可"
+msgstr "Chỉ cho phép lần này"
+
+msgid "今日"
+msgstr "Hôm nay"
+
+msgid "以前の許可を適用"
+msgstr "Theo cho phép trước đó"
+
+msgid "使うモデルの変更"
+msgstr "Đổi mô hình được dùng"
+
+msgid "依頼"
+msgstr "Yêu cầu"
+
+msgid "依頼を入力してください"
+msgstr "Hãy nhập yêu cầu"
+
+msgid "分・時・日・月・曜日の順です。"
+msgstr "Theo thứ tự: phút, giờ, ngày, tháng, thứ."
+
+msgid "制限なし"
+msgstr "Không giới hạn"
+
+msgid "削除したチャット"
+msgstr "Cuộc trò chuyện đã xóa"
+
+msgid "前回 {}"
+msgstr "Lần trước: {}"
+
+msgid "前回 {} {} · {} 件"
+msgstr "Lần trước: {} {} · {} cuộc trò chuyện"
+
+msgid "前回 {} {} · 失敗: {}"
+msgstr "Lần trước: {} {} · Thất bại: {}"
+
+msgid "回答の生成が終わってから変更してください"
+msgstr "Hãy thay đổi sau khi trả lời xong"
+
+msgid "土曜"
+msgstr "Thứ Bảy"
+
+msgid "変更のたびに確認"
+msgstr "Hỏi mỗi khi thay đổi"
+
+msgid "定期実行"
+msgstr "Chạy theo lịch"
+
+msgid "定期実行は 50 件までです"
+msgstr "Tối đa 50 lịch chạy"
+
+msgid "定期実行はありません"
+msgstr "Không có lịch chạy nào"
+
+msgid "定期実行を編集"
+msgstr "Sửa lịch chạy"
+
+msgid "定期実行を追加"
+msgstr "Thêm lịch chạy"
+
+msgid "実行する場所"
+msgstr "Nơi chạy"
+
+msgid "平日"
+msgstr "Ngày trong tuần"
+
+msgid "平日 {}"
+msgstr "Ngày trong tuần, {}"
+
+msgid "承認方法"
+msgstr "Cách phê duyệt"
+
+msgid "承認方法の変更"
+msgstr "Đổi cách phê duyệt"
+
+msgid "接続先の PC"
+msgstr "PC đang kết nối"
+
+msgid "操作の履歴"
+msgstr "Lịch sử thao tác"
+
+msgid "操作の履歴はありません"
+msgstr "Chưa có thao tác nào"
+
+msgid "日"
+msgstr "Ngày trong tháng"
+
+msgid "日付"
+msgstr "Ngày"
+
+msgid "日時の書き方が正しくありません"
+msgstr "Ngày giờ không đúng định dạng"
+
+msgid "日曜"
+msgstr "Chủ Nhật"
+
+msgid "昨日"
+msgstr "Hôm qua"
+
+msgid "時刻"
+msgstr "Giờ"
+
+msgid "曜日"
+msgstr "Thứ"
+
+msgid "月曜"
+msgstr "Thứ Hai"
+
+msgid "木曜"
+msgstr "Thứ Năm"
+
+msgid "次回 {} {}"
+msgstr "Lần tới: {} {}"
+
+msgid "毎回新しいチャット"
+msgstr "Cuộc trò chuyện mới mỗi lần"
+
+msgid "毎日"
+msgstr "Hằng ngày"
+
+msgid "毎日 {}"
+msgstr "Hằng ngày, {}"
+
+msgid "毎月"
+msgstr "Hằng tháng"
+
+msgid "毎月{}日 {}"
+msgstr "Ngày {} hằng tháng, {}"
+
+msgid "毎週"
+msgstr "Hằng tuần"
+
+msgid "毎週{} {}"
+msgstr "{} hằng tuần, {}"
+
+msgid "水曜"
+msgstr "Thứ Tư"
+
+msgid "火曜"
+msgstr "Thứ Ba"
+
+msgid "現在のチャット"
+msgstr "Cuộc trò chuyện hiện tại"
+
+msgid "現在のモデル {} はオフです。別のモデルを選択してください。"
+msgstr "Mô hình hiện tại {} đang tắt. Hãy chọn mô hình khác."
+
+msgid "確認せずに、このコンピューター上のすべての操作を行います。"
+msgstr "Thực hiện mọi thao tác trên máy tính này mà không hỏi."
+
+msgid "確認なし"
+msgstr "Không hỏi"
+
+msgid "秘密の情報が入ったファイルです。許可すると、内容がモデルに送信されます。"
+msgstr "Tệp này chứa thông tin bí mật. Nếu cho phép, nội dung sẽ được gửi tới mô hình."
+
+msgid "繰り返し"
+msgstr "Lặp lại"
+
+msgid "自分が変更"
+msgstr "Bạn đã thay đổi"
+
+msgid "自分が拒否"
+msgstr "Bạn đã từ chối"
+
+msgid "自分が許可"
+msgstr "Bạn đã cho phép"
+
+msgid "自動バックアップ"
+msgstr "Sao lưu tự động"
+
+msgid "自動審査が拒否"
+msgstr "Đánh giá tự động từ chối"
+
+msgid "自動審査が許可"
+msgstr "Đánh giá tự động cho phép"
+
+msgid "許可がないため中止"
+msgstr "Dừng vì chưa được phép"
+
+msgid "許可待ち"
+msgstr "Đang chờ phê duyệt"
+
+msgid "金曜"
+msgstr "Thứ Sáu"
