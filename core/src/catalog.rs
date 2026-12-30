@@ -546,7 +546,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_failed_fetch_is_not_tried_again_for_a_while() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let client = reqwest::Client::new();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
         let url = format!("http://{}/", listener.local_addr().expect("address"));
@@ -624,7 +624,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "uses the network"]
     async fn the_real_catalogs_answer() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let client = reqwest::Client::new();
         let (prices, stale) =
             cached(&client, dir.path(), "models-dev", PRICES_URL, PRICES_TTL).await;

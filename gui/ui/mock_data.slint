@@ -1,0 +1,156 @@
+import { Theme, PopupLimit } from "theme.slint";
+import { Icon, Glyph } from "icons.slint";
+
+// One line of a list: a note, an issue, a promise or a waiting item.
+export struct MockItem {
+    title: string,
+    detail: string,
+    done: bool,
+}
+
+export struct MockMsg {
+    user: bool,
+    text: string,
+}
+
+// One step of a member's work: what it did and to what (a tool call), and whether it is still going on.
+export struct MockStep {
+    verb: string,
+    target: string,
+    note: string,
+    running: bool,
+}
+
+// state: running / debating / waiting / idle
+export struct MockMember {
+    name: string,
+    model: string,
+    role: string,
+    state: string,
+    state-label: string,
+    task: string,
+    steps: [MockStep],
+}
+
+// The engine's notes, issues, promises, members, the inbox and the side chat (src/mock_data.rs
+// fills them from the server).
+export global MockData {
+    in property <[MockItem]> notes;
+    in property <[MockItem]> issues;
+    in property <[MockItem]> promises;
+    in property <[MockItem]> inbox;
+    in property <[MockMsg]> side;
+    in property <[MockMember]> members;
+    in-out property <string> side-draft;
+    in-out property <bool> inbox-open;
+    callback side-send(string);
+    callback inbox-pick(int);
+    // Opens the form to add a member.
+    callback add-member;
+    callback add-member-confirm(string, string);
+    // The new member's model; "" when none is chosen
+    in property <string> add-model;
+    in-out property <bool> adding;
+    in-out property <string> add-error;
+}
+
+// A row of a list in the right panel: a mark, the title, and what it is about.
+export component MockRow inherits HorizontalLayout {
+    in property <string> glyph;
+    in property <string> title;
+    in property <string> detail;
+    in property <bool> done;
+    height: 26px;
+    spacing: 8px;
+    Icon { width: 16px; text: root.glyph; font-size: 15px; color: root.done ? Theme.fg-tertiary : Theme.fg-secondary; }
+    Text { text: root.title; color: root.done ? Theme.fg-secondary : Theme.fg; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+    if root.detail != "": Text { text: root.detail; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; overflow: PopupLimit.compact ? TextOverflow.elide : TextOverflow.clip; }
+}
+
+// The side chat: questions asked beside the conversation, without stopping its turn.
+export component SideChat inherits Rectangle {
+    VerticalLayout {
+        padding: 12px;
+        padding-top: 8px;
+        spacing: 8px;
+        Text {
+            text: @tr("会話を中断せずに質問できます。ここでのやり取りは会話に追加されません。");
+            color: Theme.fg-tertiary;
+            font-size: 11px;
+            wrap: word-wrap;
+        }
+        Flickable {
+            vertical-stretch: 1;
+            content-height: msgs.preferred-height;
+            msgs := VerticalLayout {
+                width: parent.width;
+                spacing: 8px;
+                alignment: start;
+                for m in MockData.side: HorizontalLayout {
+                    if m.user: Rectangle { horizontal-stretch: 1; min-width: 24px; }
+                    Rectangle {
+                        border-radius: Theme.radius-bubble;
+                        background: m.user ? Theme.bubble : transparent;
+                        VerticalLayout {
+                            padding: m.user ? 8px : 0px;
+                            padding-left: m.user ? 12px : 0px;
+                            padding-right: m.user ? 12px : 0px;
+                            Text {
+                                text: m.text;
+                                color: Theme.fg;
+                                font-size: 13px;
+                                min-width: 0px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Rectangle {
+            height: max(36px, Theme.press-size);
+            border-radius: 10px;
+            background: Theme.composer;
+            border-width: 1px;
+            border-color: Theme.border;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 4px;
+                spacing: 4px;
+                input := TextInput {
+                    text <=> MockData.side-draft;
+                    color: Theme.fg;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                    single-line: true;
+                    horizontal-stretch: 1;
+                    accepted => {
+                        if self.text != "" {
+                            MockData.side-send(self.text);
+                            MockData.side-draft = "";
+                        }
+                    }
+                }
+                Rectangle {
+                    width: 28px;
+                    height: 28px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 14px;
+                    background: MockData.side-draft == "" ? Theme.pressed : Theme.fg;
+                    Icon { text: Glyph.arrow-upward; font-size: 16px; color: MockData.side-draft == "" ? Theme.fg-tertiary : Theme.surface; }
+                    TouchArea {
+                        width: max(parent.width, Theme.press-size);
+                        height: max(parent.height, Theme.press-size);
+                        mouse-cursor: pointer;
+                        clicked => {
+                            if MockData.side-draft != "" {
+                                MockData.side-send(MockData.side-draft);
+                                MockData.side-draft = "";
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

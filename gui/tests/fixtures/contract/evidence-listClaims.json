@@ -1,0 +1,73 @@
+{
+  "method": "inocode/evidence/listClaims",
+  "request": {
+    "cwd": "D:\\work\\demo-project",
+    "limit": 50
+  },
+  "response": {
+    "claims": [
+      {
+        "id": "claim-001",
+        "text": "被告人は刑法第199条に該当する行為をした",
+        "type": "legal",
+        "status": "supported",
+        "confidence": "high",
+        "spanIds": [
+          "span-001"
+        ],
+        "premiseIds": [
+          "claim-002"
+        ],
+        "createdBy": "gpt-5.6-luna",
+        "evidence": [
+          {
+            "spanId": "span-001",
+            "sourceTitle": "刑法 第199条",
+            "quote": "人を殺した者は、死刑又は…"
+          }
+        ]
+      },
+      {
+        "id": "claim-002",
+        "text": "被害者は2026年3月1日に死亡した",
+        "type": "fact",
+        "status": "supported",
+        "confidence": "medium",
+        "spanIds": [
+          "span-002"
+        ],
+        "premiseIds": [],
+        "createdBy": "gpt-5.6-luna",
+        "evidence": [
+          {
+            "spanId": "span-002",
+            "sourceTitle": "刑法 第199条",
+            "quote": "人を殺した者は、死刑又は…"
+          }
+        ]
+      },
+      {
+        "id": "claim-003",
+        "text": "被告人は強盗致死罪にも該当する",
+        "type": "legal",
+        "status": "unsupported",
+        "confidence": "low",
+        "spanIds": [],
+        "premiseIds": [],
+        "createdBy": "gpt-5.6-luna",
+        "evidence": []
+      },
+      {
+        "id": "claim-004",
+        "text": "被告人は事件当日の午後 9 時に現場にいた",
+        "type": "fact",
+        "status": "unsupported",
+        "confidence": "low",
+        "spanIds": [],
+        "premiseIds": [],
+        "createdBy": "gpt-5.6-luna"
+      }
+    ]
+  },
+  "note": "status は supported / unsupported / retracted。 各主張の evidence は、引用箇所の本文と原資料の題名(spanIds と同じ順)。"
+}

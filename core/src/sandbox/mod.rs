@@ -1,10 +1,13 @@
 //! Confines shell commands so they can write only in the project folder and
 //! a private temporary folder, and, where the OS allows it, keeps them from
-//! reading the folder of inocode's own secrets ([`hide`]). Other reads, the
-//! network, and other processes are not restricted. Where no confinement is
-//! available the command is not run. The mechanisms are ported from
-//! DeepSeek Harness (MIT, see THIRD_PARTY_NOTICES.md). Design and approval:
-//! docs/evidence/sandbox.md and docs/evidence/server-auth.md.
+//! reading the folder of inocode's own secrets ([`hide`]). The network and
+//! other processes are not restricted; other reads are not either, except
+//! on Windows, where only what the container is granted is readable. Where
+//! the system has no confinement ([`AVAILABLE`]) the person is asked about each command. The Linux and macOS mechanisms and the
+//! Windows runner's process handling are ported from DeepSeek Harness (MIT,
+//! see THIRD_PARTY_NOTICES.md); Windows confines with an AppContainer.
+//! Design and approval: docs/evidence/sandbox.md and
+//! docs/evidence/server-auth.md.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -24,11 +27,13 @@ pub const RUNNER_ARGUMENT: &str = "sandbox-run";
 pub(crate) const RUNNER_PREFIX: &str = "inocode-sandbox:";
 pub(crate) const RUNNER_FAILURE: i32 = 127;
 
-/// The folders a confined command may write in.
+/// The folders a confined command may write in, and those with programs it
+/// may read and run even inside the hidden folder ([`hide`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Roots {
     pub folder: PathBuf,
     pub temp: PathBuf,
+    pub programs: Vec<PathBuf>,
 }
 
 #[derive(Debug)]
@@ -60,9 +65,13 @@ fn settings() -> &'static Settings {
     })
 }
 
+/// Whether this system has a way to confine commands. Where it has none, as
+/// on Android, they run unconfined and the person is asked about each.
+pub const AVAILABLE: bool = cfg!(any(target_os = "linux", target_os = "macos", windows));
+
 /// Whether shell commands are confined.
 pub fn enabled() -> bool {
-    settings().enabled.load(Ordering::SeqCst)
+    AVAILABLE && settings().enabled.load(Ordering::SeqCst)
 }
 
 /// Turns the confinement of the commands started from now on on or off.
@@ -72,8 +81,8 @@ pub fn set_enabled(enabled: bool) {
 
 /// Keeps confined commands from reading `folder` (inocode's own folder,
 /// with the credentials and the server's token), except the roots inside
-/// it that they write to. On Windows the folder is labelled at once, so a
-/// failure is returned; elsewhere the rule is added to each command's
+/// it that they write to and the plugins' programs. On Windows the folder's DACL is changed at once, so
+/// a failure is returned; elsewhere the rule is added to each command's
 /// confinement. Where the OS gives no way to do it (Landlock without
 /// bwrap), commands can still read the folder.
 pub fn hide(folder: &Path) -> Result<(), String> {

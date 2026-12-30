@@ -9,7 +9,9 @@ use std::time::Duration;
 use rusqlite::{params, OptionalExtension};
 
 use crate::conversation::{Body, Message};
-use crate::store::{new_session_id, now, store_error, ProjectId, SessionId, Store};
+use crate::store::{
+    encode, indexed_text, new_session_id, now, store_error, ProjectId, SessionId, Store,
+};
 use crate::ErrorInfo;
 
 /// Whether lessons and rules are drawn from an imported thread.
@@ -92,6 +94,58 @@ impl Store {
         Ok(session)
     }
 
+    pub(crate) async fn github_chats(&self) -> Result<Option<String>, ErrorInfo> {
+        self.read(Duration::from_secs(30), |db| {
+            db.query_row("SELECT state FROM github_chats", [], |row| row.get(0))
+                .optional()
+                .map_err(store_error)
+        })
+        .await
+    }
+
+    pub(crate) async fn set_github_chats(&self, state: String) -> Result<(), ErrorInfo> {
+        self.write(move |db| {
+            db.execute(
+                "INSERT INTO github_chats(id, state) VALUES (1, ?1)
+                 ON CONFLICT(id) DO UPDATE SET state = ?1",
+                [state],
+            )
+            .map(drop)
+            .map_err(store_error)
+        })
+        .await
+    }
+
+    /// Adds `messages`, each with the time it was written, to `session`.
+    pub(crate) async fn extend_thread(
+        &self,
+        session: SessionId,
+        messages: Vec<(i64, Message)>,
+    ) -> Result<(), ErrorInfo> {
+        self.write(move |db| {
+            let tx = db.transaction().map_err(store_error)?;
+            let mut seq: i64 = tx
+                .query_row(
+                    "SELECT COALESCE(MAX(seq), 0) FROM messages WHERE session_id = ?1",
+                    [session.0],
+                    |row| row.get(0),
+                )
+                .map_err(store_error)?;
+            for (created, message) in &messages {
+                seq += 1;
+                let (role, body) = encode(&tx, message)?;
+                tx.execute(
+                    "INSERT INTO messages(session_id, seq, role, body, text, created)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    params![session.0, seq, role, body, indexed_text(message), created],
+                )
+                .map_err(store_error)?;
+            }
+            tx.commit().map_err(store_error)
+        })
+        .await
+    }
+
     /// The conversations imported so far, as `(source, origin)`.
     pub async fn imported(&self) -> Result<HashSet<(String, String)>, ErrorInfo> {
         self.read(Duration::from_secs(30), |db| {
@@ -100,6 +154,23 @@ impl Store {
                 .map_err(store_error)?;
             let rows = statement
                 .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+                .map_err(store_error)?;
+            rows.collect::<Result<_, _>>().map_err(store_error)
+        })
+        .await
+    }
+
+    /// The threads imported from other harnesses, with the harness and the
+    /// conversation each came from.
+    pub async fn imported_threads(&self) -> Result<Vec<(SessionId, (String, String))>, ErrorInfo> {
+        self.read(Duration::from_secs(30), |db| {
+            let mut statement = db
+                .prepare_cached("SELECT session_id, source, origin FROM imports")
+                .map_err(store_error)?;
+            let rows = statement
+                .query_map([], |row| {
+                    Ok((SessionId(row.get(0)?), (row.get(1)?, row.get(2)?)))
+                })
                 .map_err(store_error)?;
             rows.collect::<Result<_, _>>().map_err(store_error)
         })
@@ -153,7 +224,7 @@ mod tests {
 
     #[tokio::test]
     async fn an_imported_thread_keeps_where_it_came_from_and_the_choice_on_it() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let store = Store::open(dir.path().join("inocode.db"))
             .await
             .expect("store");

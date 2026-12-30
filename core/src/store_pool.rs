@@ -260,7 +260,7 @@ mod tests {
 
     #[test]
     fn bindings_and_cooldowns_are_kept_and_removed() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -335,7 +335,7 @@ mod tests {
 
     #[test]
     fn a_quota_group_cooldown_is_kept_apart_from_the_account() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -388,7 +388,7 @@ mod tests {
 
     #[test]
     fn a_fork_remembers_its_parent() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()

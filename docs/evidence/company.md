@@ -61,7 +61,14 @@
 ### 道具の説明に載せるもの
 
 - `delegate` の説明に、社員ごとに 1 行：名前、役割、プロバイダ/モデル、作った会社（下）、定価（100 万トークンあたり入力/出力の米ドル）、成績、ここで測った速さ（tok/s）。道具の説明に置くのは、毎回送る状態の文より、キャッシュされる前の部分に入って安いから（一覧はターンの間は変わらない）。
-- 定価と成績は、`models/catalog` が最後に保存した写し（models.dev と LLMBenchmark）を読むだけで、ターンの中では取りに行かない（オフラインや取得元の停止でターンを待たせないため）。写しが無ければ「price unknown」「no scores」。DeepAI（Theos で払う）は定価を出さない。
+- 定価と成績は、`models/catalog` が最後に保存した写し（models.dev と LLMBenchmark）を読むだけで、ターンの中では取りに行かない（オフラインや取得元の停止でターンを待たせないため）。写しが無ければ「price unknown」「no scores」。
+- 料金は払い方で書き分ける：API キーなら定価、サブスクリプション（Claude・ChatGPT のログイン）なら「in the person's subscription」と定価、DeepAI は定価を出さず、このプロセスが読んだモデル一覧の 1 回あたりの Theos（0 なら「free」、未読なら「rate not read yet」）。DeepAI の一覧もターンの中では取りに行かない。
+- 成績には、用途ごとに指標の中で一番よい順位と、その指標に載っているモデルの数も添える（例 `coding 0.97 (rank 4 of 120)`）。0〜1 の値だけでは、何モデル中の位置か分からないため。料金と順位の書き分けはユーザーの依頼（2026-12-14）で、効果の研究根拠は確認していない（UNSUPPORTED_APPROVED）。
+- 一覧の最後に、このターンの主のモデル自身の行（`You (...)`：料金・成績と順位・速さ）を載せる。自分でやるか任せるかを、料金と力の差で決められるようにするため。
+  - 状態：UNSUPPORTED_APPROVED。この形（主のモデルに自分と委任先の料金・順位を並べて渡す）を確かめた研究は見つからなかった。ユーザーが根拠なしで実装を承認した（2026-12-14、チャットの質問への回答）。
+  - 近い研究：Saad, Rahman, Sharma 2026「Does Training-Free Delegation Improve Cost Efficiency in Multi-Agent SE Systems?」arXiv:2612.02273（査読前）。指揮役に委任先の能力と単価の表を渡すと、費用の中央値が SWE-Bench Pro で 13%、c-CRAB で 45〜83% 下がり、解決率に有意な差はなかった。表なしとの比較はなく、指揮役自身の料金も順位も渡していない。Liu ほか「Budget-Aware Tool Use Enables Effective Agent Scaling」arXiv:2511.17006（COLM 2026）は残りの呼び出し回数を文脈に書く方式で、料金や委任の判断ではない（間接）。
+  - 限界：モデルは自分の成功率を高く見積もる（Kaddour ほか 2026 arXiv:2602.06948 で予測 73%・実際 35%、Xiong ほか ICLR 2024）。自分でやる方へ偏るおそれがある。
+  - 検証：未実施。比べ方の案（自分の行なし・委任先だけ・両方の 3 通りで費用と解決率を比べる）は `docs/evidence/self-cost-awareness.md`（調べた論文の一覧も）。
 - 成績は用途（coding・reasoning・math・agentic・general）ごとに 0〜1：指標の中の順位から `(載っているモデルの数 − 順位) ÷ (載っているモデルの数 − 1)`（1 が最上位）、用途の指標が複数あれば平均。
 - 作った会社：モデルの名前から（`claude` → anthropic、`gpt`・`o3` など → openai、`gemini`・`gemma` → google、`glm` → zai など。カタログの価格の照合と同じ表）。名前で分からなければプロバイダの ID。
 

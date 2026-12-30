@@ -236,7 +236,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_text_is_read_by_page_and_scans_are_pointed_to() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let path = dir.path().join("a.pdf");
         sample(&path);
         let all = text(&path, 1).expect("read");
@@ -259,7 +259,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_page_is_drawn_with_its_text() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let path = dir.path().join("a.pdf");
         sample(&path);
         let images = dir.path().join("images");

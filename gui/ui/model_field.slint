@@ -1,0 +1,45 @@
+import { Theme } from "theme.slint";
+import { AppState } from "state.slint";
+import { IntelligenceMenu, IntelligenceState } from "pickers.slint";
+
+// A field that chooses one model with the chat's model picker. src/model_field.rs.
+
+export global ModelFieldState {
+    // The picker's contents for the field opened last
+    in property <IntelligenceState> picker;
+    // The id of the field
+    callback opened(string);
+    // The row of the list; -1 is the field's own first choice (none-label)
+    callback pick(string, int);
+}
+
+export component ModelField inherits Rectangle {
+    in property <string> field;
+    // The chosen model's name; "" when none is chosen
+    in property <string> label;
+    // A choice above the models that names none of them ("" when a model must be chosen)
+    in property <string> none-label;
+    in property <bool> none-chosen;
+    in property <bool> from-left <=> menu.from-left;
+    width: menu.width + 8px;
+    height: max(32px, Theme.press-size);
+    border-radius: Theme.radius-row;
+    background: Theme.selected;
+    menu := IntelligenceMenu {
+        x: 4px;
+        y: (parent.height - self.height) / 2;
+        width: self.preferred-width;
+        model-only: true;
+        model-label: root.label != "" ? root.label : @tr("モデルを選んでください");
+        model-missing: root.label == "";
+        none-label: root.none-label;
+        none-chosen: root.none-chosen;
+        state: ModelFieldState.picker;
+        opened => { ModelFieldState.opened(root.field); }
+        search(q) => { AppState.search-model(q); }
+        pick-rail(i) => { AppState.pick-rail(i); }
+        pick-sort(i) => { AppState.pick-sort(i); }
+        toggle-favorite(i) => { AppState.toggle-favorite(i); }
+        pick-model(i) => { ModelFieldState.pick(root.field, i); }
+    }
+}

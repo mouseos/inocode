@@ -1,0 +1,338 @@
+{
+  "method": "inocode/stats/hourly",
+  "request": {
+    "days": 7,
+    "model": null
+  },
+  "response": {
+    "series": [
+      {
+        "model": "gpt-5.6-luna",
+        "provider": "openai",
+        "hours": [
+          {
+            "hour": 0,
+            "avgTokensPerSecond": null,
+            "samples": 0
+          },
+          {
+            "hour": 1,
+            "avgTokensPerSecond": 41.0,
+            "samples": 3
+          },
+          {
+            "hour": 2,
+            "avgTokensPerSecond": 42.0,
+            "samples": 6
+          },
+          {
+            "hour": 3,
+            "avgTokensPerSecond": 43.0,
+            "samples": 9
+          },
+          {
+            "hour": 4,
+            "avgTokensPerSecond": 44.0,
+            "samples": 12
+          },
+          {
+            "hour": 5,
+            "avgTokensPerSecond": null,
+            "samples": 0
+          },
+          {
+            "hour": 6,
+            "avgTokensPerSecond": 46.0,
+            "samples": 18
+          },
+          {
+            "hour": 7,
+            "avgTokensPerSecond": 47.0,
+            "samples": 21
+          },
+          {
+            "hour": 8,
+            "avgTokensPerSecond": 48.0,
+            "samples": 24
+          },
+          {
+            "hour": 9,
+            "avgTokensPerSecond": 49.0,
+            "samples": 27
+          },
+          {
+            "hour": 10,
+            "avgTokensPerSecond": null,
+            "samples": 0
+          },
+          {
+            "hour": 11,
+            "avgTokensPerSecond": 51.0,
+            "samples": 33
+          },
+          {
+            "hour": 12,
+            "avgTokensPerSecond": 52.0,
+            "samples": 36
+          },
+          {
+            "hour": 13,
+            "avgTokensPerSecond": 53.0,
+            "samples": 39
+          },
+          {
+            "hour": 14,
+            "avgTokensPerSecond": 54.0,
+            "samples": 42
+          },
+          {
+            "hour": 15,
+            "avgTokensPerSecond": null,
+            "samples": 0
+          },
+          {
+            "hour": 16,
+            "avgTokensPerSecond": 56.0,
+            "samples": 48
+          },
+          {
+            "hour": 17,
+            "avgTokensPerSecond": 57.0,
+            "samples": 51
+          },
+          {
+            "hour": 18,
+            "avgTokensPerSecond": 58.0,
+            "samples": 54
+          },
+          {
+            "hour": 19,
+            "avgTokensPerSecond": 59.0,
+            "samples": 57
+          },
+          {
+            "hour": 20,
+            "avgTokensPerSecond": null,
+            "samples": 0
+          },
+          {
+            "hour": 21,
+            "avgTokensPerSecond": 61.0,
+            "samples": 63
+          },
+          {
+            "hour": 22,
+            "avgTokensPerSecond": 62.0,
+            "samples": 66
+          },
+          {
+            "hour": 23,
+            "avgTokensPerSecond": 63.0,
+            "samples": 69
+          }
+        ],
+        "weekdays": [
+          {
+            "weekday": 0,
+            "avgTokensPerSecond": 40.0,
+            "samples": 20
+          },
+          {
+            "weekday": 1,
+            "avgTokensPerSecond": 41.0,
+            "samples": 21
+          },
+          {
+            "weekday": 2,
+            "avgTokensPerSecond": 42.0,
+            "samples": 22
+          },
+          {
+            "weekday": 3,
+            "avgTokensPerSecond": 43.0,
+            "samples": 23
+          },
+          {
+            "weekday": 4,
+            "avgTokensPerSecond": 44.0,
+            "samples": 24
+          },
+          {
+            "weekday": 5,
+            "avgTokensPerSecond": 45.0,
+            "samples": 25
+          },
+          {
+            "weekday": 6,
+            "avgTokensPerSecond": 46.0,
+            "samples": 26
+          }
+        ]
+      },
+      {
+        "model": "claude-sonnet-5-5",
+        "provider": "anthropic",
+        "hours": [
+          {
+            "hour": 0,
+            "avgTokensPerSecond": null,
+            "samples": 0
+          },
+          {
+            "hour": 1,
+            "avgTokensPerSecond": 26.0,
+            "samples": 3
+          },
+          {
+            "hour": 2,
+            "avgTokensPerSecond": 27.0,
+            "samples": 6
+          },
+          {
+            "hour": 3,
+            "avgTokensPerSecond": 28.0,
+            "samples": 9
+          },
+          {
+            "hour": 4,
+            "avgTokensPerSecond": 29.0,
+            "samples": 12
+          },
+          {
+            "hour": 5,
+            "avgTokensPerSecond": null,
+            "samples": 0
+          },
+          {
+            "hour": 6,
+            "avgTokensPerSecond": 31.0,
+            "samples": 18
+          },
+          {
+            "hour": 7,
+            "avgTokensPerSecond": 32.0,
+            "samples": 21
+          },
+          {
+            "hour": 8,
+            "avgTokensPerSecond": 33.0,
+            "samples": 24
+          },
+          {
+            "hour": 9,
+            "avgTokensPerSecond": 34.0,
+            "samples": 27
+          },
+          {
+            "hour": 10,
+            "avgTokensPerSecond": null,
+            "samples": 0
+          },
+          {
+            "hour": 11,
+            "avgTokensPerSecond": 36.0,
+            "samples": 33
+          },
+          {
+            "hour": 12,
+            "avgTokensPerSecond": 37.0,
+            "samples": 36
+          },
+          {
+            "hour": 13,
+            "avgTokensPerSecond": 38.0,
+            "samples": 39
+          },
+          {
+            "hour": 14,
+            "avgTokensPerSecond": 39.0,
+            "samples": 42
+          },
+          {
+            "hour": 15,
+            "avgTokensPerSecond": null,
+            "samples": 0
+          },
+          {
+            "hour": 16,
+            "avgTokensPerSecond": 41.0,
+            "samples": 48
+          },
+          {
+            "hour": 17,
+            "avgTokensPerSecond": 42.0,
+            "samples": 51
+          },
+          {
+            "hour": 18,
+            "avgTokensPerSecond": 43.0,
+            "samples": 54
+          },
+          {
+            "hour": 19,
+            "avgTokensPerSecond": 44.0,
+            "samples": 57
+          },
+          {
+            "hour": 20,
+            "avgTokensPerSecond": null,
+            "samples": 0
+          },
+          {
+            "hour": 21,
+            "avgTokensPerSecond": 46.0,
+            "samples": 63
+          },
+          {
+            "hour": 22,
+            "avgTokensPerSecond": 47.0,
+            "samples": 66
+          },
+          {
+            "hour": 23,
+            "avgTokensPerSecond": 48.0,
+            "samples": 69
+          }
+        ],
+        "weekdays": [
+          {
+            "weekday": 0,
+            "avgTokensPerSecond": 25.0,
+            "samples": 20
+          },
+          {
+            "weekday": 1,
+            "avgTokensPerSecond": 26.0,
+            "samples": 21
+          },
+          {
+            "weekday": 2,
+            "avgTokensPerSecond": 27.0,
+            "samples": 22
+          },
+          {
+            "weekday": 3,
+            "avgTokensPerSecond": 28.0,
+            "samples": 23
+          },
+          {
+            "weekday": 4,
+            "avgTokensPerSecond": 29.0,
+            "samples": 24
+          },
+          {
+            "weekday": 5,
+            "avgTokensPerSecond": 30.0,
+            "samples": 25
+          },
+          {
+            "weekday": 6,
+            "avgTokensPerSecond": 31.0,
+            "samples": 26
+          }
+        ]
+      }
+    ]
+  },
+  "_doc": "inocode/stats/hourly: one series per model (all models when model is null); no mixed average"
+}

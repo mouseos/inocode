@@ -1,0 +1,161 @@
+import { Theme, PopupLimit } from "theme.slint";
+import { PromptState } from "prompts.slint";
+import { Icon, Glyph } from "icons.slint";
+import { IconButton, Switch } from "widgets.slint";
+import { PanelState } from "panel_data.slint";
+import { MockData, MockRow } from "mock_data.slint";
+
+component SectionTitle inherits Rectangle {
+    in property <string> label;
+    in property <string> trailing;
+    in-out property <bool> open: true;
+    height: max(26px, Theme.press-size);
+    HorizontalLayout {
+        spacing: 2px;
+        Text { text: root.label; color: Theme.fg; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+        Icon {
+            width: 14px;
+            text: root.open ? Glyph.expand-more : Glyph.chevron-right;
+            font-size: 14px;
+            color: Theme.fg-tertiary;
+        }
+        Rectangle { horizontal-stretch: 1; }
+        if root.trailing != "": Text { text: root.trailing; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
+    }
+    TouchArea { mouse-cursor: pointer; clicked => { root.open = !root.open; } }
+}
+
+component PanelRow inherits HorizontalLayout {
+    in property <string> glyph;
+    in property <string> label;
+    in property <string> detail;
+    in property <string> trailing;
+    height: 26px;
+    spacing: 8px;
+    Icon { width: 16px; text: root.glyph; font-size: 15px; color: Theme.fg-secondary; }
+    Text { text: root.label; color: Theme.fg; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: root.detail == "" ? 1 : 0; }
+    if root.detail != "": Text {
+        text: root.detail;
+        color: Theme.fg-secondary;
+        font-size: 12px;
+        vertical-alignment: center;
+        overflow: elide;
+        horizontal-stretch: 1;
+    }
+    if root.detail == "": Rectangle { horizontal-stretch: 1; }
+    if root.trailing != "": Text { text: root.trailing; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
+}
+
+// Right-hand session panel: environment, context, connectors and background tasks.
+export component TaskPanel inherits Rectangle {
+    in property <string> folder;
+    in property <string> cwd;
+    in property <int> context-percent: 0;
+    in property <string> usage-text;
+    in property <string> rate-text;
+    property <bool> context-open: false;
+    background: Theme.surface;
+    preferred-width: Theme.panel-width;
+    min-width: 240px;
+    max-width: PopupLimit.compact ? 100000px : 360px;
+    horizontal-stretch: 0;
+
+    Rectangle { x: 0px; width: 1px; background: Theme.border; }
+
+    Flickable {
+    content-height: page.preferred-height;
+    page := VerticalLayout {
+        width: parent.width;
+        padding: 12px;
+        padding-top: 8px;
+        spacing: 2px;
+        alignment: start;
+
+        env := SectionTitle { label: @tr("環境"); }
+        if env.open: PanelRow { glyph: Glyph.folder; label: PanelState.folder-name != "" ? PanelState.folder-name : root.folder != "" ? root.folder : @tr("作業フォルダーはまだありません"); detail: root.cwd; }
+
+        Rectangle { height: 10px; }
+        Rectangle {
+            height: max(24px, Theme.press-size);
+            TouchArea { mouse-cursor: pointer; clicked => { root.context-open = !root.context-open; } }
+            HorizontalLayout {
+                height: parent.height;
+                spacing: 6px;
+                Text { text: @tr("コンテキスト"); color: Theme.fg; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                Icon { width: 14px; text: root.context-open ? Glyph.expand-more : Glyph.chevron-right; font-size: 14px; color: Theme.fg-tertiary; }
+                Rectangle { horizontal-stretch: 1; }
+                Text { text: root.context-percent + "%"; color: Theme.fg-secondary; font-size: 12px; vertical-alignment: center; }
+                Rectangle {
+                    width: 26px;
+                    height: 6px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 3px;
+                    background: Theme.pressed;
+                    Rectangle { width: parent.width * root.context-percent / 100; border-radius: 3px; background: Theme.accent; x: 0px; }
+                }
+            }
+        }
+        if root.usage-text != "": Text { text: root.usage-text; color: Theme.fg-secondary; font-size: 11px; min-width: 0px; wrap: word-wrap; }
+        if root.context-open: Rectangle {
+            height: max(28px, Theme.press-size);
+            border-radius: Theme.radius-row;
+            background: ca.has-hover ? Theme.selected : Theme.hover;
+            Text {
+                text: PromptState.compacting ? @tr("圧縮中…") : @tr("このセッションを圧縮");
+                color: Theme.fg;
+                font-size: 12px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            ca := TouchArea { enabled: !PromptState.compacting; mouse-cursor: pointer; clicked => { PromptState.compact(); } }
+        }
+        Rectangle { height: 6px; }
+        conn := SectionTitle { label: @tr("コネクター"); open: false; trailing: PanelState.mcp-summary; }
+        if conn.open: VerticalLayout {
+            for m in PanelState.mcp: PanelRow { glyph: Glyph.extension; label: m.name; detail: m.status; }
+            if PanelState.mcp.length == 0: PanelRow { glyph: Glyph.extension; label: @tr("接続されたコネクターはありません"); }
+            Rectangle {
+                height: max(26px, Theme.press-size);
+                border-radius: Theme.radius-row;
+                background: ra.has-hover ? Theme.hover : transparent;
+                Text { text: @tr("再読み込み"); color: Theme.fg-secondary; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+                ra := TouchArea { mouse-cursor: pointer; clicked => { PanelState.reload-mcp(); } }
+            }
+        }
+
+        Rectangle { height: 10px; }
+        notes := SectionTitle { label: @tr("メモ"); trailing: MockData.notes.length > 0 ? @tr("{} 件", MockData.notes.length) : ""; }
+        if notes.open: VerticalLayout {
+            for n in MockData.notes: MockRow { glyph: Glyph.edit-note; title: n.title; detail: n.detail; }
+            if MockData.notes.length == 0: PanelRow { glyph: Glyph.edit-note; label: @tr("メモはありません"); }
+        }
+
+        Rectangle { height: 10px; }
+        issues := SectionTitle { label: "issue"; trailing: MockData.issues.length > 0 ? @tr("{} 件", MockData.issues.length) : ""; }
+        if issues.open: VerticalLayout {
+            for n in MockData.issues: MockRow { glyph: n.done ? Glyph.done-all : Glyph.error; title: n.title; detail: n.detail; done: n.done; }
+            if MockData.issues.length == 0: PanelRow { glyph: Glyph.error; label: @tr("Issue はありません"); }
+        }
+
+        Rectangle { height: 10px; }
+        bg := SectionTitle { label: @tr("バックグラウンドタスク"); trailing: PanelState.terminals.length > 0 ? @tr("{} 件", PanelState.terminals.length) : ""; }
+        if bg.open: VerticalLayout {
+            for t in PanelState.terminals: HorizontalLayout {
+                height: max(26px, Theme.press-size);
+                spacing: 4px;
+                Icon { width: 16px; text: Glyph.terminal; font-size: 15px; color: Theme.fg-secondary; }
+                Text { text: t.text; color: Theme.fg; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                IconButton { glyph: Glyph.stop; box-size: 22px; icon-size: 14px; y: (parent.height - self.height) / 2; clicked => { PanelState.stop-terminal(t.id); } }
+            }
+            if PanelState.terminals.length == 0: PanelRow { glyph: Glyph.terminal; label: @tr("起動中のコマンドはありません"); }
+            if PanelState.terminals.length > 1: Rectangle {
+                height: max(26px, Theme.press-size);
+                border-radius: Theme.radius-row;
+                background: sa.has-hover ? Theme.hover : transparent;
+                Text { text: @tr("すべて停止"); color: Theme.fg-secondary; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+                sa := TouchArea { mouse-cursor: pointer; clicked => { PanelState.stop-all-terminals(); } }
+            }
+        }
+    }
+    }
+}

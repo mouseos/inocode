@@ -34,14 +34,55 @@ pub async fn with_timeout_of<T>(timeout: Duration, future: impl Future<Output = 
         .expect("test timed out")
 }
 
+/// Records in `home` that the plugins inocode comes with were installed, so
+/// that a server started there does not fetch them from the internet.
+pub fn without_default_plugins(home: &std::path::Path) {
+    let plugins = home.join(".inocode").join("plugins");
+    std::fs::create_dir_all(&plugins).expect("plugins");
+    std::fs::write(
+        plugins.join("defaults-installed.json"),
+        r#"["cli-printing-press"]"#,
+    )
+    .expect("default plugins");
+}
+
+/// The one folder every test writes under. It is emptied when a run starts,
+/// so runs do not pile up. The lock keeps a second run from emptying it
+/// under the first: it waits until the first process has ended.
+pub fn output() -> &'static std::path::Path {
+    static OUTPUT: std::sync::OnceLock<(std::path::PathBuf, std::fs::File)> =
+        std::sync::OnceLock::new();
+    let (folder, _lock) = OUTPUT.get_or_init(|| {
+        let base = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"));
+        std::fs::create_dir_all(base).expect("output folder");
+        let lock = std::fs::File::create(base.join("tests.lock")).expect("output lock");
+        lock.lock().expect("lock the output folder");
+        let folder = base.join("tests");
+        // On Windows a program the earlier process started keeps the folder
+        // in use until it has ended too.
+        let until = std::time::Instant::now() + TIMEOUT;
+        while let Err(error) = std::fs::remove_dir_all(&folder) {
+            if error.kind() == io::ErrorKind::NotFound {
+                break;
+            }
+            if std::time::Instant::now() > until {
+                panic!("empty {}: {error}", folder.display());
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        std::fs::create_dir_all(&folder).expect("output folder");
+        (folder, lock)
+    });
+    folder
+}
+
 /// Points the home folder at an empty folder of this test binary, so the
 /// skills, commands and agents of the person running the tests (in
 /// `~/.claude`) stay out of what the tests see.
 pub fn isolate_home() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
-        let home = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
-            .join(format!("inocode-home-{}", std::process::id()));
+        let home = output().join(format!("inocode-home-{}", std::process::id()));
         std::fs::create_dir_all(&home).expect("home folder");
         std::env::set_var("USERPROFILE", &home);
         std::env::set_var("HOME", &home);
@@ -203,6 +244,7 @@ pub struct MockRequest {
     pub authorization: Option<String>,
     /// All request headers with lowercased names (duplicates keep the last).
     pub headers: std::collections::HashMap<String, String>,
+    /// The JSON of the body; its text when it is no JSON, as a form's.
     pub body: Value,
 }
 
@@ -391,7 +433,14 @@ async fn read_request(stream: &mut TcpStream) -> io::Result<MockRequest> {
         path,
         authorization,
         headers,
-        body: serde_json::from_slice(&body).unwrap_or(Value::Null),
+        body: serde_json::from_slice(&body).unwrap_or_else(|_| {
+            let text = String::from_utf8_lossy(&body);
+            if text.is_empty() {
+                Value::Null
+            } else {
+                Value::String(text.into())
+            }
+        }),
     })
 }
 
@@ -550,7 +599,7 @@ pub fn live_provider(kind: Option<inocode_core::settings::Kind>) -> LiveProvider
 pub fn live_model(kind: Option<inocode_core::settings::Kind>) -> String {
     let live = live_provider(kind);
     live.model
-        .unwrap_or_else(|| live.provider.default_model().to_string())
+        .expect("the live tests name their model (INOCODE_TEST_MODEL)")
 }
 
 /// A core whose settings, beside `database`, name the live provider as the
@@ -613,7 +662,7 @@ pub fn live_config() -> inocode_core::LlmConfig {
     let model = live
         .model
         .clone()
-        .unwrap_or_else(|| live.provider.default_model().to_string());
+        .expect("the live tests name their model (INOCODE_TEST_MODEL)");
     let reasoning = inocode_core::reasoning::Reasoning {
         effort: live.effort.as_deref().map(|effort| {
             inocode_core::reasoning::Effort::parse(effort).expect("INOCODE_TEST_REASONING")
@@ -631,7 +680,7 @@ pub fn live_config() -> inocode_core::LlmConfig {
 
 /// A fresh folder for a live test's database and settings.
 pub fn live_folder(label: &str) -> std::path::PathBuf {
-    let folder = std::env::temp_dir().join(format!("inocode-live-{label}-{}", std::process::id()));
+    let folder = output().join(format!("inocode-live-{label}-{}", std::process::id()));
     std::fs::create_dir_all(&folder).expect("folder");
     folder
 }

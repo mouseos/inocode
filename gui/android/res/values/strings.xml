@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_running">InoCode running</string>
+    <string name="channel_waiting">Waiting for your answer</string>
+    <string name="running">InoCode is running</string>
+    <string name="stop">Stop</string>
+    <string name="pause_screen">Pause use of other apps</string>
+    <string name="resume_screen">Allow use of other apps</string>
+    <string name="waiting">InoCode is waiting for your answer</string>
+    <string name="screen_summary">Lets a model read and operate apps you allow</string>
+    <string name="screen_description">A model you talk to in InoCode can open other apps, read what is on their screens, and tap and type in them. InoCode asks you about each app first. Password fields, the settings and permission screens are never operated. You can pause this from the notification of InoCode, or turn it off here.</string>
+</resources>

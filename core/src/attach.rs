@@ -525,7 +525,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_pdf_and_a_text_file_become_text_parts() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let pdf = dir.path().join("a.pdf");
         crate::pdf::tests::sample(&pdf);
         let bytes = std::fs::read(&pdf).expect("pdf");

@@ -147,7 +147,7 @@ fn now_ms() -> u64 {
 /// millisecond with the same name.
 fn temp_store_path(name: &str) -> std::path::PathBuf {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let mut path = std::env::temp_dir();
+    let mut path = crate::support::output().to_path_buf();
     path.push(format!(
         "inocode-oauth-test-{name}-{}-{}-{}.json",
         std::process::id(),

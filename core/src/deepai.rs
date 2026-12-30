@@ -60,11 +60,16 @@ const EXCHANGE_TIMEOUT: Duration = Duration::from_secs(20);
 const SIGN_IN_WAIT: Duration = Duration::from_secs(300);
 /// Longest accepted sign-in code.
 const MAX_CODE_LEN: usize = 4096;
+/// Input tokens DeepAI keeps of a request, whatever `contextWindow` its
+/// catalog lists: above it the oldest messages, or a message alone too
+/// large, are dropped without an error (docs/evidence/deepai-code-provider.md).
+const ACCEPTED_INPUT_TOKENS: u64 = 45_000;
 
-/// Per-process DeepAI state shared by every request of one [`crate::Llm`].
+/// DeepAI state of one account, shared by every client of the process
+/// ([`Session::shared`]): the reference keeps one instance identifier per
+/// process and one check-in per account, so separate clients must not check
+/// in on their own.
 pub(crate) struct Session {
-    instance: String,
-    started: Instant,
     machine: OnceCell<Option<String>>,
     /// Held across the `/theos` request, so concurrent requests check in once.
     check_in: tokio::sync::Mutex<CheckIn>,
@@ -217,7 +222,8 @@ fn is_legacy_answer(payload: &Value) -> bool {
 pub(crate) struct CatalogModel {
     pub(crate) id: String,
     pub(crate) name: Option<String>,
-    /// Input tokens the model accepts (`contextWindow`).
+    /// Input tokens the model accepts: `contextWindow`, at most what DeepAI
+    /// keeps of a request.
     pub(crate) context_window: Option<u64>,
     responses: bool,
     pub(crate) theos_per_request: Option<String>,
@@ -277,7 +283,10 @@ pub(crate) fn parse_catalog(value: &Value) -> Result<Vec<CatalogModel>, ErrorInf
             usable.then(|| CatalogModel {
                 id: id.to_string(),
                 name: item.get("name").and_then(Value::as_str).map(str::to_string),
-                context_window: item.get("contextWindow").and_then(Value::as_u64),
+                context_window: item
+                    .get("contextWindow")
+                    .and_then(Value::as_u64)
+                    .map(|window| window.min(ACCEPTED_INPUT_TOKENS)),
                 responses: item.get("api").and_then(Value::as_str) == Some("openai-responses"),
                 theos_per_request: item
                     .get("theosPerRequest")
@@ -375,17 +384,44 @@ fn account_slot(store: Option<&std::path::Path>) -> Arc<Semaphore> {
         .clone()
 }
 
-impl Session {
-    /// The state of the DeepAI account signed in from the credential store
-    /// at `store` (the default one when `None`).
-    pub(crate) fn new(store: Option<&std::path::Path>) -> Self {
+/// The instance identifier and start time of this process, sent with every
+/// DeepAI request.
+fn process_instance() -> &'static (String, Instant) {
+    static INSTANCE: std::sync::OnceLock<(String, Instant)> = std::sync::OnceLock::new();
+    INSTANCE.get_or_init(|| {
         let mut instance = [0u8; 16];
         getrandom::getrandom(&mut instance)
             .map_err(|e| e.to_string())
             .expect("OS CSPRNG");
+        (hex(&instance), Instant::now())
+    })
+}
+
+impl Session {
+    /// The state of `account` signed in from the credential store at `store`
+    /// (the default one when `None`) against `base`, made when first needed
+    /// and then shared by every client of this process.
+    pub(crate) fn shared(store: Option<&std::path::Path>, base: &str, account: &str) -> Arc<Self> {
+        type Key = (Option<std::path::PathBuf>, String, String);
+        static SESSIONS: std::sync::OnceLock<Mutex<std::collections::HashMap<Key, Arc<Session>>>> =
+            std::sync::OnceLock::new();
+        SESSIONS
+            .get_or_init(Default::default)
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .entry((
+                store.map(std::path::Path::to_path_buf),
+                base.trim_end_matches('/').to_string(),
+                account.to_string(),
+            ))
+            .or_insert_with(|| Arc::new(Self::new(store)))
+            .clone()
+    }
+
+    /// The state of the DeepAI account signed in from the credential store
+    /// at `store` (the default one when `None`).
+    fn new(store: Option<&std::path::Path>) -> Self {
         Self {
-            instance: hex(&instance),
-            started: Instant::now(),
             machine: OnceCell::new(),
             check_in: tokio::sync::Mutex::new(CheckIn::default()),
             catalog: Mutex::new(None),
@@ -402,7 +438,7 @@ impl Session {
     ) -> reqwest::RequestBuilder {
         let mut request = request
             .header(LANE_HEADER, LANE_VERSION)
-            .header(INSTANCE_HEADER, &self.instance)
+            .header(INSTANCE_HEADER, &process_instance().0)
             .header("api-key", api_key);
         if let Some(machine) = self.machine.get_or_init(machine_id).await {
             request = request.header(MACHINE_HEADER, machine);
@@ -412,6 +448,11 @@ impl Session {
 
     /// The catalog of the signed-in account. `refresh` fetches it again;
     /// otherwise the session's copy is reused once fetched.
+    /// The model list read last, without reading it again.
+    pub(crate) fn kept_catalog(&self) -> Option<Vec<CatalogModel>> {
+        self.catalog.lock().expect("catalog lock").clone()
+    }
+
     pub(crate) async fn catalog(
         &self,
         client: &reqwest::Client,
@@ -541,7 +582,11 @@ impl Session {
             .header("content-type", "application/json")
             .header(
                 BEACON_HEADER,
-                state.beacon(Instant::now(), self.started, &app_version(client).await),
+                state.beacon(
+                    Instant::now(),
+                    process_instance().1,
+                    &app_version(client).await,
+                ),
             );
         if let Some(nonce) = &state.nonce {
             request = request.header(CHECK_IN_HEADER, nonce);
@@ -848,6 +893,16 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// The `prompt_cache_key` of `thread`'s requests in the auth store at
+/// `store`: stable for the thread across restarts and opaque, as the
+/// reference sends its thread's id so DeepAI routes and caches a thread's
+/// requests together (`T3_DEEPAI_THREAD_ID`).
+pub(crate) fn thread_key(store: &std::path::Path, thread: i64) -> String {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(format!("{}\n{thread}", store.display()).as_bytes());
+    hex(&digest[..16])
+}
+
 /// SHA-256 of the machine identifier, or `None` when none is readable; the
 /// raw identifier never leaves the machine.
 async fn machine_id() -> Option<String> {
@@ -966,7 +1021,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_clients_of_one_account_share_its_single_metered_slot() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_output::tempdir().unwrap();
         let account = dir.path().join("auth.json");
         let other = dir.path().join("other.json");
         let (main, reviewer) = (Session::new(Some(&account)), Session::new(Some(&account)));
@@ -1052,6 +1107,29 @@ mod tests {
                 .responses
         );
         assert!(parse_catalog(&json!({"models": []})).is_err());
+    }
+
+    #[test]
+    fn a_thread_key_is_stable_and_differs_by_thread_and_store() {
+        let store = std::path::Path::new("a/auth.json");
+        let key = thread_key(store, 1);
+        assert_eq!(key, thread_key(store, 1));
+        assert_eq!(key.len(), 32);
+        assert!(key.chars().all(|c| c.is_ascii_hexdigit()));
+        assert_ne!(key, thread_key(store, 2));
+        assert_ne!(key, thread_key(std::path::Path::new("b/auth.json"), 1));
+    }
+
+    #[test]
+    fn the_window_is_at_most_what_deepai_keeps() {
+        let catalog = parse_catalog(&json!({"models": [
+            {"id": "listed-large", "contextWindow": 320000},
+            {"id": "listed-small", "contextWindow": 8000},
+            {"id": "unlisted"}
+        ]}))
+        .expect("catalog");
+        let windows: Vec<Option<u64>> = catalog.iter().map(|m| m.context_window).collect();
+        assert_eq!(windows, [Some(ACCEPTED_INPUT_TOKENS), Some(8000), None]);
     }
 
     #[test]

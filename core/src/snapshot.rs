@@ -1,91 +1,166 @@
-//! Copies of a project folder taken before each turn, kept in a git
-//! repository of the store's own, so that the files can be put back as
-//! they were (docs/evidence/file-snapshots.md).
+//! The files the model's `edit`, `edits` and `write` change, kept as they
+//! were before the first change in each turn, so that they can be put back
+//! (docs/evidence/file-snapshots.md). Files only a shell command or someone
+//! else changed are not kept.
 
-use std::path::Path;
-use std::time::Duration;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
+use sha2::Digest;
+
+use crate::store::{SessionId, Store};
 use crate::ErrorInfo;
 
-/// How long one git step may take.
-const WAIT: Duration = Duration::from_secs(120);
+/// The turns of a thread whose files are kept; older ones are let go.
+pub(crate) const TURNS_KEPT: i64 = 100;
 
-/// The file that reads as empty, given where git would read a config file
-/// or a hooks folder, so that none is used.
-const NOTHING: &str = if cfg!(windows) { "nul" } else { "/dev/null" };
+/// How long the files of a thread are kept after the last one was.
+pub(crate) const DAYS_KEPT: i64 = 30;
 
-/// One copy or restore at a time: the copies of a project share one index.
-static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
-/// `git` on the repository `store` with `folder` as its files. As for the
-/// project's own state (docs/evidence/git-context.md), the hooks, the
-/// file-system monitor and the system and global settings are not used, and
-/// line endings are kept as they are.
-fn git(store: &Path, folder: &Path, arguments: &[&str]) -> tokio::process::Command {
-    let mut command = tokio::process::Command::new("git");
-    command
-        .arg(format!("--git-dir={}", store.display()))
-        .arg(format!("--work-tree={}", folder.display()))
-        .args([
-            "--no-pager",
-            "-c",
-            "core.fsmonitor=false",
-            "-c",
-            "core.autocrlf=false",
-            "-c",
-            "core.safecrlf=false",
-            "-c",
-            "core.longpaths=true",
-        ])
-        .arg("-c")
-        .arg(format!("core.hooksPath={NOTHING}"))
-        .args(arguments)
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", NOTHING)
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .current_dir(folder)
-        .stdin(std::process::Stdio::null())
-        .kill_on_drop(true);
-    command
+/// The files changed in one turn of a thread, kept the first time each is
+/// changed.
+pub struct FileHistory {
+    session: SessionId,
+    /// The number of the turn's first message.
+    turn: i64,
+    kept: std::sync::Mutex<HashSet<PathBuf>>,
 }
 
-async fn run(mut command: tokio::process::Command, step: &str) -> Result<Vec<u8>, ErrorInfo> {
-    let failed = |reason: String| ErrorInfo::new("snapshot", format!("git {step}: {reason}"));
-    let output = tokio::time::timeout(WAIT, command.output())
-        .await
-        .map_err(|_| failed(format!("took more than {} s", WAIT.as_secs())))?
-        .map_err(|error| failed(error.to_string()))?;
-    if !output.status.success() {
-        return Err(failed(
-            String::from_utf8_lossy(&output.stderr).trim().to_string(),
-        ));
+impl FileHistory {
+    pub(crate) fn new(session: SessionId, turn: i64) -> Self {
+        Self {
+            session,
+            turn,
+            kept: std::sync::Mutex::new(HashSet::new()),
+        }
     }
-    Ok(output.stdout)
-}
 
-/// Copies the files of `folder` that its `.gitignore` files do not leave
-/// out into `store` and returns the copy's tree.
-pub(crate) async fn take(store: &Path, folder: &Path) -> Result<String, ErrorInfo> {
-    let _one = ONE_AT_A_TIME.lock().await;
-    take_locked(store, folder).await
-}
-
-async fn take_locked(store: &Path, folder: &Path) -> Result<String, ErrorInfo> {
-    if !store.join("HEAD").exists() {
-        std::fs::create_dir_all(store)
-            .map_err(|error| ErrorInfo::new("snapshot", error.to_string()))?;
-        run(git(store, folder, &["init", "-q"]), "init").await?;
+    /// Keeps `path` as it is now, or that it does not exist, unless it was
+    /// kept already in this turn.
+    pub(crate) async fn keep(&self, store: &Store, path: &Path) -> Result<(), String> {
+        if self.kept.lock().is_ok_and(|kept| kept.contains(path)) {
+            return Ok(());
+        }
+        let failed = |error: String| {
+            format!(
+                "Nothing was changed: {} could not be kept to be put back later: {error}",
+                path.display()
+            )
+        };
+        let blob = match std::fs::read(path) {
+            Ok(bytes) => Some(save_blob(&blobs(store), &bytes).map_err(failed)?),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => return Err(failed(error.to_string())),
+        };
+        store
+            .add_file_backup(
+                self.session,
+                self.turn,
+                path.to_string_lossy().into_owned(),
+                blob,
+            )
+            .await
+            .map_err(|error| failed(error.message))?;
+        if let Ok(mut kept) = self.kept.lock() {
+            kept.insert(path.to_path_buf());
+        }
+        Ok(())
     }
-    run(git(store, folder, &["add", "-A", "--", "."]), "add").await?;
-    let tree = run(git(store, folder, &["write-tree"]), "write-tree").await?;
-    Ok(String::from_utf8_lossy(&tree).trim().to_string())
+}
+
+/// Where the kept files are, each once, named by the SHA-256 of its bytes.
+fn blobs(store: &Store) -> PathBuf {
+    store.files_folder().join("file-history")
+}
+
+fn save_blob(folder: &Path, bytes: &[u8]) -> Result<String, String> {
+    let name = format!("{:x}", sha2::Sha256::digest(bytes));
+    let path = folder.join(&name);
+    if path.exists() {
+        return Ok(name);
+    }
+    std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
+    // Written whole under another name first, so a half-written file never
+    // has the name of its bytes.
+    let partial = folder.join(format!("{name}.partial"));
+    std::fs::write(&partial, bytes).map_err(|error| error.to_string())?;
+    std::fs::rename(&partial, &path).map_err(|error| error.to_string())?;
+    Ok(name)
+}
+
+/// For each file kept in or after the turn `turn`, how it was the first
+/// time it was kept then (`None`: it did not exist).
+fn earliest(rows: &[(i64, String, Option<String>)]) -> Vec<(&str, Option<&str>)> {
+    let mut seen = HashSet::new();
+    rows.iter()
+        .filter(|(_, path, _)| seen.insert(path.as_str()))
+        .map(|(_, path, blob)| (path.as_str(), blob.as_deref()))
+        .collect()
+}
+
+/// Puts back each file kept in the turn `turn` or after it as it was the
+/// first time it was kept: written again, or deleted when it did not exist.
+/// Returns how many files were deleted.
+pub(crate) async fn restore(
+    store: &Store,
+    session: SessionId,
+    turn: i64,
+) -> Result<usize, ErrorInfo> {
+    let rows = store.file_backups(session, turn).await?;
+    let folder = blobs(store);
+    let failed = |path: &str, error: std::io::Error| {
+        ErrorInfo::new("snapshot", format!("{path} was not put back: {error}"))
+    };
+    let mut removed = 0;
+    for (path, blob) in earliest(&rows) {
+        match blob {
+            Some(blob) => {
+                let bytes =
+                    std::fs::read(folder.join(blob)).map_err(|error| failed(path, error))?;
+                if let Some(parent) = Path::new(path).parent() {
+                    std::fs::create_dir_all(parent).map_err(|error| failed(path, error))?;
+                }
+                std::fs::write(path, bytes).map_err(|error| failed(path, error))?;
+            }
+            None => match std::fs::remove_file(path) {
+                Ok(()) => removed += 1,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(failed(path, error)),
+            },
+        }
+    }
+    Ok(removed)
+}
+
+/// Lets go of the kept files of the turns of `session` beyond the latest
+/// [`TURNS_KEPT`], and of every thread whose files were last kept more
+/// than [`DAYS_KEPT`] days ago; the files no turn keeps any more are
+/// deleted.
+pub(crate) async fn trim(store: &Store, session: SessionId) -> Result<(), ErrorInfo> {
+    let let_go = store
+        .trim_file_backups(session, TURNS_KEPT, DAYS_KEPT * 24 * 60 * 60 * 1000)
+        .await?;
+    if !let_go {
+        return Ok(());
+    }
+    let used = store.file_backup_blobs().await?;
+    let Ok(entries) = std::fs::read_dir(blobs(store)) else {
+        return Ok(());
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !used.contains(&name) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+    Ok(())
 }
 
 /// The most of a diff's text kept, in bytes; the rest is cut at a line's
 /// end (docs/evidence/turn-diff.md).
 pub(crate) const DIFF_TEXT_MAX: usize = 256 * 1024;
 
-/// What changed between two copies of a project's files.
+/// What changed in the files of a turn.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub(crate) struct Diff {
     pub files: Vec<ChangedFile>,
@@ -105,76 +180,64 @@ pub(crate) struct ChangedFile {
     pub removed: Option<u64>,
 }
 
-/// What changed in the files of `folder` since the copy `tree`, taken now
-/// as [`take`] does.
-pub(crate) async fn diff(store: &Path, folder: &Path, tree: &str) -> Result<Diff, ErrorInfo> {
-    let now = {
-        let _one = ONE_AT_A_TIME.lock().await;
-        take_locked(store, folder).await?
-    };
-    diff_trees(store, folder, tree, &now).await
-}
-
-/// What changed from the copy `from` to the copy `to`.
-pub(crate) async fn diff_trees(
-    store: &Path,
+/// What changed in the files kept in the turn `turn`: from how each was
+/// before the turn to how it was when a later turn kept it, or to how it is
+/// now when none did. Paths under `folder` are shown relative to it.
+pub(crate) async fn diff(
+    store: &Store,
+    session: SessionId,
     folder: &Path,
-    from: &str,
-    to: &str,
+    turn: i64,
 ) -> Result<Diff, ErrorInfo> {
-    let diff_tree = |extra: &[&str]| {
-        let mut arguments = vec!["diff-tree", "-r", "--no-renames", "--no-ext-diff"];
-        arguments.extend_from_slice(extra);
-        arguments.extend_from_slice(&[from, to]);
-        run(git(store, folder, &arguments), "diff-tree")
-    };
-    let statuses = diff_tree(&["-z", "--name-status"]).await?;
-    let mut files = Vec::new();
-    let mut fields = statuses
-        .split(|&byte| byte == 0)
-        .filter(|field| !field.is_empty());
-    while let (Some(status), Some(path)) = (fields.next(), fields.next()) {
-        files.push(ChangedFile {
-            path: String::from_utf8_lossy(path).into_owned(),
-            status: match status.first() {
-                Some(b'A') => "added",
-                Some(b'D') => "deleted",
-                _ => "modified",
-            },
-            added: None,
-            removed: None,
-        });
-    }
-    if files.is_empty() {
-        return Ok(Diff {
-            files,
-            text: String::new(),
-            truncated: false,
-        });
-    }
-    let counts = diff_tree(&["-z", "--numstat"]).await?;
-    let index: std::collections::HashMap<String, usize> = files
-        .iter()
-        .enumerate()
-        .map(|(at, file)| (file.path.clone(), at))
-        .collect();
-    for entry in counts
-        .split(|&byte| byte == 0)
-        .filter(|entry| !entry.is_empty())
-    {
-        let entry = String::from_utf8_lossy(entry);
-        let mut parts = entry.splitn(3, '\t');
-        let (Some(added), Some(removed), Some(path)) = (parts.next(), parts.next(), parts.next())
-        else {
-            continue;
-        };
-        if let Some(&at) = index.get(path) {
-            let file = &mut files[at];
-            file.added = added.parse().ok();
-            file.removed = removed.parse().ok();
+    let rows = store.file_backups(session, turn).await?;
+    let mut later: HashMap<&str, Option<&str>> = HashMap::new();
+    for (seq, path, blob) in &rows {
+        if *seq > turn {
+            later.entry(path.as_str()).or_insert(blob.as_deref());
         }
     }
-    let mut text = diff_tree(&["-p", "--no-color", "--no-textconv"]).await?;
+    let kept = blobs(store);
+    let mut changes = Vec::new();
+    for (seq, path, before) in &rows {
+        if *seq != turn {
+            continue;
+        }
+        let before = before.as_ref().map(|blob| kept.join(blob));
+        let after = match later.get(path.as_str()) {
+            Some(blob) => blob.map(|blob| kept.join(blob)),
+            None => Some(PathBuf::from(path)).filter(|path| path.is_file()),
+        };
+        let same = match (&before, &after) {
+            (None, None) => true,
+            (Some(a), Some(b)) => std::fs::read(a).ok() == std::fs::read(b).ok(),
+            _ => false,
+        };
+        if !same {
+            let shown = Path::new(path)
+                .strip_prefix(folder)
+                .map(|relative| relative.to_string_lossy().replace('\\', "/"))
+                .unwrap_or_else(|_| path.clone());
+            changes.push((shown, before, after));
+        }
+    }
+    changes.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut files = Vec::new();
+    let mut text = Vec::new();
+    for (shown, before, after) in changes {
+        let (added, removed, patch) =
+            file_diff(&shown, before.as_deref(), after.as_deref()).await?;
+        files.push(ChangedFile {
+            path: shown,
+            status: match (&before, &after) {
+                (None, _) => "added",
+                (_, None) => "deleted",
+                _ => "modified",
+            },
+            added,
+            removed,
+        });
+        text.extend_from_slice(&patch);
+    }
     let truncated = text.len() > DIFF_TEXT_MAX;
     if truncated {
         let end = text[..DIFF_TEXT_MAX]
@@ -190,121 +253,206 @@ pub(crate) async fn diff_trees(
     })
 }
 
-/// Puts the files of `folder` back as they were in the copy `tree`: those
-/// changed or deleted since are written again, and those added since are
-/// deleted. Files the `.gitignore` files leave out are not touched.
-/// Returns how many files were added since and deleted.
-pub(crate) async fn restore(store: &Path, folder: &Path, tree: &str) -> Result<usize, ErrorInfo> {
-    let _one = ONE_AT_A_TIME.lock().await;
-    let now = take_locked(store, folder).await?;
-    let added = run(
-        git(
-            store,
-            folder,
-            &[
-                "diff-tree",
-                "-r",
-                "-z",
-                "--name-only",
-                "--no-renames",
-                "--diff-filter=A",
-                tree,
-                &now,
-            ],
-        ),
-        "diff-tree",
-    )
-    .await?;
-    run(git(store, folder, &["read-tree", tree]), "read-tree").await?;
-    run(
-        git(store, folder, &["checkout-index", "-a", "-f"]),
-        "checkout-index",
-    )
-    .await?;
-    let mut removed = 0;
-    for path in added
-        .split(|&byte| byte == 0)
-        .filter(|path| !path.is_empty())
-    {
-        let path = folder.join(String::from_utf8_lossy(path).as_ref());
-        match std::fs::remove_file(&path) {
-            Ok(()) => removed += 1,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => {
-                return Err(ErrorInfo::new(
-                    "snapshot",
-                    format!("{} was not deleted: {error}", path.display()),
-                ))
-            }
+/// The lines added and removed (`None` for a binary file) and the patch,
+/// with `shown` as its path, from `before` to `after` (`None`: no file).
+async fn file_diff(
+    shown: &str,
+    before: Option<&Path>,
+    after: Option<&Path>,
+) -> Result<(Option<u64>, Option<u64>, Vec<u8>), ErrorInfo> {
+    let side = |path: Option<&Path>| {
+        path.map_or_else(
+            || "/dev/null".to_string(),
+            |path| path.display().to_string(),
+        )
+    };
+    let (a, b) = (side(before), side(after));
+    let counts = git_diff(&["--numstat", "--", &a, &b]).await?;
+    let counts = String::from_utf8_lossy(&counts);
+    let mut parts = counts.split('\t');
+    let (added, removed) = (
+        parts.next().and_then(|n| n.trim().parse().ok()),
+        parts.next().and_then(|n| n.trim().parse().ok()),
+    );
+    let patch = git_diff(&["--", &a, &b]).await?;
+    Ok((added, removed, relabel(&patch, shown)))
+}
+
+/// `git diff --no-index`, which ends with 1 when the files differ.
+async fn git_diff(arguments: &[&str]) -> Result<Vec<u8>, ErrorInfo> {
+    let output = tokio::process::Command::new("git")
+        .args([
+            "-c",
+            "core.autocrlf=false",
+            "-c",
+            "core.safecrlf=false",
+            "diff",
+            "--no-index",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+        ])
+        .args(arguments)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env(
+            "GIT_CONFIG_GLOBAL",
+            if cfg!(windows) { "nul" } else { "/dev/null" },
+        )
+        .stdin(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .output()
+        .await
+        .map_err(|error| ErrorInfo::new("snapshot", format!("git diff: {error}")))?;
+    match output.status.code() {
+        Some(0 | 1) => Ok(output.stdout),
+        _ => Err(ErrorInfo::new(
+            "snapshot",
+            format!(
+                "git diff: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            ),
+        )),
+    }
+}
+
+/// The patch's header lines name the kept copies; they are made to name
+/// `shown` instead.
+fn relabel(patch: &[u8], shown: &str) -> Vec<u8> {
+    let mut out = Vec::with_capacity(patch.len());
+    let mut in_header = true;
+    for line in patch.split_inclusive(|&byte| byte == b'\n') {
+        if line.starts_with(b"@@") {
+            in_header = false;
+        }
+        let replaced = if !in_header {
+            None
+        } else if line.starts_with(b"diff --git ") {
+            Some(format!("diff --git a/{shown} b/{shown}\n"))
+        } else if line.starts_with(b"--- ") && !line.starts_with(b"--- /dev/null") {
+            Some(format!("--- a/{shown}\n"))
+        } else if line.starts_with(b"+++ ") && !line.starts_with(b"+++ /dev/null") {
+            Some(format!("+++ b/{shown}\n"))
+        } else if line.starts_with(b"Binary files ") {
+            Some(format!("Binary files a/{shown} and b/{shown} differ\n"))
+        } else {
+            None
+        };
+        match replaced {
+            Some(text) => out.extend_from_slice(text.as_bytes()),
+            None => out.extend_from_slice(line),
         }
     }
-    Ok(removed)
+    out
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn folder(name: &str) -> std::path::PathBuf {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("clock")
-            .as_nanos();
-        let folder = std::env::temp_dir().join(format!(
-            "inocode-snapshot-{name}-{}-{nanos}",
-            std::process::id()
-        ));
-        std::fs::create_dir_all(&folder).expect("folder");
-        folder
+    async fn setup() -> (tempfile::TempDir, Store, SessionId, PathBuf) {
+        let dir = crate::test_output::tempdir().expect("dir");
+        let store = Store::open(dir.path().join("inocode.db"))
+            .await
+            .expect("store");
+        let project = dir.path().join("project");
+        std::fs::create_dir_all(&project).expect("project");
+        let session = store.start_session(None, "t").await.expect("session");
+        (dir, store, session, project)
+    }
+
+    fn message(text: &str) -> crate::conversation::Message {
+        crate::conversation::Message {
+            id: text.to_string(),
+            body: crate::conversation::Body::User {
+                from: crate::conversation::Speaker::Person,
+                parts: vec![text.to_string()],
+                images: Vec::new(),
+            },
+        }
     }
 
     #[tokio::test]
-    async fn a_copy_puts_back_changed_deleted_and_added_files() {
-        let (project, store) = (folder("project"), folder("store").join("copies"));
+    async fn the_kept_files_are_put_back_and_files_made_since_deleted() {
+        let (_dir, store, session, project) = setup().await;
         std::fs::create_dir_all(project.join("src")).expect("src");
-        std::fs::write(project.join("src/kept.txt"), "before\r\n").expect("write");
-        std::fs::write(project.join("gone.txt"), "here").expect("write");
-        std::fs::write(project.join(".gitignore"), "ignored/\n").expect("write");
-        std::fs::create_dir_all(project.join("ignored")).expect("ignored");
-        std::fs::write(project.join("ignored/cache"), "1").expect("write");
-        let tree = take(&store, &project).await.expect("copy");
+        let (kept, made) = (project.join("src/kept.txt"), project.join("src/new.txt"));
+        std::fs::write(&kept, "before\r\n").expect("write");
+        let turn = store.add_snapshot(session).await.expect("turn");
+        let history = FileHistory::new(session, turn);
+        history.keep(&store, &kept).await.expect("keep");
+        std::fs::write(&kept, "after").expect("write");
+        history.keep(&store, &kept).await.expect("keep again");
+        std::fs::write(&kept, "after again").expect("write");
+        history.keep(&store, &made).await.expect("keep");
+        std::fs::write(&made, "new").expect("write");
+        let untouched = project.join("by-shell.txt");
+        std::fs::write(&untouched, "made by a shell").expect("write");
 
-        std::fs::write(project.join("src/kept.txt"), "after").expect("write");
-        std::fs::remove_file(project.join("gone.txt")).expect("remove");
-        std::fs::write(project.join("src/new.txt"), "new").expect("write");
-        std::fs::write(project.join("ignored/cache"), "2").expect("write");
-        let removed = restore(&store, &project, &tree).await.expect("restore");
+        let removed = restore(&store, session, turn).await.expect("restore");
 
         assert_eq!(removed, 1);
-        assert_eq!(
-            std::fs::read(project.join("src/kept.txt")).expect("read"),
-            b"before\r\n"
-        );
-        assert_eq!(
-            std::fs::read_to_string(project.join("gone.txt")).expect("read"),
-            "here"
-        );
-        assert!(!project.join("src/new.txt").exists());
-        assert_eq!(
-            std::fs::read_to_string(project.join("ignored/cache")).expect("read"),
-            "2",
-            "what .gitignore leaves out is not touched"
-        );
-        assert_eq!(take(&store, &project).await.expect("copy"), tree);
+        assert_eq!(std::fs::read(&kept).expect("read"), b"before\r\n");
+        assert!(!made.exists());
+        assert!(untouched.exists(), "a file no tool changed is not touched");
+    }
+
+    #[tokio::test]
+    async fn a_later_turn_puts_back_only_what_it_changed() {
+        let (_dir, store, session, project) = setup().await;
+        let file = project.join("a.txt");
+        std::fs::write(&file, "one").expect("write");
+        let first = store.add_snapshot(session).await.expect("turn");
+        FileHistory::new(session, first)
+            .keep(&store, &file)
+            .await
+            .expect("keep");
+        std::fs::write(&file, "two").expect("write");
+        store
+            .append(session, vec![message("next")])
+            .await
+            .expect("message");
+        let second = store.add_snapshot(session).await.expect("turn");
+        assert!(second > first);
+        FileHistory::new(session, second)
+            .keep(&store, &file)
+            .await
+            .expect("keep");
+        std::fs::write(&file, "three").expect("write");
+
+        restore(&store, session, second).await.expect("restore");
+        assert_eq!(std::fs::read_to_string(&file).expect("read"), "two");
+        restore(&store, session, first).await.expect("restore");
+        assert_eq!(std::fs::read_to_string(&file).expect("read"), "one");
     }
 
     #[tokio::test]
     async fn a_diff_lists_each_changed_file_and_cuts_a_long_text() {
-        let (project, store) = (folder("project"), folder("store").join("copies"));
-        std::fs::write(project.join("kept.txt"), "one\ntwo\n").expect("write");
-        std::fs::write(project.join("gone.txt"), "here\n").expect("write");
-        let tree = take(&store, &project).await.expect("copy");
-        assert_eq!(diff(&store, &project, &tree).await.expect("diff").files, []);
+        let (_dir, store, session, project) = setup().await;
+        let (kept, gone, bin, long) = (
+            project.join("kept.txt"),
+            project.join("gone.txt"),
+            project.join("new.bin"),
+            project.join("long.txt"),
+        );
+        std::fs::write(&kept, "one\ntwo\n").expect("write");
+        std::fs::write(&gone, "here\n").expect("write");
+        let turn = store.add_snapshot(session).await.expect("turn");
+        let history = FileHistory::new(session, turn);
+        for path in [&kept, &gone, &bin] {
+            history.keep(&store, path).await.expect("keep");
+        }
+        assert_eq!(
+            diff(&store, session, &project, turn)
+                .await
+                .expect("diff")
+                .files,
+            []
+        );
 
-        std::fs::write(project.join("kept.txt"), "one\nthree\n").expect("write");
-        std::fs::remove_file(project.join("gone.txt")).expect("remove");
-        std::fs::write(project.join("new.bin"), [0u8, 1, 2]).expect("write");
-        let changed = diff(&store, &project, &tree).await.expect("diff");
+        std::fs::write(&kept, "one\nthree\n").expect("write");
+        std::fs::remove_file(&gone).expect("remove");
+        std::fs::write(&bin, [0u8, 1, 2]).expect("write");
+        let changed = diff(&store, session, &project, turn).await.expect("diff");
         let summary: Vec<_> = changed
             .files
             .iter()
@@ -318,13 +466,65 @@ mod tests {
                 ("new.bin", "added", None, None),
             ]
         );
+        assert!(
+            changed.text.contains("--- a/kept.txt\n+++ b/kept.txt\n"),
+            "{}",
+            changed.text
+        );
         assert!(changed.text.contains("-two\n+three\n"), "{}", changed.text);
         assert!(!changed.truncated);
 
-        std::fs::write(project.join("long.txt"), "line\n".repeat(DIFF_TEXT_MAX / 4))
-            .expect("write");
-        let long = diff(&store, &project, &tree).await.expect("diff");
-        assert!(long.truncated);
-        assert!(long.text.len() <= DIFF_TEXT_MAX && long.text.ends_with('\n'));
+        history.keep(&store, &long).await.expect("keep");
+        std::fs::write(&long, "line\n".repeat(DIFF_TEXT_MAX / 4)).expect("write");
+        let cut = diff(&store, session, &project, turn).await.expect("diff");
+        assert!(cut.truncated);
+        assert!(cut.text.len() <= DIFF_TEXT_MAX && cut.text.ends_with('\n'));
+    }
+
+    #[tokio::test]
+    async fn files_with_the_same_bytes_are_kept_once() {
+        let (_dir, store, session, project) = setup().await;
+        let (a, b) = (project.join("a.txt"), project.join("b.txt"));
+        std::fs::write(&a, "same").expect("write");
+        std::fs::write(&b, "same").expect("write");
+        let turn = store.add_snapshot(session).await.expect("turn");
+        let history = FileHistory::new(session, turn);
+        history.keep(&store, &a).await.expect("keep");
+        history.keep(&store, &b).await.expect("keep");
+        let count = std::fs::read_dir(blobs(&store)).expect("blobs").count();
+        assert_eq!(count, 1);
+    }
+
+    #[tokio::test]
+    async fn turns_beyond_the_latest_hundred_are_let_go_with_their_files() {
+        let (_dir, store, session, project) = setup().await;
+        let file = project.join("a.txt");
+        let mut turns = Vec::new();
+        for n in 0..=TURNS_KEPT {
+            std::fs::write(&file, format!("version {n}")).expect("write");
+            let turn = store.add_snapshot(session).await.expect("turn");
+            FileHistory::new(session, turn)
+                .keep(&store, &file)
+                .await
+                .expect("keep");
+            store
+                .append(session, vec![message("go on")])
+                .await
+                .expect("message");
+            turns.push(turn);
+        }
+        trim(&store, session).await.expect("trim");
+        assert!(
+            store
+                .file_backups(session, turns[0])
+                .await
+                .expect("rows")
+                .len() as i64
+                == TURNS_KEPT
+        );
+        let blob = format!("{:x}", sha2::Sha256::digest(b"version 0"));
+        assert!(!blobs(&store).join(blob).exists());
+        let kept = format!("{:x}", sha2::Sha256::digest(b"version 1"));
+        assert!(blobs(&store).join(kept).exists());
     }
 }

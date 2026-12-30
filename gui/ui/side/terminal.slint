@@ -1,0 +1,255 @@
+import { Theme, PopupLimit } from "../theme.slint";
+import { Icon, Glyph } from "../icons.slint";
+import { IconButton } from "../widgets.slint";
+import { Chip } from "../controls.slint";
+
+export struct TermRun {
+    text: string,
+    fg: color,
+    bg: color,
+    has-fg: bool,
+    has-bg: bool,
+    inverse: bool,
+    bold: bool,
+    // The first cell and how many cells the run covers
+    col: int,
+    cells: int,
+}
+
+export struct TermLine {
+    runs: [TermRun],
+    selected: bool,
+}
+
+export struct TermTab {
+    title: string,
+    selected: bool,
+    exited: bool,
+}
+
+// Rust: src/side_panel/terminal.rs
+export global TerminalState {
+    in property <[TermLine]> lines;
+    in property <[TermTab]> tabs;
+    callback new-terminal();
+    callback select(int);
+    callback close(int);
+    callback key(string, bool, bool, bool);
+    // Text the user typed or an input method committed; and whether a key's text is such text.
+    callback type-text(string);
+    pure callback is-text(string) -> bool;
+    // The size of the view and the width of one cell (Consolas at the size the lines use)
+    callback viewport(length, length, length);
+    // Lines to scroll back (positive) or forward; rows selected with the mouse; copy and paste.
+    callback scroll(int);
+    callback sel-start(int);
+    callback sel-update(int);
+    callback copy();
+    callback paste();
+}
+
+component TabChip inherits Rectangle {
+    in property <TermTab> tab;
+    in property <int> index;
+    width: tl.preferred-width + 22px + max(22px, Theme.press-size);
+    border-radius: Theme.radius-row;
+    background: root.tab.selected ? Theme.selected : ta.has-hover ? Theme.hover : transparent;
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { TerminalState.select(root.index); }
+    }
+    HorizontalLayout {
+        padding-left: 8px;
+        spacing: 2px;
+        tl := Text {
+            text: root.tab.title;
+            color: root.tab.exited ? Theme.fg-tertiary : root.tab.selected ? Theme.fg : Theme.fg-secondary;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+        IconButton {
+            glyph: Glyph.close;
+            icon-size: 12px;
+            box-size: 22px;
+            y: 0px;
+            clicked => { TerminalState.close(root.index); }
+        }
+    }
+}
+
+export component TerminalView inherits Rectangle {
+    background: Theme.surface;
+    // Ctrl of the row of keys: held for the next letter
+    property <bool> ctrl: false;
+    VerticalLayout {
+        HorizontalLayout {
+            height: max(30px, Theme.press-size);
+            padding-left: 8px;
+            padding-right: 8px;
+            padding-top: Theme.touch ? 0px : 3px;
+            padding-bottom: self.padding-top;
+            spacing: 2px;
+            if !PopupLimit.compact: HorizontalLayout {
+                spacing: 2px;
+                for tab[i] in TerminalState.tabs: TabChip { tab: tab; index: i; }
+            }
+            if PopupLimit.compact: Flickable {
+                preferred-width: chips.preferred-width;
+                max-width: chips.preferred-width;
+                horizontal-stretch: 1;
+                content-width: chips.preferred-width;
+                chips := HorizontalLayout {
+                    height: parent.height;
+                    spacing: 2px;
+                    for tab[i] in TerminalState.tabs: TabChip { tab: tab; index: i; }
+                }
+            }
+            IconButton {
+                glyph: Glyph.add;
+                icon-size: 16px;
+                clicked => { TerminalState.new-terminal(); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            IconButton {
+                glyph: Glyph.copy;
+                icon-size: 15px;
+                clicked => { TerminalState.copy(); }
+            }
+        }
+        body := Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+            // One cell is the measured width of the font's digits, so the columns the shell is told
+            // are the columns drawn.
+            measure := Text {
+                visible: false;
+                text: "0000000000";
+                font-family: Theme.font-mono;
+                font-size: 12px;
+            }
+            property <length> cell-w: measure.preferred-width / 10;
+            changed width => { TerminalState.viewport(self.width, self.height, self.cell-w); }
+            changed height => { TerminalState.viewport(self.width, self.height, self.cell-w); }
+            changed cell-w => { TerminalState.viewport(self.width, self.height, self.cell-w); }
+            init => { TerminalState.viewport(self.width, self.height, self.cell-w); if !Theme.touch { ti.focus(); } }
+            input := FocusScope {
+                // Keys that are not text (Enter, arrows, Tab, Ctrl/Alt combinations) go to the terminal here.
+                // Text goes on to the small text field below, so an input method (Japanese) can compose
+                // into it; what it commits is sent on from its edited callback.
+                capture-key-pressed(e) => {
+                    if (!TerminalState.is-text(e.text) || (e.modifiers.control && !e.modifiers.alt) || (e.modifiers.alt && !e.modifiers.control)) {
+                        TerminalState.key(e.text, e.modifiers.control, e.modifiers.alt, e.modifiers.shift);
+                        return accept;
+                    }
+                    return reject;
+                }
+                ti := TextInput {
+                    selection-foreground-color: transparent;
+                    selection-background-color: transparent;
+                    x: 8px;
+                    y: 6px;
+                    width: 2px;
+                    height: 17px;
+                    single-line: true;
+                    color: transparent;
+                    edited => {
+                        if root.ctrl {
+                            root.ctrl = false;
+                            TerminalState.key(self.text, true, false, false);
+                        } else {
+                            TerminalState.type-text(self.text);
+                        }
+                        self.text = "";
+                    }
+                }
+                // By finger: a tap opens the keyboard of the screen, a drag moves through the history.
+                if Theme.touch: TouchArea {
+                    property <length> from;
+                    property <bool> dragged;
+                    pointer-event(e) => {
+                        if e.kind == PointerEventKind.down {
+                            self.from = self.mouse-y;
+                            self.dragged = false;
+                        }
+                    }
+                    moved => {
+                        if self.pressed && abs(self.mouse-y - self.from) >= 17px {
+                            self.dragged = true;
+                            TerminalState.scroll(self.mouse-y > self.from ? floor((self.mouse-y - self.from) / 17px) : ceil((self.mouse-y - self.from) / 17px));
+                            self.from += self.mouse-y > self.from ? floor((self.mouse-y - self.from) / 17px) * 17px : ceil((self.mouse-y - self.from) / 17px) * 17px;
+                        }
+                    }
+                    clicked => {
+                        if !self.dragged {
+                            // A keyboard the person put away comes back only with a new focus.
+                            ti.clear-focus();
+                            ti.focus();
+                        }
+                    }
+                    scroll-event(e) => {
+                        TerminalState.scroll(e.delta-y > 0px ? 3 : -3);
+                        accept
+                    }
+                }
+                if !Theme.touch: TouchArea {
+                    mouse-cursor: MouseCursor.text;
+                    pointer-event(e) => {
+                        if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
+                            ti.focus();
+                            TerminalState.sel-start(Math.floor((self.mouse-y - 6px) / 17px));
+                        }
+                    }
+                    moved => {
+                        if (self.pressed) {
+                            TerminalState.sel-update(Math.floor((self.mouse-y - 6px) / 17px));
+                        }
+                    }
+                    scroll-event(e) => {
+                        TerminalState.scroll(e.delta-y > 0px ? 3 : -3);
+                        accept
+                    }
+                }
+                VerticalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    padding-top: 6px;
+                    alignment: start;
+                    for line in TerminalState.lines: Rectangle {
+                        height: 17px;
+                        background: line.selected ? Theme.selected : transparent;
+                        for r in line.runs: Rectangle {
+                            x: r.col * body.cell-w;
+                            width: r.cells * body.cell-w;
+                            background: r.inverse ? (r.has-fg ? r.fg : Theme.fg) : (r.has-bg ? r.bg : transparent);
+                            Text {
+                                width: parent.width;
+                                text: r.text;
+                                font-family: Theme.font-mono;
+                                font-size: 12px;
+                                font-weight: r.bold ? 700 : 400;
+                                color: r.inverse ? (r.has-bg ? r.bg : Theme.surface) : (r.has-fg ? r.fg : Theme.fg);
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if Theme.touch: keys := HorizontalLayout {
+            property <length> key-width: (root.width - 20px) / 7;
+            height: Theme.press-size + 4px;
+            padding: 2px;
+            padding-left: 4px;
+            padding-right: 4px;
+            spacing: 2px;
+            Chip { width: keys.key-width; height: Theme.press-size; label: "Esc"; clicked => { TerminalState.key(Key.Escape, false, false, false); } }
+            Chip { width: keys.key-width; height: Theme.press-size; label: "Tab"; clicked => { TerminalState.key(Key.Tab, false, false, false); } }
+            Chip { width: keys.key-width; height: Theme.press-size; label: "Ctrl"; active: root.ctrl; clicked => { root.ctrl = !root.ctrl; } }
+            Chip { width: keys.key-width; height: Theme.press-size; label: "←"; clicked => { TerminalState.key(Key.LeftArrow, false, false, false); } }
+            Chip { width: keys.key-width; height: Theme.press-size; label: "↓"; clicked => { TerminalState.key(Key.DownArrow, false, false, false); } }
+            Chip { width: keys.key-width; height: Theme.press-size; label: "↑"; clicked => { TerminalState.key(Key.UpArrow, false, false, false); } }
+            Chip { width: keys.key-width; height: Theme.press-size; label: "→"; clicked => { TerminalState.key(Key.RightArrow, false, false, false); } }
+        }
+    }
+}

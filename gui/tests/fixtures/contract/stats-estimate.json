@@ -1,0 +1,22 @@
+{
+  "method": "inocode/stats/estimate",
+  "request": {
+    "model": "gpt-5.6-luna",
+    "days": 3,
+    "tokens": {
+      "uncachedInput": 200000,
+      "cachedInput": 500000,
+      "output": 20000
+    }
+  },
+  "response": {
+    "model": "gpt-5.6-luna",
+    "days": 3,
+    "primaryPercent": 1.4,
+    "secondaryPercent": 0.3,
+    "seconds": 45.0,
+    "insufficient": false,
+    "upperBound": true
+  },
+  "_doc": "inocode/stats/estimate (all numbers null when insufficient)"
+}

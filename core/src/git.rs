@@ -366,7 +366,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_task_s_changes_are_read_from_the_repository() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let folder = dir.path();
         let run = |arguments: &[&str]| {
             let status = std::process::Command::new("git")
@@ -453,7 +453,7 @@ mod tests {
 
     #[tokio::test]
     async fn reading_the_state_runs_no_program_the_repository_names() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let monitored = dir.path().join("monitored");
         if !repository(
             &monitored,
@@ -486,7 +486,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_real_repository_is_read_and_a_plain_folder_is_not() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let plain = dir.path().join("plain");
         std::fs::create_dir(&plain).expect("dir");
         let repo = dir.path().join("repo");

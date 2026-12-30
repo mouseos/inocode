@@ -2223,7 +2223,7 @@ pub(super) mod tests {
 
     #[tokio::test]
     async fn a_newer_version_replaces_the_kept_one_and_the_kept_one_stays_otherwise() {
-        let models = tempfile::tempdir().unwrap();
+        let models = crate::test_output::tempdir().unwrap();
         let pair = ("en".to_string(), "ja".to_string());
         let kept_folder = models.path().join("en-ja");
         std::fs::create_dir_all(&kept_folder).unwrap();
@@ -2407,7 +2407,7 @@ pub(super) mod tests {
 
     #[tokio::test]
     async fn a_settings_server_that_asks_to_wait_is_not_asked_again_until_then() {
-        let models = tempfile::tempdir().unwrap();
+        let models = crate::test_output::tempdir().unwrap();
         let info = br#"{"capabilities": {"attachments": {"base_url": "https://cdn.example/"}}}"#;
         let (base, asked) = stand_in_with(vec![
             (
@@ -2486,7 +2486,7 @@ pub(super) mod tests {
         headers.insert("Backoff", "30".parse().unwrap());
         assert_eq!(backoff_seconds(&headers), 60);
 
-        let models = tempfile::tempdir().unwrap();
+        let models = crate::test_output::tempdir().unwrap();
         let file = models.path().join(BACKOFF_FILE);
         let writers: Vec<_> = (0..8)
             .map(|n| {
@@ -2531,7 +2531,7 @@ pub(super) mod tests {
             assert!(error.contains("404"), "{error}");
         }
 
-        let models = tempfile::tempdir().unwrap();
+        let models = crate::test_output::tempdir().unwrap();
         let server = Settings {
             client: &client,
             server: &base,
@@ -2576,7 +2576,7 @@ pub(super) mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn a_folder_being_written_or_swapped_is_waited_for() {
-        let models = tempfile::tempdir().unwrap();
+        let models = crate::test_output::tempdir().unwrap();
         let pair = ("en".to_string(), "ja".to_string());
         keep(&models.path().join("en-ja"), "3.0");
         let one = Firefox::new(models.path().into(), NOWHERE.into(), reqwest::Client::new());
@@ -2623,7 +2623,7 @@ pub(super) mod tests {
 
     #[tokio::test]
     async fn what_a_stopped_update_left_is_put_right() {
-        let models = tempfile::tempdir().unwrap();
+        let models = crate::test_output::tempdir().unwrap();
         let folder = models.path().join("en-ja");
         let pair = ("en".to_string(), "ja".to_string());
         // Stopped between moving the kept folder aside and moving the new
@@ -2670,7 +2670,7 @@ pub(super) mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn a_lock_held_by_another_process_is_waited_for_and_let_go_when_it_stops() {
-        let models = tempfile::tempdir().unwrap();
+        let models = crate::test_output::tempdir().unwrap();
         let mut child = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
@@ -2805,7 +2805,7 @@ pub(super) mod tests {
             "model catalog: {} records, signature verified",
             catalog.len()
         );
-        let models = tempfile::tempdir().unwrap();
+        let models = crate::test_output::tempdir().unwrap();
         let kept = models.path().join(ONECRL_FILE);
         let (first, note) = server.revoked(Some(&kept)).await;
         assert_eq!(first, revoked);

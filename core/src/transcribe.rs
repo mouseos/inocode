@@ -732,7 +732,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_settings_language_is_the_default_when_it_is_a_tag() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let settings = dir.path().join("settings.json");
         std::fs::write(&settings, r#"{"language": "ja-JP"}"#).expect("write");
         assert_eq!(default_language(&settings).await.as_deref(), Some("ja-JP"));
@@ -745,7 +745,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_wav_file_is_read_as_sixteen_bit_samples() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let path = dir.path().join("a.wav");
         let spec = hound::WavSpec {
             channels: 2,
@@ -781,7 +781,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_settings_key_comes_before_chromes() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let settings = dir.path().join("settings.json");
         assert_eq!(google_key(&settings).await.expect("key"), GOOGLE_KEY);
         std::fs::write(&settings, r#"{"language": "ja"}"#).expect("write");

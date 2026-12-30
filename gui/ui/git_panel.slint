@@ -1,0 +1,501 @@
+import { Theme, PopupLimit } from "theme.slint";
+import { Glyph } from "icons.slint";
+import { IconButton } from "widgets.slint";
+import { Button, LineEdit } from "tabs/g_widgets.slint";
+
+// Git of the working folder: the changed files with their diff, staging, commit, branches, the
+// comparison with a branch or a commit, reverting a file or a hunk, line comments, push and a
+// pull request, worktrees, and the review. Rust: src/git_panel.rs.
+
+export struct GitFile {
+    path: string,
+    // "M" changed, "A" added, "D" deleted, "R" renamed, "?" new file
+    status: string,
+    // true: the file has changes that are not staged (the button stages them)
+    can-stage: bool,
+    staged: bool,
+    stat: string,
+    selected: bool,
+}
+
+// One line of a diff: kind 0 plain, 1 added, 2 removed, 4 hunk / header.
+// hunk: the index of the hunk the line belongs to (-1 before the first); head: the line is the "@@" line.
+export struct GitLine {
+    text: string,
+    kind: int,
+    hunk: int,
+    head: bool,
+    selected: bool,
+    marked: bool,
+}
+
+export struct GitComment {
+    place: string,
+    text: string,
+}
+
+export global GitState {
+    // The list or the difference, one at a time: the panel is too narrow for both.
+    in-out property <bool> single;
+    in-out property <length> room;
+    in-out property <bool> open: false;
+    in property <string> branch;
+    in property <[GitFile]> files;
+    in property <[GitLine]> diff;
+    in property <string> diff-title;
+    in property <[string]> branches;
+    in property <string> note;
+    in property <bool> busy: false;
+    // The folder is on another machine and its answer is awaited.
+    in property <bool> loading: false;
+    // A window without room for both shows the files, or the diff of the one chosen.
+    in-out property <bool> detail: false;
+    // 0 the changes, 1 branches, 2 what to compare with, 3 worktrees
+    in-out property <int> mode: 0;
+    in-out property <string> commit-message;
+    in-out property <string> new-branch;
+    // The comparison: "HEAD" for the uncommitted changes, else the branch or commit.
+    in property <string> base-label: "HEAD";
+    in property <bool> comparing: false;
+    in property <[string]> bases;
+    in property <[string]> worktrees;
+    in-out property <string> new-worktree-name;
+    in property <string> confirm-text;
+    in property <string> confirm-label: @tr("元に戻す");
+    in property <int> selected-line: -1;
+    in property <[GitComment]> comments;
+    in-out property <string> comment-text;
+    callback show();
+    callback refresh();
+    callback select(int);
+    callback toggle-stage(int);
+    callback stage-all();
+    callback commit();
+    callback switch-branch(string);
+    callback create-branch();
+    callback review();
+    callback pick-base(int);
+    callback revert-file();
+    callback revert-hunk(int);
+    callback confirm();
+    callback cancel-confirm();
+    callback select-line(int);
+    callback add-comment();
+    callback remove-comment(int);
+    callback send-comments();
+    callback push();
+    callback create-pr(bool);
+    callback new-worktree();
+    callback thread-in-worktree(int);
+    callback remove-worktree(int);
+    callback set-mode(int);
+    // One step back: the question, the list of branches (or the like), the diff, the window.
+    public function step-back() {
+        if root.confirm-text != "" {
+            root.cancel-confirm();
+        } else if root.mode != 0 {
+            root.set-mode(0);
+        } else if root.single && root.detail {
+            root.detail = false;
+        } else {
+            root.open = false;
+        }
+    }
+}
+
+// The branch under the composer; opens the panel.
+export component GitChip inherits Rectangle {
+    height: max(28px, Theme.press-size);
+    width: t.preferred-width + 20px;
+    border-radius: Theme.radius-row;
+    background: ta.has-hover ? Theme.hover : transparent;
+    t := Text {
+        text: GitState.branch;
+        color: Theme.fg-secondary;
+        font-size: 12px;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+    }
+    ta := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { GitState.show(); } }
+}
+
+component StatusMark inherits Text {
+    in property <string> code;
+    text: root.code;
+    width: 16px;
+    font-size: 12px;
+    font-weight: 600;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+    color: root.code == "A" || root.code == "?" ? (Theme.dark ? #3fb950 : #1a7f37)
+        : root.code == "D" ? Theme.danger : Theme.warning;
+}
+
+component GitRow inherits Rectangle {
+    in property <string> label;
+    in property <bool> current: false;
+    callback clicked;
+    height: max(30px, Theme.press-size);
+    border-radius: 6px;
+    background: bt.has-hover ? Theme.hover : transparent;
+    Text {
+        x: 10px;
+        width: parent.width - 20px;
+        text: (root.current ? "● " : "   ") + root.label;
+        color: root.current ? Theme.fg : Theme.fg-secondary;
+        font-size: 13px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    bt := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// A text to write and the button that uses it; one above the other in a narrow window.
+component GitEntry inherits Rectangle {
+    in-out property <string> text;
+    in property <string> label;
+    callback accepted;
+    property <length> line-height: max(28px, Theme.press-size);
+    height: PopupLimit.narrow ? 2 * self.line-height + 8px : self.line-height;
+    if !PopupLimit.narrow: HorizontalLayout {
+        spacing: 8px;
+        LineEdit { text <=> root.text; horizontal-stretch: 1; }
+        Button { label: root.label; primary: true; clicked => { root.accepted(); } }
+    }
+    if PopupLimit.narrow: VerticalLayout {
+        spacing: 8px;
+        LineEdit { text <=> root.text; }
+        HorizontalLayout {
+            alignment: end;
+            Button { label: root.label; primary: true; clicked => { root.accepted(); } }
+        }
+    }
+}
+
+component BranchButtons inherits FlexboxLayout {
+    spacing: 8px;
+    Button {
+        label: GitState.branch == "" ? @tr("ブランチ") : GitState.branch;
+        limit: GitState.room - 32px;
+        clicked => { GitState.set-mode(GitState.mode == 1 ? 0 : 1); }
+    }
+    Button {
+        label: @tr("比較: {}", GitState.base-label);
+        limit: GitState.room - 32px;
+        clicked => { GitState.set-mode(GitState.mode == 2 ? 0 : 2); }
+    }
+    Button { label: @tr("ワークツリー"); clicked => { GitState.set-mode(GitState.mode == 3 ? 0 : 3); } }
+    @children
+}
+
+export component GitPanel inherits Rectangle {
+    function fit() {
+        GitState.single = PopupLimit.compact || root.width < 600px;
+        GitState.room = PopupLimit.narrow ? root.width : root.width - 48px;
+    }
+    init => { root.fit(); }
+    changed width => { root.fit(); }
+    // The window's width can be known after this one's.
+    property <int> kind: PopupLimit.narrow ? 2 : PopupLimit.compact ? 1 : 0;
+    changed kind => { root.fit(); }
+    // The diff alone is shown
+    property <bool> only-diff: GitState.single && GitState.mode == 0 && GitState.detail;
+    visible: GitState.open;
+    background: #00000099;
+    TouchArea { }
+    Rectangle {
+        width: PopupLimit.narrow ? parent.width : min(parent.width - 48px, 1100px);
+        height: PopupLimit.narrow ? parent.height : min(parent.height - 48px, 720px);
+        border-radius: PopupLimit.narrow ? 0px : 12px;
+        background: Theme.surface;
+        border-width: PopupLimit.narrow ? 0px : 1px;
+        border-color: Theme.border;
+        VerticalLayout {
+            padding: PopupLimit.narrow ? 8px : 16px;
+            spacing: 10px;
+            if GitState.single: HorizontalLayout {
+                spacing: 4px;
+                IconButton {
+                    glyph: GitState.mode != 0 || root.only-diff ? Glyph.arrow-back : Glyph.close;
+                    clicked => { GitState.step-back(); }
+                }
+                Text {
+                    text: root.only-diff ? GitState.diff-title : @tr("変更");
+                    color: Theme.fg;
+                    font-size: root.only-diff ? 13px : 16px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                }
+                IconButton { glyph: Glyph.sync; clicked => { GitState.refresh(); } }
+            }
+            if GitState.single && !root.only-diff: BranchButtons {
+                Button { label: @tr("プッシュ"); clicked => { GitState.push(); } }
+                Button { label: @tr("PR を作成"); clicked => { GitState.create-pr(false); } }
+                Button { label: @tr("ドラフト PR"); clicked => { GitState.create-pr(true); } }
+                Button { label: @tr("レビュー"); clicked => { GitState.review(); } }
+            }
+            if !GitState.single: HorizontalLayout {
+                spacing: 8px;
+                FlexboxLayout {
+                    horizontal-stretch: 1;
+                    spacing: 8px;
+                    Text { height: 28px; text: @tr("変更"); color: Theme.fg; font-size: 16px; font-weight: 600; vertical-alignment: center; }
+                    Button {
+                        label: GitState.branch == "" ? @tr("ブランチ") : GitState.branch;
+                        clicked => { GitState.set-mode(GitState.mode == 1 ? 0 : 1); }
+                    }
+                    Button {
+                        label: @tr("比較: {}", GitState.base-label);
+                        clicked => { GitState.set-mode(GitState.mode == 2 ? 0 : 2); }
+                    }
+                    Button { label: @tr("ワークツリー"); clicked => { GitState.set-mode(GitState.mode == 3 ? 0 : 3); } }
+                }
+                Button { y: 0px; label: @tr("更新"); clicked => { GitState.refresh(); } }
+                Button { y: 0px; label: @tr("閉じる"); clicked => { GitState.open = false; } }
+            }
+            if !GitState.single: FlexboxLayout {
+                spacing: 8px;
+                alignment: end;
+                Button { label: @tr("プッシュ"); clicked => { GitState.push(); } }
+                Button { label: @tr("PR を作成"); clicked => { GitState.create-pr(false); } }
+                Button { label: @tr("ドラフト PR"); clicked => { GitState.create-pr(true); } }
+                Button { label: @tr("レビュー"); clicked => { GitState.review(); } }
+            }
+            // The body takes the height that is left; what is in it fills it.
+            Rectangle {
+                vertical-stretch: 1;
+                if GitState.mode == 1: VerticalLayout {
+                    width: parent.width;
+                    height: parent.height;
+                    spacing: 8px;
+                    GitEntry {
+                        text <=> GitState.new-branch;
+                        label: @tr("新しいブランチを作成して切り替え");
+                        accepted => { GitState.create-branch(); }
+                    }
+                    Flickable {
+                        vertical-stretch: 1;
+                        content-height: bl.preferred-height;
+                        bl := VerticalLayout {
+                            spacing: 2px;
+                            for b in GitState.branches: GitRow {
+                                label: b;
+                                current: b == GitState.branch;
+                                clicked => { GitState.switch-branch(b); }
+                            }
+                        }
+                    }
+                }
+                if GitState.mode == 2: VerticalLayout {
+                    width: parent.width;
+                    height: parent.height;
+                    spacing: 8px;
+                    Flickable {
+                        vertical-stretch: 1;
+                        content-height: cl.preferred-height;
+                        cl := VerticalLayout {
+                            spacing: 2px;
+                            for b[i] in GitState.bases: GitRow {
+                                label: b;
+                                current: (i == 0 && !GitState.comparing) || b == GitState.base-label;
+                                clicked => { GitState.pick-base(i); }
+                            }
+                        }
+                    }
+                }
+                if GitState.mode == 3: VerticalLayout {
+                    width: parent.width;
+                    height: parent.height;
+                    spacing: 8px;
+                    GitEntry {
+                        text <=> GitState.new-worktree-name;
+                        label: @tr("新しいワークツリーを作成");
+                        accepted => { GitState.new-worktree(); }
+                    }
+                    Flickable {
+                        vertical-stretch: 1;
+                        content-height: wl.preferred-height;
+                        wl := VerticalLayout {
+                            spacing: 2px;
+                            for w[i] in GitState.worktrees: Rectangle {
+                                height: PopupLimit.narrow ? tall.preferred-height : max(34px, Theme.press-size);
+                                border-radius: 6px;
+                                background: wh.has-hover ? Theme.hover : transparent;
+                                wh := TouchArea { }
+                                tall := VerticalLayout {
+                                    visible: PopupLimit.narrow;
+                                    padding: 8px;
+                                    spacing: 6px;
+                                    Text { text: w; color: Theme.fg; font-size: 12px; wrap: char-wrap; }
+                                    FlexboxLayout {
+                                        spacing: 8px;
+                                        Button { label: @tr("ここで新しいスレッドを開始"); clicked => { GitState.thread-in-worktree(i); } }
+                                        Button { label: @tr("削除"); clicked => { GitState.remove-worktree(i); } }
+                                    }
+                                }
+                                if !PopupLimit.narrow: HorizontalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 6px;
+                                    spacing: 8px;
+                                    Text { text: w; color: Theme.fg; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                                    Button { label: @tr("ここで新しいスレッドを開始"); clicked => { GitState.thread-in-worktree(i); } }
+                                    Button { label: @tr("削除"); clicked => { GitState.remove-worktree(i); } }
+                                }
+                            }
+                        }
+                    }
+                }
+                if GitState.mode == 0: HorizontalLayout {
+                    width: parent.width;
+                    height: parent.height;
+                    spacing: 12px;
+                    if !root.only-diff: VerticalLayout {
+                        width: GitState.single ? parent.width : min(330px, root.width - 80px);
+                        spacing: 8px;
+                        Flickable {
+                            vertical-stretch: 1;
+                            content-height: fl.preferred-height;
+                            fl := VerticalLayout {
+                                spacing: 1px;
+                                if GitState.files.length == 0: Text { text: GitState.loading ? @tr("読み込み中…") : @tr("変更はありません"); color: Theme.fg-tertiary; font-size: 12px; height: 30px; vertical-alignment: center; }
+                                for f[i] in GitState.files: Rectangle {
+                                    height: max(30px, Theme.press-size);
+                                    border-radius: 6px;
+                                    background: f.selected ? Theme.selected : fa.has-hover ? Theme.hover : transparent;
+                                    fa := TouchArea { mouse-cursor: pointer; clicked => { GitState.select(i); } }
+                                    HorizontalLayout {
+                                        padding-left: 6px;
+                                        padding-right: 4px;
+                                        spacing: 6px;
+                                        StatusMark { code: f.status; }
+                                        Text { text: f.path; color: Theme.fg; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                                        Text { text: f.stat; color: Theme.fg-tertiary; font-size: 11px; vertical-alignment: center; }
+                                        if !GitState.comparing: Rectangle {
+                                            width: sl.preferred-width + 14px;
+                                            height: 22px;
+                                            y: (parent.height - self.height) / 2;
+                                            border-radius: 4px;
+                                            background: sa.has-hover ? Theme.pressed : Theme.hover;
+                                            sl := Text { text: f.can-stage ? @tr("ステージ") : @tr("ステージング解除"); color: Theme.fg; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
+                                            // By finger the whole height of the row is pressed
+                                            sa := TouchArea { height: max(parent.height, Theme.press-size); y: (parent.height - self.height) / 2; mouse-cursor: pointer; clicked => { GitState.toggle-stage(i); } }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if !GitState.comparing: LineEdit { text <=> GitState.commit-message; }
+                        if !GitState.comparing: HorizontalLayout {
+                            spacing: 8px;
+                            alignment: end;
+                            Button { label: @tr("すべてステージ"); clicked => { GitState.stage-all(); } }
+                            Button { label: @tr("コミット"); primary: true; clicked => { GitState.commit(); } }
+                        }
+                    }
+                    if !GitState.single || root.only-diff: VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 6px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            height: max(26px, Theme.press-size);
+                            if root.only-diff: Rectangle { horizontal-stretch: 1; }
+                            if !root.only-diff: Text { text: GitState.diff-title; color: Theme.fg-secondary; font-size: 12px; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
+                            if GitState.diff-title != "": Button { label: @tr("このファイルを元に戻す"); clicked => { GitState.revert-file(); } }
+                        }
+                        Rectangle {
+                            vertical-stretch: 1;
+                            border-radius: 8px;
+                            background: Theme.bubble;
+                            clip: true;
+                            Flickable {
+                                content-width: dl.preferred-width + 24px;
+                                content-height: dl.preferred-height + 16px;
+                                dl := VerticalLayout {
+                                    x: 4px;
+                                    y: 8px;
+                                    for l[i] in GitState.diff: Rectangle {
+                                        height: l.head && Theme.touch ? 48px : 18px;
+                                        background: l.selected ? Theme.selected : lh.has-hover ? Theme.hover : transparent;
+                                        lh := TouchArea { mouse-cursor: pointer; clicked => { GitState.select-line(i); } }
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            Rectangle {
+                                                width: 52px;
+                                                if l.head: Rectangle {
+                                                    height: Theme.touch ? 28px : 16px;
+                                                    y: (parent.height - self.height) / 2;
+                                                    border-radius: 4px;
+                                                    background: rb.has-hover ? Theme.pressed : Theme.hover;
+                                                    Text { text: @tr("元に戻す"); color: Theme.danger; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
+                                                    rb := TouchArea { height: max(parent.height, Theme.press-size); y: (parent.height - self.height) / 2; mouse-cursor: pointer; clicked => { GitState.revert-hunk(l.hunk); } }
+                                                }
+                                                if !l.head && l.marked: Text { text: "●"; color: Theme.accent; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
+                                            }
+                                            Text {
+                                                text: l.text;
+                                                font-family: Theme.font-mono;
+                                                font-size: 12px;
+                                                vertical-alignment: center;
+                                                color: l.kind == 1 ? (Theme.dark ? #3fb950 : #1a7f37)
+                                                    : l.kind == 2 ? Theme.danger
+                                                    : l.kind == 4 ? Theme.fg-tertiary : Theme.fg-secondary;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if GitState.selected-line >= 0: HorizontalLayout {
+                            spacing: 8px;
+                            height: max(28px, Theme.press-size);
+                            LineEdit { text <=> GitState.comment-text; horizontal-stretch: 1; }
+                            Button { label: @tr("行コメントを追加"); primary: true; clicked => { GitState.add-comment(); } }
+                        }
+                        if GitState.comments.length > 0: VerticalLayout {
+                            spacing: 2px;
+                            for c[i] in GitState.comments: HorizontalLayout {
+                                spacing: 8px;
+                                height: max(32px, Theme.press-size);
+                                Text { text: c.place + "  " + c.text; color: Theme.fg-secondary; font-size: 12px; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
+                                Button { label: @tr("削除"); clicked => { GitState.remove-comment(i); } }
+                            }
+                            HorizontalLayout {
+                                alignment: end;
+                                Button { label: @tr("コメントをチャットに送る"); primary: true; clicked => { GitState.send-comments(); } }
+                            }
+                        }
+                    }
+                }
+            }
+            if GitState.note != "": Text { text: GitState.note; color: Theme.fg-secondary; font-size: 12px; min-width: 0px; wrap: word-wrap; }
+        }
+        // Reverting cannot be undone: it is asked first.
+        if GitState.confirm-text != "": Rectangle {
+            background: #00000099;
+            border-radius: 12px;
+            TouchArea { }
+            Rectangle {
+                width: min(460px, PopupLimit.window-width - 32px);
+                height: cc.preferred-height + 32px;
+                border-radius: 12px;
+                background: Theme.composer;
+                border-width: 1px;
+                border-color: Theme.border;
+                cc := VerticalLayout {
+                    padding: 16px;
+                    spacing: 14px;
+                    Text { text: GitState.confirm-text; color: Theme.fg; font-size: 13px; min-width: 0px; wrap: word-wrap; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: end;
+                        Button { label: @tr("キャンセル"); clicked => { GitState.cancel-confirm(); } }
+                        Button { label: GitState.confirm-label; primary: true; clicked => { GitState.confirm(); } }
+                    }
+                }
+            }
+        }
+    }
+}

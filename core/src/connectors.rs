@@ -100,6 +100,8 @@ pub(crate) struct Server {
     pub account: Account,
     /// Headers sent with every request besides the account's.
     pub headers: Vec<(String, String)>,
+    /// The picture the account shows for the connector (claude.ai's `icon_url`).
+    pub icon: Option<String>,
 }
 
 /// Whether the store at `store` holds a sign-in for `account` that the
@@ -155,6 +157,8 @@ struct Connector {
     id: String,
     #[serde(default)]
     display_name: Option<String>,
+    #[serde(default)]
+    icon_url: Option<String>,
 }
 
 /// The connector servers of the accounts signed in at `store`: claude.ai's
@@ -175,9 +179,55 @@ pub(crate) async fn servers(store: &Path, hosts: &Hosts) -> Vec<Server> {
             url: format!("{}/wham/apps", hosts.chatgpt.trim_end_matches('/')),
             account: Account::ChatGpt,
             headers: Vec::new(),
+            icon: None,
         });
     }
     servers
+}
+
+/// The pictures ChatGPT shows for its apps `ids`, by app id, as Codex reads
+/// them (`POST {chatgpt}/ps/apps/batch`, `icon_url`); empty when they
+/// cannot be read.
+pub(crate) async fn chatgpt_app_icons(
+    store: &Path,
+    hosts: &Hosts,
+    ids: &[String],
+) -> std::collections::HashMap<String, String> {
+    let mut icons = std::collections::HashMap::new();
+    let Ok(headers) = Account::ChatGpt.headers(store).await else {
+        return icons;
+    };
+    let url = format!("{}/ps/apps/batch", hosts.chatgpt.trim_end_matches('/'));
+    let client = reqwest::Client::new();
+    // The endpoint takes at most 100 ids at a time.
+    for chunk in ids.chunks(100) {
+        let response = client
+            .post(&url)
+            .headers(headers.clone())
+            .header("OAI-Product-Sku", "codex")
+            .json(&serde_json::json!({ "app_ids": chunk, "include_tools": false }))
+            .timeout(LIST_TIMEOUT)
+            .send()
+            .await;
+        let Ok(mut response) = response else { break };
+        if !response.status().is_success() {
+            break;
+        }
+        let Ok(Some(body)) = crate::llm::read_capped(&mut response, 4 * 1024 * 1024).await else {
+            break;
+        };
+        let Ok(list) = serde_json::from_slice::<serde_json::Value>(&body) else {
+            break;
+        };
+        for app in list["apps"].as_array().into_iter().flatten() {
+            if let (Some(id), Some(icon)) = (app["id"].as_str(), app["icon_url"].as_str()) {
+                if icon.starts_with("https://") {
+                    icons.insert(id.to_string(), icon.to_string());
+                }
+            }
+        }
+    }
+    icons
 }
 
 /// claude.ai's connectors, each reached through the proxy.
@@ -266,6 +316,7 @@ async fn claude(store: &Path, hosts: &Hosts) -> Result<Vec<Server>, String> {
             url: format!("{proxy}/v1/mcp/{}", connector.id),
             account: Account::Claude,
             headers: vec![("x-mcp-client-session-id".into(), session_id())],
+            icon: connector.icon_url.filter(|url| url.starts_with("https://")),
         })
         .collect())
 }
@@ -289,7 +340,7 @@ mod tests {
 
     #[tokio::test]
     async fn connectors_follow_the_providers_the_settings_use() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_output::tempdir().unwrap();
         let store = dir.path().join("auth.json");
         crate::oauth::Store::load(store.clone())
             .unwrap()

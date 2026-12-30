@@ -1,0 +1,98 @@
+{
+  "method": "inocode/team/status",
+  "request": {
+    "threadId": "thr_01HZX"
+  },
+  "response": {
+    "agents": [
+      {
+        "id": "agent-001",
+        "name": "app-server 担当",
+        "ownedPaths": [
+          "codex-rs/app-server/src/inocode/"
+        ],
+        "state": "running",
+        "tokens": 18240,
+        "startedAt": "2026-11-11T01:10:00Z",
+        "nickname": "Euclid",
+        "model": "gpt-5.6-luna",
+        "reasoningEffort": "medium",
+        "parentId": "thr_01HZX"
+      },
+      {
+        "id": "agent-002",
+        "name": "フラグ担当",
+        "ownedPaths": [
+          "codex-rs/ext/inocode-flags/"
+        ],
+        "state": "done",
+        "tokens": 6120,
+        "startedAt": "2026-11-11T01:10:05Z",
+        "nickname": "Hypatia",
+        "model": "gpt-5.6-luna",
+        "reasoningEffort": "low",
+        "parentId": "thr_01HZX"
+      },
+      {
+        "id": "agent-003",
+        "name": "試験担当",
+        "ownedPaths": [
+          "codex-rs/app-server/tests/"
+        ],
+        "state": "blocked",
+        "tokens": 2310,
+        "startedAt": "2026-11-11T01:20:00Z",
+        "nickname": "Ptolemy",
+        "model": "gpt-5.6-luna",
+        "reasoningEffort": "high",
+        "parentId": "agent-001"
+      }
+    ],
+    "estimate": {
+      "speedup": 1.8,
+      "costMultiplier": 2.1,
+      "decision": "multi",
+      "reason": "独立した2つのパス(app-server と GUI)に分かれ、重なるファイルが無い",
+      "tasks": [
+        {
+          "name": "app-server の追加",
+          "estSeconds": 600,
+          "writePaths": [
+            "codex-rs/app-server/src/inocode/"
+          ]
+        },
+        {
+          "name": "GUI のタブ",
+          "estSeconds": 600,
+          "writePaths": [
+            "gui/inocode-desktop/ui/tabs/"
+          ]
+        }
+      ]
+    },
+    "messages": [
+      {
+        "fromId": "thr_01HZX",
+        "toId": "agent-001",
+        "count": 3,
+        "lastTsMs": 1794355800000,
+        "lastDelivery": "send_message"
+      },
+      {
+        "fromId": "agent-001",
+        "toId": "agent-003",
+        "count": 1,
+        "lastTsMs": 1794355900000,
+        "lastDelivery": "followup_task"
+      },
+      {
+        "fromId": "agent-003",
+        "toId": null,
+        "count": 1,
+        "lastTsMs": 1794356000000,
+        "lastDelivery": "send_message"
+      }
+    ]
+  },
+  "note": "state: running / waiting / blocked / done。  parentId = そのエージェントを起動したスレッド ID(木の線)。messages = 送信元・宛先(スレッド ID)ごとの件数。ID を知らない端は null(推測しない)。nickname / model / reasoningEffort は、Thread の agentNickname / model / reasoningEffort と同じ値(欄は省略できる)。"
+}

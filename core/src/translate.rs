@@ -1568,7 +1568,7 @@ mod tests {
 
     #[tokio::test]
     async fn an_update_keeps_the_rest_of_the_file() {
-        let folder = std::env::temp_dir().join(format!("inocode-translate-{}", std::process::id()));
+        let folder = std::env::temp_dir().join("inocode-translate");
         std::fs::create_dir_all(&folder).unwrap();
         let path = folder.join("settings.json");
         std::fs::write(
@@ -1798,7 +1798,7 @@ mod tests {
     /// process shares.
     #[tokio::test]
     async fn a_removed_model_is_let_go_of() {
-        let models = tempfile::tempdir().unwrap();
+        let models = crate::test_output::tempdir().unwrap();
         let root = models.path().to_path_buf();
         let firefox = Settings {
             service: Service::Firefox,
@@ -1845,7 +1845,7 @@ mod tests {
 
     #[tokio::test]
     async fn kept_models_are_listed_and_removed_only_inside_the_folder() {
-        let models = tempfile::tempdir().unwrap();
+        let models = crate::test_output::tempdir().unwrap();
         let root = models.path();
         let write = |path: &str, data: &[u8]| {
             let path = root.join(path);

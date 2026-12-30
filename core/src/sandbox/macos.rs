@@ -22,10 +22,15 @@ pub(super) fn confine(argv: &[String], roots: &Roots) -> Result<Vec<String>, Str
         Some(hidden) => Some(canonical(hidden)?),
         None => None,
     };
+    let programs = roots
+        .programs
+        .iter()
+        .map(|folder| canonical(folder))
+        .collect::<Result<Vec<_>, _>>()?;
     let mut confined = vec![
         SANDBOX_EXEC.to_string(),
         "-p".to_string(),
-        profile(&[folder, temp], hidden.as_deref()),
+        profile(&[folder, temp], &programs, hidden.as_deref()),
         "--".to_string(),
     ];
     confined.extend_from_slice(argv);
@@ -46,7 +51,8 @@ fn canonical(root: &Path) -> Result<String, String> {
 /// The later of two matching rules wins, so the roots inside the hidden
 /// folder are readable and writable again after it is denied; a root that
 /// holds the hidden folder (a project at the home folder) does not open it.
-fn profile(roots: &[String], hidden: Option<&str>) -> String {
+/// The `programs` inside it are readable only.
+fn profile(roots: &[String], programs: &[String], hidden: Option<&str>) -> String {
     let mut forms = vec![
         "(version 1)".to_string(),
         "(allow default)".to_string(),
@@ -78,6 +84,14 @@ fn profile(roots: &[String], hidden: Option<&str>) -> String {
             forms.push(format!("(allow file-read* {})", inside.join(" ")));
             forms.push(format!("(allow file-write* {})", inside.join(" ")));
         }
+        for folder in programs {
+            if Path::new(folder).starts_with(hidden) {
+                forms.push(format!(
+                    "(allow file-read* (subpath {}))",
+                    sbpl_string(folder)
+                ));
+            }
+        }
     }
     forms.join(" ")
 }
@@ -99,7 +113,7 @@ mod tests {
             "/tmp/t".to_string(),
         ];
         assert_eq!(
-            profile(&roots, None),
+            profile(&roots, &[], None),
             r#"(version 1) (allow default) (deny file-write*) (allow file-write* (literal "/dev/null")) (allow file-write* (subpath "/a \"b\"\\c") (subpath "/tmp/t"))"#
         );
     }
@@ -107,9 +121,10 @@ mod tests {
     #[test]
     fn the_hidden_folder_is_unreadable_except_the_roots_in_it() {
         let roots = ["/home/a/.inocode/t".to_string()];
+        let programs = ["/home/a/.inocode/p/bin", "/opt/bin"].map(String::from);
         assert_eq!(
-            profile(&roots, Some("/home/a/.inocode")),
-            r#"(version 1) (allow default) (deny file-write*) (allow file-write* (literal "/dev/null")) (allow file-write* (subpath "/home/a/.inocode/t")) (deny file-read* (subpath "/home/a/.inocode")) (deny file-write* (subpath "/home/a/.inocode")) (allow file-read* (subpath "/home/a/.inocode/t")) (allow file-write* (subpath "/home/a/.inocode/t"))"#
+            profile(&roots, &programs, Some("/home/a/.inocode")),
+            r#"(version 1) (allow default) (deny file-write*) (allow file-write* (literal "/dev/null")) (allow file-write* (subpath "/home/a/.inocode/t")) (deny file-read* (subpath "/home/a/.inocode")) (deny file-write* (subpath "/home/a/.inocode")) (allow file-read* (subpath "/home/a/.inocode/t")) (allow file-write* (subpath "/home/a/.inocode/t")) (allow file-read* (subpath "/home/a/.inocode/p/bin"))"#
         );
     }
 
@@ -117,18 +132,19 @@ mod tests {
     fn a_root_holding_the_hidden_folder_does_not_open_it() {
         let roots = ["/home/a".to_string()];
         assert_eq!(
-            profile(&roots, Some("/home/a/.inocode")),
+            profile(&roots, &[], Some("/home/a/.inocode")),
             r#"(version 1) (allow default) (deny file-write*) (allow file-write* (literal "/dev/null")) (allow file-write* (subpath "/home/a")) (deny file-read* (subpath "/home/a/.inocode")) (deny file-write* (subpath "/home/a/.inocode"))"#
         );
     }
 
     #[test]
     fn argv_runs_the_command_under_sandbox_exec() {
-        let folder = tempfile::tempdir().unwrap();
-        let temp = tempfile::tempdir().unwrap();
+        let folder = crate::test_output::tempdir().unwrap();
+        let temp = crate::test_output::tempdir().unwrap();
         let roots = Roots {
             folder: folder.path().to_path_buf(),
             temp: temp.path().to_path_buf(),
+            programs: Vec::new(),
         };
         let argv = confine(&["true".to_string()], &roots).unwrap();
         assert_eq!(argv[0], SANDBOX_EXEC);
@@ -158,12 +174,13 @@ mod tests {
 
     #[test]
     fn confined_command_writes_only_in_the_roots() {
-        let folder = tempfile::tempdir().unwrap();
-        let temp = tempfile::tempdir().unwrap();
-        let outside = tempfile::tempdir().unwrap();
+        let folder = crate::test_output::tempdir().unwrap();
+        let temp = crate::test_output::tempdir().unwrap();
+        let outside = crate::test_output::tempdir().unwrap();
         let roots = Roots {
             folder: folder.path().to_path_buf(),
             temp: temp.path().to_path_buf(),
+            programs: Vec::new(),
         };
         let write = "echo hi > \"$1\"";
 

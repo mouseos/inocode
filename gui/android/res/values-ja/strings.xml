@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_running">InoCode の実行中</string>
+    <string name="channel_waiting">回答待ち</string>
+    <string name="running">InoCode を実行中</string>
+    <string name="stop">停止</string>
+    <string name="pause_screen">ほかのアプリの操作を一時停止</string>
+    <string name="resume_screen">ほかのアプリの操作を再開</string>
+    <string name="waiting">InoCode が回答を待っています</string>
+    <string name="screen_summary">許可したアプリの画面をモデルが読み、操作します</string>
+    <string name="screen_description">InoCode で会話しているモデルが、ほかのアプリを開き、画面の内容を読み、タップや入力をします。アプリごとに最初に確認します。パスワード欄、設定アプリ、許可の画面は操作しません。InoCode の通知から一時停止でき、ここでオフにもできます。</string>
+</resources>

@@ -654,7 +654,7 @@ mod tests {
     #[test]
     fn a_resources_text_and_images_reach_the_model() {
         use base64::Engine;
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let mut png = Vec::new();
         image::DynamicImage::new_rgb8(4, 3)
             .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)

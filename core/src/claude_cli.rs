@@ -179,7 +179,7 @@ mod tests {
 
     #[test]
     fn the_settings_choose_the_channel() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = crate::test_output::tempdir().expect("dir");
         let store = dir.path().join("auth.json");
         assert_eq!(channel(&store), "latest");
         std::fs::write(

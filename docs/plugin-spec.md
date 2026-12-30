@@ -269,7 +269,7 @@
 - **ホストの動き：**
   - プロセスは利用者と同じ権限で動く。三つの OS で同じ強さの閉じ込めはない（比較の報告。OpenAI は Windows に汎用の閉じ込めが標準でないと書いている、公式）。inocode が約束できるのは、別プロセスにすることと、MCP の通り道で何を通すかを決めることまで。
   - OS ごとの閉じ込め（macOS の Seatbelt、Linux の Landlock など）は任意の強化として後から足す。Windows では弱いことをこの文書と画面に書く。
-  - 渡す環境変数は `HOME`・`PATH`・`TMPDIR`（Windows は `USERPROFILE`・`PATH`・`TEMP` など、未確認）と、説明書で宣言した設定だけにする（Gemini CLI と同じ考え方、公式）。
+  - 渡す環境変数は `HOME`・`PATH`・`TMPDIR`（Windows は `USERPROFILE`・`PATH`・`TEMP` など、未確認）、Linux で画面につなぐための `DISPLAY`・`WAYLAND_DISPLAY`・`DBUS_SESSION_BUS_ADDRESS` など（Linux での動作は未確認）と、説明書で宣言した設定だけにする（Gemini CLI と同じ考え方、公式）。
   - 落ちたときの扱いは 6 節。
 - **危険と抑え方：** 同じプロセスにいる拡張どうしでの資格情報の漏れ（VS Code 拡張の 8.5%、査読前）は、別プロセスで避けられる。ただし OS の上ではプラグインは利用者のファイルを読める。
 - **MCP か独自か：** 独自（通信は MCP の stdio）。
@@ -351,7 +351,9 @@
 }
 ```
 
+- 文字の設定は `enum`（選べる値）と `enumItemLabels`（人に見せる名前）を持てる。ホストは選択の欄で描き、ほかの値は断る（VS Code の `contributes.configuration` と同じ、公式）。例：`"searchEngine": {"type": "string", "enum": ["google", "bing"], "enumItemLabels": ["Google", "Bing"], "default": "google"}`。
 - **ホストの動き：**
+  - GUI は設定画面のプラグインの所に、CUI は `/plugins settings`・`/plugins set` で出す。
   - 値は、`sensitive` でなければ inocode の設定ファイルに、`sensitive` なら OS の資格情報の保管場所に置く（Claude Code の `userConfig` と同じ考え方、公式）。
   - プラグインには、起動時の環境変数（`INOCODE_PLUGIN_OPTION_<KEY>`、案）で渡す。`mcpServers` の `args` やシェルの文字列に `${settings.KEY}` を埋め込むことは断る（文字列の読み直しによる注入を防ぐ、Claude Code と同じ、公式）。
   - 説明書に秘密の値そのものを書くことは断る（Codex の `clientSecret` の扱いと同じ、公式）。
@@ -700,13 +702,13 @@
 
 ## 5. `frames` の画面の受け渡し
 
-承認済みの「パネル用プラグイン」の `frames` を、どう受け渡すかの案です。細部はすべて未決です。
+承認済みの「パネル用プラグイン」の `frames` を、どう受け渡すかです。細部は人の決定（2026-12-15「マルチプラットフォーム共通仕様で出いること。この条件で最善で」）のもとで作業者が選んだ（`docs/evidence/panel-plugins.md`）。
 
 ### 5.1 通り道の開き方
 
-- サーバー（`core`）は、`frames` の画面を持つプラグインを起動する前に、ローカルの通り道を 1 本作る。Windows は名前付きパイプ（`\\.\pipe\inocode-view-<乱数>`）、macOS と Linux は、本人だけが読めるフォルダ（0700）の中の Unix ドメインソケット。
-- 起動時の環境変数で、場所（`INOCODE_VIEW_ENDPOINT`）と一度だけ使う合言葉（`INOCODE_VIEW_TOKEN`、128 ビットの乱数）を渡す。プラグインはつないだら最初に `hello` で合言葉を送る。合わなければ切る。
-- メッセージは、4 バイトの長さ（リトルエンディアン）のあとに UTF-8 の JSON。画素は載せない（5.3）。
+- サーバー（`core`）は、`frames` の画面を持つプラグインを起動する前に、ローカルの通り道を 1 本作る。すべての OS で 127.0.0.1 の TCP（空いているポート）。
+- 起動時の環境変数で、場所（`INOCODE_VIEW_ENDPOINT`、`127.0.0.1:<ポート>`）と一度だけ使う合言葉（`INOCODE_VIEW_TOKEN`、128 ビットの乱数の 16 進）を渡す。プラグインはつないだら最初に `hello` で合言葉を送る。合わなければ切る。30 秒以内に言わなければ切る。
+- メッセージは、4 バイトの長さ（リトルエンディアン）のあとに UTF-8 の JSON。メッセージの名前は JSON の `type`（例 `{"type": "frame.ready", "instance": 7, …}`）。画素は載せない（5.3）。
 - GUI がサーバーと同じ PC にいるとき：サーバーは GUI とプラグインの間のメッセージを中継し、共有メモリは GUI が直接開く。GUI が別の PC にいるとき（遠隔操作）の `frames` の画面の扱いは未決（未決の質問 Q7）。
 - 中継せず GUI とプラグインを直接つなぐ形もありうる（未決の質問 Q7）。中継の遅れが入力に効くかは未確認。
 
@@ -718,9 +720,9 @@
 ### 5.3 絵の置き場
 
 - まず CPU の共有メモリだけを使う。Slint の `SharedPixelBuffer` で確実に貼れるため（`panel-plugins.md`）。
-- 画素の形は RGBA8、アルファは乗算済み（案。Slint の乗算済み RGBA8 の画像を作る API に合わせる。名前と使い方は未確認）。CEF は BGRA で描くので（未確認）、並べ替えはプラグインが行う。
-- 共有メモリはプラグインが作る。Windows は名前付きのファイル対応付け（`Local\inocode-view-<乱数>`）、Linux は `memfd` をソケットで渡す、macOS は `shm_open`（どれも案。macOS で名前なしの共有メモリを渡す方法は未確認）。
-- 1 つの画面に 2〜3 枚のバッファを持ち、ホストが貼り終えて返すまで、プラグインはそのバッファに描かない。
+- 画素の形は RGBA8、アルファは乗算済み（`rgba8_premultiplied`、`stride` は幅×4）。CEF は BGRA で描くので、並べ替えはプラグインが行う。
+- 共有メモリはプラグインが名前を付けて作り、`buffer.add` の `shm` で名前を渡す。Windows は名前付きのファイル対応付け（`Local\inocode-view-<乱数>`、開くのは `OpenFileMappingW`）、macOS と Linux は `shm_open`（`/iv-<乱数>`）。
+- 1 つの画面に 3 枚のバッファを持ち、ホストが貼り終えて返すまで、プラグインはそのバッファに描かない。
 - GPU のまま渡す形（Linux の dmabuf、Windows の D3D11 共有テクスチャ、macOS の IOSurface）は後から足す。Slint に GPU のテクスチャをプロセスをまたいで取り込めるかは未確認（`panel-plugins.md`）。
 
 ### 5.4 ホストからプラグインへ
@@ -742,22 +744,28 @@
 | `frame.release` | `{"instance": 7, "buffer": 2}` | そのバッファを貼り終えたとき |
 | `a11y.action` | `{"instance": 7, "node": 42, "action": "click"}` | 読み上げソフトが要素を操作したとき |
 | `paused` | `{"instance": 7, "paused": true}` | ホストが承認などを出していて、画面への入力を止めているとき（5.7） |
+| `context.select` | `{"instance": 7, "command": 100}` | `context.menu` の項目を人が選んだとき |
+| `context.cancel` | `{"instance": 7}` | `context.menu` を選ばずに閉じたとき |
 
 ### 5.5 プラグインからホストへ
 
 | メッセージ | 中身（例） | いつ |
 |---|---|---|
 | `hello` | `{"token": "…", "api": 1, "plugin": "cef-browser"}` | つないだ直後 |
-| `buffer.add` | `{"instance": 7, "buffer": 2, "shm": "Local\\inocode-view-…", "width": 1920, "height": 1200, "stride": 7680, "format": "rgba8_premultiplied"}` | バッファを作ったとき（Linux では `memfd` を同じメッセージで渡す） |
+| `buffer.add` | `{"instance": 7, "buffer": 2, "shm": "Local\\inocode-view-…", "width": 1920, "height": 1200, "stride": 7680, "format": "rgba8_premultiplied"}` | バッファを作ったとき |
 | `buffer.remove` | `{"instance": 7, "buffer": 2}` | 大きさが変わってバッファを捨てるとき |
 | `frame.ready` | `{"instance": 7, "buffer": 2, "damage": [[0, 0, 1920, 64], [300, 400, 200, 120]]}` | 描けたとき（`damage` は変わった範囲 `[x, y, 幅, 高さ]`。空なら全体） |
 | `cursor` | `{"instance": 7, "shape": "text"}` | マウスの形が変わったとき（`default`・`pointer`・`text`・`wait`・`crosshair`・`move`・`ew-resize`・`ns-resize`・`not-allowed` など） |
 | `ime.state` | `{"instance": 7, "enabled": true, "rect": [300, 412, 2, 18]}` | 文字を打てる所にカーソルが入った・出たとき。`rect` は変換の候補の窓を出す位置 |
 | `a11y.update` | `{"instance": 7, "root": 1, "focus": 42, "nodes": [{"id": 42, "role": "button", "name": "送信", "bounds": [10, 10, 80, 24], "children": []}]}` | 読み上げ用の木が変わったとき（AccessKit の形に寄せる案） |
 | `status` | `{"instance": 7, "text": "example.com を読み込み中"}` | 枠の題の横に添える文（ホストが描く。長さに上限） |
+| `context.menu` | `{"instance": 7, "x": 120, "y": 48, "items": [{"command": 100, "label": "戻る", "enabled": true}, {"separator": true}]}` | ページで右クリックされたとき。ホストがメニューを描き、`context.select` か `context.cancel` で答える |
+| `view.title` | `{"instance": 7, "title": "天気 - Yahoo!検索"}` | その画面の名前が変わったとき。ホストは画面のタブの名前に使う（長さに上限） |
 
 - プラグインから、画面を開く・前に出す・大きさを変えるメッセージは出せない。画面が開くのは、人が開いたときか、人が承認した道具の呼び出しの結果のときだけ（候補 9）。
 - CEF の `<select>` などのポップアップは、プラグインが同じ絵の中に合成する（ホストの外に窓を出させない、案）。
+- ホストは、同じ画面の開いた 1 枚ごと（`instance`）にタブを描く。名前は `view.title`、来るまでは説明書の `title`。「＋」は `args` なしの `view.open`、タブの × は `view.close`。タブの列の「⋯」には、説明書の `menus` のうち `place` が `view/<画面の id>/title` の命令を出す（候補 11）。タブの中身（ブラウザーなら戻る・進む・更新・アドレス欄）はプラグインが描く（VS Code の簡易ブラウザーと同じ分け方。2026-12-18 のユーザーの選択「タブは本体、中はプラグイン」、`docs/evidence/browser-basics.md`）。
+- 右クリックのメニューは、ホストが自分の部品で描く（`context.menu`）。開発者ツール（F12、メニューの「検証」）だけは、CEF が別のウィンドウで開く（2026-12-18 のユーザーの選択）。
 - 読み上げ：プラグインから来た木を、Slint が使う AccessKit の木に足す公開の API があるかは未確認（`panel-plugins.md`）。
 - 日本語入力：Slint から変換中の文字を受け取り、外部の絵の上で候補の窓の位置を指定できるかは未確認（`panel-plugins.md`）。
 

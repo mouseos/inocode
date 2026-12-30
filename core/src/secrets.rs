@@ -23,6 +23,7 @@ use zeroize::Zeroizing;
 const FORMAT: &str = "inocode-credentials";
 const VERSION: u32 = 2;
 /// The service every OS credential store entry is filed under.
+#[cfg_attr(target_os = "android", allow(dead_code))]
 const SERVICE: &str = "inocode";
 /// The account each provider's single sign-in is stored as.
 pub const DEFAULT_ACCOUNT: &str = "default";
@@ -200,7 +201,40 @@ impl Keyring for OsKeyring {
     }
 }
 
-#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
+/// The app seals the entries with a key of the phone's key store.
+#[cfg(target_os = "android")]
+impl Keyring for OsKeyring {
+    fn get(&self, user: &str) -> Result<Option<Vec<u8>>, String> {
+        use base64::Engine;
+        let asked = serde_json::json!({ "user": user });
+        match crate::phone::own()?.ask("secret_get", &asked)?.as_str() {
+            Some(secret) => base64::engine::general_purpose::STANDARD
+                .decode(secret)
+                .map(Some)
+                .map_err(|error| format!("the phone's key store failed: {error}")),
+            None => Ok(None),
+        }
+    }
+
+    fn set(&self, user: &str, secret: &[u8]) -> Result<(), String> {
+        use base64::Engine;
+        let secret = base64::engine::general_purpose::STANDARD.encode(secret);
+        let asked = serde_json::json!({ "user": user, "secret": secret });
+        crate::phone::own()?.ask("secret_set", &asked).map(drop)
+    }
+
+    fn delete(&self, user: &str) -> Result<(), String> {
+        let asked = serde_json::json!({ "user": user });
+        crate::phone::own()?.ask("secret_delete", &asked).map(drop)
+    }
+}
+
+#[cfg(not(any(
+    windows,
+    target_os = "macos",
+    target_os = "linux",
+    target_os = "android"
+)))]
 impl Keyring for OsKeyring {
     fn get(&self, _user: &str) -> Result<Option<Vec<u8>>, String> {
         Err("this system has no supported OS credential store".to_string())
@@ -1345,7 +1379,7 @@ mod tests {
 
     #[test]
     fn passphrase_file_round_trips_without_the_secret_in_it() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_output::tempdir().unwrap();
         let path = dir.path().join("auth.json");
         let keyring = Arc::new(MemoryKeyring::default());
         let store = vault(
@@ -1381,7 +1415,7 @@ mod tests {
 
     #[test]
     fn wrong_or_missing_passphrase_is_an_error_and_never_overwrites() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_output::tempdir().unwrap();
         let path = dir.path().join("auth.json");
         let keyring: Arc<dyn Keyring> = Arc::new(MemoryKeyring::default());
         let make = |passphrase| {
@@ -1407,7 +1441,7 @@ mod tests {
 
     #[test]
     fn tampered_passphrase_file_is_refused() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_output::tempdir().unwrap();
         let path = dir.path().join("auth.json");
         let store = vault(
             &path,
@@ -1449,7 +1483,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn dpapi_file_round_trips_and_refuses_a_changed_blob() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_output::tempdir().unwrap();
         let path = dir.path().join("auth.json");
         let store = vault(
             &path,
@@ -1520,7 +1554,7 @@ mod tests {
 
     #[test]
     fn legacy_plaintext_moves_to_the_keyring_and_is_removed() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_output::tempdir().unwrap();
         let path = dir.path().join("auth.json");
         write_legacy(&path, "legacy-secret");
         let keyring = Arc::new(MemoryKeyring::default());
@@ -1552,7 +1586,7 @@ mod tests {
 
     #[test]
     fn auto_falls_back_to_the_encrypted_file_when_the_keyring_fails() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_output::tempdir().unwrap();
         let path = dir.path().join("auth.json");
         write_legacy(&path, "legacy-secret");
         let store = vault(
@@ -1573,7 +1607,7 @@ mod tests {
 
     #[test]
     fn explicit_keyring_mode_does_not_fall_back() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_output::tempdir().unwrap();
         let path = dir.path().join("auth.json");
         let legacy = write_legacy(&path, "legacy-secret");
         let store = vault(
@@ -1591,7 +1625,7 @@ mod tests {
 
     #[test]
     fn a_move_that_does_not_read_back_keeps_the_plaintext_file() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_output::tempdir().unwrap();
         let path = dir.path().join("auth.json");
         let legacy = write_legacy(&path, "legacy-secret");
         let keyring = Arc::new(MemoryKeyring {
@@ -1613,7 +1647,7 @@ mod tests {
 
     #[test]
     fn auto_away_from_the_default_location_never_uses_the_keyring() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_output::tempdir().unwrap();
         let path = dir.path().join("auth.json");
         let keyring = Arc::new(MemoryKeyring::default());
         let store = vault(
@@ -1633,7 +1667,7 @@ mod tests {
 
     #[test]
     fn plaintext_only_when_chosen_and_auto_moves_it_away() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_output::tempdir().unwrap();
         let path = dir.path().join("auth.json");
         let keyring = Arc::new(MemoryKeyring::default());
         let plain = vault(
@@ -1672,7 +1706,7 @@ mod tests {
 
     #[test]
     fn keyring_saves_touch_only_the_changed_account() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_output::tempdir().unwrap();
         let path = dir.path().join("auth.json");
         let keyring = Arc::new(MemoryKeyring::default());
         let store = vault(
@@ -1720,7 +1754,7 @@ mod tests {
 
     #[test]
     fn account_info_is_kept_beside_the_secrets_and_a_removed_account_leaves_no_entry() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_output::tempdir().unwrap();
         let path = dir.path().join("auth.json");
         let keyring = Arc::new(MemoryKeyring::default());
         let store = vault(
@@ -1798,7 +1832,7 @@ mod tests {
 
     #[test]
     fn account_info_round_trips_in_the_sealed_file() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_output::tempdir().unwrap();
         let path = dir.path().join("auth.json");
         let store = vault(
             &path,
@@ -1833,7 +1867,7 @@ mod tests {
 
     #[test]
     fn a_file_from_a_newer_format_is_refused() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_output::tempdir().unwrap();
         let path = dir.path().join("auth.json");
         std::fs::write(&path, br#"{"format":"inocode-credentials","version":3}"#).unwrap();
         let store = vault(
