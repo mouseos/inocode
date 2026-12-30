@@ -19,7 +19,7 @@ pub use crate::store_pool::{PoolBinding, PoolCooldown};
 pub use crate::store_threads::{Queued, SessionUsage, ThreadSummary};
 use crate::ErrorInfo;
 
-const SCHEMA_VERSION: i64 = 27;
+const SCHEMA_VERSION: i64 = 28;
 /// Tool results above this size are stored once in `blobs` and referenced.
 const BLOB_THRESHOLD: usize = 16 * 1024;
 /// Text indexed per message; the rest stays readable but unsearchable.
@@ -603,12 +603,41 @@ CREATE TABLE operations(
 CREATE INDEX operations_session ON operations(session_id, id);
 "#;
 
+/// Prompts that run at set times, and their runs
+/// (docs/evidence/schedule.md). `schedules.session_id` is the thread every
+/// run continues, `NULL` when each has its own; `settings` are those of the
+/// thread the schedule was made in; `next_at` is `NULL` while it is off.
+const SCHEMA_V28: &str = r#"
+CREATE TABLE schedules(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    timing TEXT NOT NULL,
+    project_id INTEGER,
+    settings TEXT,
+    session_id INTEGER,
+    enabled INTEGER NOT NULL,
+    next_at INTEGER,
+    created INTEGER NOT NULL
+);
+CREATE TABLE schedule_runs(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    schedule_id INTEGER NOT NULL,
+    due INTEGER NOT NULL,
+    at INTEGER NOT NULL,
+    session_id INTEGER,
+    outcome TEXT NOT NULL,
+    reason TEXT
+);
+CREATE INDEX schedule_runs_schedule ON schedule_runs(schedule_id, id);
+"#;
+
 /// Schema steps; step `i` brings the database to version `i + 1`.
-const MIGRATIONS: [&str; 27] = [
+const MIGRATIONS: [&str; 28] = [
     SCHEMA, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9,
     SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17,
     SCHEMA_V18, SCHEMA_V19, SCHEMA_V20, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25,
-    SCHEMA_V26, SCHEMA_V27,
+    SCHEMA_V26, SCHEMA_V27, SCHEMA_V28,
 ];
 
 /// A thread id never given before (`SCHEMA_V10`).

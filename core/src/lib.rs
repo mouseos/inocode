@@ -71,6 +71,7 @@ mod review;
 pub mod rules;
 mod rules_import;
 pub mod sandbox;
+mod schedule;
 pub mod secrets;
 pub mod settings;
 mod shell;
@@ -3753,7 +3754,9 @@ impl Core {
         });
         let mut outcome = pool::in_thread(
             thread,
-            turn::run(
+            // On the heap, as are the parts below that a turn nests: together
+            // they overflow the stack of a thread in a debug build.
+            Box::pin(turn::run(
                 models,
                 store,
                 thread,
@@ -3762,7 +3765,7 @@ impl Core {
                 claim.steer,
                 stopped,
                 teed,
-            ),
+            )),
         )
         .await;
         forward.abort();
@@ -4123,6 +4126,7 @@ fn leaves_files(name: &str) -> bool {
             | agent_tools::LESSON
             | agent_tools::METHOD
             | agent_tools::ISSUE
+            | schedule::SCHEDULE
             | ask::ASK
             | title::TITLE
             | promise::PROMISE

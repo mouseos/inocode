@@ -1,0 +1,794 @@
+//! Prompts that run by themselves at set times, while the server runs
+//! (docs/evidence/schedule.md).
+
+use std::collections::BTreeSet;
+use std::sync::Arc;
+use std::time::Duration;
+
+use chrono::{DateTime, Datelike, Local, NaiveDateTime, TimeDelta, TimeZone, Timelike};
+use rusqlite::{params, OptionalExtension};
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+use crate::conversation::ToolSpec;
+use crate::store::{store_error, SessionId, Store};
+use crate::{Activity, Core, ErrorInfo, ThreadChange};
+
+pub(crate) const SCHEDULE: &str = "schedule";
+
+/// Schedules kept at most.
+const MOST: usize = 50;
+/// A run that was due this long ago is not made up for.
+const MISSED_DAYS: i64 = 7;
+/// A run starting later than this is told as late.
+const LATE_MS: i64 = 2 * 60 * 1000;
+/// Runs shown of each schedule, and kept.
+const RUNS_SHOWN: usize = 10;
+const RUNS_KEPT: usize = 200;
+const NAME_CHARS: usize = 80;
+
+fn invalid(message: impl Into<String>) -> ErrorInfo {
+    ErrorInfo::new("invalid_params", message.into())
+}
+
+/// When a schedule runs, in this computer's time zone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Timing {
+    Once(NaiveDateTime),
+    Cron(Cron),
+}
+
+/// The five fields of a cron expression.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Cron {
+    minutes: BTreeSet<u32>,
+    hours: BTreeSet<u32>,
+    days: BTreeSet<u32>,
+    months: BTreeSet<u32>,
+    /// 0 is Sunday.
+    weekdays: BTreeSet<u32>,
+    /// With both the day of the month and of the week given, either is
+    /// enough, as in cron.
+    either_day: bool,
+}
+
+impl Timing {
+    fn parse(text: &str) -> Result<Self, String> {
+        let text = text.trim();
+        for format in ["%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M"] {
+            if let Ok(at) = NaiveDateTime::parse_from_str(text, format) {
+                return Ok(Self::Once(at));
+            }
+        }
+        let fields: Vec<&str> = text.split_whitespace().collect();
+        let [minutes, hours, days, months, weekdays] = fields[..] else {
+            return Err(format!(
+                "\"{text}\" is neither five cron fields (minute hour day month weekday) nor a \
+                 time as YYYY-MM-DD HH:MM"
+            ));
+        };
+        let mut week = field(weekdays, 0, 7)?;
+        if week.remove(&7) {
+            week.insert(0);
+        }
+        Ok(Self::Cron(Cron {
+            minutes: field(minutes, 0, 59)?,
+            hours: field(hours, 0, 23)?,
+            days: field(days, 1, 31)?,
+            months: field(months, 1, 12)?,
+            weekdays: week,
+            either_day: !days.starts_with('*') && !weekdays.starts_with('*'),
+        }))
+    }
+
+    /// The first time after `after`; `None` when there is none.
+    fn next(&self, after: DateTime<Local>) -> Option<DateTime<Local>> {
+        match self {
+            Self::Once(at) => local(*at).filter(|at| *at > after),
+            Self::Cron(cron) => cron.next(after),
+        }
+    }
+}
+
+/// The time `at` on this computer's clock. One the clock skips when
+/// daylight saving starts is taken an hour later.
+fn local(at: NaiveDateTime) -> Option<DateTime<Local>> {
+    Local.from_local_datetime(&at).earliest().or_else(|| {
+        Local
+            .from_local_datetime(&(at + TimeDelta::hours(1)))
+            .earliest()
+    })
+}
+
+fn field(text: &str, low: u32, high: u32) -> Result<BTreeSet<u32>, String> {
+    let wrong = || format!("\"{text}\" is no cron field from {low} to {high}");
+    let mut set = BTreeSet::new();
+    for part in text.split(',') {
+        let (range, step) = match part.split_once('/') {
+            Some((range, step)) => (range, step.parse::<u32>().map_err(|_| wrong())?),
+            None => (part, 1),
+        };
+        let number = |text: &str| text.parse::<u32>().map_err(|_| wrong());
+        let (from, to) = match range.split_once('-') {
+            _ if range == "*" => (low, high),
+            Some((from, to)) => (number(from)?, number(to)?),
+            // `5/10` runs from 5 on.
+            None if part.contains('/') => (number(range)?, high),
+            None => (number(range)?, number(range)?),
+        };
+        if step == 0 || from < low || to > high || from > to {
+            return Err(wrong());
+        }
+        set.extend((from..=to).step_by(step as usize));
+    }
+    Ok(set)
+}
+
+impl Cron {
+    fn runs_on(&self, day: chrono::NaiveDate) -> bool {
+        let of_month = self.days.contains(&day.day());
+        let of_week = self
+            .weekdays
+            .contains(&day.weekday().num_days_from_sunday());
+        self.months.contains(&day.month())
+            && match self.either_day {
+                true => of_month || of_week,
+                false => of_month && of_week,
+            }
+    }
+
+    fn next(&self, after: DateTime<Local>) -> Option<DateTime<Local>> {
+        // The 29th of February comes back within eight years.
+        const DAYS: u64 = 366 * 8;
+        let first = after.date_naive();
+        (0..=DAYS)
+            .filter_map(|days| first.checked_add_days(chrono::Days::new(days)))
+            .filter(|day| self.runs_on(*day))
+            .find_map(|day| {
+                self.hours
+                    .iter()
+                    .flat_map(|hour| self.minutes.iter().map(move |minute| (*hour, *minute)))
+                    // On the first day, hours already past need no look.
+                    .filter(|(hour, _)| day != first || *hour + 1 >= after.hour())
+                    .filter_map(|(hour, minute)| local(day.and_hms_opt(hour, minute, 0)?))
+                    .find(|at| *at > after)
+            })
+    }
+}
+
+/// A schedule as it is due.
+struct Due {
+    id: i64,
+    name: String,
+    prompt: String,
+    timing: String,
+    project: Option<String>,
+    settings: Option<String>,
+    thread: Option<i64>,
+    due: i64,
+}
+
+/// What a schedule to add says.
+#[derive(Debug, Default, Deserialize)]
+pub(crate) struct NewSchedule {
+    #[serde(default)]
+    pub name: Option<String>,
+    pub prompt: String,
+    pub when: String,
+    /// Run in the thread it is made in, not in a new one each time.
+    #[serde(default)]
+    pub same_thread: bool,
+}
+
+impl Store {
+    /// Adds a schedule made in `thread`, whose project, model and approval
+    /// mode its runs take.
+    pub(crate) async fn add_schedule(
+        &self,
+        thread: SessionId,
+        new: NewSchedule,
+    ) -> Result<Value, ErrorInfo> {
+        let prompt = new.prompt.trim().to_string();
+        if prompt.is_empty() {
+            return Err(invalid("\"prompt\" must not be empty"));
+        }
+        let when = new.when.split_whitespace().collect::<Vec<_>>().join(" ");
+        let next = Timing::parse(&when)
+            .map_err(invalid)?
+            .next(Local::now())
+            .ok_or_else(|| invalid(format!("\"{when}\" never comes")))?
+            .timestamp_millis();
+        let name = new
+            .name
+            .as_deref()
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| prompt.lines().next().unwrap_or_default())
+            .chars()
+            .take(NAME_CHARS)
+            .collect::<String>();
+        let id = self
+            .write(move |db| {
+                let count: i64 = db
+                    .query_row("SELECT count(*) FROM schedules", [], |row| row.get(0))
+                    .map_err(store_error)?;
+                if count >= MOST as i64 {
+                    return Err(invalid(format!(
+                        "there are {MOST} schedules already; remove one first"
+                    )));
+                }
+                let added = db
+                    .execute(
+                        "INSERT INTO schedules(name, prompt, timing, project_id, settings,
+                                               session_id, enabled, next_at, created)
+                         SELECT ?1, ?2, ?3, s.project_id,
+                                (SELECT settings FROM thread_settings WHERE session_id = s.id),
+                                CASE WHEN ?4 THEN s.id END, 1, ?5, ?6
+                         FROM sessions s WHERE s.id = ?7",
+                        params![
+                            name,
+                            prompt,
+                            when,
+                            new.same_thread,
+                            next,
+                            Local::now().timestamp_millis(),
+                            thread.0
+                        ],
+                    )
+                    .map_err(store_error)?;
+                if added == 0 {
+                    return Err(crate::unknown_thread());
+                }
+                Ok(db.last_insert_rowid())
+            })
+            .await?;
+        self.schedule(id).await
+    }
+
+    pub(crate) async fn schedules(&self) -> Result<Vec<Value>, ErrorInfo> {
+        self.read(Duration::from_secs(10), move |db| {
+            let mut runs = db
+                .prepare_cached(
+                    "SELECT due, at, session_id, outcome, reason FROM schedule_runs
+                     WHERE schedule_id = ?1 ORDER BY id DESC LIMIT ?2",
+                )
+                .map_err(store_error)?;
+            let mut schedules = db
+                .prepare_cached(
+                    "SELECT c.id, c.name, c.prompt, c.timing, p.key, c.session_id, c.enabled,
+                            c.next_at, c.settings
+                     FROM schedules c LEFT JOIN projects p ON p.id = c.project_id ORDER BY c.id",
+                )
+                .map_err(store_error)?;
+            let rows = schedules
+                .query_map([], |row| {
+                    let id: i64 = row.get(0)?;
+                    let runs: Vec<Value> = runs
+                        .query_map(params![id, RUNS_SHOWN as i64], |run| {
+                            Ok(json!({
+                                "due": run.get::<_, i64>(0)?,
+                                "at": run.get::<_, i64>(1)?,
+                                "thread_id": run.get::<_, Option<i64>>(2)?,
+                                "outcome": run.get::<_, String>(3)?,
+                                "reason": run.get::<_, Option<String>>(4)?,
+                            }))
+                        })?
+                        .collect::<Result<_, _>>()?;
+                    let settings: Value = row
+                        .get::<_, Option<String>>(8)?
+                        .and_then(|text| serde_json::from_str(&text).ok())
+                        .unwrap_or_default();
+                    Ok(json!({
+                        "id": id,
+                        "name": row.get::<_, String>(1)?,
+                        "prompt": row.get::<_, String>(2)?,
+                        "when": row.get::<_, String>(3)?,
+                        "project": row.get::<_, Option<String>>(4)?,
+                        // The thread every run continues; `null`: a new one each.
+                        "thread_id": row.get::<_, Option<i64>>(5)?,
+                        "enabled": row.get::<_, bool>(6)?,
+                        "next_at": row.get::<_, Option<i64>>(7)?,
+                        "provider": settings["provider"],
+                        "model": settings["model"],
+                        "mode": settings["mode"],
+                        "runs": runs,
+                    }))
+                })
+                .map_err(store_error)?;
+            rows.collect::<Result<_, _>>().map_err(store_error)
+        })
+        .await
+    }
+
+    async fn schedule(&self, id: i64) -> Result<Value, ErrorInfo> {
+        self.schedules()
+            .await?
+            .into_iter()
+            .find(|schedule| schedule["id"] == id)
+            .ok_or_else(|| invalid(format!("there is no schedule {id}")))
+    }
+
+    pub(crate) async fn remove_schedule(&self, id: i64) -> Result<(), ErrorInfo> {
+        self.write(move |db| {
+            let tx = db.transaction().map_err(store_error)?;
+            tx.execute("DELETE FROM schedule_runs WHERE schedule_id = ?1", [id])
+                .map_err(store_error)?;
+            let removed = tx
+                .execute("DELETE FROM schedules WHERE id = ?1", [id])
+                .map_err(store_error)?;
+            tx.commit().map_err(store_error)?;
+            match removed {
+                0 => Err(invalid(format!("there is no schedule {id}"))),
+                _ => Ok(()),
+            }
+        })
+        .await
+    }
+
+    /// Turns a schedule on, from its next time on, or off.
+    pub(crate) async fn enable_schedule(&self, id: i64, on: bool) -> Result<Value, ErrorInfo> {
+        let schedule = self.schedule(id).await?;
+        let when = schedule["when"].as_str().unwrap_or_default().to_string();
+        let next = match on {
+            true => Some(
+                Timing::parse(&when)
+                    .map_err(invalid)?
+                    .next(Local::now())
+                    .ok_or_else(|| invalid(format!("\"{when}\" is over")))?
+                    .timestamp_millis(),
+            ),
+            false => None,
+        };
+        self.write(move |db| {
+            db.execute(
+                "UPDATE schedules SET enabled = ?1, next_at = ?2 WHERE id = ?3",
+                params![on, next, id],
+            )
+            .map(|_| ())
+            .map_err(store_error)
+        })
+        .await?;
+        self.schedule(id).await
+    }
+
+    /// The schedules due at `now`, or the schedule `only` whether due or not.
+    async fn due_schedules(&self, now: i64, only: Option<i64>) -> Result<Vec<Due>, ErrorInfo> {
+        self.read(Duration::from_secs(10), move |db| {
+            let mut statement = db
+                .prepare_cached(
+                    "SELECT c.id, c.name, c.prompt, c.timing, p.key, c.settings, c.session_id,
+                            coalesce(c.next_at, ?1)
+                     FROM schedules c LEFT JOIN projects p ON p.id = c.project_id
+                     WHERE CASE WHEN ?2 IS NULL THEN c.enabled AND c.next_at <= ?1
+                                ELSE c.id = ?2 END
+                     ORDER BY c.next_at, c.id",
+                )
+                .map_err(store_error)?;
+            let rows = statement
+                .query_map(params![now, only], |row| {
+                    Ok(Due {
+                        id: row.get(0)?,
+                        name: row.get(1)?,
+                        prompt: row.get(2)?,
+                        timing: row.get(3)?,
+                        project: row.get(4)?,
+                        settings: row.get(5)?,
+                        thread: row.get(6)?,
+                        due: row.get(7)?,
+                    })
+                })
+                .map_err(store_error)?;
+            rows.collect::<Result<_, _>>().map_err(store_error)
+        })
+        .await
+    }
+
+    /// Moves the schedule on from the time `due` to `next`; `false` when
+    /// another server did, which then makes the run.
+    async fn take_schedule(&self, id: i64, due: i64, next: Option<i64>) -> Result<bool, ErrorInfo> {
+        self.write(move |db| {
+            db.execute(
+                "UPDATE schedules SET next_at = ?1, enabled = ?1 IS NOT NULL
+                 WHERE id = ?2 AND enabled AND next_at = ?3",
+                params![next, id, due],
+            )
+            .map(|changed| changed == 1)
+            .map_err(store_error)
+        })
+        .await
+    }
+
+    async fn last_run_thread(&self, id: i64) -> Result<Option<SessionId>, ErrorInfo> {
+        self.read(Duration::from_secs(5), move |db| {
+            db.query_row(
+                "SELECT session_id FROM schedule_runs
+                 WHERE schedule_id = ?1 AND session_id IS NOT NULL ORDER BY id DESC LIMIT 1",
+                [id],
+                |row| row.get(0).map(SessionId),
+            )
+            .optional()
+            .map_err(store_error)
+        })
+        .await
+    }
+
+    async fn record_run(
+        &self,
+        id: i64,
+        due: i64,
+        thread: Option<SessionId>,
+        outcome: &'static str,
+        reason: Option<String>,
+    ) -> Result<(), ErrorInfo> {
+        self.write(move |db| {
+            db.execute(
+                "INSERT INTO schedule_runs(schedule_id, due, at, session_id, outcome, reason)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    id,
+                    due,
+                    Local::now().timestamp_millis(),
+                    thread.map(|thread| thread.0),
+                    outcome,
+                    reason
+                ],
+            )
+            .map_err(store_error)?;
+            db.execute(
+                "DELETE FROM schedule_runs WHERE schedule_id = ?1 AND id NOT IN
+                    (SELECT id FROM schedule_runs WHERE schedule_id = ?1
+                     ORDER BY id DESC LIMIT ?2)",
+                params![id, RUNS_KEPT as i64],
+            )
+            .map(|_| ())
+            .map_err(store_error)
+        })
+        .await
+    }
+}
+
+impl Core {
+    /// Starts the runs that are due, each as a turn no connection asked
+    /// for. Runs missed while no server ran are made up for by one, unless
+    /// they are [`MISSED_DAYS`] old. Gives how many turns started.
+    pub async fn run_due_schedules(self: &Arc<Self>) -> Result<usize, ErrorInfo> {
+        let store = self.store()?;
+        let now = Local::now();
+        let mut started = 0;
+        for due in store.due_schedules(now.timestamp_millis(), None).await? {
+            let next = Timing::parse(&due.timing)
+                .ok()
+                .and_then(|timing| timing.next(now))
+                .map(|next| next.timestamp_millis());
+            if !store.take_schedule(due.id, due.due, next).await? {
+                continue;
+            }
+            let late = now.timestamp_millis() - due.due;
+            if late > TimeDelta::days(MISSED_DAYS).num_milliseconds() {
+                let reason = format!("missed more than {MISSED_DAYS} days ago");
+                store
+                    .record_run(due.id, due.due, None, "skipped", Some(reason))
+                    .await?;
+                continue;
+            }
+            let outcome = if late > LATE_MS { "late" } else { "started" };
+            started += usize::from(self.run_schedule(&due, outcome).await?.is_some());
+        }
+        Ok(started)
+    }
+
+    /// Makes one run of `due` and records it; the thread it runs in, or
+    /// `None` when it did not start.
+    async fn run_schedule(
+        self: &Arc<Self>,
+        due: &Due,
+        outcome: &'static str,
+    ) -> Result<Option<SessionId>, ErrorInfo> {
+        let store = self.store()?;
+        let before = match due.thread {
+            Some(thread) => Some(SessionId(thread)),
+            None => store.last_run_thread(due.id).await?,
+        };
+        if before.is_some_and(|thread| self.turn_running(thread)) {
+            let reason = "the turn before it has not ended".to_string();
+            store
+                .record_run(due.id, due.due, before, "skipped", Some(reason))
+                .await?;
+            return Ok(None);
+        }
+        match self.start_run(due).await {
+            Ok(thread) => {
+                store
+                    .record_run(due.id, due.due, Some(thread), outcome, None)
+                    .await?;
+                Ok(Some(thread))
+            }
+            Err(error) => {
+                store
+                    .record_run(due.id, due.due, None, "failed", Some(error.message))
+                    .await?;
+                Ok(None)
+            }
+        }
+    }
+
+    async fn start_run(self: &Arc<Self>, due: &Due) -> Result<SessionId, ErrorInfo> {
+        let store = self.store()?;
+        let thread = match due.thread {
+            Some(thread) => SessionId(thread),
+            None => {
+                let project = match &due.project {
+                    Some(key) => Some(store.project(key).await?),
+                    None => None,
+                };
+                let thread = store.start_session(project, &due.name).await?;
+                if let Some(settings) = &due.settings {
+                    store.set_thread_settings(thread, settings.clone()).await?;
+                }
+                let _ = self.activity.send((
+                    thread,
+                    Activity::Changed(ThreadChange::Created { from: None }),
+                ));
+                thread
+            }
+        };
+        let (id, _) = self.add_to_queue(thread, due.prompt.clone()).await?;
+        // Still queued: it could not be sent. Asking again tells why.
+        let waits = |queue: Vec<crate::store::Queued>| queue.iter().any(|one| one.queue_id == id);
+        if waits(store.queue(thread).await?) && !self.turn_running(thread) {
+            if let Err(error) = self.start_queue(thread).await {
+                store.delete_queued(thread, id).await?;
+                return Err(error);
+            }
+        }
+        Ok(thread)
+    }
+
+    /// `schedule/list`.
+    pub async fn list_schedules(&self) -> Result<Value, ErrorInfo> {
+        Ok(json!({ "schedules": self.store()?.schedules().await? }))
+    }
+
+    /// `schedule/add {thread_id, when, prompt, name?, same_thread?}`.
+    pub async fn add_schedule(
+        &self,
+        thread: SessionId,
+        params: &Value,
+    ) -> Result<Value, ErrorInfo> {
+        let new = NewSchedule::deserialize(params).map_err(|error| invalid(error.to_string()))?;
+        self.store()?.add_schedule(thread, new).await
+    }
+
+    /// `schedule/remove`, `schedule/enable` and `schedule/run`, each with
+    /// the `id` of a schedule.
+    pub async fn change_schedule(
+        self: &Arc<Self>,
+        method: &str,
+        params: &Value,
+    ) -> Result<Value, ErrorInfo> {
+        let id = params["id"]
+            .as_i64()
+            .ok_or_else(|| invalid("\"id\" must be a number"))?;
+        let store = self.store()?;
+        match method {
+            "schedule/remove" => {
+                store.remove_schedule(id).await?;
+                Ok(json!({ "removed": id }))
+            }
+            "schedule/enable" => {
+                let on = params["enabled"]
+                    .as_bool()
+                    .ok_or_else(|| invalid("\"enabled\" must be true or false"))?;
+                store.enable_schedule(id, on).await
+            }
+            _ => {
+                let now = Local::now().timestamp_millis();
+                let mut due = store
+                    .due_schedules(now, Some(id))
+                    .await?
+                    .pop()
+                    .ok_or_else(|| invalid(format!("there is no schedule {id}")))?;
+                due.due = now;
+                self.run_schedule(&due, "started").await?;
+                store.schedule(id).await
+            }
+        }
+    }
+}
+
+pub(crate) fn spec() -> ToolSpec {
+    ToolSpec {
+        name: SCHEDULE.into(),
+        description: "Work with prompts that run by themselves at set times: list them, add \
+            one, or pause, resume or remove one by its id. Use it when the person asks for \
+            something later or again and again. A run starts a turn in a new thread of this \
+            project, with this thread's model and approval mode, or in this thread with \
+            same_thread; it sees nothing of this conversation in a new thread, so the prompt \
+            must say everything. when is five cron fields (minute hour day month weekday) or \
+            one time as YYYY-MM-DD HH:MM, in this computer's time zone. Runs start only while \
+            inocode's server runs."
+            .into(),
+        parameters: json!({
+            "type": "object",
+            "required": ["action"],
+            "properties": {
+                "action": {"type": "string", "enum": ["list", "add", "pause", "resume", "remove"]},
+                "id": {"type": "integer"},
+                "name": {"type": "string"},
+                "prompt": {"type": "string"},
+                "when": {"type": "string"},
+                "same_thread": {"type": "boolean"}
+            }
+        }),
+    }
+}
+
+fn action(arguments: &str) -> Option<String> {
+    let arguments: Value = serde_json::from_str(arguments).ok()?;
+    arguments["action"].as_str().map(str::to_string)
+}
+
+/// Whether the call changes the schedules.
+pub(crate) fn changes(name: &str, arguments: &str) -> bool {
+    name == SCHEDULE && action(arguments).as_deref() != Some("list")
+}
+
+/// Whether the call sets up runs nobody will start.
+pub(crate) fn sets_up(name: &str, arguments: &str) -> bool {
+    name == SCHEDULE && matches!(action(arguments).as_deref(), Some("add" | "resume"))
+}
+
+pub(crate) async fn run(
+    context: &crate::agent_tools::Context<'_>,
+    arguments: &str,
+) -> Result<String, String> {
+    let given: Value =
+        serde_json::from_str(arguments).map_err(|error| format!("invalid arguments: {error}"))?;
+    let id = || given["id"].as_i64().ok_or("give the id of the schedule");
+    let store = context.store;
+    let result = match given["action"].as_str() {
+        Some("list") => store.schedules().await.map(|all| json!(all)),
+        Some("add") => {
+            let new = NewSchedule::deserialize(&given)
+                .map_err(|error| format!("invalid arguments: {error}"))?;
+            store.add_schedule(context.session, new).await
+        }
+        Some("pause") => store.enable_schedule(id()?, false).await,
+        Some("resume") => store.enable_schedule(id()?, true).await,
+        Some("remove") => {
+            let id = id()?;
+            store
+                .remove_schedule(id)
+                .await
+                .map(|()| json!({ "removed": id }))
+        }
+        _ => return Err("action is list, add, pause, resume or remove".into()),
+    };
+    let mut result = result.map_err(|error| error.message)?;
+    match &mut result {
+        Value::Array(all) => all.iter_mut().for_each(readable),
+        one => readable(one),
+    }
+    Ok(result.to_string())
+}
+
+/// Writes the times of a schedule as the model can read them.
+fn readable(schedule: &mut Value) {
+    let write = |value: &mut Value| {
+        let at = value
+            .as_i64()
+            .and_then(|at| Local.timestamp_millis_opt(at).single());
+        if let Some(at) = at {
+            *value = json!(at.format("%Y-%m-%d %H:%M %a").to_string());
+        }
+    };
+    if let Some(next) = schedule.get_mut("next_at") {
+        write(next);
+    }
+    for run in schedule
+        .get_mut("runs")
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
+    {
+        for name in ["due", "at"] {
+            write(&mut run[name]);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(text: &str) -> DateTime<Local> {
+        local(NaiveDateTime::parse_from_str(text, "%Y-%m-%d %H:%M").expect("time")).expect("local")
+    }
+
+    #[test]
+    fn the_next_time_follows_the_cron_fields() {
+        for (when, after, next) in [
+            ("0 9 * * *", "2026-12-30 08:59", "2026-12-30 09:00"),
+            ("0 9 * * *", "2026-12-30 09:00", "2026-12-31 09:00"),
+            ("*/15 * * * *", "2026-12-30 23:46", "2026-12-31 00:00"),
+            // Wednesday the 30th; Friday is the 1st.
+            ("30 8 * * 1-5", "2027-01-01 08:30", "2027-01-04 08:30"),
+            ("0 0 1 * *", "2026-12-30 12:00", "2027-01-01 00:00"),
+            ("0 12 * * 7", "2026-12-30 12:00", "2027-01-03 12:00"),
+            ("0 0 13 * 5", "2026-12-30 12:00", "2027-01-01 00:00"),
+            ("5/20 6,18 * * *", "2026-12-30 06:25", "2026-12-30 06:45"),
+            ("0 0 29 2 *", "2026-12-30 12:00", "2028-02-29 00:00"),
+            ("2027-01-05 09:30", "2026-12-30 12:00", "2027-01-05 09:30"),
+        ] {
+            let timing = Timing::parse(when).expect(when);
+            assert_eq!(
+                timing.next(at(after)),
+                Some(at(next)),
+                "{when} after {after}"
+            );
+        }
+        let past = Timing::parse("2026-01-01 00:00").expect("once");
+        assert_eq!(past.next(at("2026-12-30 12:00")), None);
+        let never = Timing::parse("0 0 31 2 *").expect("fields");
+        assert_eq!(never.next(at("2026-12-30 12:00")), None);
+        for wrong in [
+            "",
+            "9:00",
+            "60 * * * *",
+            "* * * *",
+            "5-1 * * * *",
+            "*/0 * * * *",
+            "a * * * *",
+        ] {
+            assert!(Timing::parse(wrong).is_err(), "{wrong}");
+        }
+    }
+    #[tokio::test]
+    async fn runs_missed_while_no_server_ran_are_made_up_for_once() {
+        let dir = crate::test_output::tempdir().expect("dir");
+        let store = Store::open(dir.path().join("inocode.db"))
+            .await
+            .expect("store");
+        let thread = store.start_session(None, "").await.expect("thread");
+        let add = |when: &str| {
+            store.add_schedule(
+                thread,
+                NewSchedule {
+                    prompt: "look".into(),
+                    when: when.into(),
+                    ..Default::default()
+                },
+            )
+        };
+        add("0 * * * *").await.expect("hourly");
+        add("30 * * * *").await.expect("hourly");
+        assert_eq!(add("soon").await.unwrap_err().code, "invalid_params");
+        assert!(add("2020-01-01 00:00").await.is_err());
+        let now = Local::now().timestamp_millis();
+        let day = TimeDelta::days(1).num_milliseconds();
+        for (id, days) in [(1, 3), (2, 8)] {
+            store
+                .write(move |db| {
+                    db.execute(
+                        "UPDATE schedules SET next_at = ?1 WHERE id = ?2",
+                        [now - days * day, id],
+                    )
+                    .map_err(store_error)
+                })
+                .await
+                .expect("missed");
+        }
+        let core = Arc::new(Core::new().with_store(store.clone()));
+        core.run_due_schedules().await.expect("due");
+        assert_eq!(core.run_due_schedules().await.expect("nothing left"), 0);
+        let all = store.schedules().await.expect("schedules");
+        let only_run = |index: usize| {
+            let runs = all[index]["runs"].as_array().expect("runs");
+            assert_eq!(runs.len(), 1, "{all:?}");
+            runs[0]["outcome"].clone()
+        };
+        assert_ne!(only_run(0), "skipped");
+        assert_eq!(only_run(1), "skipped");
+        assert!(all[0]["next_at"].as_i64().expect("next") > now);
+    }
+}

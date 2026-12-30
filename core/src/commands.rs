@@ -742,6 +742,32 @@ pub const BUILTINS: &[Builtin] = &[
         None,
     ),
     builtin(
+        "schedule",
+        "Prompts that run by themselves at set times, while the server runs.",
+        &[
+            sub("list", "The schedules, their next times and last runs.", &[], Now),
+            sub(
+                "add",
+                "Run the prompt at the times of when: five cron fields in quotes, such as \
+                 \"0 9 * * 1-5\", or one time such as \"2027-01-05 09:00\". Each run is a new \
+                 thread with this one's project, model and approval mode.",
+                &[arg("when", Text), arg("prompt", Text)],
+                Now,
+            ),
+            sub(
+                "here",
+                "The same, but every run continues this thread.",
+                &[arg("when", Text), arg("prompt", Text)],
+                Now,
+            ),
+            sub("run", "Run it once now.", NUMBER, Now),
+            sub("off", "Stop it for now.", NUMBER, Now),
+            sub("on", "Go on from its next time.", NUMBER, Now),
+            sub("remove", "Remove it and the list of its runs.", NUMBER, Now),
+        ],
+        Some("list"),
+    ),
+    builtin(
         "operations",
         "What was done, on whose decision, and from where it was allowed.",
         &[
@@ -892,6 +918,12 @@ pub const BUILTINS: &[Builtin] = &[
                 "Send the chats that changed, encrypted. Set the passphrase first with \
                  inocode-server github passphrase.",
                 &[],
+                Now,
+            ),
+            sub(
+                "auto",
+                "Send the chats that changed every hour by itself, or stop that.",
+                &[arg("switch", Of(&["on", "off"]))],
                 Now,
             ),
             sub("restore", "Take the chats of your other machines.", &[], Now),
@@ -1490,6 +1522,7 @@ const SHOWN_BY: &[(&str, &str)] = &[
     (crate::agent_tools::ISSUE, "issues"),
     (crate::goal::GOAL, "goal"),
     (crate::ask::ASK, "answer"),
+    (crate::schedule::SCHEDULE, "schedule"),
     (crate::plugins::INSTALL, "plugins"),
     (crate::company::DELEGATE, "members"),
 ];
@@ -2685,7 +2718,7 @@ impl Core {
 
     /// Runs the command `name` with `arguments` in `thread`.
     pub async fn run_command(
-        &self,
+        self: &std::sync::Arc<Self>,
         thread: SessionId,
         name: &str,
         arguments: &str,
@@ -2855,7 +2888,7 @@ impl Core {
     }
 
     async fn builtin(
-        &self,
+        self: &std::sync::Arc<Self>,
         thread: SessionId,
         name: &str,
         sub: Option<&str>,
@@ -3180,6 +3213,24 @@ impl Core {
                 };
                 json!({ "allowed_models": settings["allowed_models"] })
             }
+            ("schedule", Some(sub @ ("add" | "here"))) => {
+                Box::pin(self.add_schedule(
+                    thread,
+                    &json!({ "when": value(0), "prompt": value(1), "same_thread": sub == "here" }),
+                ))
+                .await?
+            }
+            ("schedule", Some(sub @ ("run" | "on" | "off" | "remove"))) => {
+                let id = value(0).and_then(|id| id.parse::<i64>().ok());
+                let method = match sub {
+                    "run" => "schedule/run",
+                    "remove" => "schedule/remove",
+                    _ => "schedule/enable",
+                };
+                Box::pin(self.change_schedule(method, &json!({ "id": id, "enabled": sub == "on" })))
+                    .await?
+            }
+            ("schedule", _) => self.list_schedules().await?,
             ("operations", sub) => {
                 let limit = value(0).and_then(|number| number.parse::<i64>().ok());
                 let thread = (sub != Some("all")).then_some(thread.0);
@@ -3334,6 +3385,12 @@ impl Core {
                     .await?
             }
             ("github", Some("backup")) => self.github_backup().await?,
+            ("github", Some("auto")) => {
+                let on = value(0) == Some("on");
+                self.set_settings(&json!({ "server": { "github_backup": on } }))
+                    .await?;
+                self.github_status().await?
+            }
             ("github", Some("restore")) => self.github_restore().await?,
             ("github", Some("machines")) => self.github_machines().await?,
             ("github", Some("register")) => {

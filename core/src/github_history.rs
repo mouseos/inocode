@@ -19,6 +19,8 @@ use crate::store::{SessionId, Store, ThreadSummary};
 use crate::store_imports::Extraction;
 use crate::{oauth, Core, ErrorInfo};
 
+/// How often the chats are sent when the automatic backup is on.
+const AUTO_BACKUP_EVERY: std::time::Duration = std::time::Duration::from_secs(60 * 60);
 /// How the key is made from the passphrase, for every machine.
 const KEY_FILE: &str = "chats/key.json";
 const FOLDER: &str = "chats/";
@@ -563,8 +565,52 @@ impl Core {
         Ok(json!({ "first": first }))
     }
 
-    /// `github/backup`: sends the chats that changed since they were sent.
+    /// `github/backup`: sends the chats that changed since they were sent,
+    /// and keeps how it went for `github/status`.
     pub async fn github_backup(&self) -> Result<Value, ErrorInfo> {
+        let result = self.send_chats().await;
+        let mut last = match &result {
+            Ok(sent) => sent.clone(),
+            Err(error) => json!({ "error": { "code": error.code, "message": error.message } }),
+        };
+        last["at"] = json!(chrono::Utc::now().timestamp_millis());
+        let path = self.last_backup_path()?;
+        tokio::fs::write(&path, last.to_string())
+            .await
+            .map_err(|error| ErrorInfo::new("internal", format!("{}: {error}", path.display())))?;
+        result
+    }
+
+    fn last_backup_path(&self) -> Result<std::path::PathBuf, ErrorInfo> {
+        Ok(self.settings_path()?.with_file_name("github-backup.json"))
+    }
+
+    /// How the last backup went; `None` before the first one.
+    pub(crate) async fn last_backup(&self) -> Option<Value> {
+        let kept = tokio::fs::read(self.last_backup_path().ok()?).await.ok()?;
+        serde_json::from_slice(&kept).ok()
+    }
+
+    /// Runs the backup when the person turned the automatic one on and the
+    /// last, however it went, is [`AUTO_BACKUP_EVERY`] old. Gives whether
+    /// it ran.
+    pub async fn github_backup_if_due(&self) -> Result<bool, ErrorInfo> {
+        if self.settings().await?.server.github_backup != Some(true) {
+            return Ok(false);
+        }
+        let last = self.last_backup().await;
+        let age = last.and_then(|last| last["at"].as_i64()).map(|at| {
+            // A clock set back must not stop the backups.
+            (chrono::Utc::now().timestamp_millis() - at).unsigned_abs()
+        });
+        if age.is_some_and(|age| age < AUTO_BACKUP_EVERY.as_millis() as u64) {
+            return Ok(false);
+        }
+        self.github_backup().await?;
+        Ok(true)
+    }
+
+    async fn send_chats(&self) -> Result<Value, ErrorInfo> {
         let _busy = self.github.busy.lock().await;
         let store = self.store()?;
         let mut state = State::load(store).await?;

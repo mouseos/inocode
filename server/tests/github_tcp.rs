@@ -566,6 +566,56 @@ async fn chats_go_encrypted_to_another_machine_and_are_continued_there() {
 }
 
 #[tokio::test]
+async fn the_automatic_backup_runs_once_it_is_on_and_an_hour_has_passed() {
+    with_timeout(async {
+        let (hub, api) = hub().await;
+        let (folder, core) = core_of(&api, "alpha", 0).await;
+        let (addr, _stop, _handle) = start_server(Arc::clone(&core)).await;
+        let mut client = connect(addr).await;
+        sign_in(&mut client).await;
+        let store = Store::open(folder.join("inocode.db")).await.expect("store");
+        let thread = store.start_session(None, "Plans").await.expect("thread");
+        let add = |id: &'static str| store.append(thread, vec![said(id, "a word", Vec::new())]);
+        add("a").await.expect("message");
+        let word = json!({ "passphrase": "correct horse" });
+        request(&mut client, 100, "github/passphrase", word).await;
+        let sent = || hub.lock().unwrap().files.len();
+        let before = sent();
+        assert!(!core.github_backup_if_due().await.expect("off"));
+        assert_eq!(sent(), before);
+
+        let on = json!({ "server": { "github_backup": true } });
+        let set = request(&mut client, 101, "settings/set", on).await;
+        assert!(set.get("error").is_none(), "{set}");
+        assert!(core.github_backup_if_due().await.expect("first"));
+        assert_eq!(sent(), before + 1);
+        assert!(!core.github_backup_if_due().await.expect("too soon"));
+        let status = request(&mut client, 102, "github/status", json!({})).await;
+        assert_eq!(status["result"]["auto_backup"], true, "{status}");
+        assert_eq!(status["result"]["last_backup"]["sent"], 1, "{status}");
+
+        add("b").await.expect("message");
+        let kept = folder.join("github-backup.json");
+        std::fs::write(&kept, json!({ "at": 0 }).to_string()).expect("kept");
+        assert!(core.github_backup_if_due().await.expect("an hour later"));
+        let status = request(&mut client, 103, "github/status", json!({})).await;
+        assert_eq!(status["result"]["last_backup"]["sent"], 1, "{status}");
+
+        // A failure is kept, and is not tried again at once.
+        std::fs::write(&kept, json!({ "at": 0 }).to_string()).expect("kept");
+        request(&mut client, 104, "github/logout", json!({})).await;
+        assert!(core.github_backup_if_due().await.is_err());
+        assert!(!core.github_backup_if_due().await.expect("too soon"));
+        let status = request(&mut client, 105, "github/status", json!({})).await;
+        assert!(
+            status["result"]["last_backup"]["error"]["code"].is_string(),
+            "{status}"
+        );
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn a_backup_outlives_lost_pictures_older_databases_and_another_passphrase() {
     with_timeout(async {
         let (hub, api) = hub().await;

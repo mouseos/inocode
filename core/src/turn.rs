@@ -386,7 +386,8 @@ fn effects(name: &str, arguments: &str) -> Effects {
             || mcp
             || types
             || elsewhere
-            || acts,
+            || acts
+            || crate::schedule::changes(name, arguments),
         sends: matches!(
             name,
             crate::fetch::FETCH | crate::web_search::SEARCH | crate::transcribe::TRANSCRIBE
@@ -942,6 +943,7 @@ verified to work, for any project.\n\
 later message.\n\
 - issue keeps the project's local issues across conversations; start the one you work \
 on, and close it with the reason when it is done or will not be done.\n\
+- schedule keeps the prompts that run by themselves at set times.\n\
 - camera lists cameras and capture devices, shows their controls, and takes a photo or \
 a video after setting them; taking pictures waits for the person.\n\
 - audio lists the devices that record sound and records one to a wav or flac file in \
@@ -1754,9 +1756,8 @@ impl Thread<'_> {
             )
             .await;
         }
-        let (mut text, is_error) = self
-            .answer_checked(llm, pending, call_id, name, arguments, usage)
-            .await;
+        let (mut text, is_error) =
+            Box::pin(self.answer_checked(llm, pending, call_id, name, arguments, usage)).await;
         self.record_operation(name, arguments, is_error).await;
         self.hook_permission = None;
         if subagent {
@@ -2082,6 +2083,9 @@ impl Thread<'_> {
                     secrets.join(", ")
                 ));
             }
+        }
+        if self.mode != Mode::Full && crate::schedule::sets_up(name, arguments) {
+            return person("it sets up work that later runs by itself".into());
         }
         let Effects {
             reads,
@@ -3085,13 +3089,13 @@ impl Thread<'_> {
             tuning: self.tuning,
             sampling: None,
         };
-        let checked = crate::goal::check(
+        let checked = Box::pin(crate::goal::check(
             checker.as_deref().unwrap_or(llm),
             &context,
             &goal,
             &work,
             usage,
-        )
+        ))
         .await;
         // Read again: the person may have stopped or replaced the goal while
         // it was checked, and the finding is about the goal as it was.
