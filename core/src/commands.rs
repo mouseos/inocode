@@ -731,6 +731,35 @@ pub const BUILTINS: &[Builtin] = &[
         None,
     ),
     builtin(
+        "only",
+        "Show or change the only models that work for this thread, its helpers included.",
+        &[form(
+            "The models, or a comma-separated list of provider/model and provider (all of its \
+             models), or off for no limit.",
+            &[optional("models", Text)],
+            AfterTurn,
+        )],
+        None,
+    ),
+    builtin(
+        "operations",
+        "What was done, on whose decision, and from where it was allowed.",
+        &[
+            form(
+                "The last operations of this thread; 30, or the number given.",
+                &[optional("number", Number)],
+                Now,
+            ),
+            sub(
+                "all",
+                "Those of every thread, deleted ones included.",
+                &[optional("number", Number)],
+                Now,
+            ),
+        ],
+        None,
+    ),
+    builtin(
         "flags",
         "The settings screen's switches: the colleague, the rule guard, lessons and notes in \
          recall, notes of evidence, and the team screen's events.",
@@ -3125,6 +3154,37 @@ impl Core {
                     shown["applies"] = json!("next_turn");
                 }
                 shown
+            }
+            ("only", _) => {
+                let settings = match value(0) {
+                    None => self.thread_settings(thread).await?,
+                    Some("off") => {
+                        self.set_thread_settings(thread, &json!({ "allowed_models": null }))
+                            .await?
+                    }
+                    Some(models) => {
+                        let models: Vec<Value> = models
+                            .split(',')
+                            .map(str::trim)
+                            .filter(|one| !one.is_empty())
+                            .map(|one| match one.split_once('/') {
+                                Some((provider, model)) => {
+                                    json!({ "provider": provider, "model": model })
+                                }
+                                None => json!({ "provider": one }),
+                            })
+                            .collect();
+                        self.set_thread_settings(thread, &json!({ "allowed_models": models }))
+                            .await?
+                    }
+                };
+                json!({ "allowed_models": settings["allowed_models"] })
+            }
+            ("operations", sub) => {
+                let limit = value(0).and_then(|number| number.parse::<i64>().ok());
+                let thread = (sub != Some("all")).then_some(thread.0);
+                self.list_operations(&json!({ "thread_id": thread, "limit": limit.unwrap_or(30) }))
+                    .await?
             }
             ("flags", _) => match (value(0), value(1)) {
                 (None, _) => self.flags_read().await?,

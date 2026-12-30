@@ -693,6 +693,17 @@ pub(crate) async fn first_use(
 pub(crate) async fn run(context: &Context<'_>, name: &str, arguments: &str) -> Option<Answer> {
     let answer = match name {
         LIST => list(context.store).await,
+        // The other machine's inocode chooses its model by its own settings.
+        TASK if crate::limited(context.store, context.session)
+            .await
+            .unwrap_or(true) =>
+        {
+            Err(
+                "Not run: this thread is limited to chosen models, and the other machine would \
+                 work with a model of its own. Do the task here, or tell the person."
+                    .to_string(),
+            )
+        }
         RUN | TASK => {
             let call = match serde_json::from_str::<Call>(arguments) {
                 Ok(call) => call,

@@ -430,3 +430,62 @@ async fn the_threads_of_a_removed_combo_keep_their_model() {
     })
     .await;
 }
+
+#[tokio::test]
+async fn a_limited_thread_sends_nothing_to_other_models() {
+    with_timeout(async {
+        let down = up();
+        down.store(true, Ordering::SeqCst);
+        let one = provider(&["m", "other"], 503, Arc::clone(&down)).await;
+        let two = provider(&["m"], 503, up()).await;
+        let mut written = settings(&one, &two, both("failover"));
+        written["roles"] = json!({"refused": {"models": [{"provider": "two", "model": "m"}]}});
+        let core = core_with(written).await;
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let thread = combo_thread(&mut client, 1).await;
+        let limit = |allowed: Value| json!({"thread_id": thread, "allowed_models": allowed});
+
+        let empty = request(&mut client, 10, "thread/settings", limit(json!([]))).await;
+        assert_eq!(empty["error"]["code"], "invalid_params", "{empty}");
+        let unknown = json!([{"provider": "nobody"}]);
+        let unknown = request(&mut client, 11, "thread/settings", limit(unknown)).await;
+        assert_eq!(unknown["error"]["code"], "invalid_params", "{unknown}");
+        let only = json!([{"provider": "one", "model": "m"}]);
+        let limited = request(&mut client, 12, "thread/settings", limit(only.clone())).await;
+        assert_eq!(limited["result"]["allowed_models"], only, "{limited}");
+
+        // The combo would go on with `two`; the limit keeps it from there.
+        let events = turn(&mut client, 20, thread).await;
+        assert_eq!(last(&events), "failed", "{events:?}");
+        assert_eq!(asked(&two), 0);
+        down.store(false, Ordering::SeqCst);
+        let events = turn(&mut client, 21, thread).await;
+        assert_eq!(last(&events), "completed", "{events:?}");
+        assert_eq!(asked(&two), 0);
+
+        // Neither another provider nor another model can be chosen, and a
+        // fork keeps the limit.
+        let fork = request(&mut client, 30, "thread/fork", json!({"thread_id": thread})).await
+            ["result"]["thread_id"]
+            .as_i64()
+            .expect("fork");
+        for (id, thread, provider, model) in [
+            (31, thread, "two", "m"),
+            (32, thread, "one", "other"),
+            (33, fork, "two", "m"),
+        ] {
+            let patch = json!({"thread_id": thread, "provider": provider, "model": model});
+            let refused = request(&mut client, id, "thread/settings", patch).await;
+            assert_eq!(refused["error"]["code"], "model_not_allowed", "{refused}");
+        }
+
+        // Off again, the thread goes where it is told.
+        let off = request(&mut client, 40, "thread/settings", limit(Value::Null)).await;
+        assert_eq!(off["result"]["allowed_models"], Value::Null, "{off}");
+        let patch = json!({"thread_id": thread, "provider": "two", "model": "m"});
+        let moved = request(&mut client, 41, "thread/settings", patch).await;
+        assert_eq!(moved["result"]["provider"], "two", "{moved}");
+    })
+    .await;
+}

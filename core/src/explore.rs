@@ -309,7 +309,7 @@ async fn read_rounds(
 
 /// Whether a helper's call may run: only when the project's must rules let
 /// it run without asking, since a helper cannot ask the person, and only
-/// inside the project and the thread's own files.
+/// inside the project and the thread's own files, and no file of secrets.
 async fn permitted(context: &Context<'_>, name: &str, arguments: &str) -> Result<(), String> {
     let checked = match context.tuning.guard {
         true => {
@@ -332,6 +332,13 @@ async fn permitted(context: &Context<'_>, name: &str, arguments: &str) -> Result
                 error.message
             ));
         }
+    }
+    let secrets = agent_tools::access::secrets_read(name, arguments, context.folder);
+    if !secrets.is_empty() {
+        return Err(format!(
+            "Not run: {} holds secrets, which only the person may let a model read.",
+            secrets.join(", ")
+        ));
     }
     let places = agent_tools::access::Places::of(context.store, context.session, context.folder);
     match agent_tools::access::outside(name, arguments, &places) {

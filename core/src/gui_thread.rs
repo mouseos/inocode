@@ -259,6 +259,19 @@ impl Core {
         store
             .allow(thread, None, &denial.tool, &denial.arguments)
             .await?;
+        let decided = crate::operations::Decided {
+            scope: Some("thread"),
+            place: Some(crate::operations::place()),
+            ..crate::operations::Decided::new(
+                crate::operations::By::Person,
+                true,
+                denial.reason.as_str(),
+            )
+        };
+        let target = crate::turn::guarded_target(&denial.arguments);
+        store
+            .record_operation(thread, &denial.tool, &target, "allowed", decided)
+            .await?;
         let call = format!("{} with the arguments {}", denial.tool, denial.arguments);
         let steered = self.steer(
             thread,

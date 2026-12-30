@@ -26,6 +26,7 @@ use std::sync::Arc;
 use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt, StreamExt};
 use inocode::{FrameReader, FrameType, FrameWriter, ProtocolError, DEFAULT_MAX_PAYLOAD_LEN};
+use inocode_core::operations::{from, Place};
 use inocode_core::turn::{Ending, TurnEvent};
 use inocode_core::{Core, ErrorInfo, EventPayload, Request, Response, ResponseBody};
 use serde_json::{json, Value};
@@ -524,6 +525,12 @@ async fn serve_connection(
 
     let in_flight: InFlight = Arc::new(Mutex::new(HashMap::new()));
     let mut flush = authenticate(&mut source, &queue, &admission).await;
+    let place = match &admission {
+        Admission::Token(_) => Place::Local,
+        Admission::Password(_, _, peer) => Place::Remote {
+            address: peer.map(|peer| peer.to_string()),
+        },
+    };
     if !flush {
         loop {
             let (stream_id, request) = match source.next().await {
@@ -542,7 +549,8 @@ async fn serve_connection(
                 }
                 Received::End => break,
             };
-            if !dispatch(request, stream_id, &core, &queue, &in_flight).await {
+            let handled = dispatch(request, stream_id, &core, &queue, &in_flight);
+            if !from(place.clone(), handled).await {
                 break;
             }
         }
@@ -676,6 +684,11 @@ fn too_large(payload: &Payload, payload_len: usize, max: usize) -> Value {
         Payload::Value(value) => json!({ "id": value.get("id"), "error": error }),
         Payload::Event(event) => json!({ "id": event.id, "event": "dropped", "error": error }),
     }
+}
+
+/// Runs `work` on a task of its own that still knows where it was asked for.
+fn spawn_from_here(work: impl Future<Output = ()> + Send + 'static) {
+    tokio::spawn(from(inocode_core::operations::place(), work));
 }
 
 /// Returns `false` when the connection should stop being read.
@@ -814,7 +827,7 @@ async fn dispatch(
         | "fs/copy"
         | "files/search" => {
             // Store work runs off the read loop, like discovery.
-            tokio::spawn(thread_request(
+            spawn_from_here(thread_request(
                 request,
                 stream_id,
                 Arc::clone(core),
@@ -848,6 +861,7 @@ async fn dispatch(
         | "settings/set"
         | "app/update"
         | "store/backup"
+        | "operations/list"
         | "locale/translate"
         | "locale/pullRequest"
         | "accounts/list"
@@ -878,7 +892,7 @@ async fn dispatch(
         | "allow/approve_repository" => {
             // Settings and credential files, and for models/list an HTTP
             // round trip: off the read loop like the store requests.
-            tokio::spawn(settings_request(
+            spawn_from_here(settings_request(
                 request,
                 stream_id,
                 Arc::clone(core),
@@ -896,7 +910,7 @@ async fn dispatch(
         "cancel" => cancel(request, stream_id, queue, in_flight).await,
         "command/run" => {
             // Commands read files and the store, and some start a turn.
-            tokio::spawn(run_command(
+            spawn_from_here(run_command(
                 request,
                 stream_id,
                 Arc::clone(core),
@@ -1204,6 +1218,7 @@ async fn settings_request(
             "settings/get" => core.get_settings().await,
             "app/update" => inocode_core::update::check().await,
             "store/backup" => core.backup_store(&params).await,
+            "operations/list" => core.list_operations(&params).await,
             "locale/translate" => core.translate_screen(&params).await,
             "locale/pullRequest" => core.propose_screen_language(&params).await,
             "settings/set" => core.set_settings(&params).await,

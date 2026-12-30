@@ -19,14 +19,14 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::{Error as WsError, Message};
 use tokio_tungstenite::WebSocketStream;
 
-type Remote = WebSocketStream<TcpStream>;
+pub(crate) type Remote = WebSocketStream<TcpStream>;
 
 /// The password the tests' remote access is started with.
 const PASSWORD: &str = "open sesame";
 
 /// Starts remote access on an ephemeral loopback port with [`PASSWORD`].
 /// Dropping the sender stops it.
-async fn start_remote(core: Arc<Core>) -> (SocketAddr, oneshot::Sender<()>) {
+pub(crate) async fn start_remote(core: Arc<Core>) -> (SocketAddr, oneshot::Sender<()>) {
     let password_hash = inocode_core::remote_password::hash(PASSWORD).expect("hash");
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let addr = listener.local_addr().expect("address");
@@ -51,7 +51,7 @@ async fn open(addr: SocketAddr) -> Remote {
 }
 
 /// A connection that has given [`PASSWORD`].
-async fn open_signed_in(addr: SocketAddr) -> Remote {
+pub(crate) async fn open_signed_in(addr: SocketAddr) -> Remote {
     let mut socket = open(addr).await;
     let accepted = call(
         &mut socket,
@@ -91,7 +91,7 @@ async fn receive(socket: &mut Remote) -> Option<(u64, Value)> {
     }
 }
 
-async fn call(socket: &mut Remote, stream_id: u64, message: Value) -> Value {
+pub(crate) async fn call(socket: &mut Remote, stream_id: u64, message: Value) -> Value {
     send(socket, stream_id, message).await;
     let (answered_on, answer) = receive(socket).await.expect("an answer");
     assert_eq!(answered_on, stream_id, "{answer}");
