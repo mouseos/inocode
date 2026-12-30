@@ -25,7 +25,7 @@
 - 前の回が終わっていなければ、その回は飛ばして記録する。
 - 逃した分：起動したときに 1 回だけ行い、`late` と記録する。7 日より前のものは行わない。
 - 履歴：1 件につき最近 200 回を残し、10 回を返す（`started`・`late`・`skipped`・`failed` と理由）。登録は 50 件まで。
-- CUI：`/schedule`、`add`、`here`、`run`、`on`、`off`、`remove`。通信は `schedule/list`・`add`・`remove`・`enable`・`run`。
+- CUI：`/schedule`、`add`（`/schedule add 0 9 * * 1-5 メールを確認して` のように、時刻の後に依頼を書く）、`here`、`run`、`on`、`off`、`remove`。通信は `schedule/list`・`add`・`remove`・`enable`・`run`。
 - モデルも `schedule` の道具で登録できる。登録と再開は、`full` 以外では必ず人に聞く。
 
 ## 限界

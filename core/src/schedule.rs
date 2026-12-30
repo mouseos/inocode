@@ -90,6 +90,28 @@ impl Timing {
     }
 }
 
+/// Splits what `/schedule add` is given into the times, in quotes or not,
+/// and the prompt after them.
+pub(crate) fn split(text: &str) -> (String, String) {
+    let text = text.trim();
+    if let Some((when, prompt)) = text.strip_prefix('"').and_then(|rest| rest.split_once('"')) {
+        return (when.to_string(), prompt.trim().to_string());
+    }
+    // A time begins with its year and a hyphen after four digits.
+    let once = text
+        .split('-')
+        .next()
+        .is_some_and(|year| year.len() == 4 && year.chars().all(|digit| digit.is_ascii_digit()));
+    let mut rest = text;
+    let mut when = Vec::new();
+    for _ in 0..if once { 2 } else { 5 } {
+        let (word, after) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
+        when.push(word);
+        rest = after.trim_start();
+    }
+    (when.join(" ").trim().to_string(), rest.to_string())
+}
+
 /// The time `at` on this computer's clock. One the clock skips when
 /// daylight saving starts is taken an hour later.
 fn local(at: NaiveDateTime) -> Option<DateTime<Local>> {
@@ -189,15 +211,15 @@ impl Store {
         new: NewSchedule,
     ) -> Result<Value, ErrorInfo> {
         let prompt = new.prompt.trim().to_string();
-        if prompt.is_empty() {
-            return Err(invalid("\"prompt\" must not be empty"));
-        }
         let when = new.when.split_whitespace().collect::<Vec<_>>().join(" ");
         let next = Timing::parse(&when)
             .map_err(invalid)?
             .next(Local::now())
             .ok_or_else(|| invalid(format!("\"{when}\" never comes")))?
             .timestamp_millis();
+        if prompt.is_empty() {
+            return Err(invalid("\"prompt\" must not be empty"));
+        }
         let name = new
             .name
             .as_deref()
@@ -703,6 +725,26 @@ mod tests {
 
     fn at(text: &str) -> DateTime<Local> {
         local(NaiveDateTime::parse_from_str(text, "%Y-%m-%d %H:%M").expect("time")).expect("local")
+    }
+
+    #[test]
+    fn a_command_gives_the_times_before_the_prompt() {
+        for (text, when, prompt) in [
+            (
+                "0 9 * * 1-5 sum up\nthe mail",
+                "0 9 * * 1-5",
+                "sum up\nthe mail",
+            ),
+            ("\"0 9 * * 1-5\" sum up", "0 9 * * 1-5", "sum up"),
+            ("2027-01-05 09:00 sum up", "2027-01-05 09:00", "sum up"),
+            ("soon", "soon", ""),
+        ] {
+            assert_eq!(
+                split(text),
+                (when.to_string(), prompt.to_string()),
+                "{text}"
+            );
+        }
     }
 
     #[test]

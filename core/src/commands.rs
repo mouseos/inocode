@@ -748,16 +748,16 @@ pub const BUILTINS: &[Builtin] = &[
             sub("list", "The schedules, their next times and last runs.", &[], Now),
             sub(
                 "add",
-                "Run the prompt at the times of when: five cron fields in quotes, such as \
-                 \"0 9 * * 1-5\", or one time such as \"2027-01-05 09:00\". Each run is a new \
-                 thread with this one's project, model and approval mode.",
-                &[arg("when", Text), arg("prompt", Text)],
+                "Give the times and then the prompt: five cron fields, as in 0 9 * * 1-5 sum up \
+                 the mail, or one time, as in 2027-01-05 09:00 sum up the mail. Each run is a \
+                 new thread with this one's project, model and approval mode.",
+                &[arg("when and prompt", Text)],
                 Now,
             ),
             sub(
                 "here",
                 "The same, but every run continues this thread.",
-                &[arg("when", Text), arg("prompt", Text)],
+                &[arg("when and prompt", Text)],
                 Now,
             ),
             sub("run", "Run it once now.", NUMBER, Now),
@@ -3214,9 +3214,10 @@ impl Core {
                 json!({ "allowed_models": settings["allowed_models"] })
             }
             ("schedule", Some(sub @ ("add" | "here"))) => {
+                let (when, prompt) = crate::schedule::split(value(0).unwrap_or_default());
                 Box::pin(self.add_schedule(
                     thread,
-                    &json!({ "when": value(0), "prompt": value(1), "same_thread": sub == "here" }),
+                    &json!({ "when": when, "prompt": prompt, "same_thread": sub == "here" }),
                 ))
                 .await?
             }
