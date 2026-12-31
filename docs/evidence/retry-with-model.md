@@ -25,4 +25,4 @@
 
 - `server/tests/turn_tcp.rs` の `retry_has_another_model_answer_the_last_message_once_without_the_answer_taken_back`：画像と返信の引用を含めて同じメッセージが届くこと、外した返事が次のどの要求にも入らないこと、2 回続けてやり直せること、次のターンで元のモデルに戻ること。
 - `server/tests/combos_tcp.rs` の `a_limited_thread_sends_nothing_to_other_models`：制限の外のモデルではやり直せないこと。
-- GUI：本物の `inocode-server` につなぎ、ボタンとモデルの一覧の表示、返事が外れて人のメッセージが残ること、選んだモデルへ送られることを確かめた（2026-12-31。送り先は存在しないアドレス）。本物のモデルが答えるところまでは未確認。
+- GUI：本物の `inocode-server` につなぎ、ボタンとモデルの一覧の表示、返事が外れて人のメッセージが残ること、選んだモデルへ送られることを確かめた（2026-12-31）。`claude-haiku-5-5` で 1 回やり直し、元の返事がその答えに置き換わり、会話のモデルの設定は変わらなかった。
