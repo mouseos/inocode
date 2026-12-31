@@ -5574,6 +5574,65 @@ async fn a_queued_message_is_sent_with_its_files() {
     .await;
 }
 
+#[tokio::test]
+async fn a_queued_message_that_cannot_be_sent_tells_why_and_stays_queued() {
+    with_timeout(async {
+        let mock = start_mock(|request: &MockRequest| {
+            if request.method == "GET" {
+                return MockReply::status(404, "{}");
+            }
+            MockReply::stream(vec![sse_delta("done"), finish("stop"), sse_done()])
+                .with_head_delay(Duration::from_millis(1500))
+        })
+        .await;
+        let (core, _store) = core_and_store(&mock).await;
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let mut control = connect(addr).await;
+        let mut watcher = connect(addr).await;
+        let thread = thread(&mut client).await;
+        subscribe(&mut watcher, 5, thread).await;
+        client
+            .1
+            .write_json(
+                2,
+                &json!({"id": 2, "method": "turn/start",
+                        "params": {"thread_id": thread, "prompt": "first"}}),
+            )
+            .await
+            .expect("send");
+        events_until(&mut watcher, 5, "turn_started").await;
+        let gone = database().with_file_name("gone.txt");
+        let look = json!({"thread_id": thread, "prompt": "look",
+                          "attachments": [{"path": gone.to_string_lossy()}]});
+        let added = queue_call(&mut control, "add", look).await;
+        assert!(added["result"]["queue_id"].is_i64(), "{added}");
+
+        let tells_why = |event: &Value| {
+            event["event"] == "queue_failed"
+                && event["error"]["message"]
+                    .as_str()
+                    .is_some_and(|why| why.contains("gone.txt"))
+        };
+        let own = turn_events(&mut client, 2).await;
+        assert!(own.iter().any(tells_why), "{own:?}");
+        assert_eq!(own.last().expect("an end")["event"], "completed");
+        let seen = events_until(&mut watcher, 5, "queue_failed").await;
+        assert!(seen.iter().any(|event| event["event"] == "turn_ended"));
+        assert!(tells_why(seen.last().expect("the failure")), "{seen:?}");
+
+        // One added while no turn runs is sent at once, and fails as well.
+        let next = json!({"thread_id": thread, "prompt": "next"});
+        queue_call(&mut control, "add", next).await;
+        let seen = events_until(&mut watcher, 5, "queue_failed").await;
+        assert!(tells_why(seen.last().expect("the failure")), "{seen:?}");
+        let listed = queue_call(&mut control, "list", json!({"thread_id": thread})).await;
+        assert_eq!(prompts(&listed["result"]["queue"]), ["look", "next"]);
+        assert_eq!(chats(&mock).len(), 1);
+    })
+    .await;
+}
+
 /// The prompts of a `queue` list, in send order.
 fn prompts(queue: &Value) -> Vec<&str> {
     queue

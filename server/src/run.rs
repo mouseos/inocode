@@ -582,6 +582,14 @@ async fn turn(connection: &mut Connection, thread: i64, request: &Request) -> io
                     eprintln!("{line}");
                 }
             }
+            "queue_failed" => {
+                eprintln!(
+                    "キューのメッセージを送信できませんでした: {}",
+                    event["error"]["message"]
+                        .as_str()
+                        .unwrap_or("unknown error")
+                );
+            }
             "completed" => {
                 if !request.json {
                     writeln!(stdout, "{last_answer}")?;

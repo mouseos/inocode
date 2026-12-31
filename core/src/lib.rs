@@ -593,6 +593,15 @@ impl EventPayload {
         }
     }
 
+    /// The first queued message could not be sent on its own and stays
+    /// queued (`queue_failed`); `error` tells why.
+    pub fn queue_failed(id: u64, error: ErrorInfo) -> Self {
+        Self {
+            error: Some(error),
+            ..Self::new(id, "queue_failed")
+        }
+    }
+
     /// The messages of the watched thread from `from` on were deleted
     /// (`rewound`).
     pub fn rewound(id: u64, from: i64) -> Self {
@@ -807,6 +816,9 @@ pub enum Activity {
     Status(ThreadStatus),
     /// The messages queued for the next turns, as they now are.
     Queue(Vec<store::Queued>),
+    /// The first queued message could not be sent on its own; it stays
+    /// queued.
+    QueueFailed(ErrorInfo),
     /// The thread was created, deleted, archived or unarchived.
     Changed(ThreadChange),
     /// The thread's commands, as they now are: sent when one starts or ends.

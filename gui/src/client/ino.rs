@@ -2519,6 +2519,17 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 method: "thread/queue/changed".into(),
                 params: json!({ "threadId": thread.to_string() }),
             }),
+            "queue_failed" => {
+                let why = v
+                    .get("error")
+                    .and_then(error_text)
+                    .unwrap_or_else(|| crate::i18n::tr("失敗しました"));
+                self.emit(Event::Note {
+                    id: format!("queue-failed-{thread}-{}", self.next_id),
+                    text: crate::i18n::trf("キューのメッセージを送信できませんでした: {}", &[&why]),
+                    detail: why,
+                });
+            }
             "jobs" => self.emit(Event::Notify {
                 method: "thread/backgroundTerminals/changed".into(),
                 params: json!({ "threadId": thread.to_string() }),
@@ -3563,6 +3574,56 @@ mod tests {
             .thread_event(3, "rewound", &json!({"from": 1}))
             .unwrap();
         assert_eq!((taken_back.get(), reads(&session)), (2, 1));
+    }
+
+    #[test]
+    fn a_queued_message_that_cannot_be_sent_is_told_in_the_chat() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let notes = RefCell::new(Vec::new());
+        let on_event = |e: Event| {
+            if let Event::Note { text, detail, .. } = e {
+                notes.borrow_mut().push((text, detail));
+            }
+        };
+        let mut kept = Kept::default();
+        let mut session = Session {
+            frames: Frames::connect(listener.local_addr().unwrap().port()).unwrap(),
+            remote: false,
+            on_event: &on_event,
+            next_id: 0,
+            pending: HashMap::new(),
+            active: &mut kept.active,
+            cwd: &mut kept.cwd,
+            settings: &mut kept.settings,
+            ctx: Ctx::default(),
+            told: None,
+            moved: None,
+            sub: Some((5, 3)),
+            status_sub: None,
+            live: false,
+            own: None,
+            retrying: None,
+            sent: &mut kept.sent,
+            held: false,
+            last_seq: None,
+            assistant_open: false,
+            pending_answer: None,
+            thinking: None,
+            think_count: 0,
+            calls: HashMap::new(),
+            gathers: HashMap::new(),
+            forms: HashMap::new(),
+            asked: HashMap::new(),
+            logins: Vec::new(),
+        };
+        session
+            .handle(json!({"id": 5, "event": "queue_failed",
+                "error": {"code": "invalid_params", "message": "cannot read a.txt"}}))
+            .unwrap();
+        let notes = notes.borrow();
+        assert_eq!(notes.len(), 1);
+        assert!(notes[0].0.contains("cannot read a.txt"), "{notes:?}");
+        assert_eq!(notes[0].1, "cannot read a.txt");
     }
 
     #[test]

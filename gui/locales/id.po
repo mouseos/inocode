@@ -1355,6 +1355,9 @@ msgstr "Dibatalkan"
 msgid "キューに追加"
 msgstr "Tambahkan ke antrean"
 
+msgid "キューのメッセージを送信できませんでした: {}"
+msgstr "Tidak dapat mengirim pesan dalam antrean: {}"
+
 msgid "キューの項目"
 msgstr "Item antrean"
 

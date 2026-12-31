@@ -1355,6 +1355,9 @@ msgstr "Đã hủy"
 msgid "キューに追加"
 msgstr "Thêm vào hàng đợi"
 
+msgid "キューのメッセージを送信できませんでした: {}"
+msgstr "Không thể gửi tin nhắn trong hàng đợi: {}"
+
 msgid "キューの項目"
 msgstr "Mục trong hàng đợi"
 

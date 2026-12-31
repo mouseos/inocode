@@ -1355,6 +1355,9 @@ msgstr "Canceled"
 msgid "キューに追加"
 msgstr "Add to queue"
 
+msgid "キューのメッセージを送信できませんでした: {}"
+msgstr "Could not send the queued message: {}"
+
 msgid "キューの項目"
 msgstr "Queue item"
 

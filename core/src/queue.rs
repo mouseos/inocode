@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use tokio::sync::{mpsc, watch};
+use tokio::task::JoinHandle;
 
 use crate::store::{Queued, SessionId};
 use crate::{turn, unknown_thread, Activity, Claim, Core, ErrorInfo};
@@ -50,9 +51,7 @@ impl Core {
             let id = store.add_to_queue(thread, prompt, files).await?;
             (id, self.announce_queue(thread).await?)
         };
-        // The message stays queued when it cannot be sent now; the next
-        // `thread/queue/start` reports why.
-        let _ = self.send_queued(thread).await;
+        self.send_unasked(thread).await;
         Ok((id, queue))
     }
 
@@ -125,14 +124,32 @@ impl Core {
     /// released it: a turn that completed or stopped at the length limit
     /// is followed by the first queued message. After an interrupted or
     /// failed turn the queue waits for `thread/queue/start` or the next
-    /// `thread/queue/add`.
-    pub fn after_turn(self: &Arc<Self>, thread: SessionId, ending: &turn::Ending) {
-        if matches!(ending, turn::Ending::Completed | turn::Ending::Length) {
-            let core = Arc::clone(self);
-            tokio::spawn(async move {
-                let _ = core.send_queued(thread).await;
-            });
-        }
+    /// `thread/queue/add`. The task gives why the message could not be
+    /// sent, for a connection that does not watch the thread.
+    pub fn after_turn(
+        self: &Arc<Self>,
+        thread: SessionId,
+        ending: &turn::Ending,
+    ) -> JoinHandle<Option<ErrorInfo>> {
+        let sends = matches!(ending, turn::Ending::Completed | turn::Ending::Length);
+        let core = Arc::clone(self);
+        tokio::spawn(async move {
+            match sends {
+                true => core.send_unasked(thread).await,
+                false => None,
+            }
+        })
+    }
+
+    /// Sends the first queued message with no request to answer: a failure
+    /// leaves it queued, and is told to those watching the thread and
+    /// returned.
+    async fn send_unasked(self: &Arc<Self>, thread: SessionId) -> Option<ErrorInfo> {
+        let error = self.send_queued(thread).await.err()?;
+        let _ = self
+            .activity
+            .send((thread, Activity::QueueFailed(error.clone())));
+        Some(error)
     }
 
     /// The queue of `thread`, sent to those watching it.

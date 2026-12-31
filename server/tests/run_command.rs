@@ -159,6 +159,37 @@ async fn with_json_the_events_are_printed_and_questions_are_declined() {
     assert!(!home.join("project").join("a.txt").exists());
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_queued_message_that_cannot_be_sent_after_the_turn_is_told() {
+    let mock = start_mock(|request: &MockRequest| match request.method.as_str() {
+        "GET" => MockReply::status(404, "{}"),
+        _ => text_reply("hello there"),
+    })
+    .await;
+    let home = home("unsent", &mock);
+    let gone = home.join("project").join("gone.txt");
+    let thread = {
+        let store = inocode_core::store::Store::open(home.join(".inocode").join("inocode.db"))
+            .await
+            .expect("store");
+        let thread = store.start_session(None, "queued").await.expect("thread");
+        let files = json!({"attachments": [{"path": gone.to_string_lossy()}]});
+        store
+            .add_to_queue(thread, "look".into(), Some(files.to_string()))
+            .await
+            .expect("queued");
+        thread.0.to_string()
+    };
+    let ran = output(command(&home, &["run", "--thread", &thread, "hello"])).await;
+    let said = text(&ran.stderr);
+    assert!(ran.status.success(), "{said}");
+    assert_eq!(text(&ran.stdout), "hello there\n");
+    assert!(
+        said.contains("キューのメッセージを送信できませんでした") && said.contains("gone.txt"),
+        "{said}"
+    );
+}
+
 struct Killed(Child);
 
 impl Drop for Killed {

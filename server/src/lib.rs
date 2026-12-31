@@ -3303,6 +3303,9 @@ async fn relay_threads(
                             (Some(_), Activity::TurnEnded(end)) => EventPayload::turn_ended(id, end),
                             (Some(_), Activity::Rewound(from)) => EventPayload::rewound(id, from),
                             (Some(_), Activity::Queue(queue)) => EventPayload::queue(id, &queue),
+                            (Some(_), Activity::QueueFailed(error)) => {
+                                EventPayload::queue_failed(id, error)
+                            }
                             (Some(_), Activity::Jobs(jobs)) => EventPayload::jobs(id, &jobs),
                             (Some(_), Activity::Background(work)) => {
                                 EventPayload::carrying(id, "background", work)
@@ -3607,11 +3610,15 @@ async fn run_turn(
     // another client may start the next turn without waiting for this one
     // to read, and this client as soon as it reads the terminal event.
     core.end_turn(thread);
-    core.after_turn(thread, &outcome.ending);
+    let next = core.after_turn(thread, &outcome.ending);
     for event in waiting {
         if send_event(&queue, stream_id, event).await.is_err() {
             break;
         }
+    }
+    // Before the terminal event, after which the client stops reading.
+    if let Ok(Some(error)) = next.await {
+        let _ = send_event(&queue, stream_id, EventPayload::queue_failed(id, error)).await;
     }
     let terminal = match &outcome.ending {
         Ending::Interrupted => Terminal::Cancelled,

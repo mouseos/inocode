@@ -1427,6 +1427,9 @@ msgstr ""
 msgid "キューに追加"
 msgstr ""
 
+msgid "キューのメッセージを送信できませんでした: {}"
+msgstr ""
+
 msgid "キューの項目"
 msgstr ""
 

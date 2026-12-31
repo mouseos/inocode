@@ -15,22 +15,30 @@
     - 列から送ったターンには、頼んだ接続が無い。エンジンの中の別のタスクで走り、そのイベントは `thread/subscribe` で画面に届く。止めるには `turn/interrupt` を使う。
     - 「走っていないか確かめる → ターンを始める（`begin_turn`）→ 先頭を外す」を 1 つのロックの中で行う。列を変える要求も同じロックを取る。ターンを始められなかったときは、文は列に残る。同時に足したりターンが終わったりしても、文が消えることも、ターンが 2 つ始まることもない。
   - 画面への知らせ：`thread/subscribe` に `queue` のイベント（`thread/queue/list` と同じ形の `queue`）を送る。足す・書き直す・外す・並べ替える・送るために先頭を外す、のたびに、列の全体を送る。購読を始めたとき、列が空でなければ、始めの `status` のすぐ後に送る。
+  - 自動の送信の失敗：ターンの後や `thread/queue/add` の直後に自動で送れなかったとき（プロバイダの設定が無い、添付したファイルが読めない、モデルが画像を読めないなど）、文は列に残し、`queue_failed` のイベント（理由の `error`）を送る。
+    - `thread/subscribe` の購読者に送る。GUI は、開いているスレッドのチャットに理由の行を出す。
+    - 終わったターンを `turn/start`・`command/run` で頼んだ接続にも、そのターンの `completed` の前に送る。`inocode-server run` は理由を標準エラーに書く（`--json` ではイベントも標準出力に書く）。このため `completed` は、次の文を送り始めるか、送れないと分かるまで待つ。
+    - `thread/queue/start` の失敗は、その要求の誤りとして返すだけで、`queue_failed` は送らない。
   - スレッドを消すと列も消える。フォークでは列を写さない。巻き戻し（`thread/rewind`）では列を残す（列の文は、これから送るために書いたもので、消した発言のためのものではないため）。
   - 範囲外：
     - `turn/steer`（走っているターンに文を差し込む）は今のまま。
     - 画面の操作（どのキーで列を開くかなど）。
     - スラッシュコマンドからの操作。
   - 限界：
-    - 列から送ろうとして失敗した場合（プロバイダの設定が無い、添付したファイルが読めない、モデルが画像を読めないなど）、文は列に残るが、自動で送ったときには理由がどこにも知らされない。`thread/queue/start` を送ると誤りが返る。`thread/queue/add` は送れなくても成功を返す。
+    - `queue_failed` は保存しない。失敗の後に購読を始めた画面には、残った列だけが届く。`thread/queue/start` を送ると理由が誤りとして返る。
+    - `inocode-server run` は頼んだターンの終わりで終わるので、知らせるのはその直後の送信の失敗だけ。
+    - `thread/queue/add` は、すぐに送れなくても成功を返す（理由は `queue_failed` で届く）。
     - 圧縮（`/compact`）の後には列を送らない。圧縮の間に足した文は、次の `thread/queue/start` か `thread/queue/add` を待つ。
     - ターンが終わってすぐに列の先頭が送られるので、その直後の `turn/start` は `turn_running` で断られることがある。
 - **関連ソースコード：**
-  - `core/src/queue.rs`：`Core::queue`・`add_to_queue`・`update_queued`・`delete_queued`・`reorder_queue`・`start_queue`・`after_turn`、送る処理 `send_queued`・`run_queued`。
-  - `core/src/lib.rs`：`Activity::Queue`、`EventPayload::queue`、`Core` の `queue_lock`。
+  - `core/src/queue.rs`：`Core::queue`・`add_to_queue`・`update_queued`・`delete_queued`・`reorder_queue`・`start_queue`・`after_turn`、送る処理 `send_queued`・`run_queued`、自動の送信と失敗の知らせ `send_unasked`。
+  - `core/src/lib.rs`：`Activity::Queue`・`Activity::QueueFailed`、`EventPayload::queue`・`EventPayload::queue_failed`、`Core` の `queue_lock`。
   - `core/src/store.rs`：`SCHEMA_V17`（`queue` 表）、`SCHEMA_V30`（`queue.files`）。
   - `core/src/store_threads.rs`：`Queued`、`Store::queue`・`add_to_queue`・`update_queued`・`delete_queued`・`reorder_queue`、`delete_session`（列も消す）。
-  - `server/src/lib.rs`：`queue_request`、`run_turn`（`end_turn` の後に `after_turn`）、`relay_threads`（`queue` のイベント、購読の始めの列）。
-  - テスト：`server/tests/turn_tcp.rs` の `messages_queued_while_a_turn_runs_are_sent_as_the_next_turns_in_their_order`、`the_queue_starts_when_idle_waits_after_an_interrupt_and_is_kept_in_the_store`、`a_queued_message_is_sent_with_its_files`。`core/src/store.rs` の `a_queue_is_kept_on_rewind_not_forked_and_deleted_with_its_thread`。
+  - `server/src/lib.rs`：`queue_request`、`run_turn`（`end_turn` の後に `after_turn`）、`relay_threads`（`queue`・`queue_failed` のイベント、購読の始めの列）。
+  - `server/src/run.rs`：`turn`（`queue_failed` を標準エラーに書く）。
+  - `gui/src/client/ino.rs`：`thread_event`（`queue_failed` をチャットの行にする）。
+  - テスト：`server/tests/turn_tcp.rs` の `messages_queued_while_a_turn_runs_are_sent_as_the_next_turns_in_their_order`、`the_queue_starts_when_idle_waits_after_an_interrupt_and_is_kept_in_the_store`、`a_queued_message_is_sent_with_its_files`、`a_queued_message_that_cannot_be_sent_tells_why_and_stays_queued`。`server/tests/run_command.rs` の `a_queued_message_that_cannot_be_sent_after_the_turn_is_told`。`gui/src/client/ino.rs` の `a_queued_message_that_cannot_be_sent_is_told_in_the_chat`。`core/src/store.rs` の `a_queue_is_kept_on_rewind_not_forked_and_deleted_with_its_thread`。
 - **根拠の状態：** UNSUPPORTED_APPROVED。画面の操作で、効き目を測る学術研究は当てはまらない。調べたのは、ほかのハーネスの実装だけ。
 - **ユーザーの承認：** 2026-11-27。
   - 足りない機能の洗い出しで「急ぐ群から順に」と答えた。
@@ -58,7 +66,11 @@
   - ターンが走っていないときに足すと、すぐに送られる。
   - 列から送ったターンを `turn/interrupt` で止めると、残った文は送られず、データベースを開き直しても列に残っている。後から購読した画面には、`status` の後に列が届く。`thread/queue/start` で送られ、列が空なら `{started: false}`。
   - データベースで、巻き戻しでは列が残り、フォークには写らず、スレッドを消すと列も消える。
+  - 添付したファイルが無い文は、ターンの後も、ターンが走っていないときに足した後も、送られずに列に残り、理由が `queue_failed` で購読者に届く。ターンを頼んだ接続には `completed` の前に届き、`inocode-server run` は理由を標準エラーに書いて成功で終わる。
+  - GUI の接続の処理は、`queue_failed` を、理由の入ったチャットの行のイベントにする。
+  - 本物の `inocode-server` につないだ GUI で、無い画像を付けた文を列に足すと、チャットに理由の行が出て、文は列に残る（2026-12-31）。
 - 確かめていないこと：
+  - プロバイダの設定が無い、モデルが画像を読めない、という理由での `queue_failed`（同じ道を通るが、試験は読めないファイルだけ）。
   - `length` で終わったターンの後に送ること（`completed` と同じ道を通るが、試験は `completed` だけ）。
   - 失敗したターンの後に送らないこと（中断と同じ道を通るが、試験は中断だけ）。
   - `command/run` が始めたターンの後に送ること。
