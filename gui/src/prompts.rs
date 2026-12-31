@@ -177,9 +177,14 @@ pub(crate) fn set_follow_steer(on: bool) {
     FOLLOW_STEER.with(|f| f.set(on));
 }
 
+/// What the error banner's button sends again.
+pub(crate) fn note_prompt(text: &str) {
+    DATA.with(|d| d.borrow_mut().last_prompt = text.to_string());
+}
+
 /// Called by the composer: send now, or hand to the running turn (steer or queue).
 pub(crate) fn submit(app: &AppWindow, h: &client::Handle, text: String) {
-    DATA.with(|d| d.borrow_mut().last_prompt = text.clone());
+    note_prompt(&text);
     let extra = crate::attach::take_inputs(app);
     if app.global::<AppState>().get_busy() {
         let id = DATA.with(|d| {

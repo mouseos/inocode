@@ -2837,6 +2837,9 @@ msgstr "重新附加的檔案數"
 msgid "再生成"
 msgstr "重新產生"
 
+msgid "別のモデルでやり直す"
+msgstr "用其他模型重試"
+
 msgid "再試行"
 msgstr "重試"
 

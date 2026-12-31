@@ -668,6 +668,15 @@ pub const BUILTINS: &[Builtin] = &[
         None,
     ),
     builtin(
+        "retry",
+        "Take the last answer back and have another model answer the same message, once.",
+        &[turn_form(
+            "The model that answers: provider/model, or a model of this thread's provider.",
+            &[arg("model", Text)],
+        )],
+        None,
+    ),
+    builtin(
         "effort",
         "Show or change how hard the model thinks.",
         &[form(
@@ -2275,6 +2284,9 @@ fn unavailable(reason: &str) -> CommandError {
 pub struct TurnStart {
     pub prompt: String,
     pub reply_to: Option<i64>,
+    /// The model that answers the thread's last turn again, in place of
+    /// `prompt`.
+    pub again: Option<crate::settings::Role>,
     /// What the command did before the turn.
     pub result: Value,
 }
@@ -2761,6 +2773,7 @@ impl Core {
                 Ok(Ran::Turn(TurnStart {
                     prompt: text,
                     reply_to: None,
+                    again: None,
                     result: json!({ "command": prompt.name, "server": prompt.server }),
                 }))
             }
@@ -2780,6 +2793,7 @@ impl Core {
                 Ok(Ran::Turn(TurnStart {
                     prompt,
                     reply_to: None,
+                    again: None,
                     result: json!({ "command": custom.full() }),
                 }))
             }
@@ -2989,6 +3003,7 @@ impl Core {
                 return Ok(Ran::Turn(TurnStart {
                     prompt: objective.to_string(),
                     reply_to: None,
+                    again: None,
                     result: json!({ "goal": goal }),
                 }));
             }
@@ -3138,6 +3153,21 @@ impl Core {
                     settings
                 }
             },
+            ("retry", _) => {
+                let model = value(0).ok_or_else(|| invalid("give the model"))?;
+                let patch = model_patch(&self.settings().await?, model);
+                let text = |name: &str| patch[name].as_str().map(str::to_string);
+                return Ok(Ran::Turn(TurnStart {
+                    prompt: String::new(),
+                    reply_to: None,
+                    again: Some(crate::settings::Role {
+                        provider: text("provider"),
+                        model: text("model"),
+                        effort: None,
+                    }),
+                    result: json!({ "retry": patch }),
+                }));
+            }
             ("effort", _) => match value(0) {
                 None => json!({ "effort": self.thread_settings(thread).await?["effort"] }),
                 Some(effort) => {
@@ -3633,6 +3663,7 @@ impl Core {
                 return Ok(Ran::Turn(TurnStart {
                     prompt: INIT_PROMPT.to_string(),
                     reply_to: None,
+                    again: None,
                     result: json!({}),
                 }));
             }
@@ -3645,6 +3676,7 @@ impl Core {
                 return Ok(Ran::Turn(TurnStart {
                     prompt,
                     reply_to: None,
+                    again: None,
                     result: json!({}),
                 }));
             }
@@ -3657,6 +3689,7 @@ impl Core {
                 return Ok(Ran::Turn(TurnStart {
                     prompt,
                     reply_to: None,
+                    again: None,
                     result: json!({}),
                 }));
             }
@@ -4202,6 +4235,7 @@ impl Core {
             return Ok(Ran::Turn(TurnStart {
                 prompt: answer.to_string(),
                 reply_to: Some(seq),
+                again: None,
                 result: json!({ "command": "answer", "reply_to": seq }),
             }));
         }
@@ -4718,6 +4752,7 @@ mod tests {
             ("compact", ""),
             ("delete", "confirm"),
             ("goal", "fix it"),
+            ("retry", "x"),
         ] {
             assert_eq!(when(name, text), When::AfterTurn, "/{name} {text}");
         }

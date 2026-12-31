@@ -77,6 +77,16 @@ fn run_step(app: &AppWindow, step: String) {
         if let Some(i) = index {
             app.global::<AppState>().invoke_pick_model(i as i32);
         }
+    } else if let Some(spec) = step.strip_prefix("@retry:") {
+        // "@retry:<provider>/<model id>": the last message answered again by that model, as a
+        // click on its row.
+        let (provider, id) = spec.split_once('/').unwrap_or(("openai", spec));
+        let model = crate::model_field::Chosen {
+            provider: provider.into(),
+            id: id.into(),
+            name: String::new(),
+        };
+        crate::chat_actions::retry(app, &model);
     } else if let Some(spec) = step.strip_prefix("@endpoint:") {
         // "@endpoint:<name>=<base URL>": the form of an OpenAI-compatible provider, filled and sent
         // as by hand (without a key).
@@ -486,14 +496,22 @@ pub(crate) fn install(app: &AppWindow) {
         extra.push(t);
     }
     // INOCODE_GUI_OPEN=picker opens the model popup (=sort: with its 「並び」 menu open; =refused:
-    // with the list of the models for refused turns open);
+    // with the list of the models for refused turns open); =retry: the models under the last answer;
     // =effort: at its reasoning step in a narrow window; =perm opens the permission popup, =full the
     // full access confirmation;
     // =compare opens the table of the models from the popup's link; =project opens the folder popup.
     let open_what = std::env::var("INOCODE_GUI_OPEN").unwrap_or_default();
     if matches!(
         open_what.as_str(),
-        "picker" | "sort" | "refused" | "effort" | "perm" | "full" | "compare" | "project"
+        "picker"
+            | "sort"
+            | "refused"
+            | "retry"
+            | "effort"
+            | "perm"
+            | "full"
+            | "compare"
+            | "project"
     ) {
         let weak = app.as_weak();
         let t = slint::Timer::default();
@@ -509,6 +527,8 @@ pub(crate) fn install(app: &AppWindow) {
                     app.global::<PickerDemo>().set_project_open(true);
                 } else if open_what == "perm" {
                     app.global::<PickerDemo>().set_perm_open(true);
+                } else if open_what == "retry" {
+                    app.global::<PickerDemo>().set_retry_open(true);
                 } else if open_what == "full" {
                     app.global::<AppState>().set_full_confirm_open(true);
                 } else {

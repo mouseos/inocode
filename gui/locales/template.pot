@@ -3026,6 +3026,9 @@ msgstr ""
 msgid "判断"
 msgstr ""
 
+msgid "別のモデルでやり直す"
+msgstr ""
+
 msgid "別の場所で更新されています。再読み込みしてください"
 msgstr ""
 

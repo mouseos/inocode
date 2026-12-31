@@ -122,6 +122,35 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
     });
 }
 
+/// Has `model` answer the last message again, for this turn alone.
+pub(crate) fn retry(app: &AppWindow, model: &crate::model_field::Chosen) {
+    if app.global::<AppState>().get_busy() {
+        status(app, &crate::i18n::tr("実行中は使えません"), 2);
+        return;
+    }
+    let provider = crate::client::server_provider(&model.provider);
+    crate::thread_stats::note_send();
+    HANDLE.with(|c| {
+        if let Some(h) = c.borrow().as_ref() {
+            let text = format!("/retry {provider}/{}", model.id);
+            crate::prompts::note_prompt(&text);
+            h.send(Command::Prompt(text));
+        }
+    });
+}
+
+/// Takes what follows the last message of the person off the screen, and a /retry typed after it.
+pub(crate) fn answer_taken_back(app: &AppWindow) {
+    crate::view::messages_with(app, |model| {
+        while let Some(last) = model.iter().last() {
+            if last.role == "user" && !last.text.starts_with("/retry ") {
+                break;
+            }
+            model.remove(model.row_count() - 1);
+        }
+    });
+}
+
 /// The n-th turn id out of a thread/read result.
 fn turn_id(result: &Value, ordinal: usize) -> Option<String> {
     result

@@ -2837,6 +2837,9 @@ msgstr "다시 첨부할 파일 수"
 msgid "再生成"
 msgstr "다시 생성"
 
+msgid "別のモデルでやり直す"
+msgstr "다른 모델로 다시 시도"
+
 msgid "再試行"
 msgstr "재시도"
 

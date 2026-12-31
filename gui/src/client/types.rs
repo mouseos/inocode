@@ -333,6 +333,8 @@ pub enum Event {
     },
     /// Replace the conversation (new or resumed thread).
     History(Vec<Msg>),
+    /// The answer to the last message of the person is taken back, to be written again.
+    AnswerTakenBack,
     AssistantStart,
     Delta(String),
     /// Insert or update a command / tool row.

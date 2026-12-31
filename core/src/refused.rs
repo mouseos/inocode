@@ -73,7 +73,7 @@ pub(crate) fn refused_turns(stored: &[StoredMessage]) -> Vec<RefusedTurn> {
 
 /// Where the person's turns start: at their message, or at the quote of the
 /// message it replies to. Messages sent one right after another are one.
-fn starts(stored: &[StoredMessage]) -> Vec<usize> {
+pub(crate) fn starts(stored: &[StoredMessage]) -> Vec<usize> {
     let person = |index: usize| {
         matches!(
             &stored[index].message.body,

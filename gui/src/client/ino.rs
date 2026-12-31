@@ -732,6 +732,8 @@ struct Session<'a, F: Fn(Event)> {
     live: bool,
     /// The request id of this client's own turn/start, until its turn is seen starting.
     own: Option<u64>,
+    /// The /retry sent from here, until it takes the last answer out.
+    retrying: Option<u64>,
     sent: &'a mut Option<Sent>,
     /// `sent` waits until the thread for it is found: on another machine that takes a while.
     held: bool,
@@ -1144,9 +1146,10 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
         let id = self.request(
             "command/run",
             json!({ "thread_id": thread, "text": text }),
-            Pending::Command(name),
+            Pending::Command(name.clone()),
         )?;
         self.own = Some(id);
+        self.retrying = (name == "/retry").then_some(id);
         self.on_the_way(id, String::new());
         Ok(())
     }
@@ -1439,9 +1442,10 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 self.thread_event(thread, event, &v)?;
             } else if self.status_sub == Some(id) {
                 self.list_event(event, &v);
-            } else if self.own == Some(id) && event == "failed" {
+            } else if (self.own == Some(id) || self.retrying == Some(id)) && event == "failed" {
                 // The turn could not start: its thread's stream has nothing of it.
                 self.own = None;
+                self.retrying = None;
                 let message = v
                     .pointer("/error/message")
                     .and_then(Value::as_str)
@@ -1864,6 +1868,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             }
             Pending::Command(name) => {
                 self.own = None;
+                self.retrying = None;
                 match result {
                     Ok(mut shown) => {
                         if let Some(fields) = shown.as_object_mut() {
@@ -2307,6 +2312,9 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 method: "thread/backgroundTerminals/changed".into(),
                 params: json!({ "threadId": thread.to_string() }),
             }),
+            // The message answered again is on the screen already, and a history read now may lack
+            // it: the turn stores it a moment later.
+            "rewound" if self.retrying.take().is_some() => self.emit(Event::AnswerTakenBack),
             "rewound" | "lagged" => {
                 self.request(
                     "thread/read",
@@ -2863,6 +2871,7 @@ pub(super) fn supervise(
                     status_sub: None,
                     live: false,
                     own: None,
+                    retrying: None,
                     sent: &mut kept.sent,
                     held: false,
                     last_seq: None,
@@ -3190,10 +3199,11 @@ mod tests {
     fn a_reused_empty_thread_is_told_as_new_and_an_opened_one_is_not() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let titles = RefCell::new(Vec::new());
-        let on_event = |e: Event| {
-            if let Event::ThreadActive { title, .. } = e {
-                titles.borrow_mut().push(title);
-            }
+        let taken_back = std::cell::Cell::new(0);
+        let on_event = |e: Event| match e {
+            Event::ThreadActive { title, .. } => titles.borrow_mut().push(title),
+            Event::AnswerTakenBack => taken_back.set(taken_back.get() + 1),
+            _ => {}
         };
         let (mut active, mut cwd, mut settings) = (None, None, Settings::default());
         let mut sent = None;
@@ -3213,6 +3223,7 @@ mod tests {
             status_sub: None,
             live: false,
             own: None,
+            retrying: None,
             sent: &mut sent,
             held: false,
             last_seq: None,
@@ -3248,6 +3259,23 @@ mod tests {
             .thread_event(3, "thread_renamed", &json!({"title": "x"}))
             .unwrap();
         assert_eq!(*titles.borrow(), ["", "(無題)"]);
+
+        // An answer redone from here leaves the screen's messages; another rewind reads them again.
+        let reads = |session: &Session<_>| {
+            let pending = session.pending.values();
+            pending
+                .filter(|p| matches!(p, Pending::ThreadRead(..)))
+                .count()
+        };
+        session.slash(3, "/retry two/m".into()).unwrap();
+        session
+            .thread_event(3, "rewound", &json!({"from": 1}))
+            .unwrap();
+        assert_eq!((taken_back.get(), reads(&session)), (1, 0));
+        session
+            .thread_event(3, "rewound", &json!({"from": 1}))
+            .unwrap();
+        assert_eq!((taken_back.get(), reads(&session)), (1, 1));
     }
 
     #[test]
@@ -3302,6 +3330,7 @@ mod tests {
             status_sub: None,
             live: false,
             own: None,
+            retrying: None,
             sent: &mut kept.sent,
             held: false,
             last_seq: None,

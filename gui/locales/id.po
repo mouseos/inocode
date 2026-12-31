@@ -2837,6 +2837,9 @@ msgstr "Jumlah file lampiran ulang"
 msgid "再生成"
 msgstr "Buat ulang"
 
+msgid "別のモデルでやり直す"
+msgstr "Coba lagi dengan model lain"
+
 msgid "再試行"
 msgstr "Coba lagi"
 

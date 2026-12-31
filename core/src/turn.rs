@@ -517,6 +517,9 @@ pub struct Models {
     pub refused: Vec<(crate::settings::Role, std::sync::Arc<Llm>)>,
     /// [`crate::settings::Refused::stay_after`].
     pub stay_after: Option<u32>,
+    /// Whether the main model was chosen for this turn alone, so nothing
+    /// it refuses moves the thread.
+    pub once: bool,
     /// The settings screen's switches and values, read once for the turn.
     pub tuning: crate::flags::Tuning,
     /// Where the files `edit`, `edits` and `write` change are kept before
@@ -564,6 +567,10 @@ pub struct Prompt {
     /// A command the person runs; its output becomes the prompt
     /// (docs/evidence/person-shell.md).
     pub shell: Option<String>,
+    /// The messages of a turn answered again, with the quote and the images
+    /// they had, sent instead of `reply_to` and `attached`; `text` is their
+    /// words (docs/evidence/retry-with-model.md).
+    pub again: Vec<Body>,
 }
 
 /// Characters of a replied-to message that are quoted; the rest is read
@@ -760,11 +767,12 @@ impl Refusal {
             self.from = first
                 .and_then(|first| messages.iter().position(|message| message.id == first))
                 .unwrap_or(0);
-            self.stays = blocked
-                || match thread.stay_after {
-                    Some(turns) => refused_turns(&messages[..self.from]) + 1 >= turns,
-                    None => crate::refused::any_by(&thread.left_out, &llm.origin()),
-                };
+            self.stays = !thread.once
+                && (blocked
+                    || match thread.stay_after {
+                        Some(turns) => refused_turns(&messages[..self.from]) + 1 >= turns,
+                        None => crate::refused::any_by(&thread.left_out, &llm.origin()),
+                    });
         }
         let next = self.answering.map_or(0, |index| index + 1);
         let candidate = thread
@@ -1090,6 +1098,7 @@ struct Thread<'a> {
     /// [`Models::refused`] and [`Models::stay_after`].
     refused: Vec<(crate::settings::Role, std::sync::Arc<Llm>)>,
     stay_after: Option<u32>,
+    once: bool,
     /// The earlier turns models refused, each left out of what the model
     /// that refused it is sent.
     left_out: Vec<crate::refused::RefusedTurn>,
@@ -3600,6 +3609,7 @@ pub async fn run(
             thread.colleague = models.colleague;
             thread.refused = models.refused;
             thread.stay_after = models.stay_after;
+            thread.once = models.once;
             thread.combo = models.combo;
             thread.tuning = models.tuning;
             thread.file_history = models.file_history;
@@ -4173,6 +4183,7 @@ async fn open<'a>(
         colleague: None,
         refused: Vec::new(),
         stay_after: None,
+        once: false,
         combo: None,
         left_out,
         stay_on: None,
@@ -4334,9 +4345,13 @@ async fn open_turn(
         .files_folder()
         .join("images")
         .join(format!("thread-{}", thread.session.0));
-    match crate::attach::message(prompt.text, prompt.attached, images).await {
-        Ok(message) => opening.push(message),
-        Err(error) => return Err(Ending::Failed(error)),
+    if prompt.again.is_empty() {
+        match crate::attach::message(prompt.text, prompt.attached, images).await {
+            Ok(message) => opening.push(message),
+            Err(error) => return Err(Ending::Failed(error)),
+        }
+    } else {
+        opening.append(&mut prompt.again);
     }
     opening.extend(after_prompt);
     if let Err(error) = thread.record(opening).await {

@@ -2837,6 +2837,9 @@ msgstr "Số tệp khi đính kèm lại"
 msgid "再生成"
 msgstr "Tạo lại"
 
+msgid "別のモデルでやり直す"
+msgstr "Thử lại bằng mô hình khác"
+
 msgid "再試行"
 msgstr "Thử lại"
 

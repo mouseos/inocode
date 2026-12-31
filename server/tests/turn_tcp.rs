@@ -110,11 +110,16 @@ async fn turn(client: &mut Client, stream_id: u64, thread: i64, prompt: &str) ->
 
 /// Sends `turn/start` with `params` and collects its events.
 async fn turn_with(client: &mut Client, stream_id: u64, params: Value) -> Vec<Value> {
+    turn_by(client, stream_id, "turn/start", params).await
+}
+
+/// Sends `method`, which starts a turn, and collects its events.
+async fn turn_by(client: &mut Client, stream_id: u64, method: &str, params: Value) -> Vec<Value> {
     client
         .1
         .write_json(
             stream_id,
-            &json!({"id": stream_id, "method": "turn/start", "params": params}),
+            &json!({"id": stream_id, "method": method, "params": params}),
         )
         .await
         .expect("send");
@@ -7094,6 +7099,68 @@ fn asked_models(chats: &[MockRequest]) -> Vec<&str> {
         .iter()
         .map(|chat| chat.body["model"].as_str().unwrap_or(""))
         .collect()
+}
+
+#[tokio::test]
+async fn retry_has_another_model_answer_the_last_message_once_without_the_answer_taken_back() {
+    with_timeout(async {
+        let mock = scripted(vec![
+            text_turn("one"),
+            text_turn("I would rather not."),
+            text_turn("back"),
+        ])
+        .await;
+        let other = scripted(vec![text_turn("two"), text_turn("three")]).await;
+        let core = core_refusing(&mock, json!({}), Some(&other)).await;
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let thread = thread(&mut client).await;
+        let retry = |model: &str| json!({"thread_id": thread, "text": format!("/retry {model}")});
+
+        let empty = turn_by(&mut client, 2, "command/run", retry("other/other-model")).await;
+        assert_eq!(empty.last().unwrap()["error"]["code"], "nothing_to_retry", "{empty:?}");
+
+        turn(&mut client, 3, thread, "first").await;
+        let first = stored(&mut client, 4, thread).await;
+        let seq = first
+            .iter()
+            .find(|(_, role, from)| role == "user" && from == "person")
+            .expect("the first message")
+            .0;
+        turn_with(
+            &mut client,
+            5,
+            json!({"thread_id": thread, "prompt": "fix my phone", "reply_to": seq,
+                   "attachments": [{"name": "shot.png", "media_type": "image/png", "data": PIXEL}]}),
+        )
+        .await;
+        let declined = stored(&mut client, 6, thread).await;
+
+        let none = slash(&mut client, 7, thread, "/retry").await;
+        assert_eq!(none["error"]["code"], "invalid_arguments", "{none}");
+        assert_eq!(stored(&mut client, 8, thread).await, declined);
+
+        let events = turn_by(&mut client, 9, "command/run", retry("other/other-model")).await;
+        assert_eq!(events.last().unwrap()["event"], "completed", "{events:?}");
+        // Retried again: the answer of the other model is taken back too.
+        turn_by(&mut client, 10, "command/run", retry("other/other-model")).await;
+        let asked = chats(&other);
+        assert_eq!(asked_models(&asked), ["other-model", "other-model"]);
+        for chat in &asked {
+            let sent = chat.body["messages"].to_string();
+            assert!(!sent.contains("I would rather not."), "{sent}");
+            assert!(!sent.contains("two"), "{sent}");
+            assert_eq!(person_with_images(chat), person_with_images(&chats(&mock)[1]));
+        }
+        assert_eq!(stored(&mut client, 30, thread).await.len(), declined.len());
+
+        turn(&mut client, 11, thread, "next").await;
+        let chats = chats(&mock);
+        assert_eq!(asked_models(&chats), ["test-model"; 3]);
+        let sent = chats[2].body["messages"].to_string();
+        assert!(sent.contains("three") && !sent.contains("I would rather not."), "{sent}");
+    })
+    .await;
 }
 
 #[tokio::test]

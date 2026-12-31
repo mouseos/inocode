@@ -2837,6 +2837,9 @@ msgstr "Re-attach file count"
 msgid "再生成"
 msgstr "Regenerate"
 
+msgid "別のモデルでやり直す"
+msgstr "Try again with another model"
+
 msgid "再試行"
 msgstr "Retry"
 

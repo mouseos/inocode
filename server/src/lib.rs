@@ -2836,6 +2836,7 @@ async fn run_command(
             (start.prompt, start.reply_to, Default::default(), None),
             (Default::default(), false, None, core.choices_seen(thread)),
         ),
+        start.again,
         stream_id,
         core,
         queue,
@@ -3407,6 +3408,7 @@ async fn start_turn(
         id,
         thread,
         (prompt, (approvals, names_mode, plan, asked)),
+        None,
         stream_id,
         Arc::clone(core),
         queue.clone(),
@@ -3467,6 +3469,7 @@ async fn run_turn(
         ),
         TurnChoices,
     ),
+    again: Option<inocode_core::settings::Role>,
     stream_id: u64,
     core: Arc<Core>,
     queue: mpsc::Sender<Outgoing>,
@@ -3488,8 +3491,15 @@ async fn run_turn(
             return;
         }
     };
-    let claim = match core.begin_turn_asked(thread, asked).await {
-        Ok(claim) => claim,
+    let begun = match again {
+        Some(model) => core.begin_again(thread, asked, model).await,
+        None => core
+            .begin_turn_asked(thread, asked)
+            .await
+            .map(|claim| (claim, prompt)),
+    };
+    let (claim, prompt) = match begun {
+        Ok(begun) => begun,
         Err(error) => {
             settle(
                 id,

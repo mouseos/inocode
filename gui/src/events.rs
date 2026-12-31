@@ -302,6 +302,11 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             crate::thread_stats::refresh(app);
             crate::connector_icons::apply(app);
         }
+        Event::AnswerTakenBack => {
+            crate::stream::flush(app);
+            crate::chat_md::reset();
+            crate::chat_actions::answer_taken_back(app);
+        }
         Event::AnswerStats(label) => {
             crate::stream::flush(app);
             messages_with(app, |model| {

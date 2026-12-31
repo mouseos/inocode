@@ -889,6 +889,8 @@ pub struct Claim {
     model: watch::Receiver<Arc<Llm>>,
     mode: watch::Receiver<Option<turn::Mode>>,
     cancel: watch::Receiver<bool>,
+    /// The model of this turn alone, when it is not the thread's.
+    once: Option<settings::Role>,
 }
 
 /// What the latest turn of a thread left for the person: the questions
@@ -1498,6 +1500,7 @@ impl Core {
                 .refused
                 .as_ref()
                 .and_then(|refused| refused.stay_after),
+            once: false,
             tuning,
             file_history: None,
         })
@@ -1703,6 +1706,94 @@ impl Core {
         thread: SessionId,
         asked: u64,
     ) -> Result<Claim, ErrorInfo> {
+        self.claim(thread, asked, None).await
+    }
+
+    /// Claims `thread` to answer its last turn again with `model`, for that
+    /// turn alone, and takes the turn out of the thread: its messages are
+    /// the prompt returned. Nothing is taken out when the model cannot be
+    /// used or a turn runs (docs/evidence/retry-with-model.md).
+    pub async fn begin_again(
+        &self,
+        thread: SessionId,
+        asked: u64,
+        model: settings::Role,
+    ) -> Result<(Claim, turn::Prompt), ErrorInfo> {
+        let claim = self.claim(thread, asked, Some(model)).await?;
+        let taken = self.take_last_turn(thread, claim.model.borrow().clone());
+        match taken.await {
+            Ok(prompt) => Ok((claim, prompt)),
+            Err(error) => {
+                self.end_turn(thread);
+                Err(error)
+            }
+        }
+    }
+
+    async fn take_last_turn(
+        &self,
+        thread: SessionId,
+        model: Arc<Llm>,
+    ) -> Result<turn::Prompt, ErrorInfo> {
+        use conversation::{Body, Speaker};
+        let store = self.store()?;
+        let stored = store.since(thread, i64::MIN, usize::MAX >> 1).await?;
+        let Some(&start) = refused::starts(&stored).last() else {
+            return Err(ErrorInfo::new(
+                "nothing_to_retry",
+                "this thread has no message of yours to answer again",
+            ));
+        };
+        let mut prompt = turn::Prompt::default();
+        let mut words = Vec::new();
+        let mut pictured = false;
+        for item in &stored[start..] {
+            match &item.message.body {
+                Body::User {
+                    from: Speaker::Person,
+                    parts,
+                    images,
+                } => {
+                    words.push(parts.join("\n"));
+                    pictured |= !images.is_empty();
+                }
+                Body::User {
+                    from: Speaker::Harness(kind),
+                    ..
+                } if kind == turn::REPLY_KIND => {}
+                _ => break,
+            }
+            prompt.again.push(item.message.body.clone());
+        }
+        prompt.text = words.join("\n\n");
+        if pictured && !self.may_take_images(store, &model) {
+            return Err(ErrorInfo::new(
+                "invalid_params",
+                format!(
+                    "the model {} does not take images, and the message has one; choose a \
+                     model that reads images",
+                    model.model()
+                ),
+            ));
+        }
+        let from = stored[start].seq;
+        store.rewind_session(thread, from).await?;
+        let _ = self.activity.send((thread, Activity::Rewound(from)));
+        Ok(prompt)
+    }
+
+    /// Whether `model` is not known to refuse images.
+    fn may_take_images(&self, store: &store::Store, model: &Llm) -> bool {
+        let listed = catalog::kept(&store.files_folder().join("catalog"), "models-dev");
+        listed.and_then(|listed| catalog::takes_images(&listed, model.model())) != Some(false)
+    }
+
+    async fn claim(
+        &self,
+        thread: SessionId,
+        asked: u64,
+        once: Option<settings::Role>,
+    ) -> Result<Claim, ErrorInfo> {
         if !self.store()?.session_exists(thread).await? {
             return Err(unknown_thread());
         }
@@ -1710,7 +1801,14 @@ impl Core {
             return Err(archived_thread());
         }
         self.place_thread(thread).await?;
-        let model = self.thread_client(thread).await?;
+        let model = match &once {
+            Some(role) => {
+                let settings = self.settings().await?;
+                let choice = Choice::of(&self.thread_choice(thread).await?, &settings.default);
+                self.client(&settings, &choice.role(role))?
+            }
+            None => self.thread_client(thread).await?,
+        };
         let waiting = self
             .waiting(thread)
             .await
@@ -1758,7 +1856,7 @@ impl Core {
             let mode = self.thread_mode(thread).await;
             if let Ok(turns) = self.turns.lock() {
                 if let Some(running) = turns.get(&thread) {
-                    if let Ok(client) = client {
+                    if let (Ok(client), None) = (client, &once) {
                         running.model.send_replace(client);
                     }
                     if let Ok(mode) = mode {
@@ -1772,6 +1870,7 @@ impl Core {
             model,
             mode,
             cancel,
+            once,
         })
     }
 
@@ -2773,8 +2872,7 @@ impl Core {
         let mut prompt = turn::Prompt {
             text,
             reply_to,
-            attached: Default::default(),
-            shell: None,
+            ..Default::default()
         };
         if requested.is_empty() {
             return Ok(prompt);
@@ -2790,10 +2888,7 @@ impl Core {
         let attached = attach::gather(requested, folder).await?;
         if let Some(image) = attached.first_image() {
             let model = self.thread_client(thread).await?;
-            let listed = catalog::kept(&store.files_folder().join("catalog"), "models-dev");
-            if listed.and_then(|listed| catalog::takes_images(&listed, model.model()))
-                == Some(false)
-            {
+            if !self.may_take_images(store, &model) {
                 return Err(ErrorInfo::new(
                     "invalid_params",
                     format!(
@@ -3638,6 +3733,10 @@ impl Core {
             (Err(error), _) | (_, Err(error)) => return failed(error),
         };
         let choice = Choice::of(&chosen, &settings.default);
+        let choice = match &claim.once {
+            Some(role) => choice.role(role),
+            None => choice,
+        };
         let refused = chosen.refused;
         let main = claim.model.borrow().clone();
         let combo = match self.combo_run(&settings, &choice, &main).await {
@@ -3666,6 +3765,7 @@ impl Core {
             Err(error) => return failed(error),
         };
         models.combo = combo;
+        models.once = claim.once.is_some();
         models.title = match self.settings().await {
             Ok(settings) => Some(title::Titling {
                 listed: conversation
