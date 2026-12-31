@@ -173,6 +173,25 @@ fn a_program_a_confined_command_builds_starts_at_the_users_integrity_level() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
+/// Whether a confined command can open the null device, which git and cargo
+/// need. Windows Server 2025, which CI runs on, does not let app containers
+/// open it.
+fn null_device_opens(workspace: &Path, temp: &Path) -> bool {
+    let opens = run_confined(
+        workspace,
+        temp,
+        "cmd.exe /c 'echo x > NUL'; exit $LASTEXITCODE",
+    ) == Some(0);
+    assert!(
+        opens || std::env::var_os("CI").is_some(),
+        "a confined command cannot open the null device"
+    );
+    if !opens {
+        eprintln!("the null device cannot be opened: programs that need it are not run");
+    }
+    opens
+}
+
 /// Runs `program` in `folder` as the user, outside the sandbox.
 fn run_as_user(folder: &Path, program: &str, args: &[&str], env: &[(&str, &Path)]) {
     let output = Command::new(program)
@@ -251,12 +270,16 @@ fn a_confined_build_uses_the_fetched_git_dependencies_and_cannot_change_them() {
         &[("CARGO_HOME", &cargo_home)],
     );
 
-    let script = "cargo build --offline; if ($LASTEXITCODE -ne 0) { exit 1 }; \
-                  .\\target\\debug\\work.exe; if ($LASTEXITCODE -ne 7) { exit 2 }; \
-                  try { Set-Content -Path \"$env:CARGO_HOME\\config.toml\" -Value bad -ErrorAction Stop; exit 3 } catch { }; \
+    let build = "cargo build --offline; if ($LASTEXITCODE -ne 0) { exit 1 }; \
+                 .\\target\\debug\\work.exe; if ($LASTEXITCODE -ne 7) { exit 2 }; ";
+    let refused = "try { Set-Content -Path \"$env:CARGO_HOME\\config.toml\" -Value bad -ErrorAction Stop; exit 3 } catch { }; \
                   try { Set-Content -Path \"$env:CARGO_HOME\\..\\new.txt\" -Value bad -ErrorAction Stop; exit 4 } catch { }; \
                   exit 0";
-    let output = confined(&workspace, &temp, script)
+    let script = match null_device_opens(&workspace, &temp) {
+        true => format!("{build}{refused}"),
+        false => refused.to_string(),
+    };
+    let output = confined(&workspace, &temp, &script)
         .env("CARGO_HOME", &cargo_home)
         .env("CARGO_TARGET_DIR", workspace.join("target"))
         .output()
@@ -324,11 +347,16 @@ fn git_reads_a_confined_worktree_and_cannot_change_its_repository() {
     );
     std::fs::write(workspace.join("a.txt"), "changed \n").expect("file");
 
+    let read = match null_device_opens(&workspace, &temp) {
+        true => {
+            "$status = git status --porcelain; if ($LASTEXITCODE -ne 0) { exit 1 }; \
+             if ($status -ne ' M a.txt') { exit 2 }; \
+             git diff --check | Out-Null; if ($LASTEXITCODE -ne 2) { exit 3 }; "
+        }
+        false => "",
+    };
     let script = format!(
-        "$status = git status --porcelain; if ($LASTEXITCODE -ne 0) {{ exit 1 }}; \
-         if ($status -ne ' M a.txt') {{ exit 2 }}; \
-         git diff --check | Out-Null; if ($LASTEXITCODE -ne 2) {{ exit 3 }}; \
-         foreach ($file in 'config', 'hooks\\pre-commit', 'worktrees\\work\\commondir') {{ \
+        "{read}foreach ($file in 'config', 'hooks\\pre-commit', 'worktrees\\work\\commondir') {{ \
            try {{ Add-Content -Path (Join-Path '{}' $file) -Value bad -ErrorAction Stop; exit 4 }} catch {{ }} }}; \
          exit 0",
         repository.join(".git").display()

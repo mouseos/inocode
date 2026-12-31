@@ -89,6 +89,7 @@
 - Windows の cargo・git・文字コード（2026-12-31、このマシン、昇格した High 整合性）：
   - `cargo test -p inocode-server --test integration sandbox_windows`：9 件通過。足した 4 件のうち、修正前に失敗したのは次の 3 件：取り出し済みの git の依存を使うビルドと、できたプログラムの実行（`CARGO_HOME` とその上には書けない）、PowerShell が UTF-8 の出力を読めること、worktree での `git status` と `git diff --check`（本体の config・hooks・`commondir` には書けない）。残る 1 件は、命令が書き換えた `.git` ファイルでほかのフォルダーが読めるようにならないことの確認で、修正前から通る。
   - このリポジトリの使い捨ての複製から作った worktree で、`git status`、`git diff --check`、`cargo build --offline -p inocode-core --lib`（zero-search を含む）が終了コード 0。複製の本体の `config` と `hooks\pre-commit` への書き込みは拒否された。
+  - GitHub Actions の Windows Server 2025（[実行 52935499982](https://github.com/mouseos/inocode/actions/runs/52935499982)）では、コンテナーの中から `NUL` を開けず、git と rustc が起動直後にアクセス拒否で失敗する。サンドボックスありでは、この環境で git と cargo は使えない。`NUL` のデバイスの権限はマシン全体のものなので、変えない。テストは、CI で `NUL` を開けないときだけ git と cargo の実行を省き、書き込みの拒否だけを確かめる。
   - 未確認：通常の権限（昇格なし）で、`D:\` や `C:\Users` など DACL を変えられないフォルダーが `CARGO_HOME` の上にあるとき。ARM64 と、Visual Studio が複数あるとき。
 - 以前の方式（書き込み制限トークンと Low のラベル）での検証の記録は、Git の履歴を参照。
 - Linux（WSL2、カーネル 6.6、bwrap なし）：Landlock の経路で、2 つのフォルダーには書ける、`$HOME` と `/tmp` には書けない、終了コードがそのまま返る、実行役の失敗は 127。`turn_tcp` 14 件が通過。bwrap の経路と、Landlock のないカーネルでの拒否は未検証。
