@@ -2837,8 +2837,23 @@ msgstr "Jumlah file lampiran ulang"
 msgid "再生成"
 msgstr "Buat ulang"
 
-msgid "別のモデルでやり直す"
-msgstr "Coba lagi dengan model lain"
+msgid "別のモデルで"
+msgstr "Model lain"
+
+msgid "分岐"
+msgstr "Cabang"
+
+msgid "巻き戻す"
+msgstr "Putar balik"
+
+msgid "文章を選択"
+msgstr "Pilih teks"
+
+msgid "選択を終える"
+msgstr "Selesai memilih"
+
+msgid "番号をコピー（{}）"
+msgstr "Salin nomor ({})"
 
 msgid "再試行"
 msgstr "Coba lagi"
@@ -4459,9 +4474,6 @@ msgstr "Terjaga"
 
 msgid "選び方"
 msgstr "Cara memilih"
-
-msgid "選ぶ"
-msgstr "Pilih"
 
 msgid "選択"
 msgstr "Pilih"

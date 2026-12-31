@@ -108,6 +108,10 @@ fn run_step(app: &AppWindow, step: String) {
         let (kind, row) = spec.split_once(':').unwrap_or((spec, "0"));
         app.global::<MessageActions>()
             .invoke_act(kind.into(), row.parse().unwrap_or(0));
+    } else if let Some(row) = step.strip_prefix("@more:") {
+        // "@more:<row>": the menu of 「その他」 under a message.
+        app.global::<MessageActions>()
+            .invoke_more(row.parse().unwrap_or(0), 640.0, 260.0);
     } else if let Some(q) = step.strip_prefix("@side:") {
         // "@side:<question>": the question sent from the side chat.
         app.global::<crate::MockData>().invoke_side_send(q.into());

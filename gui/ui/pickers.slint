@@ -1,6 +1,6 @@
 import { Theme, PopupLimit } from "theme.slint";
 import { Icon, Glyph } from "icons.slint";
-import { IconButton, Switch } from "widgets.slint";
+import { IconButton, Switch, Chip } from "widgets.slint";
 import { CompareState } from "compare.slint";
 import { ModelLimitState } from "model_limit.slint";
 
@@ -432,7 +432,7 @@ export component IntelligenceMenu inherits Rectangle {
     // (else it ends at the button's right edge)
     in property <bool> from-left: false;
     in property <bool> boxed: false;
-    // With model-only: a small icon button in place of the model's name; model-label says what it does
+    // With model-only: a button that names what choosing a model does (model-label), not the model
     in property <string> glyph;
     // The widest the button may be
     in property <length> widest: root.model-only ? 260px : 100000px;
@@ -494,16 +494,15 @@ export component IntelligenceMenu inherits Rectangle {
     property <length> limit-height: root.stacked && root.limit-shown ? root.buttons-height : 0px;
     property <length> footer-height: root.buttons-height + 1px + root.limit-height + root.credit-height;
 
-    height: root.glyph != "" ? max(24px, Theme.press-size) : chip.height;
+    height: root.glyph != "" ? action.height : chip.height;
     // Next to open panels the row can be shorter than a long model name: the name is cut then
-    min-width: root.glyph != "" ? root.height : min(chip.natural, 64px);
-    preferred-width: root.glyph != "" ? root.height : chip.natural;
-    max-width: root.glyph != "" ? root.height : root.boxed ? 100000px : chip.natural;
-    if root.glyph != "": IconButton {
+    min-width: root.glyph != "" ? action.preferred-width : min(chip.natural, 64px);
+    preferred-width: root.glyph != "" ? action.preferred-width : chip.natural;
+    max-width: root.glyph != "" ? action.preferred-width : root.boxed ? 100000px : chip.natural;
+    action := Chip {
+        visible: root.glyph != "";
         glyph: root.glyph;
         label: root.model-label;
-        box-size: 24px;
-        icon-size: 14px;
         clicked => { root.open(); }
     }
     chip := TriggerChip {

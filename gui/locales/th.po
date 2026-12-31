@@ -2837,8 +2837,23 @@ msgstr "จำนวนไฟล์ที่แนบใหม่"
 msgid "再生成"
 msgstr "สร้างใหม่"
 
-msgid "別のモデルでやり直す"
-msgstr "ลองใหม่ด้วยโมเดลอื่น"
+msgid "別のモデルで"
+msgstr "ใช้โมเดลอื่น"
+
+msgid "分岐"
+msgstr "แยกสาขา"
+
+msgid "巻き戻す"
+msgstr "ย้อนกลับ"
+
+msgid "文章を選択"
+msgstr "เลือกข้อความ"
+
+msgid "選択を終える"
+msgstr "เลิกเลือก"
+
+msgid "番号をコピー（{}）"
+msgstr "คัดลอกหมายเลข ({})"
 
 msgid "再試行"
 msgstr "ลองใหม่"
@@ -4459,9 +4474,6 @@ msgstr "ทำได้สำเร็จ"
 
 msgid "選び方"
 msgstr "วิธีเลือก"
-
-msgid "選ぶ"
-msgstr "เลือก"
 
 msgid "選択"
 msgstr "เลือก"

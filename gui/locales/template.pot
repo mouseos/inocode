@@ -3002,6 +3002,9 @@ msgstr ""
 msgid "分割の所要時間(秒)"
 msgstr ""
 
+msgid "分岐"
+msgstr ""
+
 msgid "分析"
 msgstr ""
 
@@ -3026,7 +3029,7 @@ msgstr ""
 msgid "判断"
 msgstr ""
 
-msgid "別のモデルでやり直す"
+msgid "別のモデルで"
 msgstr ""
 
 msgid "別の場所で更新されています。再読み込みしてください"
@@ -3425,6 +3428,9 @@ msgstr ""
 msgid "履歴を取得できませんでした: {}"
 msgstr ""
 
+msgid "巻き戻す"
+msgstr ""
+
 msgid "常に許可"
 msgstr ""
 
@@ -3705,6 +3711,9 @@ msgid "文書の検証"
 msgstr ""
 
 msgid "文書を根拠と照合しました"
+msgstr ""
+
+msgid "文章を選択"
 msgstr ""
 
 msgid "文脈長"
@@ -4131,6 +4140,9 @@ msgid "画面"
 msgstr ""
 
 msgid "画面を開いてから実行してください"
+msgstr ""
+
+msgid "番号をコピー（{}）"
 msgstr ""
 
 msgid "番号を取得しています…"
@@ -4754,9 +4766,6 @@ msgstr ""
 msgid "選び方"
 msgstr ""
 
-msgid "選ぶ"
-msgstr ""
-
 msgid "選択"
 msgstr ""
 
@@ -4764,6 +4773,9 @@ msgid "選択した {} 件をインポート"
 msgstr ""
 
 msgid "選択した {} 件を分析"
+msgstr ""
+
+msgid "選択を終える"
 msgstr ""
 
 msgid "選択範囲を引用"

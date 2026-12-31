@@ -17,7 +17,7 @@ export global ModelFieldState {
 export component RetryButton inherits IntelligenceMenu {
     glyph: "\u{e8d4}";
     model-only: true;
-    model-label: @tr("別のモデルでやり直す");
+    model-label: @tr("別のモデルで");
     from-left: true;
     state: ModelFieldState.picker;
     opened => { ModelFieldState.opened("retry"); }

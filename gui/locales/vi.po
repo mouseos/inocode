@@ -2837,8 +2837,23 @@ msgstr "Số tệp khi đính kèm lại"
 msgid "再生成"
 msgstr "Tạo lại"
 
-msgid "別のモデルでやり直す"
-msgstr "Thử lại bằng mô hình khác"
+msgid "別のモデルで"
+msgstr "Mô hình khác"
+
+msgid "分岐"
+msgstr "Tạo nhánh"
+
+msgid "巻き戻す"
+msgstr "Quay lại"
+
+msgid "文章を選択"
+msgstr "Chọn văn bản"
+
+msgid "選択を終える"
+msgstr "Kết thúc chọn"
+
+msgid "番号をコピー（{}）"
+msgstr "Sao chép số ({})"
 
 msgid "再試行"
 msgstr "Thử lại"
@@ -4459,9 +4474,6 @@ msgstr "Đã giữ"
 
 msgid "選び方"
 msgstr "Cách chọn"
-
-msgid "選ぶ"
-msgstr "Chọn"
 
 msgid "選択"
 msgstr "Chọn"

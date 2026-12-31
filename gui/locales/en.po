@@ -2837,8 +2837,23 @@ msgstr "Re-attach file count"
 msgid "再生成"
 msgstr "Regenerate"
 
-msgid "別のモデルでやり直す"
-msgstr "Try again with another model"
+msgid "別のモデルで"
+msgstr "Another model"
+
+msgid "分岐"
+msgstr "Branch"
+
+msgid "巻き戻す"
+msgstr "Rewind"
+
+msgid "文章を選択"
+msgstr "Select text"
+
+msgid "選択を終える"
+msgstr "Finish selecting"
+
+msgid "番号をコピー（{}）"
+msgstr "Copy number ({})"
 
 msgid "再試行"
 msgstr "Retry"
@@ -4459,9 +4474,6 @@ msgstr "Kept"
 
 msgid "選び方"
 msgstr "How to choose"
-
-msgid "選ぶ"
-msgstr "Choose"
 
 msgid "選択"
 msgstr "Select"

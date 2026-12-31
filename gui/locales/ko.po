@@ -2837,8 +2837,23 @@ msgstr "다시 첨부할 파일 수"
 msgid "再生成"
 msgstr "다시 생성"
 
-msgid "別のモデルでやり直す"
-msgstr "다른 모델로 다시 시도"
+msgid "別のモデルで"
+msgstr "다른 모델로"
+
+msgid "分岐"
+msgstr "분기"
+
+msgid "巻き戻す"
+msgstr "되돌리기"
+
+msgid "文章を選択"
+msgstr "텍스트 선택"
+
+msgid "選択を終える"
+msgstr "선택 종료"
+
+msgid "番号をコピー（{}）"
+msgstr "번호 복사({})"
 
 msgid "再試行"
 msgstr "재시도"
@@ -4459,9 +4474,6 @@ msgstr "지켰음"
 
 msgid "選び方"
 msgstr "선택 방법"
-
-msgid "選ぶ"
-msgstr "선택"
 
 msgid "選択"
 msgstr "선택"

@@ -2837,8 +2837,23 @@ msgstr "重新附加的文件数"
 msgid "再生成"
 msgstr "重新生成"
 
-msgid "別のモデルでやり直す"
-msgstr "用其他模型重试"
+msgid "別のモデルで"
+msgstr "换个模型"
+
+msgid "分岐"
+msgstr "分支"
+
+msgid "巻き戻す"
+msgstr "回退"
+
+msgid "文章を選択"
+msgstr "选择文本"
+
+msgid "選択を終える"
+msgstr "结束选择"
+
+msgid "番号をコピー（{}）"
+msgstr "复制编号（{}）"
 
 msgid "再試行"
 msgstr "重试"
@@ -4459,9 +4474,6 @@ msgstr "已遵守"
 
 msgid "選び方"
 msgstr "选择方法"
-
-msgid "選ぶ"
-msgstr "选择"
 
 msgid "選択"
 msgstr "选择"
