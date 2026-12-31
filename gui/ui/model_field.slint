@@ -21,14 +21,17 @@ export component ModelField inherits Rectangle {
     in property <string> none-label;
     in property <bool> none-chosen;
     in property <bool> from-left <=> menu.from-left;
-    width: menu.width + 8px;
+    // The width of the field; 0: as wide as the name of the model
+    in property <length> wide: 0px;
+    width: root.wide > 0px ? root.wide : menu.width + 8px;
     height: max(32px, Theme.press-size);
     border-radius: Theme.radius-row;
     background: Theme.selected;
     menu := IntelligenceMenu {
         x: 4px;
         y: (parent.height - self.height) / 2;
-        width: self.preferred-width;
+        width: root.wide > 0px ? root.wide - 8px : self.preferred-width;
+        boxed: root.wide > 0px;
         model-only: true;
         model-label: root.label != "" ? root.label : @tr("モデルを選んでください");
         model-missing: root.label == "";

@@ -597,6 +597,8 @@ pub(crate) fn install(app: &AppWindow) {
     // choose:<row id>=<index> | enter:<section> (a tap on the list of sections) | back (the back key) |
     // combo:<name> | begin:<kind of sign-in> | host:<menu, add, edit or folder> |
     // menu:<action of a menu row> | confirm (the button of the confirmation dialog) |
+    // schedule:<open, new, prompt, toggle, save, run, remove or what is chosen>=<its value> |
+    // github:<file> | operations:<0 all, 1 this chat> | limit:<open, on, off, enter, back or a row>=<its value> |
     // store:<open, category, search, source, skills, ask, install, menu, add, manage or markets>=<its id or text>.
     // The rows are the ones of src/settings_page.rs (row-text, row-action,
     // row-toggle, row-choose): the same callbacks the page's own controls call.
@@ -626,6 +628,50 @@ pub(crate) fn install(app: &AppWindow) {
                         "action" => st.invoke_row_action(rest.into()),
                         "enter" => st.invoke_enter(rest.parse().unwrap_or(0)),
                         "combo" => crate::combos_page::show_at(&app, rest),
+                        "schedule" => {
+                            let page = app.global::<ScheduleState>();
+                            let (what, arg) = rest.split_once('=').unwrap_or((rest, ""));
+                            match what {
+                                "open" => page.invoke_open(arg.parse().unwrap_or(0)),
+                                "new" => page.invoke_begin(),
+                                "prompt" => page.set_prompt(arg.into()),
+                                "toggle" => page.invoke_toggle(0, arg == "on"),
+                                "save" => page.invoke_save(),
+                                "run" => page.invoke_run(),
+                                "remove" => page.invoke_remove(),
+                                _ => page.invoke_choose(what.into(), arg.parse().unwrap_or(0)),
+                            }
+                        }
+                        // The answer to github/status in a file, shown as the server's.
+                        "github" => {
+                            let status = std::fs::read_to_string(rest).ok();
+                            let status = status.and_then(|text| serde_json::from_str(&text).ok());
+                            if let Some(status) = status {
+                                crate::settings_github::on_rpc(
+                                    &app,
+                                    "spage.github.status",
+                                    &Ok(status),
+                                );
+                            }
+                        }
+                        "operations" => app
+                            .global::<OperationsState>()
+                            .invoke_choose(rest.parse().unwrap_or(0)),
+                        "limit" => {
+                            let dialog = app.global::<ModelLimitState>();
+                            let (what, arg) = rest.split_once('=').unwrap_or((rest, ""));
+                            match what {
+                                "open" => {
+                                    dialog.set_open(true);
+                                    dialog.invoke_opened();
+                                }
+                                "on" => dialog.invoke_limit(true),
+                                "off" => dialog.invoke_limit(false),
+                                "enter" => dialog.invoke_enter(arg.parse().unwrap_or(0)),
+                                "back" => dialog.invoke_back(),
+                                row => dialog.invoke_toggle(row.parse().unwrap_or(0), arg == "on"),
+                            }
+                        }
                         "begin" => app.global::<AccountsState>().invoke_begin(rest.into()),
                         "host" => crate::hosts::demo(&app, rest),
                         "menu" => app.global::<SidebarState>().invoke_menu_pick(rest.into()),

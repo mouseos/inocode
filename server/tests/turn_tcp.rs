@@ -1124,7 +1124,7 @@ async fn the_plan_is_shown_after_the_history_with_every_request() {
         let requests = chats(&mock);
         assert!(requests[0].body["tools"]
             .as_array()
-            .is_some_and(|tools| tools.len() == 23));
+            .is_some_and(|tools| tools.len() == 24));
         let state = last_message(&requests[1]);
         assert_eq!(state["role"], "user");
         assert_eq!(
@@ -1479,7 +1479,7 @@ async fn tools_of_the_configured_mcp_servers_are_offered_and_called() {
         assert_eq!(tool_results(&events), ["5"]);
         let requests = chats(&mock);
         let tools = requests[0].body["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 25);
+        assert_eq!(tools.len(), 26);
         let added = tools
             .iter()
             .find(|tool| tool["function"]["name"] == "mcp__calc__add")
@@ -2824,7 +2824,7 @@ async fn near_the_window_older_work_is_compacted_and_the_person_kept() {
             .expect("a summary request");
         assert_eq!(
             summary_request.body["tools"].as_array().map(Vec::len),
-            Some(23)
+            Some(24)
         );
         assert!(summary_request.body["messages"]
             .to_string()
@@ -7783,6 +7783,363 @@ async fn a_subscriber_hears_when_an_imported_threads_lessons_were_drawn() {
         assert_eq!(told["result"]["kind"], "extraction", "{told}");
         assert_eq!(told["result"]["state"], "done", "{told}");
         assert_eq!(told["result"]["rules"], 1, "{told}");
+    })
+    .await;
+}
+
+/// The operations of `thread`, newest first.
+async fn operations(client: &mut Client, id: u64, thread: i64) -> Vec<Value> {
+    let listed = call(
+        client,
+        id,
+        json!({"id": id, "method": "operations/list", "params": {"thread_id": thread}}),
+    )
+    .await;
+    listed["result"]["operations"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{listed}"))
+        .clone()
+}
+
+#[tokio::test]
+async fn files_of_secrets_in_the_project_wait_for_the_person() {
+    with_timeout(async {
+        let (project, _) = project_and_outside("secrets");
+        std::fs::write(project.join(".env"), "TOKEN=needle").expect("env");
+        std::fs::write(project.join(".env.example"), "TOKEN=").expect("example");
+        let path = json!({"path": ".env"});
+        let mock = scripted(vec![
+            tool_turn("s1", "read", json!({"path": ".env.example"})),
+            tool_turn("s2", "read", path.clone()),
+            tool_turn("s3", "shell", shell_call("cat .env")),
+            tool_turn("s4", "read", path.clone()),
+            vec![sse_delta("done"), finish("stop"), sse_done()],
+            tool_turn("s5", "read", path),
+        ])
+        .await;
+        let (core, _store) = core_and_store(&mock).await;
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let thread = project_thread(&mut client, &project).await;
+
+        let (events, asked) = turn_answering(
+            &mut client,
+            2,
+            json!({"thread_id": thread, "prompt": "look"}),
+            vec![decline(), decline(), json!({"action": "accept"})],
+        )
+        .await;
+        let results = tool_results(&events);
+        assert!(results[0].contains("TOKEN="), "{}", results[0]);
+        for denied in &results[1..3] {
+            assert!(denied.starts_with("Denied by the person"), "{denied}");
+        }
+        assert!(results[3].contains("needle"), "{}", results[3]);
+        assert!(asked.iter().all(|asked| asked["reason"]
+            .as_str()
+            .unwrap()
+            .starts_with("it reads a file that holds secrets (.env)")));
+
+        let events = turn_with(
+            &mut client,
+            3,
+            json!({"thread_id": thread, "prompt": "again", "mode": "full"}),
+        )
+        .await;
+        assert!(tool_results(&events)[0].contains("needle"));
+
+        let recorded: Vec<(String, String, String)> = operations(&mut client, 4, thread)
+            .await
+            .iter()
+            .filter(|row| row["tool"] != "approval_mode")
+            .map(|row| {
+                let text = |name: &str| row[name].as_str().unwrap_or_default().to_string();
+                (text("tool"), text("outcome"), text("target"))
+            })
+            .collect();
+        let row = |tool: &str, outcome: &str, target: &str| {
+            (tool.to_string(), outcome.to_string(), target.to_string())
+        };
+        assert_eq!(
+            recorded,
+            [
+                row("read", "done", ".env"),
+                row("shell", "refused", "cat .env"),
+                row("read", "refused", ".env"),
+            ]
+        );
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn the_history_of_operations_says_who_allowed_them_and_from_where() {
+    with_timeout(async {
+        let (project, outside) = project_and_outside("operations");
+        std::fs::create_dir_all(&outside).expect("outside");
+        let target = outside.join("note.txt");
+        let escape = json!({"path": target.to_string_lossy(), "content": "x"});
+        let mock = scripted(vec![
+            tool_turn("o1", "write", json!({"path": "inside.txt", "content": "x"})),
+            tool_turn("o2", "write", escape.clone()),
+            tool_turn("o3", "read", json!({"path": "inside.txt"})),
+            tool_turn("o4", "write", escape),
+        ])
+        .await;
+        let (core, _store) = core_and_store(&mock).await;
+        let (remote, _remote_stop) = crate::remote_ws::start_remote(Arc::clone(&core)).await;
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let mut phone = crate::remote_ws::open_signed_in(remote).await;
+        let thread = project_thread(&mut client, &project).await;
+
+        client
+            .1
+            .write_json(
+                2,
+                &json!({"id": 2, "method": "turn/start",
+                        "params": {"thread_id": thread, "prompt": "write the notes"}}),
+            )
+            .await
+            .expect("send");
+        loop {
+            let event = next_message(&mut client, 2).await;
+            match event["event"].as_str().unwrap_or_default() {
+                "elicitation" => {
+                    let answered = crate::remote_ws::call(
+                        &mut phone,
+                        3,
+                        json!({"id": 3, "method": "turn/answer",
+                               "params": {"thread_id": thread,
+                                          "elicitation": event["elicitation"]["id"],
+                                          "action": "accept", "content": {"scope": "thread"}}}),
+                    )
+                    .await;
+                    assert_eq!(answered["result"]["accepted"], true, "{answered}");
+                }
+                "completed" => break,
+                "failed" | "cancelled" => panic!("{event}"),
+                _ => {}
+            }
+        }
+        let changed = crate::remote_ws::call(
+            &mut phone,
+            4,
+            json!({"id": 4, "method": "thread/settings",
+                   "params": {"thread_id": thread, "mode": "full"}}),
+        )
+        .await;
+        assert!(changed.get("error").is_none(), "{changed}");
+
+        let phone_place = json!({"kind": "remote", "address": "127.0.0.1"});
+        let recorded = operations(&mut client, 5, thread).await;
+        let told: Vec<Value> = recorded
+            .iter()
+            .map(|row| {
+                json!([
+                    row["tool"],
+                    row["outcome"],
+                    row["by"],
+                    row["scope"],
+                    row["place"]
+                ])
+            })
+            .collect();
+        assert_eq!(
+            told,
+            [
+                json!(["approval_mode", "done", "person", null, phone_place]),
+                json!(["write", "done", "earlier", null, null]),
+                json!(["write", "done", "person", "thread", phone_place]),
+                json!(["write", "done", "mode", null, null]),
+            ]
+        );
+        assert_eq!(recorded[0]["target"], "full");
+        assert_eq!(recorded[2]["target"], json!(target.to_string_lossy()));
+
+        // The history outlives the thread.
+        let deleted = call(
+            &mut client,
+            6,
+            json!({"id": 6, "method": "thread/delete", "params": {"thread_id": thread}}),
+        )
+        .await;
+        assert!(deleted.get("error").is_none(), "{deleted}");
+        assert_eq!(operations(&mut client, 7, thread).await.len(), 4);
+        let _ = std::fs::remove_dir_all(&outside);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_schedule_runs_its_prompt_in_a_new_thread_and_waits_for_the_person() {
+    with_timeout(async {
+        let (project, _) = project_and_outside("schedule");
+        std::fs::write(project.join(".env"), "TOKEN=needle").expect("env");
+        let add = json!({"action": "add", "when": "0 9 * * 1-5", "prompt": "sum up the mail",
+                         "name": "Morning"});
+        let mock = scripted(vec![
+            tool_turn("c1", "schedule", add.clone()),
+            tool_turn("c2", "schedule", add),
+            vec![sse_delta("set up"), finish("stop"), sse_done()],
+            tool_turn("c3", "read", json!({"path": ".env"})),
+        ])
+        .await;
+        let (core, store) = core_and_store(&mock).await;
+        let (addr, _stop, _handle) = start_server(Arc::clone(&core)).await;
+        let mut client = connect(addr).await;
+        let thread = project_thread(&mut client, &project).await;
+
+        // The model may set one up only when the person allows it.
+        let (events, asked) = turn_answering(
+            &mut client,
+            2,
+            json!({"thread_id": thread, "prompt": "every morning, please"}),
+            vec![decline(), json!({"action": "accept"})],
+        )
+        .await;
+        assert_eq!(
+            asked[0]["reason"],
+            "it sets up work that later runs by itself"
+        );
+        let results = tool_results(&events);
+        assert!(results[0].starts_with("Denied by the person"));
+        assert!(results[1].contains("\"next_at\":\"20"), "{}", results[1]);
+        let listed = |id: u64| json!({"id": id, "method": "schedule/list"});
+        let all = call(&mut client, 3, listed(3)).await;
+        let schedule = &all["result"]["schedules"][0];
+        assert_eq!(schedule["name"], "Morning", "{all}");
+        assert_eq!(schedule["runs"], json!([]));
+        assert_eq!(core.run_due_schedules().await.expect("nothing due"), 0);
+
+        let id = schedule["id"].clone();
+        let ran = call(
+            &mut client,
+            4,
+            json!({"id": 4, "method": "schedule/run", "params": {"id": id}}),
+        )
+        .await;
+        let run = &ran["result"]["runs"][0];
+        assert_eq!(run["outcome"], "started", "{ran}");
+        let own = run["thread_id"].as_i64().expect("its own thread");
+        assert_ne!(own, thread);
+
+        // Nobody watches the run: its question waits, and the next run is
+        // left out meanwhile.
+        let session = inocode_core::store::SessionId(own);
+        let question = loop {
+            match core.elicitations(session).pop() {
+                Some(question) => break question,
+                None => tokio::time::sleep(std::time::Duration::from_millis(50)).await,
+            }
+        };
+        let skipped = call(
+            &mut client,
+            6,
+            json!({"id": 6, "method": "schedule/run", "params": {"id": id}}),
+        )
+        .await;
+        assert_eq!(
+            skipped["result"]["runs"][0]["outcome"], "skipped",
+            "{skipped}"
+        );
+        let answered = call(
+            &mut client,
+            7,
+            json!({"id": 7, "method": "turn/answer",
+                   "params": {"thread_id": own, "elicitation": question["id"],
+                              "action": "decline"}}),
+        )
+        .await;
+        assert_eq!(answered["result"]["accepted"], true, "{answered}");
+        while core.turn_running(session) {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        let summary = store.session_summary(session).await.expect("thread");
+        assert_eq!(summary.expect("thread").title, "Morning");
+
+        let ended = call(&mut client, 11, listed(11)).await;
+        let runs = &ended["result"]["schedules"][0]["runs"];
+        assert_eq!(runs[0]["outcome"], "skipped", "{ended}");
+        assert!(runs[1]["ended"].is_string(), "{ended}");
+
+        let update = |id_of: u64, params: Value| {
+            let mut params = params;
+            params["id"] = id.clone();
+            json!({"id": id_of, "method": "schedule/update", "params": params})
+        };
+        let changed = call(
+            &mut client,
+            12,
+            update(
+                12,
+                json!({"when": "0 7 * * *", "prompt": "sum up the news", "mode": "auto"}),
+            ),
+        )
+        .await;
+        let changed = &changed["result"];
+        assert_eq!(changed["when"], "0 7 * * *", "{changed}");
+        assert_eq!(changed["prompt"], "sum up the news");
+        assert_eq!(changed["mode"], "auto");
+        assert_eq!(changed["name"], "Morning", "a given name stays");
+        for (id_of, wrong) in [
+            (13, json!({"when": "soon"})),
+            (14, json!({"prompt": " "})),
+            (15, json!({"mode": "whatever"})),
+            (17, json!({"project": "Z:/no/such/folder"})),
+            (18, json!({"same_thread": true})),
+        ] {
+            let refused = call(&mut client, id_of, update(id_of, wrong)).await;
+            assert_eq!(refused["error"]["code"], "invalid_params", "{refused}");
+        }
+
+        let unknown = call(&mut client, 16, update(16, json!({"provider": "nowhere"}))).await;
+        assert_eq!(unknown["error"]["code"], "provider_config", "{unknown}");
+
+        // Without a thread to take from, everything is said.
+        let alone = call(
+            &mut client,
+            19,
+            json!({"id": 19, "method": "schedule/add", "params": {
+                "when": "0 8 * * *", "prompt": "look around", "project": project,
+                "mode": "on-request"}}),
+        )
+        .await;
+        let alone = &alone["result"];
+        assert_eq!(alone["name"], "look around", "{alone}");
+        assert_eq!(alone["mode"], "on-request");
+        assert_eq!(alone["project"], json!(project), "{alone}");
+        let renamed = call(
+            &mut client,
+            20,
+            json!({"id": 20, "method": "schedule/update",
+                   "params": {"id": alone["id"], "prompt": "look again"}}),
+        )
+        .await;
+        assert_eq!(renamed["result"]["name"], "look again", "{renamed}");
+        call(
+            &mut client,
+            21,
+            json!({"id": 21, "method": "schedule/remove", "params": {"id": alone["id"]}}),
+        )
+        .await;
+
+        let off = call(
+            &mut client,
+            8,
+            json!({"id": 8, "method": "schedule/enable",
+                   "params": {"id": id, "enabled": false}}),
+        )
+        .await;
+        assert_eq!(off["result"]["next_at"], Value::Null, "{off}");
+        call(
+            &mut client,
+            9,
+            json!({"id": 9, "method": "schedule/remove", "params": {"id": id}}),
+        )
+        .await;
+        let none = call(&mut client, 10, listed(10)).await;
+        assert_eq!(none["result"]["schedules"], json!([]), "{none}");
     })
     .await;
 }

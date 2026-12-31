@@ -19,7 +19,7 @@ pub use crate::store_pool::{PoolBinding, PoolCooldown};
 pub use crate::store_threads::{Queued, SessionUsage, ThreadSummary};
 use crate::ErrorInfo;
 
-const SCHEMA_VERSION: i64 = 26;
+const SCHEMA_VERSION: i64 = 29;
 /// Tool results above this size are stored once in `blobs` and referenced.
 const BLOB_THRESHOLD: usize = 16 * 1024;
 /// Text indexed per message; the rest stays readable but unsearchable.
@@ -583,12 +583,64 @@ CREATE TABLE github_chats(
 );
 "#;
 
+/// What was done in the threads and who allowed it from where
+/// (docs/evidence/operation-history.md). `session_id` refers to nothing, so
+/// a row outlives its thread.
+const SCHEMA_V27: &str = r#"
+CREATE TABLE operations(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at INTEGER NOT NULL,
+    session_id INTEGER NOT NULL,
+    project TEXT,
+    tool TEXT NOT NULL,
+    target TEXT NOT NULL,
+    outcome TEXT NOT NULL,
+    decided_by TEXT NOT NULL,
+    scope TEXT,
+    place TEXT,
+    reason TEXT NOT NULL
+);
+CREATE INDEX operations_session ON operations(session_id, id);
+"#;
+
+/// Prompts that run at set times, and their runs
+/// (docs/evidence/schedule.md). `schedules.session_id` is the thread every
+/// run continues, `NULL` when each has its own; `settings` are those of the
+/// thread the schedule was made in; `next_at` is `NULL` while it is off.
+const SCHEMA_V28: &str = r#"
+CREATE TABLE schedules(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    timing TEXT NOT NULL,
+    project_id INTEGER,
+    settings TEXT,
+    session_id INTEGER,
+    enabled INTEGER NOT NULL,
+    next_at INTEGER,
+    created INTEGER NOT NULL
+);
+CREATE TABLE schedule_runs(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    schedule_id INTEGER NOT NULL,
+    due INTEGER NOT NULL,
+    at INTEGER NOT NULL,
+    session_id INTEGER,
+    outcome TEXT NOT NULL,
+    reason TEXT
+);
+CREATE INDEX schedule_runs_schedule ON schedule_runs(schedule_id, id);
+"#;
+
+/// How the turn of a schedule's run ended, `NULL` until it did.
+const SCHEMA_V29: &str = "ALTER TABLE schedule_runs ADD COLUMN ended TEXT;";
+
 /// Schema steps; step `i` brings the database to version `i + 1`.
-const MIGRATIONS: [&str; 26] = [
+const MIGRATIONS: [&str; 29] = [
     SCHEMA, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9,
     SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17,
     SCHEMA_V18, SCHEMA_V19, SCHEMA_V20, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25,
-    SCHEMA_V26,
+    SCHEMA_V26, SCHEMA_V27, SCHEMA_V28, SCHEMA_V29,
 ];
 
 /// A thread id never given before (`SCHEMA_V10`).
@@ -831,6 +883,9 @@ struct Inner {
     /// Questions waiting for the person's answer, by id, with the thread
     /// whose turn asked and the question as it was reported.
     elicitations: Mutex<HashMap<u64, Waiting>>,
+    /// Where the answered questions were answered, until the turn that
+    /// asked takes it.
+    answered_from: Mutex<HashMap<u64, crate::operations::Place>>,
     next_elicitation: std::sync::atomic::AtomicU64,
     /// Each new title a thread is given, for whoever listens.
     titles: tokio::sync::broadcast::Sender<(SessionId, String)>,
@@ -1213,7 +1268,29 @@ impl Store {
         let asked = waiting.remove(&id).expect("checked above");
         drop(waiting);
         self.forget_saved_elicitation(id);
-        asked.answer.send(answer).is_ok()
+        // The questions of MCP servers are not taken with `take_place`.
+        let own = [crate::turn::APPROVAL_MODE, crate::plan_mode::PLAN_MODE];
+        let mode = asked.question.get("mode").and_then(|mode| mode.as_str());
+        if mode.is_some_and(|mode| own.contains(&mode)) {
+            self.places().insert(id, crate::operations::place());
+        }
+        let taken = asked.answer.send(answer).is_ok();
+        if !taken {
+            self.places().remove(&id);
+        }
+        taken
+    }
+
+    fn places(&self) -> std::sync::MutexGuard<'_, HashMap<u64, crate::operations::Place>> {
+        self.inner
+            .answered_from
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+    }
+
+    /// Where the question `id` was answered.
+    pub(crate) fn take_place(&self, id: u64) -> Option<crate::operations::Place> {
+        self.places().remove(&id)
     }
 
     pub async fn open(path: impl AsRef<Path>) -> Result<Self, ErrorInfo> {
@@ -1240,6 +1317,7 @@ impl Store {
                 mcp: tokio::sync::Mutex::new(None),
                 mcp_projects: tokio::sync::Mutex::new(HashMap::new()),
                 elicitations: Mutex::new(HashMap::new()),
+                answered_from: Mutex::new(HashMap::new()),
                 next_elicitation: std::sync::atomic::AtomicU64::new(last_elicitation),
                 titles: tokio::sync::broadcast::channel(TITLES_KEPT).0,
                 activity: tokio::sync::broadcast::channel(crate::ACTIVITY_KEPT).0,

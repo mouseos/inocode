@@ -137,6 +137,7 @@ pub(crate) fn specs(sandboxed: bool) -> Vec<ToolSpec> {
         crate::camera::spec(),
         crate::audio::spec(),
         crate::transcribe::spec(),
+        crate::schedule::spec(),
         ToolSpec {
             name: ISSUE.into(),
             description: "Work with the project's local issues, which last across \
@@ -244,6 +245,7 @@ pub(crate) async fn run(context: &Context<'_>, name: &str, arguments: &str) -> O
         METHOD => method(context, arguments).await,
         ISSUE => issue(context, arguments).await,
         crate::promise::PROMISE => crate::promise::run(context, arguments).await,
+        crate::schedule::SCHEDULE => crate::schedule::run(context, arguments).await,
         web_search::SEARCH => web_search::run(arguments).await,
         read::READ => {
             let images = context

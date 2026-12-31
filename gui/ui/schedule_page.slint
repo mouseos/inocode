@@ -1,0 +1,234 @@
+import { Theme } from "theme.slint";
+import { Icon, Glyph } from "icons.slint";
+import { Switch } from "widgets.slint";
+import { Chip, Field } from "controls.slint";
+import { Group, GroupTitle, Row, ScreenHead, Dropdown, ActionButton, SettingsFit, ScrolledInput } from "setting_rows.slint";
+import { ModelField } from "model_field.slint";
+
+// The section of the prompts that run at set times. src/schedule_page.rs.
+
+export struct ScheduleRow {
+    name: string,
+    sub: string,
+    on: bool,
+}
+
+export global ScheduleState {
+    in property <[ScheduleRow]> rows;
+    in property <bool> loading: false;
+    in property <string> note;
+    // One schedule is open; is-new: it is not saved yet
+    in property <bool> detail: false;
+    in property <bool> is-new: false;
+    in-out property <string> prompt;
+    in property <[string]> repeats;
+    // 0 once, 1 every day, 2 weekdays, 3 every week, 4 every month, 5 cron
+    in property <int> repeat: 1;
+    in property <[string]> times;
+    in property <int> time: -1;
+    in property <string> time-text;
+    in property <[string]> weekdays;
+    in property <int> weekday: 0;
+    in property <[string]> days;
+    in property <int> day: 0;
+    in-out property <string> date;
+    in-out property <string> cron;
+    in property <[string]> places;
+    in property <int> place: 0;
+    in property <[string]> projects;
+    in property <int> project: -1;
+    in property <string> model;
+    in property <bool> model-default: true;
+    in property <[string]> modes;
+    in property <int> mode: 0;
+    in property <string> mode-note;
+    in-out property <bool> confirm: false;
+
+    callback open(int);
+    callback begin;
+    callback toggle(int, bool);
+    // What was chosen: "repeat", "time", "weekday", "day", "place", "project" or "mode"
+    callback choose(string, int);
+    callback save;
+    callback run;
+    callback remove;
+}
+
+component Choice inherits Row {
+    in property <[string]> options;
+    in property <int> cur;
+    // Shown when the current one is not among the options
+    in property <string> other;
+    callback selected(int);
+    clickable: false;
+    wide-control: true;
+    Dropdown {
+        fill: SettingsFit.stacked;
+        options: root.options;
+        current: root.cur >= 0 && root.cur < root.options.length ? root.options[root.cur] : root.other;
+        cur: root.cur;
+        selected(n) => { root.selected(n); }
+    }
+}
+
+component Written inherits Row {
+    in-out property <string> text <=> field.text;
+    in property <string> placeholder <=> field.placeholder;
+    clickable: false;
+    wide-control: true;
+    VerticalLayout {
+        alignment: center;
+        min-width: 190px;
+        preferred-width: 190px;
+        max-width: SettingsFit.stacked ? 100000px : 190px;
+        field := Field { }
+    }
+}
+
+export component ScheduleView inherits Flickable {
+    content-height: body.preferred-height;
+    body := VerticalLayout {
+        padding: SettingsFit.side(28px);
+        padding-top: 20px;
+        padding-bottom: 28px;
+        spacing: 6px;
+        alignment: start;
+
+        if !ScheduleState.detail: VerticalLayout {
+            spacing: 6px;
+            HorizontalLayout {
+                height: max(40px, Theme.press-size);
+                Text { text: @tr("定期実行"); color: Theme.fg; font-size: 18px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+                VerticalLayout {
+                    alignment: center;
+                    Chip { label: "＋ " + @tr("追加"); clicked => { ScheduleState.begin(); } }
+                }
+            }
+            Text { text: @tr("InoCode の起動中に、決めた時刻に依頼を実行します。"); color: Theme.fg-secondary; font-size: 13px; min-width: 0px; wrap: word-wrap; }
+            if ScheduleState.note != "": Text { text: ScheduleState.note; color: Theme.warning; font-size: 13px; min-width: 0px; wrap: word-wrap; }
+            if ScheduleState.loading: Text { text: @tr("読み込み中…"); color: Theme.fg-tertiary; font-size: 13px; }
+            if !ScheduleState.loading && ScheduleState.rows.length == 0: Text { text: @tr("定期実行はありません"); color: Theme.fg-tertiary; font-size: 13px; }
+            Group {
+                for r[i] in ScheduleState.rows: Row {
+                    label: r.name;
+                    sub: r.sub;
+                    separator: i < ScheduleState.rows.length - 1;
+                    clicked => { ScheduleState.open(i); }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: end;
+                        Icon { width: 18px; text: Glyph.chevron-right; font-size: 18px; color: Theme.fg-tertiary; }
+                        VerticalLayout {
+                            alignment: center;
+                            Switch {
+                                on: r.on;
+                                toggled(on) => { ScheduleState.toggle(i, on); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if ScheduleState.detail: VerticalLayout {
+            spacing: 6px;
+            ScreenHead { title: ScheduleState.is-new ? @tr("定期実行を追加") : @tr("定期実行を編集"); }
+            GroupTitle { text: @tr("依頼"); }
+            Rectangle {
+                height: Theme.touch ? max(96px, lines.full-height) : 96px;
+                border-radius: Theme.radius-row;
+                background: Theme.composer;
+                border-width: 1px;
+                border-color: lines.has-focus ? Theme.accent : Theme.border;
+                clip: true;
+                lines := ScrolledInput {
+                    inset-x: 12px;
+                    inset-y: 10px;
+                    text <=> ScheduleState.prompt;
+                }
+            }
+            Group {
+                Choice {
+                    label: @tr("繰り返し");
+                    options: ScheduleState.repeats;
+                    cur: ScheduleState.repeat;
+                    selected(n) => { ScheduleState.choose("repeat", n); }
+                }
+                if ScheduleState.repeat == 0: Written { label: @tr("日付"); text <=> ScheduleState.date; }
+                if ScheduleState.repeat == 3: Choice {
+                    label: @tr("曜日");
+                    options: ScheduleState.weekdays;
+                    cur: ScheduleState.weekday;
+                    selected(n) => { ScheduleState.choose("weekday", n); }
+                }
+                if ScheduleState.repeat == 4: Choice {
+                    label: @tr("日");
+                    options: ScheduleState.days;
+                    cur: ScheduleState.day;
+                    selected(n) => { ScheduleState.choose("day", n); }
+                }
+                if ScheduleState.repeat == 5: Written {
+                    label: "cron";
+                    sub: @tr("分・時・日・月・曜日の順です。");
+                    placeholder: "0 9 * * 1-5";
+                    text <=> ScheduleState.cron;
+                }
+                if ScheduleState.repeat != 5: Choice {
+                    label: @tr("時刻");
+                    options: ScheduleState.times;
+                    cur: ScheduleState.time;
+                    other: ScheduleState.time-text;
+                    selected(n) => { ScheduleState.choose("time", n); }
+                }
+                if ScheduleState.place == 0: Choice {
+                    label: @tr("プロジェクト");
+                    options: ScheduleState.projects;
+                    cur: ScheduleState.project;
+                    selected(n) => { ScheduleState.choose("project", n); }
+                }
+                if ScheduleState.place == 0: Row {
+                    label: @tr("モデル");
+                    clickable: false;
+                    wide-control: true;
+                    ModelField {
+                        field: "schedule";
+                        wide: SettingsFit.stacked ? body.width - 2 * SettingsFit.side(28px) - 8px : 190px;
+                        from-left: SettingsFit.stacked;
+                        label: ScheduleState.model;
+                        none-label: @tr("既定のモデル");
+                        none-chosen: ScheduleState.model-default;
+                    }
+                }
+                if ScheduleState.place == 0: Choice {
+                    label: @tr("承認方法");
+                    sub: ScheduleState.mode-note;
+                    options: ScheduleState.modes;
+                    cur: ScheduleState.mode;
+                    selected(n) => { ScheduleState.choose("mode", n); }
+                }
+                Choice {
+                    label: @tr("実行する場所");
+                    separator: false;
+                    options: ScheduleState.places;
+                    cur: ScheduleState.place;
+                    selected(n) => { ScheduleState.choose("place", n); }
+                }
+            }
+            if ScheduleState.note != "": Text { text: ScheduleState.note; color: Theme.warning; font-size: 13px; min-width: 0px; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+                if !ScheduleState.is-new: ActionButton { label: @tr("今すぐ実行"); clicked => { ScheduleState.run(); } }
+                ActionButton { primary: true; label: @tr("保存"); clicked => { ScheduleState.save(); } }
+            }
+            if !ScheduleState.is-new: Row {
+                label: ScheduleState.confirm ? @tr("削除する") : @tr("この定期実行を削除");
+                danger: true;
+                separator: false;
+                clicked => {
+                    if ScheduleState.confirm { ScheduleState.remove(); } else { ScheduleState.confirm = true; }
+                }
+            }
+        }
+    }
+}

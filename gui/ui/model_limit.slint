@@ -1,0 +1,98 @@
+import { Theme, PopupLimit } from "theme.slint";
+import { Icon, Glyph } from "icons.slint";
+import { IconButton, Switch } from "widgets.slint";
+import { Row, ScreenHead } from "setting_rows.slint";
+
+// The only models that work for the open chat, opened from the model picker. src/model_limit.rs.
+
+export struct LimitRow {
+    name: string,
+    sub: string,
+    on: bool,
+    // Its models can be chosen one by one
+    more: bool,
+}
+
+export global ModelLimitState {
+    in-out property <bool> open: false;
+    // The settings of the chat have been read
+    in property <bool> ready: false;
+    in property <bool> limited: false;
+    in property <[LimitRow]> rows;
+    // The provider whose models are shown; "" shows the providers
+    in property <string> provider;
+    in property <string> note;
+    callback opened;
+    callback limit(bool);
+    callback toggle(int, bool);
+    callback enter(int);
+    callback back;
+}
+
+export component ModelLimitModal inherits Rectangle {
+    property <length> margin: PopupLimit.narrow ? 16px : 48px;
+    background: #00000066;
+    TouchArea { clicked => { ModelLimitState.open = false; } }
+    Rectangle {
+        width: min(560px, parent.width - root.margin);
+        height: min(body.preferred-height, min(640px, parent.height - root.margin));
+        border-radius: 12px;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 32px;
+        drop-shadow-color: #00000066;
+        clip: true;
+        TouchArea { }
+        Flickable {
+            content-height: body.preferred-height;
+            body := VerticalLayout {
+                padding: 20px;
+                padding-top: 12px;
+                spacing: 6px;
+                alignment: start;
+                HorizontalLayout {
+                    Text { text: @tr("このチャットで使うモデル"); color: Theme.fg; font-size: 18px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; overflow: elide; }
+                    IconButton { glyph: Glyph.close; label: @tr("閉じる"); clicked => { ModelLimitState.open = false; } }
+                }
+                Text { text: @tr("オフのモデルには、このチャットの内容を送りません。"); color: Theme.fg-secondary; font-size: 13px; min-width: 0px; wrap: word-wrap; }
+                if ModelLimitState.note != "": Text { text: ModelLimitState.note; color: Theme.warning; font-size: 13px; min-width: 0px; wrap: word-wrap; }
+                if ModelLimitState.provider == "": Row {
+                    label: @tr("モデルを限定する");
+                    clickable: false;
+                    separator: ModelLimitState.limited;
+                    if ModelLimitState.ready: Switch {
+                        on: ModelLimitState.limited;
+                        toggled(on) => { ModelLimitState.limit(on); }
+                    }
+                }
+                if ModelLimitState.provider != "": ScreenHead {
+                    back-label: @tr("プロバイダー");
+                    title: ModelLimitState.provider;
+                    back => { ModelLimitState.back(); }
+                }
+                if ModelLimitState.limited: VerticalLayout {
+                    for r[i] in ModelLimitState.rows: Row {
+                        label: r.name;
+                        sub: r.sub;
+                        clickable: r.more;
+                        separator: i < ModelLimitState.rows.length - 1;
+                        clicked => { ModelLimitState.enter(i); }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            alignment: end;
+                            if r.more: Icon { width: 18px; text: Glyph.chevron-right; font-size: 18px; color: Theme.fg-tertiary; }
+                            VerticalLayout {
+                                alignment: center;
+                                Switch {
+                                    on: r.on;
+                                    toggled(on) => { ModelLimitState.toggle(i, on); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

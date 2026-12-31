@@ -4534,3 +4534,285 @@ msgstr "Codex resmi"
 
 msgid "inocode 公式"
 msgstr "inocode resmi"
+
+msgid "1 つ以上のモデルをオンにしてください"
+msgstr "Aktifkan minimal satu model"
+
+msgid "1 回だけ"
+msgstr "Sekali saja"
+
+msgid "1 時間ごとに、変更のあったチャットを暗号化して送ります。"
+msgstr "Setiap jam, mengenkripsi dan mengirim obrolan yang berubah. "
+
+msgid "InoCode の起動中に、決めた時刻に依頼を実行します。"
+msgstr "Menjalankan permintaan pada waktu yang ditentukan selama InoCode berjalan."
+
+msgid "{} / {} モデル"
+msgstr "{} / {} model"
+
+msgid "{} の読み取りを許可しますか？"
+msgstr "Izinkan membaca {}?"
+
+msgid "{}モード"
+msgstr "Mode: {}"
+
+msgid "{}年{}月{}日"
+msgstr "{2}/{1}/{0}"
+
+msgid "{}月{}日"
+msgstr "{1}/{0}"
+
+msgid "「{}」の続き"
+msgstr "Lanjutkan “{}”"
+
+msgid "このチャットで使うモデル"
+msgstr "Model untuk obrolan ini"
+
+msgid "このチャットで使うモデル: 限定中"
+msgstr "Model untuk obrolan ini: dibatasi"
+
+msgid "この定期実行を削除"
+msgstr "Hapus eksekusi terjadwal ini"
+
+msgid "すべてのチャット"
+msgstr "Semua obrolan"
+
+msgid "すべてのモデル"
+msgstr "Semua model"
+
+msgid "その日時は過ぎているか、存在しません"
+msgstr "Tanggal dan waktu itu sudah lewat atau tidak ada"
+
+msgid "ウェブページの取得"
+msgstr "Ambil halaman web"
+
+msgid "ウェブ検索"
+msgstr "Pencarian web"
+
+msgid "オフのモデルには、このチャットの内容を送りません。"
+msgstr "Isi obrolan ini tidak dikirim ke model yang nonaktif."
+
+msgid "カスタム（cron）"
+msgstr "Kustom (cron)"
+
+msgid "ファイルの編集"
+msgstr "Edit file"
+
+msgid "ファイルの読み取り"
+msgstr "Baca file"
+
+msgid "フックが拒否"
+msgstr "Ditolak hook"
+
+msgid "フックが許可"
+msgstr "Diizinkan hook"
+
+msgid "プロジェクト"
+msgstr "Proyek"
+
+msgid "プロジェクトのフォルダーが見つかりません"
+msgstr "Folder proyek tidak ditemukan"
+
+msgid "モデルを限定する"
+msgstr "Batasi model"
+
+msgid "リモート {}"
+msgstr "Jarak jauh {}"
+
+msgid "ルールで拒否"
+msgstr "Ditolak aturan"
+
+msgid "ルールで許可"
+msgstr "Diizinkan aturan"
+
+msgid "中断"
+msgstr "Terhenti"
+
+msgid "今すぐ実行"
+msgstr "Jalankan sekarang"
+
+msgid "今回だけ許可"
+msgstr "Izinkan sekali ini"
+
+msgid "今日"
+msgstr "Hari ini"
+
+msgid "以前の許可を適用"
+msgstr "Sesuai izin sebelumnya"
+
+msgid "使うモデルの変更"
+msgstr "Model yang dipakai diubah"
+
+msgid "依頼"
+msgstr "Permintaan"
+
+msgid "依頼を入力してください"
+msgstr "Masukkan permintaan"
+
+msgid "分・時・日・月・曜日の順です。"
+msgstr "Urutannya: menit, jam, tanggal, bulan, hari."
+
+msgid "制限なし"
+msgstr "Tanpa batas"
+
+msgid "削除したチャット"
+msgstr "Obrolan yang dihapus"
+
+msgid "前回 {}"
+msgstr "Terakhir: {}"
+
+msgid "前回 {} {} · {} 件"
+msgstr "Terakhir: {} {} · {} obrolan"
+
+msgid "前回 {} {} · 失敗: {}"
+msgstr "Terakhir: {} {} · Gagal: {}"
+
+msgid "回答の生成が終わってから変更してください"
+msgstr "Ubah setelah jawaban selesai dibuat"
+
+msgid "土曜"
+msgstr "Sabtu"
+
+msgid "変更のたびに確認"
+msgstr "Tanya setiap perubahan"
+
+msgid "定期実行"
+msgstr "Eksekusi terjadwal"
+
+msgid "定期実行は 50 件までです"
+msgstr "Maksimal 50 eksekusi terjadwal"
+
+msgid "定期実行はありません"
+msgstr "Tidak ada eksekusi terjadwal"
+
+msgid "定期実行を編集"
+msgstr "Edit eksekusi terjadwal"
+
+msgid "定期実行を追加"
+msgstr "Tambah eksekusi terjadwal"
+
+msgid "実行する場所"
+msgstr "Jalankan di"
+
+msgid "平日"
+msgstr "Hari kerja"
+
+msgid "平日 {}"
+msgstr "Hari kerja {}"
+
+msgid "承認方法"
+msgstr "Cara persetujuan"
+
+msgid "承認方法の変更"
+msgstr "Cara persetujuan diubah"
+
+msgid "接続先の PC"
+msgstr "PC yang terhubung"
+
+msgid "操作の履歴"
+msgstr "Riwayat tindakan"
+
+msgid "操作の履歴はありません"
+msgstr "Belum ada riwayat tindakan"
+
+msgid "日"
+msgstr "Tanggal"
+
+msgid "日付"
+msgstr "Tanggal"
+
+msgid "日時の書き方が正しくありません"
+msgstr "Format tanggal dan waktu tidak benar"
+
+msgid "日曜"
+msgstr "Minggu"
+
+msgid "昨日"
+msgstr "Kemarin"
+
+msgid "時刻"
+msgstr "Jam"
+
+msgid "曜日"
+msgstr "Hari"
+
+msgid "月曜"
+msgstr "Senin"
+
+msgid "木曜"
+msgstr "Kamis"
+
+msgid "次回 {} {}"
+msgstr "Berikutnya: {} {}"
+
+msgid "毎回新しいチャット"
+msgstr "Obrolan baru setiap kali"
+
+msgid "毎日"
+msgstr "Setiap hari"
+
+msgid "毎日 {}"
+msgstr "Setiap hari {}"
+
+msgid "毎月"
+msgstr "Setiap bulan"
+
+msgid "毎月{}日 {}"
+msgstr "Tanggal {} setiap bulan {}"
+
+msgid "毎週"
+msgstr "Setiap minggu"
+
+msgid "毎週{} {}"
+msgstr "Setiap {} {}"
+
+msgid "水曜"
+msgstr "Rabu"
+
+msgid "火曜"
+msgstr "Selasa"
+
+msgid "現在のチャット"
+msgstr "Obrolan saat ini"
+
+msgid "現在のモデル {} はオフです。別のモデルを選択してください。"
+msgstr "Model saat ini, {}, nonaktif. Pilih model lain."
+
+msgid "確認せずに、このコンピューター上のすべての操作を行います。"
+msgstr "Melakukan semua tindakan di komputer ini tanpa bertanya."
+
+msgid "確認なし"
+msgstr "Tanpa konfirmasi"
+
+msgid "秘密の情報が入ったファイルです。許可すると、内容がモデルに送信されます。"
+msgstr "File ini berisi informasi rahasia. Jika diizinkan, isinya dikirim ke model."
+
+msgid "繰り返し"
+msgstr "Ulangi"
+
+msgid "自分が変更"
+msgstr "Diubah oleh Anda"
+
+msgid "自分が拒否"
+msgstr "Ditolak oleh Anda"
+
+msgid "自分が許可"
+msgstr "Diizinkan oleh Anda"
+
+msgid "自動バックアップ"
+msgstr "Pencadangan otomatis"
+
+msgid "自動審査が拒否"
+msgstr "Ditolak peninjauan otomatis"
+
+msgid "自動審査が許可"
+msgstr "Diizinkan peninjauan otomatis"
+
+msgid "許可がないため中止"
+msgstr "Dihentikan tanpa izin"
+
+msgid "許可待ち"
+msgstr "Menunggu persetujuan"
+
+msgid "金曜"
+msgstr "Jumat"

@@ -666,6 +666,10 @@ pub struct Server {
     /// connections are not asked for one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remote_password_hash: Option<String>,
+    /// Whether the chats that changed go to the person's GitHub repository
+    /// by themselves; off when absent (docs/evidence/auto-backup.md).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub github_backup: Option<bool>,
 }
 
 /// The loopback port when the settings and the command line name none.

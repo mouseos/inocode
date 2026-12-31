@@ -2,6 +2,7 @@ import { Theme, PopupLimit } from "theme.slint";
 import { Icon, Glyph } from "icons.slint";
 import { IconButton, Switch } from "widgets.slint";
 import { CompareState } from "compare.slint";
+import { ModelLimitState } from "model_limit.slint";
 
 // Composer pickers laid out like the desktop client's: an "intelligence" dropdown
 // (effort, speed, model list, Daybreak), a permission dropdown with a Full access
@@ -196,6 +197,8 @@ export component TriggerChip inherits Rectangle {
     in property <color> tint: Theme.fg;
     in property <string> glyph;
     in property <length> widest: 100000px;
+    // Looks like a drop-down as wide as it is given: the text at the left, the arrow at the right
+    in property <bool> boxed: false;
     callback clicked;
     height: max(28px, Theme.press-size);
     out property <length> natural: min(row.preferred-width + 8px, root.widest);
@@ -203,14 +206,14 @@ export component TriggerChip inherits Rectangle {
     border-radius: Theme.radius-row;
     background: ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
     row := HorizontalLayout {
-        padding-left: 6px;
-        padding-right: 2px;
+        padding-left: root.boxed ? 8px : 6px;
+        padding-right: root.boxed ? 4px : 2px;
         spacing: 3px;
-        alignment: center;
+        alignment: root.boxed ? stretch : center;
         if root.glyph != "": Icon { width: 16px; text: root.glyph; font-size: 14px; color: root.tint; }
-        Text { text: root.label; color: root.tint; font-size: 12px; vertical-alignment: center; overflow: elide; }
+        Text { text: root.label; color: root.tint; font-size: root.boxed ? 13px : 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
         if root.badge != "": VerticalLayout { alignment: center; BadgePill { text: root.badge; } }
-        Icon { width: 14px; text: Glyph.expand-more; font-size: 14px; color: Theme.fg-tertiary; }
+        Icon { width: root.boxed ? 18px : 14px; text: Glyph.expand-more; font-size: self.width; color: root.boxed ? Theme.fg-secondary : Theme.fg-tertiary; }
     }
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -390,6 +393,29 @@ component ModelListRow inherits Rectangle {
 // (the starred models first), the search box and the list of models in the middle, the reasoning
 // levels of the chosen model at the right, and under them a link to the table of the models.
 // Keys: Up / Down / Enter in the list, Escape closes, Left to the rail, Right to the reasoning levels.
+// Opens the dialog of the models that work for this chat.
+component LimitButton inherits Rectangle {
+    callback clicked <=> ta.clicked;
+    public function show() {
+        ModelLimitState.open = true;
+        ModelLimitState.opened();
+    }
+    width: row.preferred-width;
+    border-radius: 6px;
+    background: ta.has-hover ? Theme.hover : transparent;
+    row := HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        Text {
+            text: ModelLimitState.limited ? @tr("このチャットで使うモデル: 限定中") : @tr("このチャットで使うモデル");
+            color: ta.has-hover || ModelLimitState.limited ? Theme.fg : Theme.fg-secondary;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+    }
+    ta := TouchArea { mouse-cursor: pointer; }
+}
+
 export component IntelligenceMenu inherits Rectangle {
     in property <IntelligenceState> state;
     // Only a model is chosen: no reasoning levels, comparison or refused-turn model, and choosing closes it
@@ -403,6 +429,7 @@ export component IntelligenceMenu inherits Rectangle {
     // The list starts at the button's left edge and moves left only as far as the window needs
     // (else it ends at the button's right edge)
     in property <bool> from-left: false;
+    in property <bool> boxed: false;
     // The widest the button may be
     in property <length> widest: root.model-only ? 260px : 100000px;
     property <bool> none-shown: root.none-label != "" && !root.state.searching;
@@ -457,16 +484,20 @@ export component IntelligenceMenu inherits Rectangle {
     property <length> head-height: max(43px, Theme.press-size + 1px);
     property <length> body-height: root.steps || Theme.touch ? 560px : 346px;
     property <length> buttons-height: max(36px, Theme.press-size);
-    property <length> credit-height: root.stacked && root.state.credit != "" ? 32px : 0px;
-    property <length> footer-height: root.buttons-height + 1px + root.credit-height;
+    property <length> credit-height: (root.stacked || !root.model-only) && root.state.credit != "" ? 32px : 0px;
+    property <bool> limit-shown: ModelLimitState.ready && !root.model-only;
+    // Where the buttons do not fit side by side, that one has a line of its own
+    property <length> limit-height: root.stacked && root.limit-shown ? root.buttons-height : 0px;
+    property <length> footer-height: root.buttons-height + 1px + root.limit-height + root.credit-height;
 
     height: chip.height;
     // Next to open panels the row can be shorter than a long model name: the name is cut then
     min-width: min(chip.natural, 64px);
     preferred-width: chip.natural;
-    max-width: chip.natural;
+    max-width: root.boxed ? 100000px : chip.natural;
     chip := TriggerChip {
         width: root.width;
+        boxed: root.boxed;
         label: root.model-only ? root.model-label : root.state.loading ? @tr("モデルを読み込み中…") : root.state.trigger;
         badge: root.model-only || root.state.loading ? "" : root.state.badge;
         tint: (root.model-only ? root.model-missing : root.state.missing) ? Theme.warning : Theme.fg;
@@ -959,8 +990,9 @@ export component IntelligenceMenu inherits Rectangle {
                             }
                             rfta := TouchArea { mouse-cursor: pointer; clicked => { root.refused-open = !root.refused-open; } }
                         }
-                        if root.stacked: Rectangle { horizontal-stretch: 1; }
-                        if !root.stacked: Text {
+                        if root.limit-shown && !root.stacked: LimitButton { clicked => { self.show(); pop.close(); } }
+                        if root.credit-height > 0px: Rectangle { horizontal-stretch: 1; }
+                        if root.credit-height == 0px: Text {
                             text: root.state.credit;
                             color: Theme.fg-tertiary;
                             font-size: 10px;
@@ -970,9 +1002,15 @@ export component IntelligenceMenu inherits Rectangle {
                             horizontal-stretch: 1;
                         }
                     }
+                    if root.limit-height > 0px: LimitButton {
+                        x: 6px;
+                        y: root.buttons-height;
+                        height: root.buttons-height;
+                        clicked => { self.show(); pop.close(); }
+                    }
                     if root.credit-height > 0px: Text {
                         x: 14px;
-                        y: root.buttons-height;
+                        y: root.buttons-height + root.limit-height;
                         width: parent.width - 28px;
                         text: root.state.credit;
                         color: Theme.fg-tertiary;

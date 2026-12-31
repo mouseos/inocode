@@ -49,6 +49,7 @@ mod llm;
 mod machines;
 mod mcp;
 pub mod oauth;
+pub mod operations;
 mod outline;
 mod pdf;
 pub mod phone;
@@ -70,6 +71,7 @@ mod review;
 pub mod rules;
 mod rules_import;
 pub mod sandbox;
+mod schedule;
 pub mod secrets;
 pub mod settings;
 mod shell;
@@ -951,6 +953,19 @@ struct ThreadChoice {
     /// The target the thread is on when its model is a combo.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     combo_target: Option<combo::Placed>,
+    /// The only models that work for this thread, its helpers and members
+    /// included; no limit when absent (docs/evidence/thread-model-limit.md).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    allowed_models: Option<Vec<Allowed>>,
+}
+
+/// A model a limited thread may use, or every model of `provider`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Allowed {
+    provider: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    model: Option<String>,
 }
 
 /// A provider, model and reasoning to make a client for.
@@ -963,6 +978,7 @@ struct Choice {
     fast: bool,
     daybreak: bool,
     combo_target: Option<combo::Placed>,
+    allowed_models: Option<Vec<Allowed>>,
 }
 
 impl Choice {
@@ -982,7 +998,17 @@ impl Choice {
             fast: thread.fast,
             daybreak: thread.daybreak,
             combo_target: thread.combo_target.clone(),
+            allowed_models: thread.allowed_models.clone(),
         }
+    }
+
+    /// Whether the thread's limit leaves `model` of `provider` out.
+    fn refuses(&self, provider: &str, model: &str) -> bool {
+        self.allowed_models.as_ref().is_some_and(|allowed| {
+            !allowed.iter().any(|one| {
+                one.provider == provider && one.model.as_deref().is_none_or(|only| only == model)
+            })
+        })
     }
 
     /// The choice of a helper `role` in a conversation that chose `self`.
@@ -993,6 +1019,7 @@ impl Choice {
                 model: role.model.clone(),
                 effort: role.effort.clone(),
                 summary: self.summary.clone(),
+                allowed_models: self.allowed_models.clone(),
                 ..Self::default()
             }
         } else {
@@ -1001,6 +1028,7 @@ impl Choice {
                 model: role.model.clone().or_else(|| self.model.clone()),
                 effort: role.effort.clone().or_else(|| self.effort.clone()),
                 summary: self.summary.clone(),
+                allowed_models: self.allowed_models.clone(),
                 ..Self::default()
             }
         }
@@ -1210,6 +1238,15 @@ impl Core {
                 format!("the model {model} of the provider {id} is turned off; choose another"),
             ));
         }
+        if choice.refuses(id, &model) {
+            return Err(ErrorInfo::new(
+                NOT_ALLOWED,
+                format!(
+                    "this thread is limited to chosen models, and {id}/{model} is not one of \
+                     them; nothing was sent to it"
+                ),
+            ));
+        }
         let effort = choice
             .effort
             .clone()
@@ -1380,16 +1417,25 @@ impl Core {
         Ok((!Arc::ptr_eq(&client, main)).then_some(client))
     }
 
-    /// The client of `role`; `None` when its model is turned off.
+    /// The client of `role`; `None` when its model is turned off or the
+    /// thread's limit leaves it out.
     async fn helper_client(
         &self,
         settings: &settings::Settings,
         conversation: &Choice,
         role: &settings::Role,
     ) -> Result<Option<Arc<Llm>>, ErrorInfo> {
-        let choice = self.settled(settings, &conversation.role(role)).await?;
+        let choice = match self.settled(settings, &conversation.role(role)).await {
+            // None of the combo's models is in the thread's limit.
+            Err(error)
+                if error.code == "combo_unavailable" && conversation.allowed_models.is_some() =>
+            {
+                return Ok(None)
+            }
+            choice => choice?,
+        };
         match self.client(settings, &choice) {
-            Err(error) if error.code == "model_disabled" => Ok(None),
+            Err(error) if error.code == "model_disabled" || error.code == NOT_ALLOWED => Ok(None),
             client => client.map(Some),
         }
     }
@@ -2066,6 +2112,7 @@ impl Core {
             "refused": chosen.refused,
             "refused_default": settings.roles.refused_models(),
             "combo_target": choice.combo_target.filter(|_| combo),
+            "allowed_models": chosen.allowed_models,
         }))
     }
 
@@ -2075,7 +2122,10 @@ impl Core {
     /// `false` or `null` for off). `refused` is the list of the models that
     /// answer a turn the thread's model refused, each `{provider, model,
     /// effort}`: empty for none, `null` for those of the settings, and used
-    /// from the next turn on. A new provider without a model gets the
+    /// from the next turn on. `allowed_models` is the list of the only models
+    /// that work for the thread, each `{provider, model?}` (without `model`,
+    /// all of the provider's), `null` for no limit; it is not changed while
+    /// a turn runs. A new provider without a model gets the
     /// provider's default model. A running turn uses the new model from its
     /// next request on.
     pub async fn set_thread_settings(
@@ -2092,6 +2142,7 @@ impl Core {
         }
         let settings = self.settings().await?;
         let mut chosen = self.thread_choice(thread).await?;
+        let before = chosen.clone();
         for (name, value) in patch.iter().filter(|(name, _)| *name != "thread_id") {
             if let Some(switch) = match name.as_str() {
                 "plan" => Some(&mut chosen.plan),
@@ -2109,6 +2160,30 @@ impl Core {
             if name == "refused" {
                 chosen.refused = serde_json::from_value(value.clone())
                     .map_err(|error| invalid(format!("\"refused\": {error}")))?;
+                continue;
+            }
+            if name == "allowed_models" {
+                let allowed: Option<Vec<Allowed>> = serde_json::from_value(value.clone())
+                    .map_err(|error| invalid(format!("\"allowed_models\": {error}")))?;
+                for one in allowed.iter().flat_map(|allowed| allowed.iter()) {
+                    if settings.provider(&one.provider).is_none() {
+                        return Err(invalid(format!("unknown provider {}", one.provider)));
+                    }
+                }
+                if allowed.as_ref().is_some_and(|allowed| allowed.is_empty()) {
+                    return Err(invalid(
+                        "\"allowed_models\" names at least one model, or is null for no limit"
+                            .into(),
+                    ));
+                }
+                // The helpers of a running turn were made under the limit it started with.
+                if allowed != chosen.allowed_models && self.turn_running(thread) {
+                    return Err(ErrorInfo::new(
+                        "turn_running",
+                        "the models a thread is limited to are changed between its turns",
+                    ));
+                }
+                chosen.allowed_models = allowed;
                 continue;
             }
             let text = match value {
@@ -2172,12 +2247,27 @@ impl Core {
         if patch.contains_key("refused") {
             let conversation = Choice::of(&chosen, &settings.default);
             for role in chosen.refused.iter().flatten() {
-                self.client(&settings, &conversation.role(role))?;
+                match self.client(&settings, &conversation.role(role)) {
+                    // Passed over in the turns while the limit lasts.
+                    Err(error) if error.code == NOT_ALLOWED => {}
+                    client => drop(client?),
+                }
             }
         }
         let text = serde_json::to_string(&chosen)
             .map_err(|error| ErrorInfo::new("internal", error.to_string()))?;
         self.store()?.set_thread_settings(thread, text).await?;
+        if chosen.mode != before.mode {
+            let mode = chosen.mode.as_deref().unwrap_or("default");
+            self.record_permission(thread, "approval_mode", mode)
+                .await?;
+        }
+        if chosen.allowed_models != before.allowed_models {
+            let allowed = serde_json::to_string(&chosen.allowed_models)
+                .map_err(|error| ErrorInfo::new("internal", error.to_string()))?;
+            self.record_permission(thread, "allowed_models", &allowed)
+                .await?;
+        }
         if let Ok(turns) = self.turns.lock() {
             if let Ok(mut written) = self.choices_written.lock() {
                 *written.entry(thread).or_default() += 1;
@@ -3510,9 +3600,13 @@ impl Core {
         let outcome = self
             .run_claimed(thread, prompt, approvals, claim, cancel, events)
             .await;
-        let _ = self
-            .activity
-            .send((thread, Activity::TurnEnded(TurnEnd::of(&outcome))));
+        let end = TurnEnd::of(&outcome);
+        if let Some(store) = &self.store {
+            if let Err(error) = store.end_run(thread, end.ending).await {
+                eprintln!("inocode: a schedule's run was not kept: {}", error.message);
+            }
+        }
+        let _ = self.activity.send((thread, Activity::TurnEnded(end)));
         outcome
     }
 
@@ -3664,7 +3758,9 @@ impl Core {
         });
         let mut outcome = pool::in_thread(
             thread,
-            turn::run(
+            // On the heap, as are the parts below that a turn nests: together
+            // they overflow the stack of a thread in a debug build.
+            Box::pin(turn::run(
                 models,
                 store,
                 thread,
@@ -3673,7 +3769,7 @@ impl Core {
                 claim.steer,
                 stopped,
                 teed,
-            ),
+            )),
         )
         .await;
         forward.abort();
@@ -3845,6 +3941,27 @@ impl Core {
     }
 }
 
+/// The error code of a model outside a thread's `allowed_models`.
+const NOT_ALLOWED: &str = "model_not_allowed";
+
+/// Whether `thread` is limited to chosen models.
+pub(crate) async fn limited(store: &Store, thread: SessionId) -> Result<bool, ErrorInfo> {
+    Ok(limit_of(store, thread).await?.is_some())
+}
+
+/// The `allowed_models` of `thread` as stored, for a thread that works for it.
+pub(crate) async fn limit_of(store: &Store, thread: SessionId) -> Result<Option<Value>, ErrorInfo> {
+    let Some(text) = store.thread_settings(thread).await? else {
+        return Ok(None);
+    };
+    let mut settings: Value = serde_json::from_str(&text)
+        .map_err(|error| ErrorInfo::new("store", format!("thread settings: {error}")))?;
+    Ok(settings
+        .get_mut("allowed_models")
+        .map(Value::take)
+        .filter(|allowed| !allowed.is_null()))
+}
+
 fn unconfigured() -> ErrorInfo {
     ErrorInfo::new(
         "provider_unconfigured",
@@ -4013,6 +4130,7 @@ fn leaves_files(name: &str) -> bool {
             | agent_tools::LESSON
             | agent_tools::METHOD
             | agent_tools::ISSUE
+            | schedule::SCHEDULE
             | ask::ASK
             | title::TITLE
             | promise::PROMISE

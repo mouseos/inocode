@@ -295,9 +295,169 @@ fn secret(path: &Path, places: &Places) -> bool {
             .any(|extension| name.ends_with(extension))
 }
 
+/// Whether a file inside the project named `name` holds secrets by its
+/// name: an environment file, a private key or stored credentials. The
+/// examples that projects share (`.env.example`) do not
+/// (docs/evidence/secret-files.md).
+pub(crate) fn secret_name(name: &str) -> bool {
+    let name = name.to_lowercase();
+    if name == ".env" || name.starts_with(".env.") {
+        let shared = [".example", ".sample", ".template", ".dist"];
+        return !shared.iter().any(|ending| name.ends_with(ending));
+    }
+    let keys = ["id_rsa", "id_ed25519", "id_ecdsa", "id_dsa"];
+    let kept = [
+        "credentials",
+        "credentials.json",
+        ".netrc",
+        "_netrc",
+        ".git-credentials",
+    ];
+    keys.contains(&name.as_str())
+        || kept.contains(&name.as_str())
+        || [".pem", ".key", ".p12", ".pfx", ".kdbx"]
+            .iter()
+            .any(|extension| name.ends_with(extension))
+}
+
+/// The files of secrets, by their names, that `name` with `arguments`
+/// reads, wherever they are; relative paths are those of `folder`.
+pub(crate) fn secrets_read(name: &str, arguments: &str, folder: Option<&Path>) -> Vec<String> {
+    let named = |path: &Path| {
+        path.file_name()
+            .is_some_and(|name| secret_name(&name.to_string_lossy()))
+    };
+    // A link is judged by its own name and by that of its file.
+    let held = |path: &str| {
+        let path = folder.map_or_else(|| PathBuf::from(path), |folder| folder.join(path));
+        named(&path) || std::fs::canonicalize(&path).is_ok_and(|real| named(&real))
+    };
+    if name == crate::shell::SHELL {
+        return crate::shell::shell_arguments(arguments)
+            .map(|call| secrets_in_command(&call.command))
+            .unwrap_or_default();
+    }
+    targets(name, arguments)
+        .into_iter()
+        .filter(|(writes, path)| !writes && held(path))
+        .map(|(_, path)| path)
+        .collect()
+}
+
+/// The files of secrets that `command` names, unless the program it gives
+/// them to shows nothing of what is in them. A program that opens such a
+/// file by itself, or a search through a whole folder, is not seen.
+fn secrets_in_command(command: &str) -> Vec<String> {
+    const SILENT: &[&str] = &[
+        "echo",
+        "printf",
+        "ls",
+        "dir",
+        "stat",
+        "touch",
+        "test",
+        "[",
+        "[[",
+        "rm",
+        "del",
+        "chmod",
+        "write-output",
+        "write-host",
+        "test-path",
+        "get-childitem",
+        "get-item",
+        "remove-item",
+        "new-item",
+    ];
+    const SILENT_GIT: &[&str] = &["add", "rm", "status", "check-ignore", "ls-files", "commit"];
+    let mut found = Vec::new();
+    for segment in command.split([';', '&', '|', '\n', '\r']) {
+        let words: Vec<&str> = segment
+            .split(|c: char| c.is_whitespace() || "\"'`()<>{}=,".contains(c))
+            .filter(|word| !word.is_empty())
+            .collect();
+        let program = words.first().map(|word| word.to_lowercase());
+        let silent = match program.as_deref() {
+            Some("git") => words.get(1).is_some_and(|sub| SILENT_GIT.contains(sub)),
+            Some(program) => SILENT.contains(&program),
+            None => true,
+        };
+        // `$(…)` runs a program inside another one.
+        if silent && !segment.contains("$(") && !segment.contains('`') && !segment.contains('<') {
+            continue;
+        }
+        for word in words {
+            let name = word.rsplit(['/', '\\', ':']).next().unwrap_or(word);
+            if secret_name(name) && !found.iter().any(|one| one == word) {
+                found.push(word.to_string());
+            }
+        }
+    }
+    found
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn files_of_secrets_are_told_by_their_names() {
+        for name in [
+            ".env",
+            ".env.local",
+            ".ENV",
+            "server.key",
+            "cert.pem",
+            "id_rsa",
+        ] {
+            assert!(secret_name(name), "{name}");
+        }
+        for name in [
+            ".env.example",
+            ".env.local.sample",
+            "env.rs",
+            "credentials.rs",
+            "id_rsa.pub",
+            "keyboard.rs",
+            ".envrc.md",
+        ] {
+            assert!(!secret_name(name), "{name}");
+        }
+        let read = |tool: &str, arguments: Value| secrets_read(tool, &arguments.to_string(), None);
+        let path = |path: &str| serde_json::json!({ "path": path });
+        assert_eq!(read(crate::read::READ, path("web/.env")), ["web/.env"]);
+        assert!(read(crate::read::READ, path("web/main.ts")).is_empty());
+        assert!(read(crate::edit::WRITE, path(".env")).is_empty());
+        let shell = |command: &str| {
+            read(
+                crate::shell::SHELL,
+                serde_json::json!({ "command": command }),
+            )
+        };
+        for command in [
+            "cat .env",
+            "cd web && grep KEY ./.env.local",
+            "type config\\server.key",
+            "node -e \"require('fs').readFileSync('.env')\"",
+            "source .env; npm start",
+            "echo $(cat .env)",
+            "git diff .env",
+            "cp .env out.txt",
+            "Get-Content -Path:.env",
+        ] {
+            assert_eq!(shell(command).len(), 1, "{command}");
+        }
+        for command in [
+            "ls -la .env",
+            "echo .env >> .gitignore",
+            "git add .env.example .env",
+            "cat .env.example",
+            "npm test",
+            "test -f .env && npm start",
+        ] {
+            assert!(shell(command).is_empty(), "{command}");
+        }
+    }
 
     fn places(folder: &Path, temp: &Path, home: &Path, data: &Path) -> Places {
         Places {

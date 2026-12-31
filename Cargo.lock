@@ -3862,6 +3862,7 @@ name = "inocode-desktop"
 version = "0.1.0"
 dependencies = [
  "arboard",
+ "chrono",
  "i-slint-backend-android-activity",
  "i-slint-backend-testing",
  "i-slint-core",

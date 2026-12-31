@@ -468,6 +468,7 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             crate::model_init::on_rpc(app, &tag, &result);
             crate::models_enrich::on_rpc(app, &tag, &result);
             crate::refused_model::on_rpc(app, &tag, &result);
+            crate::model_limit::on_rpc(app, &tag, &result);
             crate::prompts::on_rpc(app, &tag, &result);
             crate::attach::on_rpc(app, &tag, &result);
             crate::projects::on_rpc(app, &tag, &result);

@@ -731,6 +731,73 @@ pub const BUILTINS: &[Builtin] = &[
         None,
     ),
     builtin(
+        "only",
+        "Show or change the only models that work for this thread, its helpers included.",
+        &[form(
+            "The models, or a comma-separated list of provider/model and provider (all of its \
+             models), or off for no limit.",
+            &[optional("models", Text)],
+            AfterTurn,
+        )],
+        None,
+    ),
+    builtin(
+        "schedule",
+        "Prompts that run by themselves at set times, while the server runs.",
+        &[
+            sub("list", "The schedules, their next times and last runs.", &[], Now),
+            sub(
+                "add",
+                "Give the times and then the prompt: five cron fields, as in 0 9 * * 1-5 sum up \
+                 the mail, or one time, as in 2027-01-05 09:00 sum up the mail. Each run is a \
+                 new thread with this one's project, model and approval mode.",
+                &[arg("when and prompt", Text)],
+                Now,
+            ),
+            sub(
+                "here",
+                "The same, but every run continues this thread.",
+                &[arg("when and prompt", Text)],
+                Now,
+            ),
+            sub(
+                "edit",
+                "Give its number, the new times and the new prompt.",
+                &[arg("number", Number), arg("when and prompt", Text)],
+                Now,
+            ),
+            sub(
+                "take",
+                "Let its runs use this thread's project, model and approval mode.",
+                NUMBER,
+                Now,
+            ),
+            sub("run", "Run it once now.", NUMBER, Now),
+            sub("off", "Stop it for now.", NUMBER, Now),
+            sub("on", "Go on from its next time.", NUMBER, Now),
+            sub("remove", "Remove it and the list of its runs.", NUMBER, Now),
+        ],
+        Some("list"),
+    ),
+    builtin(
+        "operations",
+        "What was done, on whose decision, and from where it was allowed.",
+        &[
+            form(
+                "The last operations of this thread; 30, or the number given.",
+                &[optional("number", Number)],
+                Now,
+            ),
+            sub(
+                "all",
+                "Those of every thread, deleted ones included.",
+                &[optional("number", Number)],
+                Now,
+            ),
+        ],
+        None,
+    ),
+    builtin(
         "flags",
         "The settings screen's switches: the colleague, the rule guard, lessons and notes in \
          recall, notes of evidence, and the team screen's events.",
@@ -863,6 +930,12 @@ pub const BUILTINS: &[Builtin] = &[
                 "Send the chats that changed, encrypted. Set the passphrase first with \
                  inocode-server github passphrase.",
                 &[],
+                Now,
+            ),
+            sub(
+                "auto",
+                "Send the chats that changed every hour by itself, or stop that.",
+                &[arg("switch", Of(&["on", "off"]))],
                 Now,
             ),
             sub("restore", "Take the chats of your other machines.", &[], Now),
@@ -1461,6 +1534,7 @@ const SHOWN_BY: &[(&str, &str)] = &[
     (crate::agent_tools::ISSUE, "issues"),
     (crate::goal::GOAL, "goal"),
     (crate::ask::ASK, "answer"),
+    (crate::schedule::SCHEDULE, "schedule"),
     (crate::plugins::INSTALL, "plugins"),
     (crate::company::DELEGATE, "members"),
 ];
@@ -2656,7 +2730,7 @@ impl Core {
 
     /// Runs the command `name` with `arguments` in `thread`.
     pub async fn run_command(
-        &self,
+        self: &std::sync::Arc<Self>,
         thread: SessionId,
         name: &str,
         arguments: &str,
@@ -2826,7 +2900,7 @@ impl Core {
     }
 
     async fn builtin(
-        &self,
+        self: &std::sync::Arc<Self>,
         thread: SessionId,
         name: &str,
         sub: Option<&str>,
@@ -3126,6 +3200,81 @@ impl Core {
                 }
                 shown
             }
+            ("only", _) => {
+                let settings = match value(0) {
+                    None => self.thread_settings(thread).await?,
+                    Some("off") => {
+                        self.set_thread_settings(thread, &json!({ "allowed_models": null }))
+                            .await?
+                    }
+                    Some(models) => {
+                        let models: Vec<Value> = models
+                            .split(',')
+                            .map(str::trim)
+                            .filter(|one| !one.is_empty())
+                            .map(|one| match one.split_once('/') {
+                                Some((provider, model)) => {
+                                    json!({ "provider": provider, "model": model })
+                                }
+                                None => json!({ "provider": one }),
+                            })
+                            .collect();
+                        self.set_thread_settings(thread, &json!({ "allowed_models": models }))
+                            .await?
+                    }
+                };
+                json!({ "allowed_models": settings["allowed_models"] })
+            }
+            ("schedule", Some(sub @ ("add" | "here"))) => {
+                let (when, prompt) = crate::schedule::split(value(0).unwrap_or_default());
+                Box::pin(self.add_schedule(
+                    Some(thread),
+                    &json!({ "when": when, "prompt": prompt, "same_thread": sub == "here" }),
+                ))
+                .await?
+            }
+            ("schedule", Some(sub @ ("run" | "on" | "off" | "remove"))) => {
+                let id = value(0).and_then(|id| id.parse::<i64>().ok());
+                let method = match sub {
+                    "run" => "schedule/run",
+                    "remove" => "schedule/remove",
+                    _ => "schedule/enable",
+                };
+                Box::pin(self.change_schedule(method, &json!({ "id": id, "enabled": sub == "on" })))
+                    .await?
+            }
+            ("schedule", Some("edit")) => {
+                let (when, prompt) = crate::schedule::split(value(1).unwrap_or_default());
+                let id = value(0).and_then(|id| id.parse::<i64>().ok());
+                Box::pin(self.change_schedule(
+                    "schedule/update",
+                    &json!({ "id": id, "when": when, "prompt": prompt }),
+                ))
+                .await?
+            }
+            ("schedule", Some("take")) => {
+                let id = value(0).and_then(|id| id.parse::<i64>().ok());
+                let now = self.thread_settings(thread).await?;
+                let project = self.store()?.session_project(thread).await?;
+                let mut change = json!({
+                    "id": id,
+                    "provider": now["provider"],
+                    "model": now["model"],
+                    "mode": now["mode"],
+                    "same_thread": false,
+                });
+                if let Some((_, folder)) = project {
+                    change["project"] = json!(folder);
+                }
+                Box::pin(self.change_schedule("schedule/update", &change)).await?
+            }
+            ("schedule", _) => self.list_schedules().await?,
+            ("operations", sub) => {
+                let limit = value(0).and_then(|number| number.parse::<i64>().ok());
+                let thread = (sub != Some("all")).then_some(thread.0);
+                self.list_operations(&json!({ "thread_id": thread, "limit": limit.unwrap_or(30) }))
+                    .await?
+            }
             ("flags", _) => match (value(0), value(1)) {
                 (None, _) => self.flags_read().await?,
                 (Some(_), None) => return Err(invalid("give on or off").into()),
@@ -3274,6 +3423,12 @@ impl Core {
                     .await?
             }
             ("github", Some("backup")) => self.github_backup().await?,
+            ("github", Some("auto")) => {
+                let on = value(0) == Some("on");
+                self.set_settings(&json!({ "server": { "github_backup": on } }))
+                    .await?;
+                self.github_status().await?
+            }
             ("github", Some("restore")) => self.github_restore().await?,
             ("github", Some("machines")) => self.github_machines().await?,
             ("github", Some("register")) => {

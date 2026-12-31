@@ -38,7 +38,8 @@ pub(crate) fn spec() -> ToolSpec {
             \"src/**\"). Shows up to 50 results as path:line: text, with the total; narrow \
             the search when there are more. A matching line inside a function, method or \
             type shows its name as path:line (in name): text. Respects .gitignore; hidden \
-            files and folders are searched, the .git folder is not."
+            files and folders are searched, the .git folder is not. Files that hold secrets by \
+            their names (.env, private keys) are listed but not searched by pattern."
             .into(),
         parameters: json!({
             "type": "object",
@@ -237,6 +238,10 @@ fn by_content(
             .line_number(true)
             .build();
         Box::new(move |path| {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            if crate::agent_tools::access::secret_name(&name) {
+                return;
+            }
             let mut here = Vec::new();
             let _ = searcher.search_path(
                 &matcher,
@@ -557,6 +562,17 @@ README.md:3 (in Parser):"
             text,
             format!("src{separator}lib.rs:1: pub fn parse(text: &str) -> u32 {{\n(1 results)")
         );
+    }
+
+    #[test]
+    fn files_of_secrets_are_listed_but_not_searched() {
+        let dir = project();
+        std::fs::write(dir.path().join(".env"), "TOKEN=secret-needle\n").expect("env");
+        std::fs::write(dir.path().join(".env.example"), "TOKEN=secret-needle\n").expect("example");
+        let text = find(dir.path(), json!({"pattern": "secret-needle"}));
+        assert!(text.starts_with(".env.example:1:"), "{text}");
+        assert!(text.ends_with("(1 results)"), "{text}");
+        assert!(find(dir.path(), json!({"files": ".env"})).starts_with(".env"));
     }
 
     #[test]

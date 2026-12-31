@@ -14,6 +14,7 @@ use crate::compaction;
 use crate::conversation::{
     AssistantPart, Body, Conversation, Message, Speaker, StopReason, ToolSpec,
 };
+use crate::operations::{By, Decided};
 use crate::rules::{Actor, Decision};
 use crate::shell;
 use crate::store::{NoteId, ProjectId, SessionId, Store};
@@ -341,7 +342,7 @@ const GUARDED_TARGET_CHARS: usize = 200;
 
 /// What a call a rule stopped was aimed at, for the person: its command,
 /// path or URL when it names one, else its arguments.
-fn guarded_target(arguments: &str) -> String {
+pub(crate) fn guarded_target(arguments: &str) -> String {
     let parsed: serde_json::Value = serde_json::from_str(arguments).unwrap_or_default();
     let named = ["command", "cmd", "path", "file_path", "url"]
         .iter()
@@ -361,6 +362,37 @@ fn guarded_target(arguments: &str) -> String {
         .chars()
         .take(GUARDED_TARGET_CHARS)
         .collect()
+}
+
+fn effects(name: &str, arguments: &str) -> Effects {
+    let reads = name == shell::SHELL
+        && shell::shell_arguments(arguments).is_some_and(|c| shell::reads_only(&c.command));
+    // What an MCP tool does is not known here (its annotations are
+    // untrusted), so a call to one is treated as a change.
+    let mcp = name.starts_with(crate::mcp::PREFIX);
+    let types = name == shell::JOB && shell::job_types(arguments);
+    let elsewhere = matches!(name, crate::machines::RUN | crate::machines::TASK);
+    let acts = crate::phone::acts(name, arguments);
+    Effects {
+        reads,
+        mcp,
+        types,
+        elsewhere,
+        acts,
+        changes: matches!(
+            name,
+            crate::edit::EDIT | crate::edit::EDITS | crate::edit::WRITE
+        ) || (name == shell::SHELL && !reads)
+            || mcp
+            || types
+            || elsewhere
+            || acts
+            || crate::schedule::changes(name, arguments),
+        sends: matches!(
+            name,
+            crate::fetch::FETCH | crate::web_search::SEARCH | crate::transcribe::TRANSCRIBE
+        ),
+    }
 }
 
 /// Whether plan mode refuses the call: it changes files, installs, hands
@@ -409,6 +441,27 @@ fn unconfined(sandbox: bool, store: &Store, name: &str, arguments: &str) -> bool
 struct Need {
     reason: String,
     person: bool,
+}
+
+/// What a call does, as far as its name and arguments tell.
+struct Effects {
+    /// Only for a `shell` call: its command only reads.
+    reads: bool,
+    mcp: bool,
+    /// Types into a running command.
+    types: bool,
+    /// Works on another machine.
+    elsewhere: bool,
+    /// Acts in another app of a phone.
+    acts: bool,
+    changes: bool,
+    sends: bool,
+}
+
+impl Effects {
+    fn any(&self) -> bool {
+        self.changes || self.sends
+    }
 }
 
 /// The arguments of a call as hooks are given them: their JSON value, or
@@ -890,6 +943,7 @@ verified to work, for any project.\n\
 later message.\n\
 - issue keeps the project's local issues across conversations; start the one you work \
 on, and close it with the reason when it is done or will not be done.\n\
+- schedule keeps the prompts that run by themselves at set times.\n\
 - camera lists cameras and capture devices, shows their controls, and takes a photo or \
 a video after setting them; taking pictures waits for the person.\n\
 - audio lists the devices that record sound and records one to a wav or flac file in \
@@ -1062,6 +1116,10 @@ struct Thread<'a> {
     shown: std::sync::Mutex<Vec<crate::conversation::Image>>,
     /// The reviewer's refusals in a row and in this turn.
     denials: (u32, u32),
+    /// Where the person answered the last question.
+    answered_from: Option<crate::operations::Place>,
+    /// Who decided on the call being answered; `None` while nothing did.
+    decided: Option<Decided>,
     /// The thread's goal, as stored when the turn started or last checked.
     goal: Option<crate::goal::Goal>,
     /// The model that checks the goal when it is not the turn's own.
@@ -1652,6 +1710,7 @@ impl Thread<'_> {
         if *self.cancel.borrow() {
             return ("Not run: the turn was stopped.".to_string(), true);
         }
+        self.decided = None;
         if self
             .tools
             .as_ref()
@@ -1678,6 +1737,8 @@ impl Thread<'_> {
         };
         if let Some(why) = before.block.clone().map(Some).or(denied) {
             let why = why.unwrap_or_else(|| "no reason given".to_string());
+            self.decided = Some(Decided::new(By::Hook, false, why.as_str()));
+            self.record_operation(name, arguments, true).await;
             return (
                 format!("Not run: a hook refused it: {why}. Do not retry it as it is."),
                 true,
@@ -1695,9 +1756,9 @@ impl Thread<'_> {
             )
             .await;
         }
-        let (mut text, is_error) = self
-            .answer_checked(llm, pending, call_id, name, arguments, usage)
-            .await;
+        let (mut text, is_error) =
+            Box::pin(self.answer_checked(llm, pending, call_id, name, arguments, usage)).await;
+        self.record_operation(name, arguments, is_error).await;
         self.hook_permission = None;
         if subagent {
             self.hook(
@@ -1788,11 +1849,14 @@ impl Thread<'_> {
                     &rules,
                 )
                 .await;
+                let titles = self.titles(&rules).await.join("; ");
+                self.decided = Some(Decided::new(By::Rule, false, titles));
                 return (self.blocked_answer(&rules).await, true);
             }
             Decision::Ask(rules) => asked_rules = rules,
         }
         if self.plan && plan_refuses(name, arguments) {
+            self.decided = Some(Decided::new(By::Rule, false, "plan mode"));
             return (crate::plan_mode::REFUSED.to_string(), true);
         }
         let hook = self.hook_permission.take();
@@ -1839,7 +1903,9 @@ impl Thread<'_> {
         } else {
             match hook {
                 // A PreToolUse hook allowed it: no approval is asked.
-                Some((decision, _)) if decision == "allow" => {}
+                Some((decision, reason)) if decision == "allow" => {
+                    self.decided = Some(Decided::new(By::Hook, true, reason.unwrap_or_default()));
+                }
                 Some((decision, reason)) if decision == "ask" => {
                     let reason = reason.unwrap_or_else(|| "a hook asks the person".to_string());
                     if let Some(answer) = self
@@ -2007,27 +2073,29 @@ impl Thread<'_> {
                 Mode::OnRequest | Mode::Full => {}
             }
         }
-        let reads = command
-            .as_ref()
-            .is_some_and(|c| shell::reads_only(&c.command));
-        // What an MCP tool does is not known here (its annotations are
-        // untrusted), so a call to one is treated as a change.
-        let mcp = name.starts_with(crate::mcp::PREFIX);
-        let types = name == shell::JOB && shell::job_types(arguments);
-        let elsewhere = matches!(name, crate::machines::RUN | crate::machines::TASK);
-        let acts = crate::phone::acts(name, arguments);
-        let changes = matches!(
-            name,
-            crate::edit::EDIT | crate::edit::EDITS | crate::edit::WRITE
-        ) || (name == shell::SHELL && !reads)
-            || mcp
-            || types
-            || elsewhere
-            || acts;
-        let sends = matches!(
-            name,
-            crate::fetch::FETCH | crate::web_search::SEARCH | crate::transcribe::TRANSCRIBE
-        );
+        if self.mode != Mode::Full {
+            let secrets =
+                agent_tools::access::secrets_read(name, arguments, self.folder.as_deref());
+            if !secrets.is_empty() {
+                return person(format!(
+                    "it reads a file that holds secrets ({}), and what is in it is sent to the \
+                     model",
+                    secrets.join(", ")
+                ));
+            }
+        }
+        if self.mode != Mode::Full && crate::schedule::sets_up(name, arguments) {
+            return person("it sets up work that later runs by itself".into());
+        }
+        let Effects {
+            reads,
+            mcp,
+            types,
+            elsewhere,
+            acts,
+            changes,
+            sends,
+        } = effects(name, arguments);
         let deletes = match &command {
             Some(command) => shell::deletes(&command.command),
             None => crate::machines::command(name, arguments).is_some_and(|c| shell::deletes(&c)),
@@ -2114,6 +2182,7 @@ impl Thread<'_> {
             }
             return match verdict {
                 crate::review::Verdict::Allow => {
+                    self.decided = Some(Decided::new(By::Reviewer, true, reason));
                     self.denials.0 = 0;
                     for rule in &asked_rules {
                         self.record_allowed(*rule, Actor::Harness, name).await;
@@ -2132,6 +2201,7 @@ impl Thread<'_> {
                     self.denials.0 += 1;
                     self.denials.1 += 1;
                     self.keep_denial(name, arguments, &why).await;
+                    self.decided = Some(Decided::new(By::Reviewer, false, why.as_str()));
                     Some((
                         format!(
                             "Denied by the reviewer: {why}. It was not run. {REVIEWER_REFUSED}"
@@ -2148,6 +2218,45 @@ impl Thread<'_> {
         }
         self.ask_person(name, arguments, asked_rules, reason, true)
             .await
+    }
+
+    /// Adds the call just answered to the history of operations: every call
+    /// something decided on, and of the others those that change something
+    /// or send something out.
+    async fn record_operation(&mut self, name: &str, arguments: &str, is_error: bool) {
+        let decided = match self.decided.take() {
+            Some(decided) => decided,
+            None if effects(name, arguments).any() => {
+                Decided::new(By::Mode, true, self.mode.as_str())
+            }
+            None => return,
+        };
+        let outcome = match (decided.allowed, is_error) {
+            (false, _) => "refused",
+            (true, true) => "failed",
+            (true, false) => "done",
+        };
+        let target = guarded_target(arguments);
+        self.keep_operation(name, &target, outcome, decided).await;
+    }
+
+    async fn keep_operation(
+        &mut self,
+        name: &str,
+        target: &str,
+        outcome: &'static str,
+        decided: Decided,
+    ) {
+        if let Err(error) = self
+            .store
+            .record_operation(self.session, name, target, outcome, decided)
+            .await
+        {
+            self.warnings.push(format!(
+                "a {name} call is missing from the history of operations: {}",
+                error.message
+            ));
+        }
     }
 
     /// Whether the person's last message came after a refusal of the
@@ -2203,9 +2312,15 @@ impl Thread<'_> {
             .allowances(self.session, self.project, name)
             .await
         {
-            Ok(allowed) => allowed
-                .iter()
-                .any(|allowed| same_arguments(allowed, arguments)),
+            Ok(allowed) => {
+                let found = allowed
+                    .iter()
+                    .any(|allowed| same_arguments(allowed, arguments));
+                if found {
+                    self.decided = Some(Decided::new(By::Earlier, true, ""));
+                }
+                found
+            }
             Err(error) => {
                 self.warnings.push(format!(
                     "the calls the person allowed before could not be read: {}",
@@ -2303,6 +2418,15 @@ impl Thread<'_> {
             Heard::Nobody => return Ok(()),
             Heard::Stopped => return Err(Ending::Interrupted),
         };
+        let decided = Decided {
+            place: self.answered_from.take(),
+            scope: allowed.then_some("project"),
+            ..Decided::new(By::Person, allowed, "")
+        };
+        let outcome = if allowed { "done" } else { "refused" };
+        let target = trust::file(&folder).display().to_string();
+        self.keep_operation("project_mcp_servers", &target, outcome, decided)
+            .await;
         if let Err(error) = trust::answer(self.store, &folder, &text, allowed) {
             self.warnings.push(format!(
                 "the answer on the project's MCP servers was not kept: {error}"
@@ -2333,8 +2457,12 @@ impl Thread<'_> {
             )
             .await;
         match decided.permission {
-            Some((decision, _)) if decision == "allow" && hook_may_allow => return None,
+            Some((decision, _)) if decision == "allow" && hook_may_allow => {
+                self.decided = Some(Decided::new(By::Hook, true, reason));
+                return None;
+            }
             Some((decision, why)) if decision == "deny" => {
+                self.decided = Some(Decided::new(By::Hook, false, reason));
                 return Some((
                     format!(
                         "Denied by a hook: {}. It was not run. Do not retry it or work around \
@@ -2342,7 +2470,7 @@ impl Thread<'_> {
                         why.unwrap_or_else(|| "no reason given".to_string())
                     ),
                     true,
-                ))
+                ));
             }
             _ => {}
         }
@@ -2354,6 +2482,7 @@ impl Thread<'_> {
             "reason": reason,
             "rules": titles,
         });
+        self.decided = Some(Decided::new(By::Nobody, false, reason.as_str()));
         let answer = match self.put_to_person(question).await {
             Heard::Answer(answer) => answer,
             Heard::Nobody => {
@@ -2372,7 +2501,18 @@ impl Thread<'_> {
                 ))
             }
         };
-        if answer.get("action").and_then(serde_json::Value::as_str) != Some("accept") {
+        let accepted = answer.get("action").and_then(serde_json::Value::as_str) == Some("accept");
+        let scope = Scope::of(answer.get("content")).unwrap_or(Scope::Once);
+        self.decided = Some(Decided {
+            scope: accepted.then_some(match scope {
+                Scope::Once => "once",
+                Scope::Thread => "thread",
+                Scope::Project => "project",
+            }),
+            place: self.answered_from.take(),
+            ..Decided::new(By::Person, accepted, reason)
+        });
+        if !accepted {
             return Some((
                 "Denied by the person. It was not run. Do not retry it or work around the \
                  refusal unless they tell you to later; go on with other work, or if this exact \
@@ -2381,7 +2521,6 @@ impl Thread<'_> {
                 true,
             ));
         }
-        let scope = Scope::of(answer.get("content")).unwrap_or(Scope::Once);
         let project = match scope {
             Scope::Once => None,
             Scope::Thread => Some(None),
@@ -2443,6 +2582,7 @@ impl Thread<'_> {
             () = cancelled(&mut cancel) => None,
         };
         self.store.forget_elicitation(id);
+        self.answered_from = self.store.take_place(id);
         let _ = self.events.send(TurnEvent::Answered(id)).await;
         answer.map_or(Heard::Stopped, Heard::Answer)
     }
@@ -2477,7 +2617,12 @@ impl Thread<'_> {
                 )
             }
         };
-        if answer.get("action").and_then(serde_json::Value::as_str) == Some("accept") {
+        let accepted = answer.get("action").and_then(serde_json::Value::as_str) == Some("accept");
+        self.decided = Some(Decided {
+            place: self.answered_from.take(),
+            ..Decided::new(By::Person, accepted, "")
+        });
+        if accepted {
             if let Err(error) = crate::plan_mode::set(self.store, self.session, false).await {
                 return (
                     format!(
@@ -2944,13 +3089,13 @@ impl Thread<'_> {
             tuning: self.tuning,
             sampling: None,
         };
-        let checked = crate::goal::check(
+        let checked = Box::pin(crate::goal::check(
             checker.as_deref().unwrap_or(llm),
             &context,
             &goal,
             &work,
             usage,
-        )
+        ))
         .await;
         // Read again: the person may have stopped or replaced the goal while
         // it was checked, and the finding is about the goal as it was.
@@ -3164,10 +3309,11 @@ impl Thread<'_> {
                         continue;
                     }
                     let reason = "it falls under a project rule that asks first".to_string();
-                    match self
+                    let asked = self
                         .ask_person(delegate, arguments, rules, reason, true)
-                        .await
-                    {
+                        .await;
+                    self.record_operation(delegate, arguments, false).await;
+                    match asked {
                         None => runnable.push((call, arguments)),
                         Some(answer) => {
                             answers.insert(call.to_string(), (answer, std::time::Duration::ZERO));
@@ -4040,6 +4186,8 @@ async fn open<'a>(
         escalations: Vec::new(),
         shown: std::sync::Mutex::new(Vec::new()),
         denials: (0, 0),
+        answered_from: None,
+        decided: None,
         goal,
         checker: None,
         goal_calls: 0,

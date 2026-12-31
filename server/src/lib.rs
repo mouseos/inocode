@@ -26,6 +26,7 @@ use std::sync::Arc;
 use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt, StreamExt};
 use inocode::{FrameReader, FrameType, FrameWriter, ProtocolError, DEFAULT_MAX_PAYLOAD_LEN};
+use inocode_core::operations::{from, Place};
 use inocode_core::turn::{Ending, TurnEvent};
 use inocode_core::{Core, ErrorInfo, EventPayload, Request, Response, ResponseBody};
 use serde_json::{json, Value};
@@ -120,6 +121,8 @@ where
     let token: Arc<str> = Arc::from(token);
     let keeper = tokio::spawn(keep_signed_in(Arc::clone(&core)));
     let cleaner = tokio::spawn(clear_temporary_files(Arc::clone(&core)));
+    let backup = tokio::spawn(back_up_chats(Arc::clone(&core)));
+    let scheduler = tokio::spawn(run_schedules(Arc::clone(&core)));
     let served = accept(listener, shutdown, move |stream| {
         let (read_half, write_half) = stream.into_split();
         serve_connection(
@@ -132,6 +135,8 @@ where
     .await;
     keeper.abort();
     cleaner.abort();
+    backup.abort();
+    scheduler.abort();
     served
 }
 
@@ -144,6 +149,35 @@ async fn keep_signed_in(core: Arc<Core>) {
     loop {
         core.refresh_expiring_sign_ins().await;
         tokio::time::sleep(SIGN_IN_CHECK).await;
+    }
+}
+
+/// How often [`back_up_chats`] looks whether a backup is due.
+const BACKUP_CHECK: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Sends the chats to the person's GitHub repository when they turned that
+/// on (docs/evidence/auto-backup.md). `github/status` tells how the last
+/// backup went, so a failure is only logged here.
+async fn back_up_chats(core: Arc<Core>) {
+    loop {
+        if let Err(error) = core.github_backup_if_due().await {
+            eprintln!("inocode-server: the backup failed: {}", error.message);
+        }
+        tokio::time::sleep(BACKUP_CHECK).await;
+    }
+}
+
+/// How often [`run_schedules`] looks for runs that are due.
+const SCHEDULE_CHECK: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Starts the scheduled runs that are due, those missed while no server
+/// ran first (docs/evidence/schedule.md).
+async fn run_schedules(core: Arc<Core>) {
+    loop {
+        if let Err(error) = core.run_due_schedules().await {
+            eprintln!("inocode-server: the schedules failed: {}", error.message);
+        }
+        tokio::time::sleep(SCHEDULE_CHECK).await;
     }
 }
 
@@ -524,6 +558,12 @@ async fn serve_connection(
 
     let in_flight: InFlight = Arc::new(Mutex::new(HashMap::new()));
     let mut flush = authenticate(&mut source, &queue, &admission).await;
+    let place = match &admission {
+        Admission::Token(_) => Place::Local,
+        Admission::Password(_, _, peer) => Place::Remote {
+            address: peer.map(|peer| peer.to_string()),
+        },
+    };
     if !flush {
         loop {
             let (stream_id, request) = match source.next().await {
@@ -542,7 +582,8 @@ async fn serve_connection(
                 }
                 Received::End => break,
             };
-            if !dispatch(request, stream_id, &core, &queue, &in_flight).await {
+            let handled = dispatch(request, stream_id, &core, &queue, &in_flight);
+            if !from(place.clone(), handled).await {
                 break;
             }
         }
@@ -676,6 +717,11 @@ fn too_large(payload: &Payload, payload_len: usize, max: usize) -> Value {
         Payload::Value(value) => json!({ "id": value.get("id"), "error": error }),
         Payload::Event(event) => json!({ "id": event.id, "event": "dropped", "error": error }),
     }
+}
+
+/// Runs `work` on a task of its own that still knows where it was asked for.
+fn spawn_from_here(work: impl Future<Output = ()> + Send + 'static) {
+    tokio::spawn(from(inocode_core::operations::place(), work));
 }
 
 /// Returns `false` when the connection should stop being read.
@@ -814,7 +860,7 @@ async fn dispatch(
         | "fs/copy"
         | "files/search" => {
             // Store work runs off the read loop, like discovery.
-            tokio::spawn(thread_request(
+            spawn_from_here(thread_request(
                 request,
                 stream_id,
                 Arc::clone(core),
@@ -848,6 +894,13 @@ async fn dispatch(
         | "settings/set"
         | "app/update"
         | "store/backup"
+        | "operations/list"
+        | "schedule/list"
+        | "schedule/add"
+        | "schedule/remove"
+        | "schedule/enable"
+        | "schedule/update"
+        | "schedule/run"
         | "locale/translate"
         | "locale/pullRequest"
         | "accounts/list"
@@ -878,7 +931,7 @@ async fn dispatch(
         | "allow/approve_repository" => {
             // Settings and credential files, and for models/list an HTTP
             // round trip: off the read loop like the store requests.
-            tokio::spawn(settings_request(
+            spawn_from_here(settings_request(
                 request,
                 stream_id,
                 Arc::clone(core),
@@ -896,7 +949,7 @@ async fn dispatch(
         "cancel" => cancel(request, stream_id, queue, in_flight).await,
         "command/run" => {
             // Commands read files and the store, and some start a turn.
-            tokio::spawn(run_command(
+            spawn_from_here(run_command(
                 request,
                 stream_id,
                 Arc::clone(core),
@@ -1204,6 +1257,18 @@ async fn settings_request(
             "settings/get" => core.get_settings().await,
             "app/update" => inocode_core::update::check().await,
             "store/backup" => core.backup_store(&params).await,
+            "operations/list" => core.list_operations(&params).await,
+            "schedule/list" => core.list_schedules().await,
+            "schedule/add" if params["thread_id"].is_null() => {
+                core.add_schedule(None, &params).await
+            }
+            "schedule/add" => match request.thread() {
+                Ok(thread) => core.add_schedule(Some(thread), &params).await,
+                Err(error) => Err(error),
+            },
+            "schedule/remove" | "schedule/enable" | "schedule/update" | "schedule/run" => {
+                core.change_schedule(&request.method, &params).await
+            }
             "locale/translate" => core.translate_screen(&params).await,
             "locale/pullRequest" => core.propose_screen_language(&params).await,
             "settings/set" => core.set_settings(&params).await,
@@ -2764,7 +2829,7 @@ async fn run_command(
     pending.insert(id, Generation::Running(cancel_tx));
     drop(pending);
     let _ = send_event(&queue, stream_id, EventPayload::command(id, start.result)).await;
-    run_turn(
+    Box::pin(run_turn(
         id,
         thread,
         (
@@ -2776,7 +2841,7 @@ async fn run_command(
         queue,
         in_flight,
         cancel_rx,
-    )
+    ))
     .await;
 }
 

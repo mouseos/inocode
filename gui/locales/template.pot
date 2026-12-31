@@ -83,6 +83,9 @@ msgstr ""
 msgid "(無題)"
 msgstr ""
 
+msgid "1 つ以上のモデルをオンにしてください"
+msgstr ""
+
 msgid "1 人"
 msgstr ""
 
@@ -90,6 +93,12 @@ msgid "1 人か複数かの自動選択"
 msgstr ""
 
 msgid "1 件あたりの既定の所要時間(秒)"
+msgstr ""
+
+msgid "1 回だけ"
+msgstr ""
+
+msgid "1 時間ごとに、変更のあったチャットを暗号化して送ります。"
 msgstr ""
 
 msgid "1 行に 1 つ"
@@ -323,6 +332,9 @@ msgstr ""
 msgid "InoCode のメモリをすべて削除しますか？"
 msgstr ""
 
+msgid "InoCode の起動中に、決めた時刻に依頼を実行します。"
+msgstr ""
+
 msgid "InoCode は、あなたの許可なく、このコンピューター上のどこでもコマンドを実行し、インターネットを使用し、ファイルを作成・編集できるようになります。これには以下が含まれますが、これらに限定されません。"
 msgstr ""
 
@@ -485,6 +497,9 @@ msgstr ""
 msgid "{} / {} ファイル · {} 件"
 msgstr ""
 
+msgid "{} / {} モデル"
+msgstr ""
+
 msgid "{} / {} 件を翻訳し、{} に保存しました。上の一覧から選択できます。"
 msgstr ""
 
@@ -600,6 +615,9 @@ msgid "{} の最後の設計"
 msgstr ""
 
 msgid "{} の認証に失敗しました{}"
+msgstr ""
+
+msgid "{} の読み取りを許可しますか？"
 msgstr ""
 
 msgid "{} は 10 MB を超えているため添付できません"
@@ -734,6 +752,9 @@ msgstr ""
 msgid "{}を検索しました"
 msgstr ""
 
+msgid "{}モード"
+msgstr ""
+
 msgid "{}位 / {}"
 msgstr ""
 
@@ -741,6 +762,9 @@ msgid "{}分"
 msgstr ""
 
 msgid "{}分{}秒"
+msgstr ""
+
+msgid "{}年{}月{}日"
 msgstr ""
 
 msgid "{}日{}時間"
@@ -753,6 +777,9 @@ msgid "{}時間"
 msgstr ""
 
 msgid "{}時間{}分"
+msgstr ""
+
+msgid "{}月{}日"
 msgstr ""
 
 msgid "{}月{}日の{}:{}"
@@ -795,6 +822,9 @@ msgid "「{}」のアドレスとパスワードを削除します。"
 msgstr ""
 
 msgid "「{}」の変更をすべて捨てて、HEAD の状態に戻します。この操作は元に戻せません。"
+msgstr ""
+
+msgid "「{}」の続き"
 msgstr ""
 
 msgid "「{}」は完全に削除されます。この操作は元に戻せません。"
@@ -965,6 +995,12 @@ msgstr ""
 msgid "このセッションを圧縮"
 msgstr ""
 
+msgid "このチャットで使うモデル"
+msgstr ""
+
+msgid "このチャットで使うモデル: 限定中"
+msgstr ""
+
 msgid "このデバイス"
 msgstr ""
 
@@ -1025,6 +1061,9 @@ msgstr ""
 msgid "この依頼の間"
 msgstr ""
 
+msgid "この定期実行を削除"
+msgstr ""
+
 msgid "この接続先を使う"
 msgstr ""
 
@@ -1082,7 +1121,13 @@ msgstr ""
 msgid "すべてのソース"
 msgstr ""
 
+msgid "すべてのチャット"
+msgstr ""
+
 msgid "すべてのファイルへのアクセス"
+msgstr ""
+
+msgid "すべてのモデル"
 msgstr ""
 
 msgid "すべてステージ"
@@ -1101,6 +1146,9 @@ msgid "すべて選択"
 msgstr ""
 
 msgid "その他"
+msgstr ""
+
+msgid "その日時は過ぎているか、存在しません"
 msgstr ""
 
 msgid "たった今開始"
@@ -1283,6 +1331,12 @@ msgstr ""
 msgid "ウェブサイトにアクセスし、データを送信し、有効なプラグインを使用する"
 msgstr ""
 
+msgid "ウェブページの取得"
+msgstr ""
+
+msgid "ウェブ検索"
+msgstr ""
+
 msgid "ウルトラ"
 msgstr ""
 
@@ -1322,6 +1376,9 @@ msgstr ""
 msgid "オフにしたモデルは、モデルの一覧に表示されず、役割やコンボでも使われません。"
 msgstr ""
 
+msgid "オフのモデルには、このチャットの内容を送りません。"
+msgstr ""
+
 msgid "オン"
 msgstr ""
 
@@ -1332,6 +1389,9 @@ msgid "カスタム"
 msgstr ""
 
 msgid "カスタム（config.toml）"
+msgstr ""
+
+msgid "カスタム（cron）"
 msgstr ""
 
 msgid "カテゴリー"
@@ -1904,6 +1964,12 @@ msgstr ""
 msgid "ファイルの変更を許可しますか？"
 msgstr ""
 
+msgid "ファイルの編集"
+msgstr ""
+
+msgid "ファイルの読み取り"
+msgstr ""
+
 msgid "ファイルまたは写真を追加"
 msgstr ""
 
@@ -1938,6 +2004,12 @@ msgid "フォールバックモデル"
 msgstr ""
 
 msgid "フック"
+msgstr ""
+
+msgid "フックが拒否"
+msgstr ""
+
+msgid "フックが許可"
 msgstr ""
 
 msgid "フックの通知"
@@ -2063,7 +2135,13 @@ msgstr ""
 msgid "プルリクエストを作成できませんでした: {}"
 msgstr ""
 
+msgid "プロジェクト"
+msgstr ""
+
 msgid "プロジェクトが見つかりません"
+msgstr ""
+
+msgid "プロジェクトのフォルダーが見つかりません"
 msgstr ""
 
 msgid "プロジェクトを選択"
@@ -2282,6 +2360,9 @@ msgstr ""
 msgid "モデルを選択"
 msgstr ""
 
+msgid "モデルを限定する"
+msgstr ""
+
 msgid "モデルメニューを開く"
 msgstr ""
 
@@ -2309,6 +2390,9 @@ msgstr ""
 msgid "リダイレクトの URL またはコードを貼り付けてください。"
 msgstr ""
 
+msgid "リモート {}"
+msgstr ""
+
 msgid "リモート接続"
 msgstr ""
 
@@ -2319,6 +2403,12 @@ msgid "リンクをコピー"
 msgstr ""
 
 msgid "リンクをコピーしました"
+msgstr ""
+
+msgid "ルールで拒否"
+msgstr ""
+
+msgid "ルールで許可"
 msgstr ""
 
 msgid "レビュー"
@@ -2477,6 +2567,9 @@ msgstr ""
 msgid "中"
 msgstr ""
 
+msgid "中断"
+msgstr ""
+
 msgid "中断しました"
 msgstr ""
 
@@ -2495,6 +2588,9 @@ msgstr ""
 msgid "今すぐ反映"
 msgstr ""
 
+msgid "今すぐ実行"
+msgstr ""
+
 msgid "今すぐ探索"
 msgstr ""
 
@@ -2510,6 +2606,12 @@ msgstr ""
 msgid "今は使えません"
 msgstr ""
 
+msgid "今回だけ許可"
+msgstr ""
+
+msgid "今日"
+msgstr ""
+
 msgid "仕事の効率化"
 msgstr ""
 
@@ -2520,6 +2622,9 @@ msgid "付与された"
 msgstr ""
 
 msgid "代わりに承認"
+msgstr ""
+
+msgid "以前の許可を適用"
 msgstr ""
 
 msgid "以降 {} 行を省略"
@@ -2615,6 +2720,9 @@ msgstr ""
 msgid "使うと、この PC の API キーやサインイン情報が上の接続先に送られます。覚えのない接続先は使わないでください。"
 msgstr ""
 
+msgid "使うモデルの変更"
+msgstr ""
+
 msgid "使っているページ"
 msgstr ""
 
@@ -2684,10 +2792,16 @@ msgstr ""
 msgid "例: luna-main"
 msgstr ""
 
+msgid "依頼"
+msgstr ""
+
 msgid "依頼: {}"
 msgstr ""
 
 msgid "依頼への回答"
+msgstr ""
+
+msgid "依頼を入力してください"
 msgstr ""
 
 msgid "保存"
@@ -2882,6 +2996,9 @@ msgstr ""
 msgid "出力トークン"
 msgstr ""
 
+msgid "分・時・日・月・曜日の順です。"
+msgstr ""
+
 msgid "分割の所要時間(秒)"
 msgstr ""
 
@@ -2948,7 +3065,13 @@ msgstr ""
 msgid "利用量リセットの情報を取得できていません"
 msgstr ""
 
+msgid "制限なし"
+msgstr ""
+
 msgid "削除"
+msgstr ""
+
+msgid "削除したチャット"
 msgstr ""
 
 msgid "削除する"
@@ -2961,6 +3084,15 @@ msgid "削除する(設定から消えます)"
 msgstr ""
 
 msgid "前のターンが実行中のため、そのターンに追加されました"
+msgstr ""
+
+msgid "前回 {}"
+msgstr ""
+
+msgid "前回 {} {} · {} 件"
+msgstr ""
+
+msgid "前回 {} {} · 失敗: {}"
 msgstr ""
 
 msgid "却下"
@@ -3104,10 +3236,16 @@ msgstr ""
 msgid "回答できませんでした: {}"
 msgstr ""
 
+msgid "回答の生成が終わってから変更してください"
+msgstr ""
+
 msgid "回答を送信できません: {}"
 msgstr ""
 
 msgid "回避・予防"
+msgstr ""
+
+msgid "土曜"
 msgstr ""
 
 msgid "圧縮"
@@ -3135,6 +3273,9 @@ msgid "変更しています…"
 msgstr ""
 
 msgid "変更できませんでした: {}"
+msgstr ""
+
+msgid "変更のたびに確認"
 msgstr ""
 
 msgid "変更はありません"
@@ -3188,6 +3329,21 @@ msgstr ""
 msgid "完了のイベント通知"
 msgstr ""
 
+msgid "定期実行"
+msgstr ""
+
+msgid "定期実行は 50 件までです"
+msgstr ""
+
+msgid "定期実行はありません"
+msgstr ""
+
+msgid "定期実行を編集"
+msgstr ""
+
+msgid "定期実行を追加"
+msgstr ""
+
 msgid "実測"
 msgstr ""
 
@@ -3204,6 +3360,9 @@ msgid "実行しました"
 msgstr ""
 
 msgid "実行するプログラム(サンドボックス外)"
+msgstr ""
+
+msgid "実行する場所"
 msgstr ""
 
 msgid "実行できませんでした: {}"
@@ -3267,6 +3426,12 @@ msgid "常に許可"
 msgstr ""
 
 msgid "常時表示の禁止リスト"
+msgstr ""
+
+msgid "平日"
+msgstr ""
+
+msgid "平日 {}"
 msgstr ""
 
 msgid "引き継ぎ"
@@ -3386,6 +3551,12 @@ msgstr ""
 msgid "承認待ち"
 msgstr ""
 
+msgid "承認方法"
+msgstr ""
+
+msgid "承認方法の変更"
+msgstr ""
+
 msgid "承諾"
 msgstr ""
 
@@ -3461,6 +3632,9 @@ msgstr ""
 msgid "接続先"
 msgstr ""
 
+msgid "接続先の PC"
+msgstr ""
+
 msgid "接続先の PC にあるファイルです: {}"
 msgstr ""
 
@@ -3501,6 +3675,12 @@ msgid "操作に失敗しました: {}"
 msgstr ""
 
 msgid "操作のガード"
+msgstr ""
+
+msgid "操作の履歴"
+msgstr ""
+
+msgid "操作の履歴はありません"
 msgstr ""
 
 msgid "改行"
@@ -3596,10 +3776,28 @@ msgstr ""
 msgid "既読にする"
 msgstr ""
 
+msgid "日"
+msgstr ""
+
 msgid "日ごとの推移(5時間枠の消費と速度)"
 msgstr ""
 
+msgid "日付"
+msgstr ""
+
+msgid "日時の書き方が正しくありません"
+msgstr ""
+
+msgid "日曜"
+msgstr ""
+
 msgid "旧規則(未移行)"
+msgstr ""
+
+msgid "昨日"
+msgstr ""
+
+msgid "時刻"
 msgstr ""
 
 msgid "時間ごとの推移"
@@ -3612,6 +3810,9 @@ msgid "時間帯ごとの速度(tok/s)"
 msgstr ""
 
 msgid "暗号化してから、変更のあったチャットだけを送ります。"
+msgstr ""
+
+msgid "曜日"
 msgstr ""
 
 msgid "更新"
@@ -3659,6 +3860,9 @@ msgstr ""
 msgid "最近の失敗の記録"
 msgstr ""
 
+msgid "月曜"
+msgstr ""
+
 msgid "有効"
 msgstr ""
 
@@ -3675,6 +3879,9 @@ msgid "期限まで"
 msgstr ""
 
 msgid "期限切れ"
+msgstr ""
+
+msgid "木曜"
 msgstr ""
 
 msgid "未"
@@ -3797,13 +4004,40 @@ msgstr ""
 msgid "次の作業"
 msgstr ""
 
+msgid "次回 {} {}"
+msgstr ""
+
 msgid "残り {}%"
 msgstr ""
 
 msgid "残高を取得できませんでした"
 msgstr ""
 
+msgid "毎回新しいチャット"
+msgstr ""
+
+msgid "毎日"
+msgstr ""
+
+msgid "毎日 {}"
+msgstr ""
+
+msgid "毎月"
+msgstr ""
+
+msgid "毎月{}日 {}"
+msgstr ""
+
+msgid "毎週"
+msgstr ""
+
+msgid "毎週{} {}"
+msgstr ""
+
 msgid "比較: {}"
+msgstr ""
+
+msgid "水曜"
 msgstr ""
 
 msgid "混在"
@@ -3822,6 +4056,9 @@ msgid "減らす"
 msgstr ""
 
 msgid "測定"
+msgstr ""
+
+msgid "火曜"
 msgstr ""
 
 msgid "無効"
@@ -3843,6 +4080,12 @@ msgid "状態 {}"
 msgstr ""
 
 msgid "状態を取得できません"
+msgstr ""
+
+msgid "現在のチャット"
+msgstr ""
+
+msgid "現在のモデル {} はオフです。別のモデルを選択してください。"
 msgstr ""
 
 msgid "理由"
@@ -3965,7 +4208,13 @@ msgstr ""
 msgid "確認しました。完了を待っています…"
 msgstr ""
 
+msgid "確認せずに、このコンピューター上のすべての操作を行います。"
+msgstr ""
+
 msgid "確認できませんでした: {}"
+msgstr ""
+
+msgid "確認なし"
 msgstr ""
 
 msgid "確認の質問"
@@ -3984,6 +4233,9 @@ msgid "禁止事項を登録しました: {}"
 msgstr ""
 
 msgid "禁止事項を開く"
+msgstr ""
+
+msgid "秘密の情報が入ったファイルです。許可すると、内容がモデルに送信されます。"
 msgstr ""
 
 msgid "種類"
@@ -4076,6 +4328,9 @@ msgstr ""
 msgid "緩和中 · {}"
 msgstr ""
 
+msgid "繰り返し"
+msgstr ""
+
 msgid "署名: {}\n"
 msgstr ""
 
@@ -4100,6 +4355,15 @@ msgstr ""
 msgid "自分"
 msgstr ""
 
+msgid "自分が変更"
+msgstr ""
+
+msgid "自分が拒否"
+msgstr ""
+
+msgid "自分が許可"
+msgstr ""
+
 msgid "自分のアカウントの非公開リポジトリで、設定の共有とチャットのバックアップをします。"
 msgstr ""
 
@@ -4112,10 +4376,19 @@ msgstr ""
 msgid "自動の承認モードで、ツールの呼び出しを審査します。"
 msgstr ""
 
+msgid "自動バックアップ"
+msgstr ""
+
 msgid "自動圧縮"
 msgstr ""
 
 msgid "自動圧縮を停止する連続失敗回数"
+msgstr ""
+
+msgid "自動審査が拒否"
+msgstr ""
+
+msgid "自動審査が許可"
 msgstr ""
 
 msgid "自動承認レビュー: 拒否されました(/approve で承認)"
@@ -4221,6 +4494,12 @@ msgid "設計: {}"
 msgstr ""
 
 msgid "許可"
+msgstr ""
+
+msgid "許可がないため中止"
+msgstr ""
+
+msgid "許可待ち"
 msgstr ""
 
 msgid "詳細"
@@ -4491,6 +4770,9 @@ msgid "重み"
 msgstr ""
 
 msgid "重みは1から100までの数字で入力してください"
+msgstr ""
+
+msgid "金曜"
 msgstr ""
 
 msgid "金融"

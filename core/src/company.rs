@@ -1292,6 +1292,9 @@ async fn start(
     if let Some(effort) = &member.effort {
         chosen["effort"] = json!(effort);
     }
+    if let Some(allowed) = crate::limit_of(lead.store, lead.session).await? {
+        chosen["allowed_models"] = allowed;
+    }
     lead.store
         .set_thread_settings(child, chosen.to_string())
         .await?;
@@ -2273,10 +2276,12 @@ impl Core {
                 model: Some(chosen.model.clone()),
                 effort: chosen.effort.clone(),
                 summary: None,
+                allowed_models: lead.allowed_models.clone(),
                 ..Default::default()
             };
             let llm = match self.client(settings, &choice) {
                 Ok(llm) => llm,
+                Err(error) if error.code == crate::NOT_ALLOWED => continue,
                 Err(error) => {
                     warnings.push(format!(
                         "the member {} is left out: {}",
@@ -2338,10 +2343,12 @@ impl Core {
                 model,
                 effort: agent.effort.clone(),
                 summary: None,
+                allowed_models: lead.allowed_models.clone(),
                 ..Default::default()
             };
             let llm = match self.client(settings, &choice) {
                 Ok(llm) => llm,
+                Err(error) if error.code == crate::NOT_ALLOWED => continue,
                 Err(error) => {
                     warnings.push(format!(
                         "the agent file {} is left out: {}",

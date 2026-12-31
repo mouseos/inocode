@@ -130,6 +130,8 @@ impl Core {
             "available": !self.github.endpoints.client_id.is_empty(),
             "sign_in": self.github_sign_in(),
             "passphrase_set": store.credential(crate::github_history::KEY_STORE).is_some(),
+            "auto_backup": self.settings().await?.server.github_backup == Some(true),
+            "last_backup": self.last_backup().await,
         });
         if !accounts.is_empty() {
             match self.github_repository().await {
