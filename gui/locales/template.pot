@@ -293,6 +293,9 @@ msgstr ""
 msgid "GitHub で非公開に変更してから確認してください。公開の間は何も送りません。"
 msgstr ""
 
+msgid "GitHub にサインインしてください"
+msgstr ""
+
 msgid "GitHub に接続できませんでした"
 msgstr ""
 
@@ -854,6 +857,9 @@ msgstr ""
 msgid "あとで"
 msgstr ""
 
+msgid "あとで自動で実行される作業を登録します。"
+msgstr ""
+
 msgid "あなた"
 msgstr ""
 
@@ -1047,6 +1053,12 @@ msgid "このモデルは追加済みです"
 msgstr ""
 
 msgid "このモデルを使う"
+msgstr ""
+
+msgid "このモードでは、変更のたびに確認します。"
+msgstr ""
+
+msgid "このモードでは、外部への送信のたびに確認します。"
 msgstr ""
 
 msgid "このリセットはすでに使用済みです"
@@ -1415,9 +1427,6 @@ msgstr ""
 msgid "キューに追加"
 msgstr ""
 
-msgid "キューに追加できるのはテキストのみです"
-msgstr ""
-
 msgid "キューの項目"
 msgstr ""
 
@@ -1602,6 +1611,9 @@ msgid "サブスク内"
 msgstr ""
 
 msgid "サンドボックス"
+msgstr ""
+
+msgid "サンドボックスの外で実行します。"
 msgstr ""
 
 msgid "サーバー"
@@ -1973,6 +1985,9 @@ msgstr ""
 msgid "ファイルまたは写真を追加"
 msgstr ""
 
+msgid "ファイルや履歴を削除または破棄します。元に戻せません。"
+msgstr ""
+
 msgid "ファイルを @ で指定する"
 msgstr ""
 
@@ -2087,6 +2102,9 @@ msgstr ""
 msgid "プラグインが見つかりません"
 msgstr ""
 
+msgid "プラグインのインストールには、許可が必要です。"
+msgstr ""
+
 msgid "プラグインのバッファの形式を読み取れません"
 msgstr ""
 
@@ -2142,6 +2160,18 @@ msgid "プロジェクトが見つかりません"
 msgstr ""
 
 msgid "プロジェクトのフォルダーが見つかりません"
+msgstr ""
+
+msgid "プロジェクトのルールで、先に確認することになっています。"
+msgstr ""
+
+msgid "プロジェクトの外に書き込みます: {}"
+msgstr ""
+
+msgid "プロジェクトの外の、秘密の情報がある場所を読み取ります: {}"
+msgstr ""
+
+msgid "プロジェクトの外を読み取ります: {}"
 msgstr ""
 
 msgid "プロジェクトを選択"
@@ -2978,6 +3008,9 @@ msgstr ""
 msgid "再開する"
 msgstr ""
 
+msgid "写真や動画の撮影には、許可が必要です。"
+msgstr ""
+
 msgid "処理中…"
 msgstr ""
 
@@ -3027,6 +3060,9 @@ msgid "初期案"
 msgstr ""
 
 msgid "判断"
+msgstr ""
+
+msgid "別の PC のサンドボックスの外で実行します。"
 msgstr ""
 
 msgid "別のモデルで"
@@ -4055,6 +4091,9 @@ msgstr ""
 msgid "混在"
 msgstr ""
 
+msgid "添付: {}"
+msgstr ""
+
 msgid "添付できるファイルは {} 個までです"
 msgstr ""
 
@@ -4400,10 +4439,19 @@ msgstr ""
 msgid "自動圧縮を停止する連続失敗回数"
 msgstr ""
 
+msgid "自動審査が、このターンで何度も拒否しました。"
+msgstr ""
+
+msgid "自動審査が判断できませんでした: {}"
+msgstr ""
+
 msgid "自動審査が拒否"
 msgstr ""
 
 msgid "自動審査が許可"
+msgstr ""
+
+msgid "自動審査は拒否しましたが、あなたが決められます: {}"
 msgstr ""
 
 msgid "自動承認レビュー: 拒否されました(/approve で承認)"
@@ -4791,6 +4839,9 @@ msgid "金曜"
 msgstr ""
 
 msgid "金融"
+msgstr ""
+
+msgid "録音には、許可が必要です。"
 msgstr ""
 
 msgid "閉じる"

@@ -19,7 +19,7 @@ pub use crate::store_pool::{PoolBinding, PoolCooldown};
 pub use crate::store_threads::{Queued, SessionUsage, ThreadSummary};
 use crate::ErrorInfo;
 
-const SCHEMA_VERSION: i64 = 29;
+const SCHEMA_VERSION: i64 = 30;
 /// Tool results above this size are stored once in `blobs` and referenced.
 const BLOB_THRESHOLD: usize = 16 * 1024;
 /// Text indexed per message; the rest stays readable but unsearchable.
@@ -635,12 +635,27 @@ CREATE INDEX schedule_runs_schedule ON schedule_runs(schedule_id, id);
 /// How the turn of a schedule's run ended, `NULL` until it did.
 const SCHEMA_V29: &str = "ALTER TABLE schedule_runs ADD COLUMN ended TEXT;";
 
+/// The files sent with a queued message, as its request gave them
+/// (docs/evidence/message-queue.md), and the files a turn changed: `seq` is
+/// that of its first message, `until` that of its last
+/// (docs/evidence/turn-diff.md).
+const SCHEMA_V30: &str = r#"
+ALTER TABLE queue ADD COLUMN files TEXT;
+CREATE TABLE turn_diffs(
+    session_id INTEGER NOT NULL,
+    seq INTEGER NOT NULL,
+    until INTEGER NOT NULL,
+    files TEXT NOT NULL,
+    PRIMARY KEY(session_id, seq)
+);
+"#;
+
 /// Schema steps; step `i` brings the database to version `i + 1`.
-const MIGRATIONS: [&str; 29] = [
+const MIGRATIONS: [&str; 30] = [
     SCHEMA, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9,
     SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17,
     SCHEMA_V18, SCHEMA_V19, SCHEMA_V20, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25,
-    SCHEMA_V26, SCHEMA_V27, SCHEMA_V28, SCHEMA_V29,
+    SCHEMA_V26, SCHEMA_V27, SCHEMA_V28, SCHEMA_V29, SCHEMA_V30,
 ];
 
 /// A thread id never given before (`SCHEMA_V10`).
@@ -3270,7 +3285,7 @@ mod migration {
                 let store = Store::open(dir.path().join("q.db")).await.expect("open");
                 let session = store.start_session(None, "").await.expect("session");
                 store
-                    .add_to_queue(session, "next".into())
+                    .add_to_queue(session, "next".into(), None)
                     .await
                     .expect("add");
                 store.rewind_session(session, 0).await.expect("rewind");

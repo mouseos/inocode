@@ -159,16 +159,23 @@ pub(super) async fn run(
                     })?)
                 }
             };
-            let answer = call(
-                &mut connection,
-                1,
-                json!({"id": 1, "method": "thread/start",
-                       "params": {"project": project.to_string_lossy()}}),
-            )
-            .await?;
-            result(answer, "thread/start")?["thread_id"]
-                .as_i64()
-                .ok_or_else(|| io::Error::other("thread/start gave no thread"))?
+            let project = project.to_string_lossy();
+            // Most commands leave their thread without a message: they share one.
+            let empty = match request.prompt.starts_with('/') {
+                true => empty_thread(&mut connection, &project).await?,
+                false => None,
+            };
+            match empty {
+                Some(thread) => thread,
+                None => {
+                    let start = json!({"id": 1, "method": "thread/start",
+                                       "params": {"project": project}});
+                    let answer = call(&mut connection, 1, start).await?;
+                    result(answer, "thread/start")?["thread_id"]
+                        .as_i64()
+                        .ok_or_else(|| io::Error::other("thread/start gave no thread"))?
+                }
+            }
         }
     };
     let host = request.host.as_deref();
@@ -216,6 +223,19 @@ pub(super) async fn run(
         Ended::Completed => Ok(()),
         Ended::Stopped(why) => Err(io::Error::other(why)),
     }
+}
+
+/// A thread of `project` that has no message yet.
+async fn empty_thread(connection: &mut Connection, project: &str) -> io::Result<Option<i64>> {
+    const LIST: u64 = 6;
+    let list = json!({"id": LIST, "method": "thread/list", "params": {}});
+    let list = result(call(connection, LIST, list).await?, "thread/list")?;
+    Ok(list["threads"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|thread| thread["messages"] == 0 && thread["project"] == project)
+        .and_then(|thread| thread["thread_id"].as_i64()))
 }
 
 /// The folder of the latest thread, for a machine whose folders are not here to be in.

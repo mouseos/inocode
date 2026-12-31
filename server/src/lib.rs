@@ -2305,8 +2305,12 @@ async fn queue_request(request: &Request, core: &Arc<Core>) -> Result<Value, Err
     };
     let queue = match request.method.as_str() {
         "thread/queue/add" => {
+            let given = |name: &str| params.and_then(|params| params.get(name));
+            let files = (given("attachments").is_some() || given("mentions").is_some()).then(
+                || json!({ "attachments": given("attachments"), "mentions": given("mentions") }),
+            );
             let (queue_id, queue) = core
-                .add_to_queue(thread, request.prompt()?.to_string())
+                .add_to_queue(thread, request.prompt()?.to_string(), files)
                 .await?;
             return Ok(json!({ "queue_id": queue_id, "queue": queue }));
         }
@@ -2713,7 +2717,11 @@ async fn read_thread(request: &Request, core: &Core) -> Result<Value, ErrorInfo>
             message
         })
         .collect();
-    Ok(json!({ "messages": messages, "imported": core.thread_import(thread).await? }))
+    Ok(json!({
+        "messages": messages,
+        "diffs": core.turn_diffs(thread).await?,
+        "imported": core.thread_import(thread).await?,
+    }))
 }
 
 /// `thread/list`: `project`, a project's key, `archived` (`false` when

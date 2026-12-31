@@ -5403,6 +5403,38 @@ async fn a_rewind_deletes_from_a_message_of_the_person_and_returns_its_text() {
     .await;
 }
 
+#[tokio::test]
+async fn a_message_taken_back_is_sent_again_with_its_image() {
+    with_timeout(async {
+        let mock = scripted(vec![text_turn("one"), text_turn("two")]).await;
+        let (addr, _stop, _handle) =
+            start_server(core_refusing(&mock, json!({}), None).await).await;
+        let mut client = connect(addr).await;
+        let thread = thread(&mut client).await;
+        let data = json!([{"name": "shot.png", "media_type": "image/png", "data": PIXEL}]);
+        let look = json!({"thread_id": thread, "prompt": "look", "attachments": data});
+        turn_with(&mut client, 2, look).await;
+        let seq = stored(&mut client, 3, thread)
+            .await
+            .into_iter()
+            .find(|(_, role, from)| role == "user" && from == "person")
+            .expect("the message")
+            .0;
+        let taken = rewind(&mut client, 4, json!({"thread_id": thread, "seq": seq})).await;
+        let path = &taken["result"]["images"][0];
+        assert!(path.is_string(), "{taken}");
+        assert_eq!(taken["result"]["text"], "look", "{taken}");
+        let again = json!({"thread_id": thread, "prompt": "look", "attachments": [{"path": path}]});
+        let events = turn_with(&mut client, 5, again).await;
+        assert_eq!(events.last().unwrap()["event"], "completed", "{events:?}");
+        let asked = chats(&mock);
+        let sent = person_with_images(&asked[1]);
+        assert_eq!(sent.1, person_with_images(&asked[0]).1);
+        assert!(!sent.0.contains("thread-"), "{}", sent.0);
+    })
+    .await;
+}
+
 async fn rewind(client: &mut Client, stream_id: u64, params: Value) -> Value {
     call(
         client,
@@ -5511,6 +5543,33 @@ async fn a_rewind_can_put_the_projects_files_back_as_they_were_before_the_turn()
         )
         .await;
         assert_eq!(none["error"]["code"], "no_snapshot", "{none}");
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_queued_message_is_sent_with_its_files() {
+    with_timeout(async {
+        let mock = scripted(vec![text_turn("seen")]).await;
+        let (addr, _stop, _handle) =
+            start_server(core_refusing(&mock, json!({}), None).await).await;
+        let mut client = connect(addr).await;
+        let thread = thread(&mut client).await;
+        let mut watcher = connect(addr).await;
+        subscribe(&mut watcher, 5, thread).await;
+        let files = json!([{"name": "shot.png", "media_type": "image/png", "data": PIXEL}]);
+        let wrong = json!({"thread_id": thread, "prompt": "look", "attachments": [{}]});
+        let refused = queue_call(&mut client, "add", wrong).await;
+        assert_eq!(refused["error"]["code"], "invalid_params", "{refused}");
+        let look = json!({"thread_id": thread, "prompt": "look", "attachments": files});
+        let added = queue_call(&mut client, "add", look).await;
+        assert!(added["result"]["queue_id"].is_i64(), "{added}");
+        until_turns_ended(&mut watcher, 5, 1).await;
+        let sent = chats(&mock)[0].body["messages"].to_string();
+        assert!(
+            sent.contains("look") && sent.contains("image_url"),
+            "{sent}"
+        );
     })
     .await;
 }
@@ -6274,6 +6333,20 @@ async fn a_turns_diff_is_sent_while_it_works_and_can_be_asked_for_later() {
         for field in ["seq", "files", "text", "truncated"] {
             assert_eq!(latest["result"][field], last[field], "{field}: {latest}");
         }
+        // The thread as read has it too, up to the last message of the turn.
+        let read = json!({"id": 6, "method": "thread/read", "params": {"thread_id": thread}});
+        let read = call(&mut client, 6, read).await;
+        let kept = &read["result"]["diffs"];
+        let end = &read["result"]["messages"]
+            .as_array()
+            .unwrap()
+            .last()
+            .unwrap()["seq"];
+        assert_eq!(
+            *kept,
+            json!([{"seq": first, "until": end, "files": last["files"]}]),
+            "{read}"
+        );
 
         // A file made and removed again in one call is no change.
         let events = turn_with(
@@ -7107,10 +7180,16 @@ async fn retry_has_another_model_answer_the_last_message_once_without_the_answer
         let mock = scripted(vec![
             text_turn("one"),
             text_turn("I would rather not."),
+            text_turn("again"),
             text_turn("back"),
         ])
         .await;
-        let other = scripted(vec![text_turn("two"), text_turn("three")]).await;
+        let other = scripted(vec![
+            text_turn("two"),
+            text_turn("two"),
+            text_turn("three"),
+        ])
+        .await;
         let core = core_refusing(&mock, json!({}), Some(&other)).await;
         let (addr, _stop, _handle) = start_server(core).await;
         let mut client = connect(addr).await;
@@ -7136,10 +7215,6 @@ async fn retry_has_another_model_answer_the_last_message_once_without_the_answer
         .await;
         let declined = stored(&mut client, 6, thread).await;
 
-        let none = slash(&mut client, 7, thread, "/retry").await;
-        assert_eq!(none["error"]["code"], "invalid_arguments", "{none}");
-        assert_eq!(stored(&mut client, 8, thread).await, declined);
-
         let events = turn_by(&mut client, 9, "command/run", retry("other/other-model")).await;
         assert_eq!(events.last().unwrap()["event"], "completed", "{events:?}");
         // Retried again: the answer of the other model is taken back too.
@@ -7154,10 +7229,18 @@ async fn retry_has_another_model_answer_the_last_message_once_without_the_answer
         }
         assert_eq!(stored(&mut client, 30, thread).await.len(), declined.len());
 
+        // Without a model, the thread's own answers the same message again.
+        let own = json!({"thread_id": thread, "text": "/retry"});
+        let events = turn_by(&mut client, 12, "command/run", own).await;
+        assert_eq!(events.last().unwrap()["event"], "completed", "{events:?}");
+        let asked = chats(&mock);
+        assert_eq!(person_with_images(&asked[2]), person_with_images(&asked[1]));
+
+        turn_by(&mut client, 13, "command/run", retry("other/other-model")).await;
         turn(&mut client, 11, thread, "next").await;
         let chats = chats(&mock);
-        assert_eq!(asked_models(&chats), ["test-model"; 3]);
-        let sent = chats[2].body["messages"].to_string();
+        assert_eq!(asked_models(&chats), ["test-model"; 4]);
+        let sent = chats[3].body["messages"].to_string();
         assert!(sent.contains("three") && !sent.contains("I would rather not."), "{sent}");
     })
     .await;

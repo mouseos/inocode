@@ -298,7 +298,6 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             app.global::<AppState>()
                 .set_messages(ModelRc::from(Rc::new(VecModel::from(rows))));
             app.invoke_scroll_bottom(true);
-            crate::chat_actions::after_history(app);
             crate::reply::number_all(app);
             crate::thread_stats::refresh(app);
             crate::connector_icons::apply(app);

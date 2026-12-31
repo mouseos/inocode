@@ -1710,16 +1710,17 @@ impl Core {
     }
 
     /// Claims `thread` to answer its last turn again with `model`, for that
-    /// turn alone, and takes the turn out of the thread: its messages are
-    /// the prompt returned. Nothing is taken out when the model cannot be
-    /// used or a turn runs (docs/evidence/retry-with-model.md).
+    /// turn alone (the thread's own model when it names none), and takes
+    /// the turn out of the thread: its messages are the prompt returned.
+    /// Nothing is taken out when the model cannot be used or a turn runs (docs/evidence/retry-with-model.md).
     pub async fn begin_again(
         &self,
         thread: SessionId,
         asked: u64,
         model: settings::Role,
     ) -> Result<(Claim, turn::Prompt), ErrorInfo> {
-        let claim = self.claim(thread, asked, Some(model)).await?;
+        let once = (model != settings::Role::default()).then_some(model);
+        let claim = self.claim(thread, asked, once).await?;
         let taken = self.take_last_turn(thread, claim.model.borrow().clone());
         match taken.await {
             Ok(prompt) => Ok((claim, prompt)),
@@ -1974,6 +1975,11 @@ impl Core {
         }))
     }
 
+    /// The files each turn of `thread` changed, as they were when it ended.
+    pub async fn turn_diffs(&self, thread: SessionId) -> Result<Vec<Value>, ErrorInfo> {
+        self.store()?.turn_diffs(thread).await
+    }
+
     /// `thread/diff`: what changed in the project's files during the turn
     /// the message numbered `seq` came in (the latest turn when `None`):
     /// from the copy taken before it to the copy taken before the next
@@ -2053,21 +2059,31 @@ impl Core {
             .map(|stored| stored.seq)
             .find(|&stored| stored > kept)
             .unwrap_or(seq);
-        let text = messages
+        let (text, images) = messages
             .iter()
             .find(|stored| stored.seq == seq)
             .and_then(|stored| match &stored.message.body {
-                conversation::Body::User { parts, .. } => Some(parts.join("\n")),
+                conversation::Body::User { parts, images, .. } => {
+                    // The last parts are the lines that tell of the images (attach.rs).
+                    let said = &parts[..parts
+                        .len()
+                        .saturating_sub(images.len())
+                        .max(1)
+                        .min(parts.len())];
+                    let images: Vec<&str> = images.iter().map(|i| i.path.as_str()).collect();
+                    Some((said.join("\n"), json!(images)))
+                }
                 _ => None,
             })
-            .unwrap_or_default();
+            .unwrap_or_else(|| (String::new(), json!([])));
         let deleted_files = match restore {
             Restore::Conversation => None,
             Restore::Files | Restore::Both => Some(self.restore_files(thread, seq).await?),
         };
         if restore == Restore::Files {
             return Ok(json!({ "thread_id": thread.0, "files_restored": true,
-                              "files_deleted": deleted_files, "removed": 0, "text": text }));
+                              "files_deleted": deleted_files, "removed": 0, "text": text,
+                              "images": images }));
         }
         let removed = store.rewind_session(thread, from).await?;
         if let Ok(turns) = self.turns.lock() {
@@ -2078,8 +2094,8 @@ impl Core {
                     .send((thread, Activity::Status(ThreadStatus::Idle)));
             }
         }
-        let mut result =
-            json!({ "thread_id": thread.0, "from": from, "removed": removed, "text": text });
+        let mut result = json!({ "thread_id": thread.0, "from": from, "removed": removed,
+                                 "text": text, "images": images });
         if let Some(deleted) = deleted_files {
             result["files_restored"] = json!(true);
             result["files_deleted"] = json!(deleted);
@@ -2867,7 +2883,7 @@ impl Core {
         thread: SessionId,
         text: String,
         reply_to: Option<i64>,
-        requested: attach::Requested,
+        mut requested: attach::Requested,
     ) -> Result<turn::Prompt, ErrorInfo> {
         let mut prompt = turn::Prompt {
             text,
@@ -2885,6 +2901,8 @@ impl Core {
             .session_project(thread)
             .await?
             .map(|(_, key)| std::path::PathBuf::from(key));
+        let images = store.files_folder().join("images");
+        attach::read_kept(&mut requested, &images.join(format!("thread-{}", thread.0)));
         let attached = attach::gather(requested, folder).await?;
         if let Some(image) = attached.first_image() {
             let model = self.thread_client(thread).await?;
@@ -4280,6 +4298,13 @@ async fn send_diffs(
             }
         }
         if last {
+            if let Some(diff) = sent.filter(|diff| !diff.files.is_empty()) {
+                let files = json!(diff.files).to_string();
+                let _ = copy
+                    .store
+                    .keep_turn_diff(copy.thread, copy.seq, files)
+                    .await;
+            }
             return;
         }
     }

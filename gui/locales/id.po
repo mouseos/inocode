@@ -5,6 +5,9 @@ msgstr ""
 "Language-Name: Bahasa Indonesia\n"
 "X-Translated-By: claude-oauth/claude-haiku-5-5\n"
 
+msgid "GitHub にサインインしてください"
+msgstr "Masuk ke GitHub"
+
 msgid "\n## アシスタント\n\n{}\n"
 msgstr "\n## Asisten\n\n{}\n"
 
@@ -815,6 +818,9 @@ msgstr "Sisa {} detik"
 msgid "あとで"
 msgstr "Nanti"
 
+msgid "あとで自動で実行される作業を登録します。"
+msgstr "Mendaftarkan pekerjaan yang nanti berjalan otomatis."
+
 msgid "あなた"
 msgstr "Anda"
 
@@ -1003,6 +1009,12 @@ msgstr "Model ini sudah ditambahkan"
 
 msgid "このモデルを使う"
 msgstr "Gunakan model ini"
+
+msgid "このモードでは、変更のたびに確認します。"
+msgstr "Dalam mode ini, setiap perubahan dikonfirmasi dulu."
+
+msgid "このモードでは、外部への送信のたびに確認します。"
+msgstr "Dalam mode ini, setiap pengiriman ke luar dikonfirmasi dulu."
 
 msgid "このリセットはすでに使用済みです"
 msgstr "Reset ini sudah digunakan"
@@ -1343,9 +1355,6 @@ msgstr "Dibatalkan"
 msgid "キューに追加"
 msgstr "Tambahkan ke antrean"
 
-msgid "キューに追加できるのはテキストのみです"
-msgstr "Hanya teks yang dapat ditambahkan ke antrean"
-
 msgid "キューの項目"
 msgstr "Item antrean"
 
@@ -1531,6 +1540,9 @@ msgstr "Termasuk langganan"
 
 msgid "サンドボックス"
 msgstr "Sandbox"
+
+msgid "サンドボックスの外で実行します。"
+msgstr "Dijalankan di luar sandbox."
 
 msgid "サーバー"
 msgstr "Server"
@@ -1892,6 +1904,9 @@ msgstr "Izinkan perubahan file?"
 msgid "ファイルまたは写真を追加"
 msgstr "Tambahkan file atau foto"
 
+msgid "ファイルや履歴を削除または破棄します。元に戻せません。"
+msgstr "Menghapus atau membuang file atau riwayat. Tidak dapat dibatalkan."
+
 msgid "ファイルを @ で指定する"
 msgstr "Tentukan file dengan @"
 
@@ -2000,6 +2015,9 @@ msgstr "Plugin"
 msgid "プラグインが見つかりません"
 msgstr "Plugin tidak ditemukan"
 
+msgid "プラグインのインストールには、許可が必要です。"
+msgstr "Memasang plugin memerlukan izin Anda."
+
 msgid "プラグインのバッファの形式を読み取れません"
 msgstr "Format buffer plugin tidak dapat dibaca"
 
@@ -2050,6 +2068,18 @@ msgstr "Pull request gagal dibuat: {}"
 
 msgid "プロジェクトが見つかりません"
 msgstr "Proyek tidak ditemukan"
+
+msgid "プロジェクトのルールで、先に確認することになっています。"
+msgstr "Aturan proyek meminta konfirmasi lebih dulu."
+
+msgid "プロジェクトの外に書き込みます: {}"
+msgstr "Menulis di luar proyek: {}"
+
+msgid "プロジェクトの外の、秘密の情報がある場所を読み取ります: {}"
+msgstr "Membaca lokasi berisi rahasia di luar proyek: {}"
+
+msgid "プロジェクトの外を読み取ります: {}"
+msgstr "Membaca di luar proyek: {}"
 
 msgid "プロジェクトを選択"
 msgstr "Pilih proyek"
@@ -2837,6 +2867,12 @@ msgstr "Jumlah file lampiran ulang"
 msgid "再生成"
 msgstr "Buat ulang"
 
+msgid "写真や動画の撮影には、許可が必要です。"
+msgstr "Mengambil foto dan video memerlukan izin Anda."
+
+msgid "別の PC のサンドボックスの外で実行します。"
+msgstr "Dijalankan di luar sandbox PC lain."
+
 msgid "別のモデルで"
 msgstr "Model lain"
 
@@ -2848,6 +2884,18 @@ msgstr "Putar balik"
 
 msgid "文章を選択"
 msgstr "Pilih teks"
+
+msgid "添付: {}"
+msgstr "Lampiran: {}"
+
+msgid "自動審査が、このターンで何度も拒否しました。"
+msgstr "Peninjauan otomatis menolak terlalu banyak panggilan pada giliran ini."
+
+msgid "自動審査が判断できませんでした: {}"
+msgstr "Peninjauan otomatis tidak dapat memutuskan: {}"
+
+msgid "自動審査は拒否しましたが、あなたが決められます: {}"
+msgstr "Peninjauan otomatis menolaknya, tetapi Anda dapat memutuskan: {}"
 
 msgid "選択を終える"
 msgstr "Selesai memilih"
@@ -4495,6 +4543,9 @@ msgstr "Masukkan bobot dari 1 sampai 100"
 
 msgid "金融"
 msgstr "Keuangan"
+
+msgid "録音には、許可が必要です。"
+msgstr "Merekam suara memerlukan izin Anda."
 
 msgid "閉じる"
 msgstr "Tutup"

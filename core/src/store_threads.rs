@@ -383,6 +383,11 @@ impl Store {
             tx.execute("DELETE FROM waiting WHERE session_id = ?1", [session.0])
                 .map_err(store_error)?;
             tx.execute(
+                "DELETE FROM turn_diffs WHERE session_id = ?1 AND seq >= ?2",
+                params![session.0, from],
+            )
+            .map_err(store_error)?;
+            tx.execute(
                 "DELETE FROM snapshots WHERE session_id = ?1 AND seq >= ?2",
                 params![session.0, from],
             )
@@ -432,16 +437,82 @@ impl Store {
             .await
     }
 
-    /// Lines `prompt` up after the messages queued in `session`; its id.
-    pub async fn add_to_queue(&self, session: SessionId, prompt: String) -> Result<i64, ErrorInfo> {
+    /// Lines `prompt` up after the messages queued in `session`, with the
+    /// `attachments` and `mentions` its request gave; its id.
+    pub async fn add_to_queue(
+        &self,
+        session: SessionId,
+        prompt: String,
+        files: Option<String>,
+    ) -> Result<i64, ErrorInfo> {
         self.write(move |db| {
             db.execute(
-                "INSERT INTO queue(session_id, position, prompt, created)
-                 SELECT ?1, COALESCE(MAX(position), 0) + 1, ?2, ?3 FROM queue WHERE session_id = ?1",
-                params![session.0, prompt, now()],
+                "INSERT INTO queue(session_id, position, prompt, created, files)
+                 SELECT ?1, COALESCE(MAX(position), 0) + 1, ?2, ?3, ?4 FROM queue
+                 WHERE session_id = ?1",
+                params![session.0, prompt, now(), files],
             )
             .map_err(store_error)?;
             Ok(db.last_insert_rowid())
+        })
+        .await
+    }
+
+    /// What was sent with the queued message `id` besides its text.
+    pub async fn queued_files(&self, id: i64) -> Result<Option<String>, ErrorInfo> {
+        self.read(Duration::from_secs(5), move |db| {
+            db.query_row("SELECT files FROM queue WHERE id = ?1", [id], |row| {
+                row.get(0)
+            })
+            .optional()
+            .map(Option::flatten)
+            .map_err(store_error)
+        })
+        .await
+    }
+
+    /// Keeps which files the turn that began at `seq` changed.
+    pub async fn keep_turn_diff(
+        &self,
+        session: SessionId,
+        seq: i64,
+        files: String,
+    ) -> Result<(), ErrorInfo> {
+        self.write(move |db| {
+            db.execute(
+                "INSERT OR REPLACE INTO turn_diffs(session_id, seq, until, files)
+                 SELECT ?1, ?2, COALESCE(MAX(seq), ?2), ?3 FROM messages WHERE session_id = ?1",
+                params![session.0, seq, files],
+            )
+            .map(|_| ())
+            .map_err(store_error)
+        })
+        .await
+    }
+
+    /// The files each turn of `session` changed: `{seq, until, files}`.
+    pub async fn turn_diffs(
+        &self,
+        session: SessionId,
+    ) -> Result<Vec<serde_json::Value>, ErrorInfo> {
+        self.read(Duration::from_secs(5), move |db| {
+            let mut statement = db
+                .prepare(
+                    "SELECT seq, until, files FROM turn_diffs WHERE session_id = ?1 ORDER BY seq",
+                )
+                .map_err(store_error)?;
+            let rows = statement
+                .query_map([session.0], |row| {
+                    let files: String = row.get(2)?;
+                    Ok(serde_json::json!({
+                        "seq": row.get::<_, i64>(0)?,
+                        "until": row.get::<_, i64>(1)?,
+                        "files": serde_json::from_str::<serde_json::Value>(&files)
+                            .unwrap_or_default(),
+                    }))
+                })
+                .map_err(store_error)?;
+            rows.collect::<Result<_, _>>().map_err(store_error)
         })
         .await
     }
@@ -541,6 +612,7 @@ impl Store {
                 "thread_lineage",
                 "delegations",
                 "snapshots",
+                "turn_diffs",
                 "file_backups",
                 "allowances",
                 "review_denials",

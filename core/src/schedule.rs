@@ -831,7 +831,7 @@ impl Core {
 
     async fn start_run(self: &Arc<Self>, thread: SessionId, due: &Due) -> Result<(), ErrorInfo> {
         let store = self.store()?;
-        let (id, _) = self.add_to_queue(thread, due.prompt.clone()).await?;
+        let (id, _) = self.add_to_queue(thread, due.prompt.clone(), None).await?;
         // Still queued: it could not be sent. Asking again tells why.
         let waits = |queue: Vec<crate::store::Queued>| queue.iter().any(|one| one.queue_id == id);
         if waits(store.queue(thread).await?) && !self.turn_running(thread) {

@@ -3,7 +3,7 @@
 - **対象と範囲：**
   - ターンが走っている間に、人は文を列に並べられる。列はエンジンが持ち、データベースに保存する（版 17 の `queue` 表）。サーバーを起動し直しても残る。
   - 要求（どれも `thread_id` が要る）：
-    - `thread/queue/add {thread_id, prompt}`：列の最後に足す。`{queue_id, queue}` を返す。ターンが走っていなければ、すぐに列の先頭を送る。
+    - `thread/queue/add {thread_id, prompt, attachments?, mentions?}`：列の最後に足す。`attachments` と `mentions` は `turn/start` と同じ形で、形の誤りはこの時に断る。中身を読むのは、その文のターンを始めるとき。列の一覧には入れない。`{queue_id, queue}` を返す。ターンが走っていなければ、すぐに列の先頭を送る。
     - `thread/queue/list {thread_id}`：`{queue: [{queue_id, prompt, created}]}`。送る順。`created` はミリ秒の時刻。
     - `thread/queue/update {thread_id, queue_id, prompt}`：文を書き直す。`{queue}` を返す。
     - `thread/queue/delete {thread_id, queue_id}`：列から外す。`{queue}` を返す。
@@ -21,16 +21,16 @@
     - 画面の操作（どのキーで列を開くかなど）。
     - スラッシュコマンドからの操作。
   - 限界：
-    - 列から送ろうとして失敗した場合（プロバイダの設定が無いなど）、文は列に残るが、自動で送ったときには理由がどこにも知らされない。`thread/queue/start` を送ると誤りが返る。`thread/queue/add` は送れなくても成功を返す。
+    - 列から送ろうとして失敗した場合（プロバイダの設定が無い、添付したファイルが読めない、モデルが画像を読めないなど）、文は列に残るが、自動で送ったときには理由がどこにも知らされない。`thread/queue/start` を送ると誤りが返る。`thread/queue/add` は送れなくても成功を返す。
     - 圧縮（`/compact`）の後には列を送らない。圧縮の間に足した文は、次の `thread/queue/start` か `thread/queue/add` を待つ。
     - ターンが終わってすぐに列の先頭が送られるので、その直後の `turn/start` は `turn_running` で断られることがある。
 - **関連ソースコード：**
   - `core/src/queue.rs`：`Core::queue`・`add_to_queue`・`update_queued`・`delete_queued`・`reorder_queue`・`start_queue`・`after_turn`、送る処理 `send_queued`・`run_queued`。
   - `core/src/lib.rs`：`Activity::Queue`、`EventPayload::queue`、`Core` の `queue_lock`。
-  - `core/src/store.rs`：`SCHEMA_V17`（`queue` 表）。
+  - `core/src/store.rs`：`SCHEMA_V17`（`queue` 表）、`SCHEMA_V30`（`queue.files`）。
   - `core/src/store_threads.rs`：`Queued`、`Store::queue`・`add_to_queue`・`update_queued`・`delete_queued`・`reorder_queue`、`delete_session`（列も消す）。
   - `server/src/lib.rs`：`queue_request`、`run_turn`（`end_turn` の後に `after_turn`）、`relay_threads`（`queue` のイベント、購読の始めの列）。
-  - テスト：`server/tests/turn_tcp.rs` の `messages_queued_while_a_turn_runs_are_sent_as_the_next_turns_in_their_order`、`the_queue_starts_when_idle_waits_after_an_interrupt_and_is_kept_in_the_store`。`core/src/store.rs` の `a_queue_is_kept_on_rewind_not_forked_and_deleted_with_its_thread`。
+  - テスト：`server/tests/turn_tcp.rs` の `messages_queued_while_a_turn_runs_are_sent_as_the_next_turns_in_their_order`、`the_queue_starts_when_idle_waits_after_an_interrupt_and_is_kept_in_the_store`、`a_queued_message_is_sent_with_its_files`。`core/src/store.rs` の `a_queue_is_kept_on_rewind_not_forked_and_deleted_with_its_thread`。
 - **根拠の状態：** UNSUPPORTED_APPROVED。画面の操作で、効き目を測る学術研究は当てはまらない。調べたのは、ほかのハーネスの実装だけ。
 - **ユーザーの承認：** 2026-11-27。
   - 足りない機能の洗い出しで「急ぐ群から順に」と答えた。

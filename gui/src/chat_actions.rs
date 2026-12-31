@@ -21,28 +21,6 @@ struct Pending {
 thread_local! {
     static HANDLE: RefCell<Option<Rc<client::Handle>>> = const { RefCell::new(None) };
     static PENDING: RefCell<Option<Pending>> = const { RefCell::new(None) };
-    /// A message to send again as soon as the shortened history is on the screen (regenerate).
-    static RESEND: RefCell<Option<String>> = const { RefCell::new(None) };
-}
-
-/// The text of the user message that starts the turn of the message at `index`.
-fn user_text_before(model: &ModelRc<Message>, index: usize) -> Option<String> {
-    (0..=index).rev().find_map(|i| {
-        model
-            .row_data(i)
-            .filter(|m| m.role == "user")
-            .map(|m| m.text.to_string())
-    })
-}
-
-/// Called when the history of the thread was put on the screen: sends what is waiting to be
-/// sent again.
-pub(crate) fn after_history(app: &AppWindow) {
-    let Some(text) = RESEND.with(|r| r.borrow_mut().take()) else {
-        return;
-    };
-    // The way the composer sends it: the message is shown in the chat, then sent.
-    app.invoke_submit(text.into());
 }
 
 fn status(app: &AppWindow, text: &str, level: i32) {
@@ -83,6 +61,10 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             status(&app, &crate::i18n::tr("実行中は使えません"), 2);
             return;
         }
+        if kind == "regenerate" {
+            again(&app, "/retry".into());
+            return;
+        }
         // Turns before this message: user messages above it (for a user message, it counts itself).
         let mut users = 0usize;
         for i in 0..=(index as usize) {
@@ -98,20 +80,11 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         else {
             return;
         };
-        // Regenerate: the question of this answer is asked again once the turn is taken out.
-        let text = if kind == "regenerate" {
-            user_text_before(&model, index as usize).unwrap_or_default()
-        } else {
-            msg.text.to_string()
-        };
-        if kind == "regenerate" && text.is_empty() {
-            return;
-        }
         PENDING.with(|p| {
             *p.borrow_mut() = Some(Pending {
                 kind: kind.to_string(),
                 ordinal: users - 1,
-                text,
+                text: msg.text.to_string(),
             })
         });
         h.send(Command::Rpc {
@@ -129,10 +102,15 @@ pub(crate) fn retry(app: &AppWindow, model: &crate::model_field::Chosen) {
         return;
     }
     let provider = crate::client::server_provider(&model.provider);
+    again(app, format!("/retry {provider}/{}", model.id));
+}
+
+/// Has the last message answered again; the server sends it with the files and the quote it had.
+fn again(app: &AppWindow, text: String) {
+    crate::prompts::clear_banner(app);
     crate::thread_stats::note_send();
     HANDLE.with(|c| {
         if let Some(h) = c.borrow().as_ref() {
-            let text = format!("/retry {provider}/{}", model.id);
             crate::prompts::note_prompt(&text);
             h.send(Command::Prompt(text));
         }
@@ -143,7 +121,7 @@ pub(crate) fn retry(app: &AppWindow, model: &crate::model_field::Chosen) {
 pub(crate) fn answer_taken_back(app: &AppWindow) {
     crate::view::messages_with(app, |model| {
         while let Some(last) = model.iter().last() {
-            if last.role == "user" && !last.text.starts_with("/retry ") {
+            if last.role == "user" && last.text.split(' ').next() != Some("/retry") {
                 break;
             }
             model.remove(model.row_count() - 1);
@@ -214,12 +192,13 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
         _ => {
             // chat.revert: reload the shortened history; an edit puts the text back in the composer.
             let p = PENDING.with(|p| p.borrow_mut().take());
-            if let Some(p) = p.as_ref().filter(|p| p.kind == "regenerate") {
-                RESEND.with(|r| *r.borrow_mut() = Some(p.text.clone()));
-            }
             h.send(Command::OpenThread(active));
             if let Some(p) = p.filter(|p| p.kind == "edit") {
-                app.set_prompt(p.text.into());
+                // As the server had it: with the text of the files that went with it.
+                app.set_prompt(value["text"].as_str().unwrap_or(&p.text).into());
+                let images = value["images"].as_array().into_iter().flatten();
+                let images = images.map(|path| json!({ "type": "localImage", "path": path }));
+                crate::attach::put_back(app, images.collect());
             }
         }
     }
@@ -228,5 +207,4 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
 /// The window works with another machine now: what the one before said is dropped.
 pub(crate) fn machine_changed() {
     PENDING.with(|p| *p.borrow_mut() = None);
-    RESEND.with(|r| *r.borrow_mut() = None);
 }

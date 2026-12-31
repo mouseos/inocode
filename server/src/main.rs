@@ -441,6 +441,14 @@ async fn usage_command() -> io::Result<()> {
     Ok(())
 }
 
+/// Writes a line on stdout; one nobody reads any more does not end the server.
+macro_rules! told {
+    ($($text:tt)*) => {{
+        use std::io::Write;
+        let _ = writeln!(io::stdout(), $($text)*);
+    }};
+}
+
 async fn serve(port: u16, sandbox_flag: Option<bool>, server: &settings::Server) -> io::Result<()> {
     let folder = home_folder()?;
     std::fs::create_dir_all(&folder)?;
@@ -503,7 +511,7 @@ async fn serve(port: u16, sandbox_flag: Option<bool>, server: &settings::Server)
         remote_port,
         remote_password_hash: server.remote_password_hash.clone(),
     }));
-    println!(
+    told!(
         "inocode-server listening on {address}; clients authenticate with the token in {}",
         folder.join(TOKEN_FILE).display()
     );
@@ -537,7 +545,7 @@ async fn serve(port: u16, sandbox_flag: Option<bool>, server: &settings::Server)
     let Some(password_hash) = server.remote_password_hash.clone() else {
         return local.await;
     };
-    println!(
+    told!(
         "remote access listening on {remote_address} (WebSocket); clients authenticate with \
          the remote access password"
     );

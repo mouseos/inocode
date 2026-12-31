@@ -5,6 +5,9 @@ msgstr ""
 "Language-Name: English\n"
 "X-Translated-By: claude-oauth/claude-haiku-5-5\n"
 
+msgid "GitHub にサインインしてください"
+msgstr "Sign in to GitHub"
+
 msgid "\n## アシスタント\n\n{}\n"
 msgstr "\n## Assistant\n\n{}\n"
 
@@ -815,6 +818,9 @@ msgstr "{} sec left"
 msgid "あとで"
 msgstr "Later"
 
+msgid "あとで自動で実行される作業を登録します。"
+msgstr "It sets up work that later runs by itself."
+
 msgid "あなた"
 msgstr "You"
 
@@ -1003,6 +1009,12 @@ msgstr "This model is already added"
 
 msgid "このモデルを使う"
 msgstr "Use this model"
+
+msgid "このモードでは、変更のたびに確認します。"
+msgstr "In this mode, every change is confirmed first."
+
+msgid "このモードでは、外部への送信のたびに確認します。"
+msgstr "In this mode, everything sent out is confirmed first."
 
 msgid "このリセットはすでに使用済みです"
 msgstr "This reset has already been used"
@@ -1343,9 +1355,6 @@ msgstr "Canceled"
 msgid "キューに追加"
 msgstr "Add to queue"
 
-msgid "キューに追加できるのはテキストのみです"
-msgstr "Only text can be added to the queue"
-
 msgid "キューの項目"
 msgstr "Queue item"
 
@@ -1531,6 +1540,9 @@ msgstr "Included in subscription"
 
 msgid "サンドボックス"
 msgstr "Sandbox"
+
+msgid "サンドボックスの外で実行します。"
+msgstr "It runs outside the sandbox."
 
 msgid "サーバー"
 msgstr "Server"
@@ -1892,6 +1904,9 @@ msgstr "Allow file changes?"
 msgid "ファイルまたは写真を追加"
 msgstr "Add files or photos"
 
+msgid "ファイルや履歴を削除または破棄します。元に戻せません。"
+msgstr "It deletes or discards files or history. This cannot be undone."
+
 msgid "ファイルを @ で指定する"
 msgstr "Reference files with @"
 
@@ -2000,6 +2015,9 @@ msgstr "Plugins"
 msgid "プラグインが見つかりません"
 msgstr "No plugins found"
 
+msgid "プラグインのインストールには、許可が必要です。"
+msgstr "Installing a plugin needs your approval."
+
 msgid "プラグインのバッファの形式を読み取れません"
 msgstr "Cannot read the plugin buffer format"
 
@@ -2050,6 +2068,18 @@ msgstr "Could not create pull request: {}"
 
 msgid "プロジェクトが見つかりません"
 msgstr "Project not found"
+
+msgid "プロジェクトのルールで、先に確認することになっています。"
+msgstr "A project rule says to ask first."
+
+msgid "プロジェクトの外に書き込みます: {}"
+msgstr "It writes outside the project: {}"
+
+msgid "プロジェクトの外の、秘密の情報がある場所を読み取ります: {}"
+msgstr "It reads a place outside the project that holds secrets: {}"
+
+msgid "プロジェクトの外を読み取ります: {}"
+msgstr "It reads outside the project: {}"
 
 msgid "プロジェクトを選択"
 msgstr "Select project"
@@ -2837,6 +2867,12 @@ msgstr "Re-attach file count"
 msgid "再生成"
 msgstr "Regenerate"
 
+msgid "写真や動画の撮影には、許可が必要です。"
+msgstr "Taking photos and videos needs your approval."
+
+msgid "別の PC のサンドボックスの外で実行します。"
+msgstr "It runs outside the sandbox of another PC."
+
 msgid "別のモデルで"
 msgstr "Another model"
 
@@ -2848,6 +2884,18 @@ msgstr "Rewind"
 
 msgid "文章を選択"
 msgstr "Select text"
+
+msgid "添付: {}"
+msgstr "Attached: {}"
+
+msgid "自動審査が、このターンで何度も拒否しました。"
+msgstr "The automatic review denied too many calls in this turn."
+
+msgid "自動審査が判断できませんでした: {}"
+msgstr "The automatic review could not decide: {}"
+
+msgid "自動審査は拒否しましたが、あなたが決められます: {}"
+msgstr "The automatic review denied it, but you can decide: {}"
 
 msgid "選択を終える"
 msgstr "Finish selecting"
@@ -4495,6 +4543,9 @@ msgstr "Enter a weight from 1 to 100"
 
 msgid "金融"
 msgstr "Finance"
+
+msgid "録音には、許可が必要です。"
+msgstr "Recording sound needs your approval."
 
 msgid "閉じる"
 msgstr "Close"

@@ -669,10 +669,11 @@ pub const BUILTINS: &[Builtin] = &[
     ),
     builtin(
         "retry",
-        "Take the last answer back and have another model answer the same message, once.",
+        "Take the last answer back and answer the same message again; a model given answers it once.",
         &[turn_form(
-            "The model that answers: provider/model, or a model of this thread's provider.",
-            &[arg("model", Text)],
+            "The model that answers: provider/model, or a model of this thread's provider; \
+             the thread's own when none is given.",
+            &[optional("model", Text)],
         )],
         None,
     ),
@@ -3133,6 +3134,7 @@ impl Core {
                     store
                         .files_folder()
                         .join("logs")
+                        .join(format!("thread-{}", thread.0))
                         .join("tmp")
                         .display()
                         .to_string(),
@@ -3154,8 +3156,10 @@ impl Core {
                 }
             },
             ("retry", _) => {
-                let model = value(0).ok_or_else(|| invalid("give the model"))?;
-                let patch = model_patch(&self.settings().await?, model);
+                let patch = match value(0) {
+                    Some(model) => model_patch(&self.settings().await?, model),
+                    None => json!({}),
+                };
                 let text = |name: &str| patch[name].as_str().map(str::to_string);
                 return Ok(Ran::Turn(TurnStart {
                     prompt: String::new(),

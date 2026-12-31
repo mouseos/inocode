@@ -5,6 +5,9 @@ msgstr ""
 "Language-Name: Tiếng Việt\n"
 "X-Translated-By: claude-oauth/claude-haiku-5-5\n"
 
+msgid "GitHub にサインインしてください"
+msgstr "Hãy đăng nhập GitHub"
+
 msgid "\n## アシスタント\n\n{}\n"
 msgstr "\n## Trợ lý\n\n{}\n"
 
@@ -815,6 +818,9 @@ msgstr "Còn {} giây"
 msgid "あとで"
 msgstr "Để sau"
 
+msgid "あとで自動で実行される作業を登録します。"
+msgstr "Lệnh này đăng ký công việc sẽ tự chạy sau đó."
+
 msgid "あなた"
 msgstr "Bạn"
 
@@ -1003,6 +1009,12 @@ msgstr "Mô hình này đã được thêm"
 
 msgid "このモデルを使う"
 msgstr "Dùng mô hình này"
+
+msgid "このモードでは、変更のたびに確認します。"
+msgstr "Ở chế độ này, mọi thay đổi đều được hỏi trước."
+
+msgid "このモードでは、外部への送信のたびに確認します。"
+msgstr "Ở chế độ này, mọi lần gửi ra ngoài đều được hỏi trước."
 
 msgid "このリセットはすでに使用済みです"
 msgstr "Đặt lại này đã được dùng"
@@ -1343,9 +1355,6 @@ msgstr "Đã hủy"
 msgid "キューに追加"
 msgstr "Thêm vào hàng đợi"
 
-msgid "キューに追加できるのはテキストのみです"
-msgstr "Chỉ có thể thêm văn bản vào hàng đợi"
-
 msgid "キューの項目"
 msgstr "Mục trong hàng đợi"
 
@@ -1531,6 +1540,9 @@ msgstr "Trong gói đăng ký"
 
 msgid "サンドボックス"
 msgstr "Sandbox"
+
+msgid "サンドボックスの外で実行します。"
+msgstr "Lệnh chạy bên ngoài sandbox."
 
 msgid "サーバー"
 msgstr "Máy chủ"
@@ -1892,6 +1904,9 @@ msgstr "Cho phép thay đổi tệp?"
 msgid "ファイルまたは写真を追加"
 msgstr "Thêm tệp hoặc ảnh"
 
+msgid "ファイルや履歴を削除または破棄します。元に戻せません。"
+msgstr "Lệnh này xóa hoặc bỏ tệp hay lịch sử. Không thể hoàn tác."
+
 msgid "ファイルを @ で指定する"
 msgstr "Chỉ định tệp bằng @"
 
@@ -2000,6 +2015,9 @@ msgstr "Plugin"
 msgid "プラグインが見つかりません"
 msgstr "Không tìm thấy plugin"
 
+msgid "プラグインのインストールには、許可が必要です。"
+msgstr "Cài đặt plugin cần bạn cho phép."
+
 msgid "プラグインのバッファの形式を読み取れません"
 msgstr "Không đọc được định dạng bộ đệm của plugin"
 
@@ -2050,6 +2068,18 @@ msgstr "Không thể tạo pull request: {}"
 
 msgid "プロジェクトが見つかりません"
 msgstr "Không tìm thấy dự án"
+
+msgid "プロジェクトのルールで、先に確認することになっています。"
+msgstr "Quy tắc của dự án yêu cầu hỏi trước."
+
+msgid "プロジェクトの外に書き込みます: {}"
+msgstr "Ghi ra ngoài dự án: {}"
+
+msgid "プロジェクトの外の、秘密の情報がある場所を読み取ります: {}"
+msgstr "Đọc nơi chứa thông tin bí mật bên ngoài dự án: {}"
+
+msgid "プロジェクトの外を読み取ります: {}"
+msgstr "Đọc bên ngoài dự án: {}"
 
 msgid "プロジェクトを選択"
 msgstr "Chọn dự án"
@@ -2837,6 +2867,12 @@ msgstr "Số tệp khi đính kèm lại"
 msgid "再生成"
 msgstr "Tạo lại"
 
+msgid "写真や動画の撮影には、許可が必要です。"
+msgstr "Chụp ảnh và quay video cần bạn cho phép."
+
+msgid "別の PC のサンドボックスの外で実行します。"
+msgstr "Lệnh chạy bên ngoài sandbox của một PC khác."
+
 msgid "別のモデルで"
 msgstr "Mô hình khác"
 
@@ -2848,6 +2884,18 @@ msgstr "Quay lại"
 
 msgid "文章を選択"
 msgstr "Chọn văn bản"
+
+msgid "添付: {}"
+msgstr "Đính kèm: {}"
+
+msgid "自動審査が、このターンで何度も拒否しました。"
+msgstr "Kiểm duyệt tự động đã từ chối nhiều lần trong lượt này."
+
+msgid "自動審査が判断できませんでした: {}"
+msgstr "Kiểm duyệt tự động không thể quyết định: {}"
+
+msgid "自動審査は拒否しましたが、あなたが決められます: {}"
+msgstr "Kiểm duyệt tự động đã từ chối, nhưng bạn có thể quyết định: {}"
 
 msgid "選択を終える"
 msgstr "Kết thúc chọn"
@@ -4495,6 +4543,9 @@ msgstr "Nhập trọng số từ 1 đến 100"
 
 msgid "金融"
 msgstr "Tài chính"
+
+msgid "録音には、許可が必要です。"
+msgstr "Ghi âm cần bạn cho phép."
 
 msgid "閉じる"
 msgstr "Đóng"

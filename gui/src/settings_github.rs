@@ -102,6 +102,8 @@ fn error_text(error: &str) -> String {
         tr("パスフレーズが違います")
     } else if error.contains("set the passphrase") {
         tr("先にパスフレーズを設定してください")
+    } else if error.contains("sign in to GitHub again") {
+        tr("GitHub にサインインしてください")
     } else {
         crate::errmsg::short(error)
     }
