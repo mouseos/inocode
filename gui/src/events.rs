@@ -417,7 +417,7 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             app.global::<AppState>().set_busy(false);
             rebuild_projects(app, &st);
             crate::panel_data::refresh_terminals(&st.active);
-            crate::prompts::on_turn_done(app, &st.active, interrupted);
+            crate::prompts::on_turn_done(&st.active, interrupted);
             if !interrupted {
                 crate::os_notify::notify(
                     "InoCode",
@@ -542,7 +542,7 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             crate::coding::on_notify(app, &method, &params);
             crate::cards::on_notify(app, &method, &params);
             crate::sidebar::on_notify(&method);
-            crate::prompts::on_notify(&method);
+            crate::prompts::on_notify(app, &method, &params);
         }
         Event::Error(e) => {
             // A model found only through version discovery is not verified with InoCode:

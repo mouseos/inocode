@@ -888,6 +888,17 @@ type Told = (
     bool,
 );
 
+/// The queue of the active thread, followed to tell which message the server took out to send.
+#[derive(Default)]
+struct Queue {
+    messages: Vec<(i64, String)>,
+    /// The last status told was idle.
+    idle: bool,
+    /// A turn this client did not ask for was claimed and has not started: the server takes a
+    /// queued message out in between, and at no other time.
+    starting: bool,
+}
+
 struct Session<'a, F: Fn(Event)> {
     frames: Frames,
     /// The server is another machine's: its folders and files are not this one's.
@@ -912,6 +923,7 @@ struct Session<'a, F: Fn(Event)> {
     live: bool,
     /// The request id of this client's own turn/start, until its turn is seen starting.
     own: Option<u64>,
+    queue: Queue,
     /// The /retry sent from here, until it takes the last answer out.
     retrying: Option<u64>,
     sent: &'a mut Option<Sent>,
@@ -1148,6 +1160,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             Pending::Ignore,
         )?;
         self.sub = Some((id, thread));
+        self.queue = Queue::default();
         Ok(())
     }
 
@@ -2223,11 +2236,17 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
         match event {
             "status" => {
                 let status = v.get("status").and_then(Value::as_str).unwrap_or("idle");
+                let idle = status == "idle";
+                self.queue.starting = self.queue.idle && !idle && self.own.is_none();
+                self.queue.idle = idle;
                 if status != "idle" && !self.live {
                     self.begin_turn();
                 }
             }
-            "turn_started" => self.begin_turn(),
+            "turn_started" => {
+                self.queue.starting = false;
+                self.begin_turn();
+            }
             "delta" => {
                 self.end_thinking();
                 if !self.assistant_open {
@@ -2515,10 +2534,33 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     detail: serde_json::to_string_pretty(r).unwrap_or_default(),
                 });
             }
-            "queue" => self.emit(Event::Notify {
-                method: "thread/queue/changed".into(),
-                params: json!({ "threadId": thread.to_string() }),
-            }),
+            "queue" => {
+                let messages: Vec<(i64, String)> = v
+                    .get("queue")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|q| {
+                        let id = q.get("queue_id")?.as_i64()?;
+                        Some((id, q.get("prompt")?.as_str()?.to_string()))
+                    })
+                    .collect();
+                let before = std::mem::replace(&mut self.queue.messages, messages);
+                let sent = before.into_iter().next().filter(|(first, _)| {
+                    self.queue.starting && self.queue.messages.iter().all(|(id, _)| id != first)
+                });
+                if let Some((_, text)) = sent {
+                    self.queue.starting = false;
+                    self.emit(Event::Notify {
+                        method: "thread/queue/sent".into(),
+                        params: json!({ "threadId": thread.to_string(), "text": text }),
+                    });
+                }
+                self.emit(Event::Notify {
+                    method: "thread/queue/changed".into(),
+                    params: json!({ "threadId": thread.to_string() }),
+                });
+            }
             "queue_failed" => {
                 let why = v
                     .get("error")
@@ -3097,6 +3139,7 @@ pub(super) fn supervise(
                     status_sub: None,
                     live: false,
                     own: None,
+                    queue: Queue::default(),
                     retrying: None,
                     sent: &mut kept.sent,
                     held: false,
@@ -3515,6 +3558,7 @@ mod tests {
             status_sub: None,
             live: false,
             own: None,
+            queue: Queue::default(),
             retrying: None,
             sent: &mut sent,
             held: false,
@@ -3580,10 +3624,13 @@ mod tests {
     fn a_queued_message_that_cannot_be_sent_is_told_in_the_chat() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let notes = RefCell::new(Vec::new());
-        let on_event = |e: Event| {
-            if let Event::Note { text, detail, .. } = e {
-                notes.borrow_mut().push((text, detail));
+        let sent = RefCell::new(Vec::new());
+        let on_event = |e: Event| match e {
+            Event::Note { text, detail, .. } => notes.borrow_mut().push((text, detail)),
+            Event::Notify { method, params } if method == "thread/queue/sent" => {
+                sent.borrow_mut().push(params["text"].clone())
             }
+            _ => {}
         };
         let mut kept = Kept::default();
         let mut session = Session {
@@ -3602,6 +3649,7 @@ mod tests {
             status_sub: None,
             live: false,
             own: None,
+            queue: Queue::default(),
             retrying: None,
             sent: &mut kept.sent,
             held: false,
@@ -3616,10 +3664,28 @@ mod tests {
             asked: HashMap::new(),
             logins: Vec::new(),
         };
-        session
-            .handle(json!({"id": 5, "event": "queue_failed",
-                "error": {"code": "invalid_params", "message": "cannot read a.txt"}}))
-            .unwrap();
+        let status = |status: &str| json!({"id": 5, "event": "status", "status": status});
+        let queue = |queued: Value| json!({"id": 5, "event": "queue", "queue": queued});
+        for event in [
+            status("idle"),
+            queue(json!([{"queue_id": 1, "prompt": "first"}])),
+            json!({"id": 5, "event": "queue_failed",
+                "error": {"code": "invalid_params", "message": "cannot read a.txt"}}),
+        ] {
+            session.handle(event).unwrap();
+        }
+        assert!(sent.borrow().is_empty());
+        // Sent later; the one behind it is then removed by the person while the turn runs.
+        for event in [
+            queue(json!([{"queue_id": 1, "prompt": "first"}, {"queue_id": 2, "prompt": "second"}])),
+            status("running"),
+            queue(json!([{"queue_id": 2, "prompt": "second"}])),
+            json!({"id": 5, "event": "turn_started"}),
+            queue(json!([])),
+        ] {
+            session.handle(event).unwrap();
+        }
+        assert_eq!(*sent.borrow(), ["first"]);
         let notes = notes.borrow();
         assert_eq!(notes.len(), 1);
         assert!(notes[0].0.contains("cannot read a.txt"), "{notes:?}");
@@ -3678,6 +3744,7 @@ mod tests {
             status_sub: None,
             live: false,
             own: None,
+            queue: Queue::default(),
             retrying: None,
             sent: &mut kept.sent,
             held: false,

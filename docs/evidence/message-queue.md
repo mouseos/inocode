@@ -19,6 +19,9 @@
     - `thread/subscribe` の購読者に送る。GUI は、開いているスレッドのチャットに理由の行を出す。
     - 終わったターンを `turn/start`・`command/run` で頼んだ接続にも、そのターンの `completed` の前に送る。`inocode-server run` は理由を標準エラーに書く（`--json` ではイベントも標準出力に書く）。このため `completed` は、次の文を送り始めるか、送れないと分かるまで待つ。
     - `thread/queue/start` の失敗は、その要求の誤りとして返すだけで、`queue_failed` は送らない。
+  - GUI のチャットには、列の文を、サーバーが送るために列から外した後に出す。送れなかった文は列にだけ残る。
+    - 見分け方：サーバーが先頭を外すのは、ターンの確保（`status` が `idle` から変わる）と `turn_started` の間だけ。GUI は、自分が `turn/start` を頼んでいないときに、この間の `queue` で先頭が消えたら、送られたとみなす。人が列から外した文は出さない。
+    - もう一方のプロトコルのサーバー（`INOCODE_WS_URL`・`INOCODE_STDIO=1`）につないだときは、`thread/queue/start` が成功したら出す。
   - スレッドを消すと列も消える。フォークでは列を写さない。巻き戻し（`thread/rewind`）では列を残す（列の文は、これから送るために書いたもので、消した発言のためのものではないため）。
   - 範囲外：
     - `turn/steer`（走っているターンに文を差し込む）は今のまま。
@@ -37,8 +40,9 @@
   - `core/src/store_threads.rs`：`Queued`、`Store::queue`・`add_to_queue`・`update_queued`・`delete_queued`・`reorder_queue`、`delete_session`（列も消す）。
   - `server/src/lib.rs`：`queue_request`、`run_turn`（`end_turn` の後に `after_turn`）、`relay_threads`（`queue`・`queue_failed` のイベント、購読の始めの列）。
   - `server/src/run.rs`：`turn`（`queue_failed` を標準エラーに書く）。
-  - `gui/src/client/ino.rs`：`thread_event`（`queue_failed` をチャットの行にする）。
-  - テスト：`server/tests/turn_tcp.rs` の `messages_queued_while_a_turn_runs_are_sent_as_the_next_turns_in_their_order`、`the_queue_starts_when_idle_waits_after_an_interrupt_and_is_kept_in_the_store`、`a_queued_message_is_sent_with_its_files`、`a_queued_message_that_cannot_be_sent_tells_why_and_stays_queued`。`server/tests/run_command.rs` の `a_queued_message_that_cannot_be_sent_after_the_turn_is_told`。`gui/src/client/ino.rs` の `a_queued_message_that_cannot_be_sent_is_told_in_the_chat`。`core/src/store.rs` の `a_queue_is_kept_on_rewind_not_forked_and_deleted_with_its_thread`。
+  - `gui/src/client/ino.rs`：`thread_event`（`queue_failed` をチャットの行にする。送られた文を `thread/queue/sent` で画面に知らせる）。
+  - `gui/src/prompts.rs`：`on_turn_done`、`on_notify`（送られた文をチャットに出す）。
+  - テスト：`server/tests/turn_tcp.rs` の `messages_queued_while_a_turn_runs_are_sent_as_the_next_turns_in_their_order`、`the_queue_starts_when_idle_waits_after_an_interrupt_and_is_kept_in_the_store`、`a_queued_message_is_sent_with_its_files`、`a_queued_message_that_cannot_be_sent_tells_why_and_stays_queued`。`server/tests/run_command.rs` の `a_queued_message_that_cannot_be_sent_after_the_turn_is_told`。`gui/src/client/ino.rs` の `a_queued_message_that_cannot_be_sent_is_told_in_the_chat`。`gui/src/ui_tests.rs` の `a_queued_message_is_not_in_the_chat_before_it_is_sent`。`core/src/store.rs` の `a_queue_is_kept_on_rewind_not_forked_and_deleted_with_its_thread`。
 - **根拠の状態：** UNSUPPORTED_APPROVED。画面の操作で、効き目を測る学術研究は当てはまらない。調べたのは、ほかのハーネスの実装だけ。
 - **ユーザーの承認：** 2026-11-27。
   - 足りない機能の洗い出しで「急ぐ群から順に」と答えた。
@@ -68,8 +72,11 @@
   - データベースで、巻き戻しでは列が残り、フォークには写らず、スレッドを消すと列も消える。
   - 添付したファイルが無い文は、ターンの後も、ターンが走っていないときに足した後も、送られずに列に残り、理由が `queue_failed` で購読者に届く。ターンを頼んだ接続には `completed` の前に届き、`inocode-server run` は理由を標準エラーに書いて成功で終わる。
   - GUI の接続の処理は、`queue_failed` を、理由の入ったチャットの行のイベントにする。
+  - GUI は、列の先頭の送信に失敗しても、その文をチャットに出さず、列に残す。送られた文は 1 回だけ知らせ、ターンの間に人が外した文は知らせない（画面と接続の処理を別々に、作ったイベントで確認）。
   - 本物の `inocode-server` につないだ GUI で、無い画像を付けた文を列に足すと、チャットに理由の行が出て、文は列に残る（2026-12-31）。
+  - 同じ GUI で、列から送られた文はチャットに 1 回だけ出て、まだ送られていない文は列にだけ出る（2026-12-31）。
 - 確かめていないこと：
+  - 本物のサーバーにつないだ GUI の画面で、ターンが完了した直後の自動送信が失敗したときに、その文がチャットに出ないこと。別のサーバーにつないだときの表示。
   - プロバイダの設定が無い、モデルが画像を読めない、という理由での `queue_failed`（同じ道を通るが、試験は読めないファイルだけ）。
   - `length` で終わったターンの後に送ること（`completed` と同じ道を通るが、試験は `completed` だけ）。
   - 失敗したターンの後に送らないこと（中断と同じ道を通るが、試験は中断だけ）。
