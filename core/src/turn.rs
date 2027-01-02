@@ -2100,6 +2100,7 @@ impl Thread<'_> {
         let asked = crate::request_check::Asked {
             conversation: &self.conversation,
             promises,
+            rules: self.rules.as_deref(),
             work: &work,
             gone: self.gone.as_ref().map_or(&[], |watch| watch.gone()),
         };

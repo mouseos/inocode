@@ -25,4 +25,5 @@
   - 作業者（Claude）が決めたこと：上限の数、置き場所、`put_back` の道具、30 日。
 - **プロジェクト内の実測（Windows 11、NTFS）：** 小さなファイル 10,000 個で、一覧 0.02 秒、リンクの作成 0.87 秒、リンクの削除 0.52 秒（Python での測定）。
 - **テスト：** `core/src/gone.rs` の各テスト、`server/tests/turn_tcp.rs` の `files_a_command_deletes_are_kept_told_and_put_back`・`a_rewind_puts_back_what_commands_deleted`、`gui/src/client/ino.rs` の `files_gone_in_a_turn_are_a_row_under_it`。
-- **未検証：** 実際のモデルが、知らせを受けて正しく `put_back` を呼ぶか。
+- **実際のモデルでの確認（2027-01-02、Windows、`claude-haiku-5-5`、1 回）：** `build` を空にするよう頼まれたスクリプトが `notes` の 2 件も消した。モデルは知らせを受けて `notes` の 2 件だけを `put_back` で戻し、`build` の 3 件は戻さず、そのことを報告した。
+- **未検証：** ほかのモデルで、知らせを受けて正しく `put_back` を呼ぶか。その割合。
