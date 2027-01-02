@@ -49,10 +49,20 @@ async fn core_at(mock: &MockApi, database: std::path::PathBuf) -> Arc<Core> {
 }
 
 fn models() -> MockReply {
+    models_in(11_000)
+}
+
+/// A window in which the instructions, the tools and the three steps fit
+/// without a compaction by the turn itself.
+fn roomy_models() -> MockReply {
+    models_in(16_000)
+}
+
+fn models_in(window: u64) -> MockReply {
     MockReply::status(
         200,
         &json!({"data": [
-            {"id": "test-model", "context_length": 11000},
+            {"id": "test-model", "context_length": window},
             {"id": SMALL, "context_length": 2000}
         ]})
         .to_string(),
@@ -248,7 +258,7 @@ async fn a_compact_command_without_a_summary_fails_and_leaves_the_thread_as_it_w
         let step = AtomicUsize::new(0);
         let mock = start_mock(move |request: &MockRequest| {
             if request.method == "GET" {
-                return models();
+                return roomy_models();
             }
             if is_summary_request(request) {
                 return MockReply::status(500, r#"{"error":{"message":"overloaded"}}"#);
@@ -360,7 +370,7 @@ async fn compact_keeps_what_its_instructions_name_above_all() {
         let step = AtomicUsize::new(0);
         let mock = start_mock(move |request: &MockRequest| {
             if request.method == "GET" {
-                return models();
+                return roomy_models();
             }
             if is_summary_request(request) {
                 return MockReply::stream(vec![sse_delta("SUMMARY"), finish("stop"), sse_done()]);

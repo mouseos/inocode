@@ -1,7 +1,7 @@
 # 判定役の拒否より、本人の指示を優先する
 
 - **対象と範囲：** モデルに決めさせるモード（`auto`）で判定役が拒否した操作を、最終の決定にしないこと。拒否の後に本人が書いたら、同じターンの拒否は本人への問いに変える。モデルには、拒否を理由に本人の指示を断らず、別の方法を取るよう伝える。範囲外：モデル自身や提供元の安全の判定による断り（[refusal-fallback.md](refusal-fallback.md)）、人が書いた禁止の規則、フックの拒否、サンドボックス。
-- **関連コード：** `core/src/turn.rs`（`approval`、`answers_a_denial`、`REVIEWER_REFUSED`、`PERSON_DECIDES`）、`core/src/store_marks.rs`（`answered_a_denial`）、`core/src/review.rs`（判定役の指示文）。モードの全体は [approval-modes.md](approval-modes.md)。
+- **関連コード：** `core/src/turn.rs`（`approval`、`answers_a_denial`、`REVIEWER_REFUSED`）、`core/src/instructions.rs`（`CONDUCT` の判定役の項）、`core/src/store_marks.rs`（`answered_a_denial`）、`core/src/review.rs`（判定役の指示文）。モードの全体は [approval-modes.md](approval-modes.md)。
 - **根拠の状態：** UNSUPPORTED_APPROVED
 - **学術的な主張・不足点：** この形の効果を測った研究は調べていない。判定役が誤って止めることがあるのは、`approval-modes.md` の AgentTrust・GuardianAgentBench（査読前）のとおり。
 - **ユーザーの承認：** 2026-12-28。

@@ -43,6 +43,7 @@ pub mod history_lessons;
 mod hooks;
 pub mod import;
 pub mod import_history;
+mod instructions;
 mod kb;
 mod language;
 mod llm;

@@ -1908,7 +1908,7 @@ async fn approved_methods_are_shared_across_projects_and_recalled_whole() {
         let system = chats[0].body["messages"][0]["content"]
             .as_str()
             .unwrap_or_default();
-        assert!(system.contains("save it with the method tool"), "{system}");
+        assert!(system.contains("call the method tool"), "{system}");
         let shown = chats[3].body.to_string();
         assert!(shown.contains("Lessons from earlier work"), "{shown}");
         assert!(shown.contains("unpack.py --xor 0x5A"), "{shown}");
@@ -7281,7 +7281,7 @@ async fn retry_has_another_model_answer_the_last_message_once_without_the_answer
         let asked = chats(&other);
         assert_eq!(asked_models(&asked), ["other-model", "other-model"]);
         for chat in &asked {
-            let sent = chat.body["messages"].to_string();
+            let sent = json!(chat.body["messages"].as_array().unwrap()[1..]).to_string();
             assert!(!sent.contains("I would rather not."), "{sent}");
             assert!(!sent.contains("two"), "{sent}");
             assert_eq!(person_with_images(chat), person_with_images(&chats(&mock)[1]));

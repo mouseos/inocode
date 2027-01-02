@@ -14,6 +14,7 @@ use crate::compaction;
 use crate::conversation::{
     AssistantPart, Body, Conversation, Message, Speaker, StopReason, ToolSpec,
 };
+use crate::instructions::{CONDUCT, KEEPING};
 use crate::operations::{By, Decided};
 use crate::rules::{Actor, Decision};
 use crate::shell;
@@ -975,13 +976,6 @@ person. Do not send the same action again in disguise, but keep working on what 
 take another way that does not need this action. If there is none, tell the person what is blocked, \
 what waiting costs, and that /approve allows it. When the person then tells you to do it, do it.";
 
-/// Who decides after a refusal, for every mode
-/// (docs/evidence/person-over-reviewer.md).
-const PERSON_DECIDES: &str = "\n\nThe person decides, not the reviewer. A refusal by the reviewer \
-is never a reason to turn down what the person tells you to do: when they tell you to do a refused \
-action, call the tool again, and the harness asks them if the reviewer still objects. Never end \
-with only the refusal: offer or take another way.";
-
 /// The tag around the state sent after the history with each request, so
 /// that it reads as the harness's and not as the person's new message
 /// (docs/evidence/harness-notes.md).
@@ -992,23 +986,19 @@ const STATE_TAG: &str = "inocode-state";
 const STATE_GUIDE: &str = "\n\nEach request ends with a message in <inocode-state> tags. \
 inocode writes it, not the person, and sends it again with every request; it is not a new \
 message from the person. Follow the instructions it gives: the goal, the skills, the reply \
-language and the person's standing instructions. The rest (the time, git, the plan, jobs, \
-lessons, MCP servers) is background: use it when the task needs it, and do not check it or \
-mention it otherwise.";
+language, the person's standing instructions and the lessons that fit the work. The rest (the \
+time, git, the plan, jobs, MCP servers) is background: use it when the task needs it, and \
+do not check it or mention it otherwise.";
 
-/// The system prompt: how to use the tools, the system the commands run
-/// on, the reply language, then the project's rules as written, never
-/// summarized. The time changes, so it is sent with the state instead
-/// (docs/evidence/environment-context.md).
+/// The system prompt: how to work, how to use the tools, the system the
+/// commands run on, the reply language, then the project's rules as
+/// written, never summarized. The time changes, so it is sent with the
+/// state instead (docs/evidence/environment-context.md).
 fn system_prompt(rules: Option<&str>, language: Option<&str>, folder: Option<&Path>) -> String {
-    let mut system = String::from(
-        "You are a coding agent working on a user's project. When a method is shown to \
-         work, save it with the method tool. Before investigating a device, format or \
-         program from scratch, use recall to look for methods saved in earlier work.",
-    );
+    let mut system = String::from(CONDUCT);
     system.push_str(TOOL_GUIDE);
+    system.push_str(KEEPING);
     system.push_str(STATE_GUIDE);
-    system.push_str(PERSON_DECIDES);
     system.push_str(&environment(folder));
     if let Some(language) = language {
         system.push_str("\n\n");
@@ -4904,7 +4894,7 @@ mod tests {
             system.ends_with("----- RULES -----\n- テストは全部実行する\n----- END RULES -----")
         );
         let bare = system_prompt(None, None, None);
-        assert!(bare.starts_with("You are a coding agent working on a user's project."));
+        assert!(bare.starts_with(CONDUCT));
         assert!(!bare.contains("RULES"));
     }
 
@@ -4933,7 +4923,7 @@ mod tests {
                 "{name} is not in the tool guide"
             );
         }
-        assert!(system_prompt(None, None, None).contains(TOOL_GUIDE));
+        assert!(system_prompt(None, None, None).contains(&format!("{TOOL_GUIDE}{KEEPING}")));
         assert!(STATE_GUIDE.contains(&format!("<{STATE_TAG}>")));
         assert!(system_prompt(None, None, None).contains(STATE_GUIDE));
     }
