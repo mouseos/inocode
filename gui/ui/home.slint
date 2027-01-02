@@ -586,6 +586,12 @@ component ChatView inherits Rectangle {
                         alignment: start;
                         ApprovalButton { label: @tr("この計画で実行"); primary: true; clicked => { MessageActions.act("run-plan", mi); } }
                     }
+                    if m.gone: HorizontalLayout {
+                        alignment: start;
+                        spacing: 8px;
+                        ApprovalButton { label: @tr("元に戻す"); primary: true; clicked => { MessageActions.act("gone-back", mi); } }
+                        ApprovalButton { label: @tr("バックアップを削除"); clicked => { MessageActions.act("gone-drop", mi); } }
+                    }
                     if m.role != "tool" && m.role != "card": ActionRow {
                         user: m.role == "user";
                         index: mi;

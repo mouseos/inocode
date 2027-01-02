@@ -797,6 +797,7 @@ async fn dispatch(
         | "thread/export"
         | "thread/search"
         | "thread/diff"
+        | "thread/gone"
         | "goal/set"
         | "goal/read"
         | "goal/stop"
@@ -1351,7 +1352,7 @@ async fn thread_request(
         "thread/fork" => fork_thread(&request, &core).await,
         "thread/rewind" => rewind_thread(&request, &core).await,
         "thread/rename" | "thread/delete" | "thread/archive" | "thread/unarchive"
-        | "thread/export" | "thread/search" | "thread/diff" => {
+        | "thread/export" | "thread/search" | "thread/diff" | "thread/gone" => {
             thread_operation(&request, &core).await
         }
         "goal/set" => set_goal(&request, &core).await,
@@ -2566,6 +2567,26 @@ async fn thread_operation(request: &Request, core: &Core) -> Result<Value, Error
                 })?;
             core.rename_thread(thread, title).await
         }
+        "thread/gone" => {
+            use inocode_core::GoneAction;
+            let seq = match field("seq") {
+                None => None,
+                Some(value) => Some(value.as_i64().ok_or_else(|| {
+                    ErrorInfo::new("invalid_params", "\"seq\" must be the number of a turn")
+                })?),
+            };
+            let action = match field("action").and_then(Value::as_str) {
+                Some("put_back") => GoneAction::PutBack,
+                Some("let_go") => GoneAction::LetGo,
+                _ => {
+                    return Err(ErrorInfo::new(
+                        "invalid_params",
+                        "\"action\" is \"put_back\" or \"let_go\"",
+                    ))
+                }
+            };
+            core.gone_files_act(thread, seq, action).await
+        }
         "thread/delete" => core.delete_thread(thread).await,
         "thread/archive" => core.set_thread_archived(thread, true).await,
         "thread/unarchive" => core.set_thread_archived(thread, false).await,
@@ -2720,6 +2741,7 @@ async fn read_thread(request: &Request, core: &Core) -> Result<Value, ErrorInfo>
     Ok(json!({
         "messages": messages,
         "diffs": core.turn_diffs(thread).await?,
+        "gone": core.gone_files(thread).await?,
         "imported": core.thread_import(thread).await?,
     }))
 }
@@ -3363,6 +3385,8 @@ fn turn_event(id: u64, event: TurnEvent) -> EventPayload {
         TurnEvent::PlanMode(on) => EventPayload::plan_mode(id, on),
         TurnEvent::Refused(refused) => EventPayload::carrying(id, "refused", refused),
         TurnEvent::Moved(moved) => EventPayload::carrying(id, "moved", moved),
+        TurnEvent::Gone(gone) => EventPayload::carrying(id, "gone", gone),
+        TurnEvent::RequestCheck(checked) => EventPayload::carrying(id, "request_check", checked),
         TurnEvent::ReviewDenied(denied) => {
             EventPayload::notify(id, "item_autoApprovalReview_completed", denied)
         }

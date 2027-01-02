@@ -8352,3 +8352,197 @@ async fn a_schedule_runs_its_prompt_in_a_new_thread_and_waits_for_the_person() {
     })
     .await;
 }
+
+async fn gone_files(client: &mut Client, stream_id: u64, params: Value) -> Value {
+    call(
+        client,
+        stream_id,
+        json!({"id": stream_id, "method": "thread/gone", "params": params}),
+    )
+    .await
+}
+
+async fn listed_gone(client: &mut Client, stream_id: u64, thread: i64) -> Value {
+    call(
+        client,
+        stream_id,
+        json!({"id": stream_id, "method": "thread/read", "params": {"thread_id": thread}}),
+    )
+    .await["result"]["gone"]
+        .clone()
+}
+
+#[tokio::test]
+async fn files_a_command_deletes_are_kept_told_and_put_back() {
+    with_timeout(async {
+        let (project, _outside) = project_and_outside("gone");
+        for name in ["a.png", "b.png", "c.png"] {
+            std::fs::write(project.join(name), name).expect("write");
+        }
+        let mock = scripted(vec![
+            tool_turn("s1", "shell", shell_call("rm a.png; rm b.png; rm c.png")),
+            tool_turn("p1", "put_back", json!({"paths": ["a.png"]})),
+            text_turn("done"),
+        ])
+        .await;
+        let (core, _store) = core_and_store(&mock).await;
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let thread = project_thread(&mut client, &project).await;
+        let events = turn_with(
+            &mut client,
+            2,
+            json!({"thread_id": thread, "prompt": "sort the folder", "mode": "full"}),
+        )
+        .await;
+        let last = events.last().unwrap();
+        assert_eq!(last["event"], "completed", "{last}");
+        assert!(last.get("warnings").is_none(), "{last}");
+
+        // The model is told and can put them back; before, there is no such tool.
+        let requests = chats(&mock);
+        assert!(!tool_names(&requests[0]).contains(&"put_back".to_string()));
+        assert!(tool_names(&requests[1]).contains(&"put_back".to_string()));
+        let told = tool_results(&events)[0].clone();
+        assert!(
+            told.contains("3 files that were in the project folder")
+                && told.contains("a.png, b.png, c.png"),
+            "{told}"
+        );
+        assert!(project.join("a.png").exists());
+
+        // The person sees those still gone and puts them back.
+        let gone = events
+            .iter()
+            .find(|event| event["event"] == "gone")
+            .expect("told of the gone files");
+        assert_eq!(gone["result"]["count"], 2, "{gone}");
+        let seq = gone["result"]["seq"].clone();
+        let listed = listed_gone(&mut client, 3, thread).await;
+        assert_eq!(listed[0]["files"][0]["path"], "b.png", "{listed}");
+        assert_eq!(listed[0]["files"][1]["path"], "c.png", "{listed}");
+        std::fs::write(project.join("c.png"), "made since").expect("write");
+        let back = gone_files(
+            &mut client,
+            4,
+            json!({"thread_id": thread, "seq": seq, "action": "put_back"}),
+        )
+        .await;
+        assert_eq!(back["result"]["put_back"], 1, "{back}");
+        assert_eq!(back["result"]["failed"].as_array().unwrap().len(), 1);
+        let read = |name: &str| std::fs::read_to_string(project.join(name)).unwrap();
+        assert_eq!(read("b.png"), "b.png");
+        assert_eq!(read("c.png"), "made since");
+        let dropped = gone_files(
+            &mut client,
+            5,
+            json!({"thread_id": thread, "action": "let_go"}),
+        )
+        .await;
+        assert_eq!(dropped["result"]["let_go"], 1, "{dropped}");
+        std::fs::remove_file(project.join("c.png")).expect("remove");
+        assert_eq!(listed_gone(&mut client, 6, thread).await, json!([]));
+        let bad = gone_files(&mut client, 7, json!({"thread_id": thread})).await;
+        assert_eq!(bad["error"]["code"], "invalid_params", "{bad}");
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_rewind_puts_back_what_commands_deleted() {
+    with_timeout(async {
+        let (project, _outside) = project_and_outside("gone-rewind");
+        std::fs::write(project.join("a.txt"), "first").expect("write");
+        let mock = scripted(vec![
+            tool_turn("w1", "write", json!({"path": "a.txt", "content": "second"})),
+            tool_turn("s1", "shell", shell_call("rm a.txt")),
+        ])
+        .await;
+        let (core, _store) = core_and_store(&mock).await;
+        let (addr, _stop, _handle) = start_server(core).await;
+        let mut client = connect(addr).await;
+        let thread = project_thread(&mut client, &project).await;
+        turn_with(
+            &mut client,
+            2,
+            json!({"thread_id": thread, "prompt": "go", "mode": "full"}),
+        )
+        .await;
+        assert!(!project.join("a.txt").exists());
+        let asked = stored(&mut client, 3, thread)
+            .await
+            .iter()
+            .find(|(_, role, from)| role == "user" && from == "person")
+            .expect("the message")
+            .0;
+        let params = json!({"thread_id": thread, "seq": asked, "restore": "both"});
+        let both = rewind(&mut client, 4, params).await;
+        assert_eq!(both["result"]["files_restored"], true, "{both}");
+        let text = std::fs::read_to_string(project.join("a.txt")).unwrap();
+        assert_eq!(text, "first");
+        assert_eq!(listed_gone(&mut client, 5, thread).await, json!([]));
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn what_was_done_is_compared_with_the_request_and_put_right_once() {
+    with_timeout(async {
+        let found = |what: &str| text_turn(&json!({ "differences": [what] }).to_string());
+        let mock = scripted(vec![
+            // Put right.
+            text_turn("Here it is. You should be ashamed."),
+            found("It lectures."),
+            text_turn("Here it is."),
+            text_turn("{\"differences\": []}"),
+            // Still there after the correction.
+            text_turn("no"),
+            found("Not done."),
+            text_turn("still no"),
+            found("Still not done."),
+            // No verdict.
+            text_turn("hello"),
+            text_turn("looks fine"),
+        ])
+        .await;
+        let (core, _store) = core_and_store(&mock).await;
+        let (addr, _stop, _handle) = start_checked_server(core).await;
+        let mut client = connect(addr).await;
+        let thread = thread(&mut client).await;
+        name_thread(&mut client, thread).await;
+        let states = |events: &[Value]| -> Vec<String> {
+            assert_eq!(events.last().unwrap()["event"], "completed");
+            events
+                .iter()
+                .filter(|event| event["event"] == "request_check")
+                .map(|event| event["result"]["state"].as_str().unwrap().to_string())
+                .collect()
+        };
+
+        let events = turn(&mut client, 2, thread, "judge the picture").await;
+        assert_eq!(states(&events), ["redo"]);
+        let requests = chats(&mock);
+        assert_eq!(requests.len(), 4);
+        let asked = last_message(&requests[1])["content"].to_string();
+        assert!(
+            asked.contains("judge the picture") && asked.contains("ashamed"),
+            "{asked}"
+        );
+        assert!(tool_names(&requests[1]).is_empty());
+        let note = requests[2].body["messages"].to_string();
+        assert!(note.contains("It lectures."), "{note}");
+
+        let events = turn(&mut client, 3, thread, "do it").await;
+        assert_eq!(states(&events), ["redo", "left"]);
+        let events = turn(&mut client, 4, thread, "hi").await;
+        assert_eq!(states(&events), ["failed"]);
+        assert_eq!(chats(&mock).len(), 10);
+
+        let off = json!({"id": 5, "method": "flags/write",
+                         "params": {"key": "request.check", "value": false}});
+        call(&mut client, 5, off).await;
+        turn(&mut client, 6, thread, "hi").await;
+        assert_eq!(chats(&mock).len(), 11);
+    })
+    .await;
+}

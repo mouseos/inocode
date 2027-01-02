@@ -731,25 +731,88 @@ pub(super) fn history(messages: &Value) -> Vec<Msg> {
         }
     }
     edited_files(&mut out, messages);
+    for gone in messages["gone"].as_array().into_iter().flatten() {
+        let until = gone["until"].as_i64().unwrap_or(i64::MAX);
+        let (id, text, detail) = gone_note(gone);
+        let row = Msg {
+            id,
+            role: "tool".into(),
+            text,
+            detail,
+            turn_id: until.to_string(),
+            item_index: 0,
+            stats: String::new(),
+        };
+        under_turn(&mut out, until, row);
+    }
     out
+}
+
+/// Puts `row` under the turn that ends with the message `until`; not when
+/// that turn is not among the messages read.
+fn under_turn(out: &mut Vec<Msg>, until: i64, row: Msg) {
+    let seq = |m: &Msg| m.turn_id.parse::<i64>().unwrap_or(0);
+    if until < out.first().map_or(i64::MAX, seq) {
+        return;
+    }
+    let at = out
+        .iter()
+        .rposition(|m| seq(m) <= until)
+        .map_or(0, |i| i + 1);
+    out.insert(at, row);
+}
+
+/// The row of the files that went missing in a turn: its id, which carries
+/// the turn's number, its text and the files.
+fn gone_note(gone: &Value) -> (String, String, String) {
+    let files: Vec<&str> = gone["files"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|file| file["path"].as_str())
+        .collect();
+    let count = gone["count"].as_u64().unwrap_or(0);
+    let mut detail = files.join("\n");
+    let more = count.saturating_sub(files.len() as u64);
+    if more > 0 {
+        detail.push_str(&crate::i18n::trf("\n（ほか {} 件）", &[&more]));
+    }
+    let megabytes = gone["bytes"].as_u64().unwrap_or(0) as f64 / (1024.0 * 1024.0);
+    let text = crate::i18n::trf(
+        "{} 件のファイルがフォルダからなくなりました（バックアップ {} MB）",
+        &[&count, &format!("{megabytes:.1}")],
+    );
+    (format!("{GONE}{}", gone["seq"]), text, detail)
+}
+
+/// What the comparison with the person's request found, as a row.
+fn request_check_note(checked: &Value) -> (String, String) {
+    let text = match checked["state"].as_str() {
+        Some("redo") => crate::i18n::tr("依頼と違う点があるため、直します"),
+        Some("left") => crate::i18n::tr("依頼と違う点が残っています"),
+        _ => {
+            return (
+                crate::i18n::tr("依頼どおりかを確認できませんでした"),
+                checked["error"].as_str().unwrap_or("").to_string(),
+            )
+        }
+    };
+    let found = checked["differences"].as_array().into_iter().flatten();
+    let found: Vec<&str> = found.filter_map(Value::as_str).collect();
+    (text, found.join("\n"))
 }
 
 /// Puts what each turn edited under it, as it was told while the turn ran.
 fn edited_files(out: &mut Vec<Msg>, read: &Value) {
-    let seq = |m: &Msg| m.turn_id.parse::<i64>().unwrap_or(0);
-    let first = out.first().map_or(i64::MAX, seq);
     for turn in read["diffs"].as_array().into_iter().flatten() {
         let until = turn["until"].as_i64().unwrap_or(0);
         let files = changed_files(&turn["files"]);
-        if until < first || files.is_empty() {
+        if files.is_empty() {
             continue;
         }
-        let at = out
-            .iter()
-            .rposition(|m| seq(m) <= until)
-            .map_or(0, |i| i + 1);
-        out.insert(
-            at,
+        under_turn(
+            out,
+            until,
             Msg {
                 id: format!("turn-diff-{}", turn["seq"]),
                 role: "tool".into(),
@@ -2474,6 +2537,18 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     });
                 }
             }
+            "gone" => {
+                let (id, text, detail) = gone_note(v.get("result").unwrap_or(&Value::Null));
+                self.emit(Event::Note { id, text, detail });
+            }
+            "request_check" => {
+                let (text, detail) = request_check_note(v.get("result").unwrap_or(&Value::Null));
+                self.emit(Event::Note {
+                    id: format!("request-check-{thread}-{}", self.next_id),
+                    text,
+                    detail,
+                });
+            }
             "moved" => {
                 if let Some((text, detail)) = moved_note(v.get("result").unwrap_or(&Value::Null)) {
                     self.emit(Event::Note {
@@ -3506,6 +3581,31 @@ mod tests {
             ]
         );
         assert!(rows[2].detail.ends_with("hello"));
+    }
+
+    #[test]
+    fn files_gone_in_a_turn_are_a_row_under_it() {
+        let read = json!({
+            "messages": [
+                {"seq": 1, "message": {"body": {"role": "user", "from": "person", "parts": ["a"]}}},
+                {"seq": 2, "message": {"body": {"role": "assistant", "parts": [{"type": "text", "text": "b"}]}}},
+                {"seq": 3, "message": {"body": {"role": "user", "from": "person", "parts": ["c"]}}}
+            ],
+            "gone": [
+                {"seq": 1, "until": 2, "count": 3, "bytes": 1572864, "files": [{"path": "x.png"}, {"path": "y.png"}]},
+                {"seq": 3, "until": null, "count": 1, "bytes": 0, "files": [{"path": "z.png"}]}
+            ]
+        });
+        let rows = history(&read);
+        let ids: Vec<&str> = rows
+            .iter()
+            .filter(|m| m.role == "tool")
+            .map(|m| m.id.as_str())
+            .collect();
+        assert_eq!(ids, ["gone-1", "gone-3"]);
+        assert_eq!((rows[2].id.as_str(), rows.len()), ("gone-1", 5));
+        assert!(rows[2].text.contains("1.5 MB"), "{}", rows[2].text);
+        assert!(rows[2].detail.starts_with("x.png\ny.png\n"));
     }
 
     #[test]

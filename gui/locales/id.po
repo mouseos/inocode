@@ -5,6 +5,9 @@ msgstr ""
 "Language-Name: Bahasa Indonesia\n"
 "X-Translated-By: claude-oauth/claude-haiku-5-5\n"
 
+msgid "\n（ほか {} 件）"
+msgstr "\n(dan {} lainnya)"
+
 msgid "GitHub にサインインしてください"
 msgstr "Masuk ke GitHub"
 
@@ -643,6 +646,18 @@ msgstr "{} item"
 
 msgid "{} 件{}"
 msgstr "{} item{}"
+
+msgid "{} 件のファイルがフォルダからなくなりました（バックアップ {} MB）"
+msgstr "{} file hilang dari folder (cadangan: {} MB)"
+
+msgid "{} 件のファイルのバックアップを削除しました"
+msgstr "Cadangan {} file dihapus"
+
+msgid "{} 件のファイルを元に戻しました"
+msgstr "{} file dipulihkan"
+
+msgid "{} 件のファイルを処理できませんでした"
+msgstr "{} file tidak dapat diproses"
 
 msgid "{} 件のファイルを編集しました"
 msgstr "Mengedit {} file"
@@ -1829,6 +1844,9 @@ msgstr "Mencadangkan…"
 msgid "バックアップできませんでした: {}"
 msgstr "Gagal mencadangkan: {}"
 
+msgid "バックアップを削除"
+msgstr "Hapus cadangan"
+
 msgid "バックグラウンドのターミナルをすべて停止"
 msgstr "Hentikan semua terminal latar belakang"
 
@@ -2704,6 +2722,18 @@ msgstr "Contoh: luna-main"
 
 msgid "依頼: {}"
 msgstr "Permintaan: {}"
+
+msgid "依頼と違う点があるため、直します"
+msgstr "Ada yang berbeda dari permintaan Anda; sedang diperbaiki"
+
+msgid "依頼と違う点が残っています"
+msgstr "Masih ada yang berbeda dari permintaan Anda"
+
+msgid "依頼どおりかを別のモデルで確認"
+msgstr "Periksa kesesuaian hasil dengan permintaan memakai model lain"
+
+msgid "依頼どおりかを確認できませんでした"
+msgstr "Kesesuaian dengan permintaan tidak dapat diperiksa"
 
 msgid "依頼への回答"
 msgstr "Jawaban atas permintaan"

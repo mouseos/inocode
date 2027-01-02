@@ -5,6 +5,9 @@ msgstr ""
 "Language-Name: 한국어\n"
 "X-Translated-By: claude-oauth/claude-haiku-5-5\n"
 
+msgid "\n（ほか {} 件）"
+msgstr "\n(외 {}개)"
+
 msgid "GitHub にサインインしてください"
 msgstr "GitHub에 로그인하세요"
 
@@ -643,6 +646,18 @@ msgstr "{} 건"
 
 msgid "{} 件{}"
 msgstr "{} 건{}"
+
+msgid "{} 件のファイルがフォルダからなくなりました（バックアップ {} MB）"
+msgstr "폴더에서 파일 {}개가 사라졌습니다(백업 {} MB)"
+
+msgid "{} 件のファイルのバックアップを削除しました"
+msgstr "파일 {}개의 백업을 삭제했습니다"
+
+msgid "{} 件のファイルを元に戻しました"
+msgstr "파일 {}개를 복원했습니다"
+
+msgid "{} 件のファイルを処理できませんでした"
+msgstr "파일 {}개를 처리하지 못했습니다"
 
 msgid "{} 件のファイルを編集しました"
 msgstr "{} 개의 파일을 편집했습니다"
@@ -1829,6 +1844,9 @@ msgstr "백업하는 중…"
 msgid "バックアップできませんでした: {}"
 msgstr "백업할 수 없었습니다: {}"
 
+msgid "バックアップを削除"
+msgstr "백업 삭제"
+
 msgid "バックグラウンドのターミナルをすべて停止"
 msgstr "백그라운드 터미널 모두 중지"
 
@@ -2704,6 +2722,18 @@ msgstr "예: luna-main"
 
 msgid "依頼: {}"
 msgstr "요청: {}"
+
+msgid "依頼と違う点があるため、直します"
+msgstr "요청과 다른 점이 있어 수정합니다"
+
+msgid "依頼と違う点が残っています"
+msgstr "요청과 다른 점이 남아 있습니다"
+
+msgid "依頼どおりかを別のモデルで確認"
+msgstr "요청대로 되었는지 다른 모델로 확인"
+
+msgid "依頼どおりかを確認できませんでした"
+msgstr "요청대로 되었는지 확인하지 못했습니다"
 
 msgid "依頼への回答"
 msgstr "요청에 대한 답변"

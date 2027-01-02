@@ -36,6 +36,8 @@ pub mod github;
 mod github_history;
 mod github_sync;
 pub mod goal;
+mod gone;
+pub use gone::GoneAction;
 mod gui_requests;
 mod gui_thread;
 pub mod hidden_input;
@@ -67,6 +69,7 @@ pub mod reasoning;
 mod refused;
 pub mod remote_client;
 pub mod remote_password;
+mod request_check;
 mod reset_credit;
 mod review;
 pub mod rules;
@@ -2039,7 +2042,36 @@ impl Core {
             .snapshot_before(thread, seq)
             .await?
             .ok_or_else(no_copy)?;
+        // First, so that a file that was also edited gets its earliest contents.
+        gone::act(store, thread, turn..=i64::MAX, GoneAction::PutBack).await?;
         snapshot::restore(store, thread, turn).await
+    }
+
+    /// The project's files that went missing during the turns of `thread`
+    /// and are still kept: `[{seq, until, count, bytes, files}]`
+    /// (docs/evidence/gone-files.md).
+    pub async fn gone_files(&self, thread: SessionId) -> Result<Vec<Value>, ErrorInfo> {
+        let store = self.store()?;
+        match store.session_project(thread).await? {
+            Some((_, folder)) => gone::list(store, thread, std::path::Path::new(&folder)).await,
+            None => Ok(Vec::new()),
+        }
+    }
+
+    /// `thread/gone {thread_id, seq?, action}`: puts the files gone in the
+    /// turn `seq`, or in every turn, back or deletes what is kept of them.
+    pub async fn gone_files_act(
+        &self,
+        thread: SessionId,
+        seq: Option<i64>,
+        action: GoneAction,
+    ) -> Result<Value, ErrorInfo> {
+        let store = self.store()?;
+        if !store.session_exists(thread).await? {
+            return Err(unknown_thread());
+        }
+        let turns = seq.map_or(i64::MIN..=i64::MAX, |seq| seq..=seq);
+        gone::act(store, thread, turns, action).await
     }
 
     /// `thread/rewind`: deletes the person's message numbered `seq` and

@@ -582,6 +582,8 @@ async fn turn(connection: &mut Connection, thread: i64, request: &Request) -> io
                     eprintln!("{line}");
                 }
             }
+            "gone" => eprintln!("{}", gone_line(&event["result"])),
+            "request_check" => eprintln!("{}", request_check_line(&event["result"])),
             "queue_failed" => {
                 eprintln!(
                     "キューのメッセージを送信できませんでした: {}",
@@ -625,6 +627,35 @@ fn drawing_line(event: &Value) -> Option<String> {
         && result["kind"] == "extraction"
         && result["state"] == "running")
         .then(|| format!("reading part {} of {}", result["part"], result["parts"]))
+}
+
+/// The lines for files that went missing during the turn.
+fn gone_line(gone: &Value) -> String {
+    let files = gone["files"].as_array().into_iter().flatten();
+    let names: Vec<&str> = files.filter_map(|file| file["path"].as_str()).collect();
+    format!(
+        "{} 件のファイルがフォルダからなくなりました（バックアップがあります）。元に戻すには /gone back {seq}、バックアップを削除するには /gone drop {seq}\n  {}",
+        gone["count"],
+        names.join("\n  "),
+        seq = gone["seq"],
+    )
+}
+
+/// The lines for a comparison with the person's request.
+fn request_check_line(checked: &Value) -> String {
+    let head = match checked["state"].as_str() {
+        Some("redo") => "依頼と違う点があるため、直します",
+        Some("left") => "依頼と違う点が残っています",
+        _ => {
+            return format!(
+                "依頼どおりかを確認できませんでした: {}",
+                checked["error"].as_str().unwrap_or_default()
+            )
+        }
+    };
+    let found = checked["differences"].as_array().into_iter().flatten();
+    let found: Vec<&str> = found.filter_map(Value::as_str).collect();
+    format!("{head}\n  {}", found.join("\n  "))
 }
 
 /// The line for a turn the model refused and another answers, as the GUI

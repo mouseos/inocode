@@ -140,7 +140,52 @@ fn turn_id(result: &Value, ordinal: usize) -> Option<String> {
         .map(str::to_string)
 }
 
+/// The files of the row `id` were put back or their backup was deleted: the row says so, and
+/// keeps its buttons while some were not.
+fn gone_settled(app: &AppWindow, id: &str, action: &str, result: &Result<Value, String>) {
+    let value = match result {
+        Ok(v) => v,
+        Err(e) => {
+            status(app, &crate::i18n::trf("操作に失敗しました: {}", &[&e]), 2);
+            return;
+        }
+    };
+    let failed: Vec<&str> = value["failed"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let done = value[action].as_u64().unwrap_or(0);
+    let text = if !failed.is_empty() {
+        crate::i18n::trf("{} 件のファイルを処理できませんでした", &[&failed.len()])
+    } else if action == "put_back" {
+        crate::i18n::trf("{} 件のファイルを元に戻しました", &[&done])
+    } else {
+        crate::i18n::trf("{} 件のファイルのバックアップを削除しました", &[&done])
+    };
+    crate::view::messages_with(app, |model| {
+        for i in 0..model.row_count() {
+            if let Some(mut row) = model.row_data(i).filter(|row| row.id == id) {
+                row.text = text.as_str().into();
+                row.gone = !failed.is_empty();
+                if row.gone {
+                    row.detail = failed.join("\n").into();
+                }
+                model.set_row_data(i, row);
+            }
+        }
+    });
+}
+
 pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>) {
+    if let Some((id, action)) = tag
+        .strip_prefix("gone|")
+        .and_then(|rest| rest.split_once('|'))
+    {
+        gone_settled(app, id, action, result);
+        return;
+    }
     if !matches!(tag, "chat.turns" | "chat.fork" | "chat.revert") {
         return;
     }

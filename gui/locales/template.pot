@@ -20,6 +20,9 @@ msgstr ""
 msgid "\n使用する環境変数: {}(mcp.json の pluginVariables に指定した場合のみ渡す)"
 msgstr ""
 
+msgid "\n（ほか {} 件）"
+msgstr ""
+
 msgid "\n（長いため省略）"
 msgstr ""
 
@@ -669,6 +672,18 @@ msgid "{} 件"
 msgstr ""
 
 msgid "{} 件{}"
+msgstr ""
+
+msgid "{} 件のファイルがフォルダからなくなりました（バックアップ {} MB）"
+msgstr ""
+
+msgid "{} 件のファイルのバックアップを削除しました"
+msgstr ""
+
+msgid "{} 件のファイルを元に戻しました"
+msgstr ""
+
+msgid "{} 件のファイルを処理できませんでした"
 msgstr ""
 
 msgid "{} 件のファイルを編集しました"
@@ -1904,6 +1919,9 @@ msgstr ""
 msgid "バックアップできませんでした: {}"
 msgstr ""
 
+msgid "バックアップを削除"
+msgstr ""
+
 msgid "バックグラウンドのターミナルをすべて停止"
 msgstr ""
 
@@ -2829,6 +2847,18 @@ msgid "依頼"
 msgstr ""
 
 msgid "依頼: {}"
+msgstr ""
+
+msgid "依頼と違う点があるため、直します"
+msgstr ""
+
+msgid "依頼と違う点が残っています"
+msgstr ""
+
+msgid "依頼どおりかを別のモデルで確認"
+msgstr ""
+
+msgid "依頼どおりかを確認できませんでした"
 msgstr ""
 
 msgid "依頼への回答"

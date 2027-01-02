@@ -5,6 +5,9 @@ msgstr ""
 "Language-Name: 繁體中文\n"
 "X-Translated-By: claude-oauth/claude-haiku-5-5\n"
 
+msgid "\n（ほか {} 件）"
+msgstr "\n（另外 {} 個）"
+
 msgid "GitHub にサインインしてください"
 msgstr "請登入 GitHub"
 
@@ -643,6 +646,18 @@ msgstr "{} 筆"
 
 msgid "{} 件{}"
 msgstr "{} 筆{}"
+
+msgid "{} 件のファイルがフォルダからなくなりました（バックアップ {} MB）"
+msgstr "有 {} 個檔案從資料夾中消失（備份 {} MB）"
+
+msgid "{} 件のファイルのバックアップを削除しました"
+msgstr "已刪除 {} 個檔案的備份"
+
+msgid "{} 件のファイルを元に戻しました"
+msgstr "已復原 {} 個檔案"
+
+msgid "{} 件のファイルを処理できませんでした"
+msgstr "{} 個檔案無法處理"
 
 msgid "{} 件のファイルを編集しました"
 msgstr "已編輯 {} 個檔案"
@@ -1829,6 +1844,9 @@ msgstr "正在備份…"
 msgid "バックアップできませんでした: {}"
 msgstr "無法備份：{}"
 
+msgid "バックアップを削除"
+msgstr "刪除備份"
+
 msgid "バックグラウンドのターミナルをすべて停止"
 msgstr "停止所有背景終端機"
 
@@ -2704,6 +2722,18 @@ msgstr "例如：luna-main"
 
 msgid "依頼: {}"
 msgstr "請求:{}"
+
+msgid "依頼と違う点があるため、直します"
+msgstr "與您的請求有出入，正在修正"
+
+msgid "依頼と違う点が残っています"
+msgstr "與您的請求仍有出入"
+
+msgid "依頼どおりかを別のモデルで確認"
+msgstr "用另一個模型確認結果是否符合請求"
+
+msgid "依頼どおりかを確認できませんでした"
+msgstr "無法確認結果是否符合請求"
 
 msgid "依頼への回答"
 msgstr "回覆請求"

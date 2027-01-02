@@ -548,7 +548,7 @@ async fn flags_and_params_are_read_and_written_with_their_defaults_left_out() {
     with_timeout(async {
         let folder = folder();
         let core = core_for(&folder, "http://127.0.0.1:9/v1", false).await;
-        let (addr, _stop, _handle) = start_server(core).await;
+        let (addr, _stop, _handle) = start_checked_server(core).await;
         let mut client = connect(addr).await;
 
         let flags = request(&mut client, 2, "flags/read", json!({})).await;
@@ -562,7 +562,8 @@ async fn flags_and_params_are_read_and_written_with_their_defaults_left_out() {
                 "evidence.enabled",
                 "knowledge.enabled",
                 "knowledge.guard",
-                "metrics.enabled"
+                "metrics.enabled",
+                "request.check"
             ]
         );
         assert!(flags.values().all(|on| on == true));
@@ -723,7 +724,7 @@ async fn the_flags_and_params_commands_show_and_change_the_same_settings() {
     with_timeout(async {
         let folder = folder();
         let core = core_for(&folder, "http://127.0.0.1:9/v1", false).await;
-        let (addr, _stop, _handle) = start_server(core).await;
+        let (addr, _stop, _handle) = start_checked_server(core).await;
         let mut client = connect(addr).await;
         let thread = thread(&mut client).await;
 

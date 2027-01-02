@@ -19,7 +19,7 @@ pub use crate::store_pool::{PoolBinding, PoolCooldown};
 pub use crate::store_threads::{Queued, SessionUsage, ThreadSummary};
 use crate::ErrorInfo;
 
-const SCHEMA_VERSION: i64 = 30;
+const SCHEMA_VERSION: i64 = 31;
 /// Tool results above this size are stored once in `blobs` and referenced.
 const BLOB_THRESHOLD: usize = 16 * 1024;
 /// Text indexed per message; the rest stays readable but unsearchable.
@@ -650,12 +650,33 @@ CREATE TABLE turn_diffs(
 );
 "#;
 
+/// The files that went missing from a project during a turn, each by where
+/// it is kept (docs/evidence/gone-files.md).
+const SCHEMA_V31: &str = r#"
+CREATE TABLE gone_files(
+    kept TEXT PRIMARY KEY,
+    session_id INTEGER NOT NULL,
+    seq INTEGER NOT NULL,
+    path TEXT NOT NULL,
+    created INTEGER NOT NULL
+);
+"#;
+
+/// A file of a project that went missing during a turn.
+pub(crate) struct GoneFile {
+    pub turn: i64,
+    /// The next turn of the thread, if one followed.
+    pub next_turn: Option<i64>,
+    pub path: String,
+    pub kept: String,
+}
+
 /// Schema steps; step `i` brings the database to version `i + 1`.
-const MIGRATIONS: [&str; 30] = [
+const MIGRATIONS: [&str; 31] = [
     SCHEMA, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9,
     SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17,
     SCHEMA_V18, SCHEMA_V19, SCHEMA_V20, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25,
-    SCHEMA_V26, SCHEMA_V27, SCHEMA_V28, SCHEMA_V29, SCHEMA_V30,
+    SCHEMA_V26, SCHEMA_V27, SCHEMA_V28, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31,
 ];
 
 /// A thread id never given before (`SCHEMA_V10`).
@@ -1676,6 +1697,79 @@ impl Store {
         .await
     }
 
+    /// Records the files gone in the turn `seq` of `session`, each as its
+    /// path and where it is kept, and takes the records of `back` out.
+    pub(crate) async fn set_gone_files(
+        &self,
+        session: SessionId,
+        seq: i64,
+        gone: Vec<(String, String)>,
+        back: Vec<String>,
+    ) -> Result<(), ErrorInfo> {
+        self.write(move |db| {
+            let tx = db.transaction().map_err(store_error)?;
+            for kept in back {
+                tx.execute("DELETE FROM gone_files WHERE kept = ?1", [kept])
+                    .map_err(store_error)?;
+            }
+            for (path, kept) in gone {
+                tx.execute(
+                    "INSERT OR IGNORE INTO gone_files(kept, session_id, seq, path, created)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![kept, session.0, seq, path, now()],
+                )
+                .map_err(store_error)?;
+            }
+            tx.commit().map_err(store_error)
+        })
+        .await
+    }
+
+    /// The files gone in `session`, oldest turn first.
+    pub(crate) async fn gone_files(&self, session: SessionId) -> Result<Vec<GoneFile>, ErrorInfo> {
+        self.read(Duration::from_secs(5), move |db| {
+            let mut statement = db
+                .prepare(
+                    "SELECT seq, path, kept,
+                        (SELECT MIN(next.seq) FROM snapshots next
+                         WHERE next.session_id = gone_files.session_id
+                           AND next.seq > gone_files.seq)
+                     FROM gone_files WHERE session_id = ?1 ORDER BY seq, path",
+                )
+                .map_err(store_error)?;
+            let rows = statement
+                .query_map([session.0], |row| {
+                    Ok(GoneFile {
+                        turn: row.get(0)?,
+                        path: row.get(1)?,
+                        kept: row.get(2)?,
+                        next_turn: row.get(3)?,
+                    })
+                })
+                .map_err(store_error)?;
+            rows.collect::<Result<_, _>>().map_err(store_error)
+        })
+        .await
+    }
+
+    /// Where every gone file of every thread is kept.
+    pub(crate) async fn kept_gone_files(
+        &self,
+    ) -> Result<std::collections::HashSet<std::path::PathBuf>, ErrorInfo> {
+        self.read(Duration::from_secs(5), move |db| {
+            let mut statement = db
+                .prepare("SELECT kept FROM gone_files")
+                .map_err(store_error)?;
+            let rows = statement
+                .query_map([], |row| row.get::<_, String>(0))
+                .map_err(store_error)?;
+            rows.map(|row| row.map(Into::into))
+                .collect::<Result<_, _>>()
+                .map_err(store_error)
+        })
+        .await
+    }
+
     /// The files kept in the turn `from` of `session` and after it, as
     /// `(turn, path, blob)` in the order of the turns.
     pub(crate) async fn file_backups(
@@ -1742,6 +1836,8 @@ impl Store {
                       HAVING MAX(created) < ?1)",
                     [before],
                 )
+                .map_err(store_error)?;
+            tx.execute("DELETE FROM gone_files WHERE created < ?1", [before])
                 .map_err(store_error)?;
             tx.commit().map_err(store_error)?;
             Ok(let_go > 0)

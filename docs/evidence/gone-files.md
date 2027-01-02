@@ -1,0 +1,28 @@
+# なくなったファイルを控え、知らせ、元に戻す
+
+- **対象と範囲：**
+  - プロジェクトのあるスレッドのターンで、ファイルを変えうる最初の呼び出し（読むだけの道具と、読むだけのシェルのコマンドを除く。`delegate` を含む）の直前に、プロジェクトの各ファイルのハードリンクをプロジェクトの外に作る。
+    - 中身は写さないので、ファイルがある間は容量をほとんど使わない。元のファイルが消えても、リンクから中身を読める。消えた分の容量は、控えを消すまで空かない。
+    - 置き場所は、store の横の `gone/`。プロジェクトが別のドライブならそのドライブの直下の `.inocode-kept/`、そこに作れなければプロジェクトの親フォルダの `.inocode-kept/`。どこにも作れないときはターンを止めず、`completed` の `warnings` に書く。
+  - 各呼び出しの後とターンの終わりに、控えたファイルが元の場所にあるかを見る。消し方や理由は見ない。
+    - 同じファイルが別の場所にある（移動）ときと、同じ大きさ・同じ中身の新しいファイルがある（写してから消した）ときは、なくなったと数えない。
+  - なくなったファイルがあると：
+    - モデルへ：その呼び出しの結果に、ファイルの名前と「人が頼んでいなければ `put_back` で戻す」を付ける。`put_back {paths?}` の道具は、なくなったファイルがある間だけ出す。
+    - 人へ：ターンの終わりに `gone` イベント `{seq, count, bytes, files}`。`thread/read` の `gone` に、まだ控えのあるものがターンごとに入る。
+    - `thread/gone {thread_id, seq?, action}`：`put_back` は元の場所に戻し、`let_go` は控えを消す。元の場所に別のファイルがあるときは上書きせず、`failed` に入れて控えを残す。
+    - GUI：ターンの下の行に「元に戻す」と「バックアップを削除」。CUI：`run` は 1 行で知らせ、`/gone`、`/gone back [番号]`、`/gone drop [番号]`。
+    - `thread/rewind` でファイルを戻すとき、そのターン以後になくなったファイルも戻す。
+  - 片付け：なくならなかったファイルのリンクはターンの終わりに消す。なくなったファイルの控えは 30 日で消す。途中で落ちたターンのリンクは、24 時間を過ぎてから次の控えのときに消す。
+  - 範囲外・限界：
+    - 同じファイルの中身をその場で書き換えたものは戻せない（リンクの中身も変わる）。モデルの `edit`・`edits`・`write` の分は file-snapshots.md の控えが受け持つ。
+    - プロジェクトのフォルダの外のファイル、`.git` の中、`.gitignore` が除くフォルダの中は控えない。除かれた単独のファイル（`.env` など）は控える。
+    - ターンが終わった後に裏のジョブが消した分は見つけない。
+    - ターン中に人が自分で消したファイルも、なくなったと数える。git のブランチの切り替えで消えた分も数える。
+    - 50,000 ファイルを超えるか、控えるのに 10 秒を超えるときは控えず、`warnings` に書く。
+- **関連ソースコード：** `core/src/gone.rs`（`Kept`、`Watch`、`list`、`act`）、`core/src/turn.rs`（`keep_files`、`gone_note`、`end_gone`）、`core/src/lib.rs`（`gone_files`、`gone_files_act`、`restore_files`）、`core/src/store.rs`（`SCHEMA_V31`、`set_gone_files`、`gone_files`、`kept_gone_files`）、`server/src/lib.rs`、`server/src/run.rs`、`core/src/commands.rs`（`/gone`）、`gui/src/client/ino.rs`（`gone_note`）、`gui/src/chat_actions.rs`（`gone_settled`）。
+- **根拠の状態：** UNSUPPORTED_APPROVED。学術研究は調べていない（通常のアプリの機能）。
+- **ユーザーの承認：** 2027-01-02。「例で示した範囲の悪事しか防げない」という指摘を受けて、モデルの心がけに頼らない仕組みを 2 つ提案し、「両方作る」と答えた。もう 1 つは request-check.md。
+  - 作業者（Claude）が決めたこと：上限の数、置き場所、`put_back` の道具、30 日。
+- **プロジェクト内の実測（Windows 11、NTFS）：** 小さなファイル 10,000 個で、一覧 0.02 秒、リンクの作成 0.87 秒、リンクの削除 0.52 秒（Python での測定）。
+- **テスト：** `core/src/gone.rs` の各テスト、`server/tests/turn_tcp.rs` の `files_a_command_deletes_are_kept_told_and_put_back`・`a_rewind_puts_back_what_commands_deleted`、`gui/src/client/ino.rs` の `files_gone_in_a_turn_are_a_row_under_it`。
+- **未検証：** 実際のモデルが、知らせを受けて正しく `put_back` を呼ぶか。

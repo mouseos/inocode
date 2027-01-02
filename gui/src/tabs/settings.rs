@@ -297,7 +297,7 @@ thread_local! {
 }
 
 /// 契約書 2 章のキー(表示順)と日本語ラベル。出すのはサーバーが flags/read で返したキーだけ。
-const FLAGS: [(&str, &str); 11] = [
+const FLAGS: [(&str, &str); 12] = [
     ("metrics.enabled", crate::i18n::mark("メトリクスの記録")),
     ("wait.event_driven", crate::i18n::mark("完了のイベント通知")),
     ("knowledge.enabled", crate::i18n::mark("知識データベース")),
@@ -324,6 +324,10 @@ const FLAGS: [(&str, &str); 11] = [
         crate::i18n::mark("1 人か複数かの自動選択"),
     ),
     ("evidence.enabled", crate::i18n::mark("根拠データベース")),
+    (
+        "request.check",
+        crate::i18n::mark("依頼どおりかを別のモデルで確認"),
+    ),
 ];
 
 thread_local! {

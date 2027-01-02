@@ -5,6 +5,9 @@ msgstr ""
 "Language-Name: Tiếng Việt\n"
 "X-Translated-By: claude-oauth/claude-haiku-5-5\n"
 
+msgid "\n（ほか {} 件）"
+msgstr "\n(và {} mục khác)"
+
 msgid "GitHub にサインインしてください"
 msgstr "Hãy đăng nhập GitHub"
 
@@ -643,6 +646,18 @@ msgstr "{} mục"
 
 msgid "{} 件{}"
 msgstr "{} mục{}"
+
+msgid "{} 件のファイルがフォルダからなくなりました（バックアップ {} MB）"
+msgstr "{} tệp đã biến mất khỏi thư mục (bản sao lưu: {} MB)"
+
+msgid "{} 件のファイルのバックアップを削除しました"
+msgstr "Đã xóa bản sao lưu của {} tệp"
+
+msgid "{} 件のファイルを元に戻しました"
+msgstr "Đã khôi phục {} tệp"
+
+msgid "{} 件のファイルを処理できませんでした"
+msgstr "Không thể xử lý {} tệp"
 
 msgid "{} 件のファイルを編集しました"
 msgstr "Đã chỉnh sửa {} tệp"
@@ -1829,6 +1844,9 @@ msgstr "Đang sao lưu…"
 msgid "バックアップできませんでした: {}"
 msgstr "Không thể sao lưu: {}"
 
+msgid "バックアップを削除"
+msgstr "Xóa bản sao lưu"
+
 msgid "バックグラウンドのターミナルをすべて停止"
 msgstr "Dừng tất cả terminal nền"
 
@@ -2704,6 +2722,18 @@ msgstr "Ví dụ: luna-main"
 
 msgid "依頼: {}"
 msgstr "Yêu cầu: {}"
+
+msgid "依頼と違う点があるため、直します"
+msgstr "Có điểm khác với yêu cầu; đang sửa lại"
+
+msgid "依頼と違う点が残っています"
+msgstr "Vẫn còn điểm khác với yêu cầu"
+
+msgid "依頼どおりかを別のモデルで確認"
+msgstr "Dùng mô hình khác kiểm tra kết quả có đúng yêu cầu không"
+
+msgid "依頼どおりかを確認できませんでした"
+msgstr "Không thể kiểm tra kết quả có đúng yêu cầu không"
 
 msgid "依頼への回答"
 msgstr "Phản hồi yêu cầu"

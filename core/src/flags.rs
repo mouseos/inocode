@@ -1,6 +1,7 @@
 //! The settings screen's switches (`flags`) and values (`params`) for
 //! behaviour that exists: the colleague, the rule guard, the lessons and
-//! notes `recall` reaches, the team screen's events, and the numbers the
+//! notes `recall` reaches, the team screen's events, the comparison with the
+//! person's request, and the numbers the
 //! colleague's monitor and automatic compaction use. Kept in the top-level
 //! `flags` and `params` objects of `settings.json`, holding only what
 //! differs from the default; `advisor.model` is `roles.colleague`.
@@ -13,12 +14,13 @@ use serde_json::{json, Map, Value};
 use crate::{Core, ErrorInfo};
 
 /// The switches, each on when absent.
-pub(crate) const FLAGS: [&str; 5] = [
+pub(crate) const FLAGS: [&str; 6] = [
     "advisor.enabled",
     "knowledge.guard",
     "knowledge.enabled",
     "evidence.enabled",
     "metrics.enabled",
+    "request.check",
 ];
 
 /// The colleague's model: kept as `roles.colleague`, not in `params`.
@@ -77,6 +79,8 @@ pub struct Tuning {
     pub knowledge: bool,
     pub evidence: bool,
     pub metrics: bool,
+    /// Whether what a turn did is compared with what the person asked.
+    pub request_check: bool,
     pub same_failure_k: u32,
     pub repeat_n: u32,
     pub no_progress_steps: usize,
@@ -139,6 +143,7 @@ impl Tuning {
             knowledge: on("knowledge.enabled"),
             evidence: on("evidence.enabled"),
             metrics: on("metrics.enabled"),
+            request_check: on("request.check"),
             same_failure_k: numbers[0] as u32,
             repeat_n: numbers[1] as u32,
             no_progress_steps: numbers[2] as usize,
@@ -152,6 +157,7 @@ impl Tuning {
             "knowledge.guard" => self.guard,
             "knowledge.enabled" => self.knowledge,
             "evidence.enabled" => self.evidence,
+            "request.check" => self.request_check,
             _ => self.metrics,
         }
     }

@@ -308,6 +308,11 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
             Some(seq) => with_thread("thread/rewind", json!({ "seq": seq }), Conv::Raw),
             None => missing(&crate::i18n::tr("戻す位置")),
         },
+        "thread/gone" => with_thread(
+            "thread/gone",
+            json!({ "seq": params["seq"], "action": params["action"] }),
+            Conv::Raw,
+        ),
         "thread/queue/list" => with_thread("thread/queue/list", json!({}), Conv::Queue),
         "thread/queue/delete" => {
             match text(params, "queuedSubmissionId").and_then(|s| s.parse::<i64>().ok()) {

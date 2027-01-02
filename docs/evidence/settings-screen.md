@@ -25,7 +25,7 @@
     - 使用量：`wham/usage` の `rate_limit_reset_credits.available_count` を `usage` の `reset_credits` と、`pool/status` のアカウントの `usage.reset_credits` に出す（画面の `usage.resetCredit.resetsLeft` の元）。
     - スラッシュコマンド：`/accounts reset-credit <provider> <account>`、`/accounts reset-history <provider> <account>`。
   - 実験フラグと調整値：今ある動作を変えるものだけを出す。どれも既定は今までの動作。
-    - `flags/read` → `{flags: {key: bool}}`（下の 5 個だけ）。`flags/write {key, value: bool}` → 書いた後の `{flags}`。
+    - `flags/read` → `{flags: {key: bool}}`（下の 6 個だけ）。`flags/write {key, value: bool}` → 書いた後の `{flags}`。
     - `params/read` → `{params: [{key, kind, value, default}]}`（下の 5 個だけ。`kind` は `"string"` か `"int"`）。`params/write {key, value}`（`value` が `null` で既定に戻す）→ 書いた後の `{params}`。
     - 知らないキー、真偽値でないフラグ、範囲外や整数でない値は `invalid_params` で、何も書かない。
     - 保存：`settings.json` の最上位の `flags`・`params` に、既定と違う値だけを置く（既定を書くとキーを消し、空になった `flags`・`params` も消す）。手で書いた不正な値・知らないキーは、そのファイルを読む要求とターンを `settings_invalid` にする（`translation` と同じ扱い）。`advisor.model` だけは `params` に置かず、`roles.colleague` を `settings/set` と同じ処理（`Core::set_settings`）で書く。
@@ -38,6 +38,7 @@
       | `knowledge.enabled` | 要求ごとに見せる教訓（`agent_tools::render_lessons` の結果、`Thread::state`）を出さない。`recall` が Knowledge・Claim・Procedure のメモを探さない（会話の履歴は探す） | `core/src/turn.rs` の `turn::run`、`core/src/agent_tools.rs` の `recall` |
       | `evidence.enabled` | `recall` が Claim（根拠の記録）のメモを探さない | `core/src/agent_tools.rs` の `recall` |
       | `metrics.enabled` | チーム画面の出来事（同僚の出来事 `team::advisor_event`、圧縮 `team::compaction_event`、質問の数 `team::clarifications`）を記録しない。画面への通知は送る。要求の記録（`log_requests`）と作業の記録（`record_task`）は止めない | `core/src/team.rs`、`core/src/turn.rs`、`core/src/commands.rs`（`/compact`） |
+      | `request.check` | ターンの終わりに依頼との照合をしない（request-check.md） | `core/src/turn.rs` の `check_request` |
     - 調整値：
       | キー | 種類 | 既定 | 範囲 | 変えるもの | コード |
       |---|---|---|---|---|---|
@@ -47,8 +48,8 @@
       | `advisor.no_progress_turns` | int | 7 | 1〜100 | 同じ種類の作業がこの手数続くと行き詰まりの印（`SAME_KIND_STEPS`）。数えるのはターンでなく手（モデルの応答 1 回）。キーの名前は GUI の契約のまま、画面の表示名は「進捗なしの手数」 | `core/src/colleague.rs` の `Monitor` |
       | `compaction.max_consecutive_failures` | int | 0（上限なし） | 0〜100 | 自動圧縮の遮断：スレッドの最新の圧縮の出来事の連続失敗数（`consecutiveFailures`）がこれ以上なら、ターンは自分では圧縮しない（`/compact` はできる。成功すると数が 0 に戻る）。`compaction/state` の `maxFailures`（0 なら `null`）と `breakerTripped` もこれから出す | `core/src/turn.rs` の `Thread::compaction_breaker_tripped`、`core/src/team.rs` の `compaction_failures`・`compaction_state` |
     - 連続失敗数はチーム画面の出来事にしか無い。`metrics.enabled` が `false` だと出来事が記録されず数が古いままになるので、そのあいだ遮断は働かない（`breakerTripped` も `false`）。
-    - スラッシュコマンド（同じ `Core::flags_read`・`flags_write`・`params_read`・`params_write` を使う）：`/flags`（5 個とオンオフ）、`/flags <key> on|off`、`/params`（キー・値・既定）、`/params <key> <値>`、`/params <key> default`。結果は他のコマンドと同じく JSON で、変えたときは `applies: "next_turn"` を付ける。`/params advisor.model default` は同僚を消す。
-    - GUI：設定タブ（`gui/src/tabs/settings.rs`）は、`flags/read` が返したフラグだけを出す（コードにある 11 個の一覧は、表示名と並び順にだけ使う）。`gui/src/client/ino_rpc.rs` の `SAME_SHAPE` に 4 つの要求があるので、これらは「このサーバーにはまだない機能です」の誤りにならず、サーバーへ送られる。
+    - スラッシュコマンド（同じ `Core::flags_read`・`flags_write`・`params_read`・`params_write` を使う）：`/flags`（6 個とオンオフ）、`/flags <key> on|off`、`/params`（キー・値・既定）、`/params <key> <値>`、`/params <key> default`。結果は他のコマンドと同じく JSON で、変えたときは `applies: "next_turn"` を付ける。`/params advisor.model default` は同僚を消す。
+    - GUI：設定タブ（`gui/src/tabs/settings.rs`）は、`flags/read` が返したフラグだけを出す（コードにある 12 個の一覧は、表示名と並び順にだけ使う）。`gui/src/client/ino_rpc.rs` の `SAME_SHAPE` に 4 つの要求があるので、これらは「このサーバーにはまだない機能です」の誤りにならず、サーバーへ送られる。
   - 範囲外（作らなかったもの。理由は下の「作らなかった要求」）：GUI の契約にあるが動作が無いフラグと調整値、`experimentalFeature/list`、`config/value/write` の MCP 以外のキー、券の `grants[]`（券ごとの id・名前・期限・`clears`）、券を使う前後の自動の観察（`usedElsewhere`・`expired`・`quotaReset`）。
 - **関連ソースコード：**
   - `core/src/gui_requests.rs`：`config_value_write`、`skills_config_write`。

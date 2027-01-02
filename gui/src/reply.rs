@@ -993,6 +993,31 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
 pub(crate) fn act(app: &AppWindow, kind: &str, index: usize) -> bool {
     match kind {
         "reply" => reply_to(app, index, None),
+        // Under the files that are gone: put them back, or let their backup go.
+        "gone-back" | "gone-drop" => {
+            let id = app
+                .global::<AppState>()
+                .get_messages()
+                .row_data(index)
+                .map(|m| m.id.to_string())
+                .unwrap_or_default();
+            let seq = id
+                .strip_prefix(client::GONE)
+                .and_then(|seq| seq.parse::<i64>().ok());
+            let thread = STATE.with(|s| s.borrow().active.clone());
+            if let (Some(seq), Some(h)) = (seq, HANDLE.with(|c| c.borrow().clone())) {
+                let action = if kind == "gone-back" {
+                    "put_back"
+                } else {
+                    "let_go"
+                };
+                h.send(Command::Rpc {
+                    tag: format!("gone|{id}|{action}"),
+                    method: "thread/gone".into(),
+                    params: json!({ "threadId": thread, "seq": seq, "action": action }),
+                });
+            }
+        }
         // Under a plan: leave plan mode and go on with it.
         "run-plan" => {
             app.invoke_submit("/plan off".into());

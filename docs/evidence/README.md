@@ -76,6 +76,8 @@
 | [image-input.md](image-input.md) | 画像をモデルに見せる（read で画像、縮小、切り抜き） | 機能は UNSUPPORTED_APPROVED、既定値は公式文書と研究による | 画像は実装済み（`core/src/picture.rs`）、カメラも実装済み（`core/src/camera.rs`、Windows の実物と Linux の仮想カメラで確認） |
 | [lsp-diagnostics.md](lsp-diagnostics.md) | 編集の後の型検査・LSP の診断 | UNSUPPORTED_PENDING | 未実装（適用できる研究なし） |
 | [ask-person.md](ask-person.md) | 人に質問するツール `ask`（フォームの形、ターンの終わりに返す） | UNSUPPORTED_APPROVED | 実装済み（`core/src/ask.rs`） |
+| [gone-files.md](gone-files.md) | コマンドなどで消えたファイルを容量を使わずに控え、知らせて元に戻す | UNSUPPORTED_APPROVED | `core/src/gone.rs`、`core/src/turn.rs` |
+| [request-check.md](request-check.md) | ターンの終わりに、人の言葉と実際にしたことを別の要求で比べて直す | UNSUPPORTED_APPROVED | `core/src/request_check.rs`、`core/src/turn.rs` |
 | [system-prompt.md](system-prompt.md) | システムプロンプトの進め方の指示（物差しは依頼、モデルの価値観で変えない、失敗を防ぐ道具を呼ぶ場面） | UNSUPPORTED_APPROVED | `core/src/instructions.rs`、`core/src/turn.rs` |
 | [tool-guidance.md](tool-guidance.md) | システムプロンプトのツールの使い分け | 説明を詳しくする：RESEARCH_SUPPORTED。システムプロンプトに置く：UNSUPPORTED_APPROVED | 実装済み（`core/src/turn.rs` の `TOOL_GUIDE`） |
 | [reply-to-message.md](reply-to-message.md) | 特定のメッセージへの返信（`reply_to` で番号を指定し、原文を引用して渡す） | UNSUPPORTED_APPROVED | 実装済み（`core/src/turn.rs` の `quote`） |

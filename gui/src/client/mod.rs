@@ -27,6 +27,9 @@ use std::sync::mpsc;
 use std::time::Duration;
 use transport::*;
 
+/// Starts the id of a row that names files gone from the project; the number of their turn follows.
+pub(crate) const GONE: &str = "gone-";
+
 pub use approval::{approval_info, elicitation_questions};
 pub(crate) use ino::{home, port, Frames};
 pub(crate) use ino_rpc::{gui_provider, server_provider};

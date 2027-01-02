@@ -614,6 +614,7 @@ impl Store {
                 "snapshots",
                 "turn_diffs",
                 "file_backups",
+                "gone_files",
                 "allowances",
                 "review_denials",
                 "queue",

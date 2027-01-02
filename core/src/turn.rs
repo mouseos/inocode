@@ -109,6 +109,14 @@ pub enum TurnEvent {
     /// one: `{combo, from, to, error}`, each model as `{provider, model}`
     /// (docs/evidence/model-combos.md).
     Moved(serde_json::Value),
+    /// Files of the project that went missing during the turn and are kept:
+    /// `{seq, count, bytes, files}` (docs/evidence/gone-files.md).
+    Gone(serde_json::Value),
+    /// What was done was compared with the person's request: `{state,
+    /// differences}` with `state` `redo` (the turn goes on to correct them)
+    /// or `left` (they are still there), or `{state: failed, error}`
+    /// (docs/evidence/request-check.md).
+    RequestCheck(serde_json::Value),
     /// The reviewer refused a call: `{threadId, reviewId, review: {status,
     /// rationale}, action: {tool, arguments}}`; the person may allow it
     /// after all by its `reviewId` (docs/evidence/gui-thread-features.md).
@@ -1054,6 +1062,8 @@ struct Thread<'a> {
     folder: Option<PathBuf>,
     /// Where the files the model changes are kept before they change.
     file_history: Option<std::sync::Arc<crate::snapshot::FileHistory>>,
+    /// Watches the project folder for files that go missing.
+    gone: Option<crate::gone::Watch>,
     rules: Option<String>,
     cancel: watch::Receiver<bool>,
     /// What is sent, and the stored position of each message in it.
@@ -1929,6 +1939,23 @@ impl Thread<'_> {
         if name == crate::plan_mode::EXIT_PLAN && self.plan {
             return self.exit_plan(arguments).await;
         }
+        if name == crate::gone::PUT_BACK {
+            return match &mut self.gone {
+                Some(watch) => match watch.put_back(self.store, arguments).await {
+                    Ok(text) => (text, false),
+                    Err(why) => (why, true),
+                },
+                None => ("no file is gone".to_string(), true),
+            };
+        }
+        let only_reads = match name {
+            shell::SHELL => shell::shell_arguments(arguments)
+                .is_some_and(|command| shell::reads_only(&command.command)),
+            _ => crate::leaves_files(name),
+        };
+        if !only_reads {
+            self.keep_files().await;
+        }
         // What MCP servers have the model run during the call counts in the
         // turn's usage.
         let sampled = std::sync::Mutex::new(TurnUsage::default());
@@ -1994,7 +2021,112 @@ impl Thread<'_> {
             .unwrap_or_else(|error| error.into_inner());
         usage.add_totals(&sampled);
         usage.records.extend(sampled.records);
-        answer
+        let (mut text, is_error) = answer;
+        if !only_reads {
+            text.push_str(&self.gone_note().await);
+        }
+        (text, is_error)
+    }
+
+    /// Keeps the project's files before something that can remove some.
+    async fn keep_files(&mut self) {
+        if let Some(watch) = &mut self.gone {
+            if let Err(why) = watch.before(self.store).await {
+                self.warnings.push(format!(
+                    "the project's files could not be kept before this turn's commands, so files \
+                     they delete cannot be put back: {why}"
+                ));
+            }
+        }
+    }
+
+    /// What the model is told of files that went missing since the last look.
+    async fn gone_note(&mut self) -> String {
+        let Some(watch) = &mut self.gone else {
+            return String::new();
+        };
+        match watch.after(self.store).await {
+            Ok(Some(note)) => format!("\n\n{note}"),
+            Ok(None) => String::new(),
+            Err(why) => {
+                self.warnings.push(format!(
+                    "files that went missing could not be looked for: {why}"
+                ));
+                String::new()
+            }
+        }
+    }
+
+    /// Tells the person which files are gone at the end of the turn.
+    async fn end_gone(&mut self) {
+        let Some(watch) = &mut self.gone else {
+            return;
+        };
+        match watch.finish(self.store).await {
+            Ok(Some(gone)) => {
+                let _ = self.events.send(TurnEvent::Gone(gone)).await;
+            }
+            Ok(None) => {}
+            Err(why) => self.warnings.push(format!(
+                "files that went missing could not be looked for: {why}"
+            )),
+        }
+    }
+
+    /// Compares what the turn did since the message `first` with what the
+    /// person asked; `true` when the turn goes on to correct it. `looks`
+    /// were already made.
+    async fn check_request(
+        &mut self,
+        llm: &Llm,
+        first: Option<&str>,
+        looks: u32,
+        usage: &mut TurnUsage,
+    ) -> Result<bool, ErrorInfo> {
+        let messages = &self.conversation.messages;
+        // A compaction may have replaced the first message.
+        let from = first
+            .and_then(|first| messages.iter().position(|message| message.id == first))
+            .unwrap_or(0);
+        let work: Vec<(i64, Message)> = self
+            .seqs
+            .iter()
+            .copied()
+            .zip(messages.iter().cloned())
+            .skip(from)
+            .collect();
+        let promises = crate::promise::render(self.store, self.session, None).await?;
+        let checker = self.checker.clone();
+        let asked = crate::request_check::Asked {
+            conversation: &self.conversation,
+            promises,
+            work: &work,
+            gone: self.gone.as_ref().map_or(&[], |watch| watch.gone()),
+        };
+        let checker = checker.as_deref().unwrap_or(llm);
+        let found = crate::request_check::check(checker, &asked, usage).await;
+        let (told, redo) = match found {
+            Ok(differences) if differences.is_empty() => return Ok(false),
+            Ok(differences) => {
+                let redo = looks + 1 < crate::request_check::LOOKS;
+                let state = if redo { "redo" } else { "left" };
+                if redo {
+                    let note = crate::request_check::note(&differences);
+                    self.record(vec![harness_note(crate::request_check::KIND, note)])
+                        .await?;
+                }
+                (
+                    serde_json::json!({ "state": state, "differences": differences }),
+                    redo,
+                )
+            }
+            Err(error) => (
+                serde_json::json!({ "state": "failed", "error": error }),
+                false,
+            ),
+        };
+        let _ = self.events.send(TurnEvent::RequestCheck(told)).await;
+        Ok(redo)
     }
 
     /// Why only the person lets the call run whatever the mode: nothing
@@ -3349,6 +3481,9 @@ impl Thread<'_> {
             )
             .await;
         }
+        if !runnable.is_empty() {
+            self.keep_files().await;
+        }
         let plans: Vec<(bool, Vec<String>)> = runnable
             .iter()
             .map(|(_, arguments)| crate::company::plan(arguments))
@@ -3370,7 +3505,12 @@ impl Thread<'_> {
                 done.push((call.to_string(), delegated, started.elapsed()));
             }
         }
-        for (call, delegated, took) in done {
+        let mut gone = match done.is_empty() {
+            true => String::new(),
+            false => self.gone_note().await,
+        };
+        for (call, mut delegated, took) in done {
+            delegated.answer.0.push_str(&std::mem::take(&mut gone));
             self.hook(
                 "SubagentStop",
                 Some(crate::company::DELEGATE),
@@ -3603,6 +3743,14 @@ pub async fn run(
             thread.combo = models.combo;
             thread.tuning = models.tuning;
             thread.file_history = models.file_history;
+            thread.gone = match (&thread.file_history, &thread.folder) {
+                (Some(history), Some(folder)) => Some(crate::gone::Watch::new(
+                    session,
+                    history.turn(),
+                    folder.clone(),
+                )),
+                _ => None,
+            };
             if !models.tuning.knowledge {
                 thread.lessons = None;
             }
@@ -3694,6 +3842,7 @@ pub async fn run(
     if ending == Ending::Interrupted {
         shell::stop_all(&store.files_folder().join("logs"), session);
     }
+    thread.end_gone().await;
     thread.record_attempt(&ending).await;
     if let Some(spent) = &thread.title_spent {
         crate::title::settle(spent, &mut usage);
@@ -4213,6 +4362,7 @@ async fn open<'a>(
         hook_stop: None,
         stop_hook_active: false,
         file_history: None,
+        gone: None,
         tuning: Default::default(),
     })
 }
@@ -4409,6 +4559,7 @@ async fn steps(
         .get(opened)
         .map(|message| message.id.clone());
     let mut cuts = 0;
+    let mut looks = 0;
     let mut refusal = Refusal::default();
     loop {
         if mode.has_changed().unwrap_or(false) {
@@ -4436,6 +4587,13 @@ async fn steps(
         let mut tools = harness.clone();
         if thread.plan {
             tools.push(crate::plan_mode::spec());
+        }
+        if thread
+            .gone
+            .as_ref()
+            .is_some_and(|watch| !watch.gone().is_empty())
+        {
+            tools.push(crate::gone::spec());
         }
         if let Err(ending) = thread.allow_project_mcp().await {
             return ending;
@@ -4634,6 +4792,25 @@ async fn steps(
                     return Ending::Failed(error);
                 }
                 step = Some(Step::Continue);
+            }
+        }
+        if matches!(step, Some(Step::Finish(Ending::Completed)))
+            && thread.tuning.request_check
+            && looks < crate::request_check::LOOKS
+            && thread.budget.is_none()
+            && !thread.plan
+            && !thread.goal_active()
+        {
+            let checked = tokio::select! {
+                checked = thread.check_request(llm, first.as_deref(), looks, usage) => Some(checked),
+                () = cancelled(cancel) => None,
+            };
+            looks += 1;
+            match checked {
+                Some(Ok(true)) => step = Some(Step::Continue),
+                Some(Ok(false)) => {}
+                Some(Err(error)) => return Ending::Failed(error),
+                None => return Ending::Interrupted,
             }
         }
         if over_budget(thread.budget, usage, step.as_ref()) {

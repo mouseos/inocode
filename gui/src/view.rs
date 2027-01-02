@@ -620,6 +620,7 @@ pub(crate) fn upsert_tool(model: &VecModel<Message>, id: &str, text: &str, detai
     model.push(Message {
         id: id.into(),
         role: "tool".into(),
+        gone: id.starts_with(client::GONE),
         text: text.into(),
         running: client::is_running(text),
         detail: detail.map(clip_detail).unwrap_or_default().into(),

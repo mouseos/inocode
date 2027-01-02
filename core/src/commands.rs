@@ -293,6 +293,26 @@ pub const BUILTINS: &[Builtin] = &[
         None,
     ),
     builtin(
+        "gone",
+        "The project's files that went missing during this thread's turns, which inocode kept.",
+        &[
+            form("Lists them by turn.", &[], Now),
+            sub(
+                "back",
+                "Put them back: of the turn with this number, or of every turn.",
+                &[optional("seq", Number)],
+                Now,
+            ),
+            sub(
+                "drop",
+                "Delete what is kept of them, which frees their disk space and cannot be undone.",
+                &[optional("seq", Number)],
+                Now,
+            ),
+        ],
+        None,
+    ),
+    builtin(
         "history",
         "Search every thread's messages.",
         &[form("Messages matching the words.", &[arg("query", Text)], Now)],
@@ -2984,6 +3004,21 @@ impl Core {
             ("delete", _) => self.delete_thread(thread).await?,
             ("compact", _) => self.compact(thread, value(0)).await?,
             ("stop", _) => json!({ "interrupted": self.interrupt(thread) }),
+            ("gone", Some(action)) => {
+                let seq = match value(0) {
+                    Some(seq) => Some(
+                        seq.parse()
+                            .map_err(|_| invalid("give the number of a turn"))?,
+                    ),
+                    None => None,
+                };
+                let action = match action {
+                    "back" => crate::GoneAction::PutBack,
+                    _ => crate::GoneAction::LetGo,
+                };
+                self.gone_files_act(thread, seq, action).await?
+            }
+            ("gone", None) => json!({ "gone": self.gone_files(thread).await? }),
             ("export", _) => self.export(thread, value(0), value(1)).await?,
             ("history", _) => {
                 self.search_threads(value(0).unwrap_or_default(), 20)
