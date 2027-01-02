@@ -7,15 +7,10 @@ use std::path::PathBuf;
 /// The window runs on a phone or a tablet.
 pub(crate) const PHONE: bool = cfg!(target_os = "android");
 
-/// The person's home folder; on Android the app's private folder.
+/// The app's private folder.
+#[cfg(target_os = "android")]
 pub(crate) fn home() -> PathBuf {
-    #[cfg(target_os = "android")]
-    return android::folder();
-    #[cfg(not(target_os = "android"))]
-    std::env::var_os("USERPROFILE")
-        .or_else(|| std::env::var_os("HOME"))
-        .unwrap_or_default()
-        .into()
+    android::folder()
 }
 
 /// The folder of the GUI's own settings (`INOCODE_DESKTOP_DATA` names another one).
