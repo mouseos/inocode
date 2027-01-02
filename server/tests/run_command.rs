@@ -49,6 +49,7 @@ fn command(home: &Path, args: &[&str]) -> Command {
         .current_dir(home.join("project"))
         .env("USERPROFILE", home)
         .env("HOME", home)
+        .env("INOCODE_HOME", home.join(".inocode"))
         .env_remove("HTTPS_PROXY")
         .env_remove("HTTP_PROXY")
         .stdin(Stdio::null())
@@ -157,6 +158,48 @@ async fn with_json_the_events_are_printed_and_questions_are_declined() {
         text(&ran.stderr)
     );
     assert!(!home.join("project").join("a.txt").exists());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_command_does_not_inherit_the_data_folder() {
+    let mock = start_mock(|request: &MockRequest| {
+        if request.method == "GET" {
+            return MockReply::status(404, "{}");
+        }
+        if offers(request, "shell") && !answered(request) {
+            let print = if cfg!(windows) {
+                "echo \"<$env:INOCODE_HOME>\""
+            } else {
+                "echo \"<$INOCODE_HOME>\""
+            };
+            let call = json!({ "choices": [{ "delta": { "tool_calls": [{
+                "index": 0, "id": "s1", "type": "function",
+                "function": { "name": "shell",
+                              "arguments": json!({"command": print}).to_string() }
+            }] } }] });
+            let finish = json!({ "choices": [{ "delta": {}, "finish_reason": "tool_calls" }] });
+            return MockReply::stream(vec![
+                format!("data: {call}\n\n").into_bytes(),
+                format!("data: {finish}\n\n").into_bytes(),
+                sse_done(),
+            ]);
+        }
+        text_reply("printed")
+    })
+    .await;
+    let home = home("environment", &mock);
+    let ran = output(command(&home, &["run", "--mode", "full", "print it"])).await;
+    assert!(ran.status.success(), "{}", text(&ran.stderr));
+    let results: Vec<String> = mock
+        .requests()
+        .into_iter()
+        .filter(answered)
+        .map(|request| request.body["messages"].to_string())
+        .collect();
+    assert!(
+        results.iter().any(|messages| messages.contains("<>")),
+        "{results:?}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

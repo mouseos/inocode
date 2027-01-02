@@ -636,7 +636,7 @@ impl Roles {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Server {
-    /// The loopback port; 8787 when absent.
+    /// The loopback port; [`crate::home::default_port`] when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub port: Option<u16>,
     /// Whether shell commands are confined; on when absent.
@@ -672,8 +672,9 @@ pub struct Server {
     pub github_backup: Option<bool>,
 }
 
-/// The loopback port when the settings and the command line name none.
-pub const DEFAULT_PORT: u16 = 8787;
+/// The loopback port of the installed inocode when the settings and the
+/// command line name none; else see [`crate::home::default_port`].
+pub const DEFAULT_PORT: u16 = crate::home::INSTALLED_PORT;
 
 /// The port of remote access when the settings name none: the one after
 /// the loopback port's default.

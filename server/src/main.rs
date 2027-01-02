@@ -46,6 +46,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use inocode_core::deepai;
+use inocode_core::home;
 use inocode_core::oauth::{self, FlowEndpoints, MuseEndpoints, Store};
 use inocode_core::sandbox;
 use inocode_core::settings::{self, Kind};
@@ -70,6 +71,7 @@ fn main() -> io::Result<()> {
     if args.first().map(String::as_str) == Some(sandbox::RUNNER_ARGUMENT) {
         std::process::exit(sandbox::run(&args[1..]));
     }
+    home::take_named();
     let (words, flags) = split_flags(args)?;
     match words.first().map(String::as_str) {
         Some("help" | "--help" | "-h") => {
@@ -150,8 +152,12 @@ commands:
                             translate the screen's texts (gui/locales/template.pot) with an LLM
   locale-pr <code>.po       propose a translation to the inocode repository (needs gh)
   import ...                bring in the settings, MCP servers and plugins of other harnesses
-  version                   show this version and whether a newer release is published
+  version                   show this version, the data folder and whether a newer release is
+                            published
   help                      show this text
+
+The data is in ~/.inocode. A program built from the source keeps its own in .inocode-dev of that
+source folder, with its own sign-ins and port. INOCODE_HOME names another folder.
 ";
 
 /// `locale <language> <template.po> <code>.po [--model <provider/model>]`: translates the
@@ -210,9 +216,18 @@ async fn locale_command(words: Vec<String>) -> io::Result<()> {
     Ok(())
 }
 
-/// Prints this version and, when GitHub has a later release, where it is.
+/// Prints this version, the data folder and, when GitHub has a later release, where it is.
 fn version_command() -> io::Result<()> {
     println!("inocode-server {}", inocode_core::update::VERSION);
+    println!(
+        "{}: {}",
+        if home::separate() {
+            "development data"
+        } else {
+            "data"
+        },
+        home_folder()?.display()
+    );
     let checked = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?
@@ -265,8 +280,8 @@ fn split_flags(args: Vec<String>) -> io::Result<(Vec<String>, Flags)> {
     Ok((words, flags))
 }
 
-/// `~/.inocode`, which holds the credential store, the database and the
-/// settings.
+/// The folder of the credential store, the database and the settings
+/// ([`home::folder`]).
 fn home_folder() -> io::Result<PathBuf> {
     let auth = Store::default_path().map_err(io::Error::other)?;
     Ok(auth
@@ -364,15 +379,15 @@ async fn command(words: Vec<String>, flags: Flags, server: settings::Server) -> 
         },
         Some("usage") => usage_command().await,
         Some("import") => {
-            let port = flags.port.or(server.port).unwrap_or(settings::DEFAULT_PORT);
+            let port = flags.port.or(server.port).unwrap_or_else(home::default_port);
             import::run(words.collect(), &home_folder()?, port, flags.sandbox).await
         }
         Some("run") => {
-            let port = flags.port.or(server.port).unwrap_or(settings::DEFAULT_PORT);
+            let port = flags.port.or(server.port).unwrap_or_else(home::default_port);
             run::run(words.collect(), port, flags.sandbox).await
         }
         None | Some("serve") => {
-            let port = flags.port.or(server.port).unwrap_or(settings::DEFAULT_PORT);
+            let port = flags.port.or(server.port).unwrap_or_else(home::default_port);
             serve(port, flags.sandbox, &server).await
         }
         Some(other) => Err(invalid(format!(

@@ -4892,6 +4892,9 @@ msgstr ""
 msgid "開発"
 msgstr ""
 
+msgid "開発環境"
+msgstr ""
+
 msgid "開発者"
 msgstr ""
 

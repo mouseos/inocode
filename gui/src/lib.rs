@@ -26,6 +26,9 @@ mod events;
 mod git_panel;
 mod gui_prefs;
 mod highlight;
+// The server finds its data folder with the same code.
+#[path = "../../core/src/home.rs"]
+mod home;
 mod hosts;
 mod i18n;
 mod import_page;
@@ -101,7 +104,9 @@ fn android_main(android: slint::android::AndroidApp) {
 }
 
 pub fn run() {
+    home::take_named();
     let app = AppWindow::new().unwrap();
+    app.set_development(!platform::PHONE && home::separate());
     show_language(&app, &i18n::start_language());
     app.global::<Theme>().set_touch(platform::PHONE);
     app.global::<AppState>()

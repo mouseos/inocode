@@ -27,6 +27,9 @@ pub(crate) fn data_dir() -> PathBuf {
     return android::folder().join("inocode-desktop");
     #[cfg(not(target_os = "android"))]
     {
+        if crate::home::separate() {
+            return crate::client::home().join("desktop");
+        }
         if let Some(p) = std::env::var_os("LOCALAPPDATA") {
             return PathBuf::from(p).join("inocode-desktop");
         }

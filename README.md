@@ -55,7 +55,7 @@ TCP 上で動く JSON / 生バイナリ混在のフレームプロトコルラ�
 
 ## 設定
 
-設定は `~/.inocode/settings.json`（`inocode.db` と同じフォルダー）の 1 つのファイルに書く。環境変数では設定しない。API キーとログインの認証情報はこのファイルに書かず、認証情報の保管場所（`~/.inocode/auth.json`）に置く。設計と根拠：[docs/evidence/account-pool.md](docs/evidence/account-pool.md)。
+設定は `~/.inocode/settings.json`（`inocode.db` と同じフォルダー。ビルドした版では「[開発環境](#開発環境)」の場所）の 1 つのファイルに書く。環境変数では設定しない。API キーとログインの認証情報はこのファイルに書かず、認証情報の保管場所（`~/.inocode/auth.json`）に置く。設計と根拠：[docs/evidence/account-pool.md](docs/evidence/account-pool.md)。
 
 ```json
 {
@@ -353,9 +353,17 @@ cargo run --release -p inocode-server -- backup copy.db       # スレッドの�
 - GUI は起動時にアップデートを確認し、あればステータス行に表示する（設定 › このアプリについて）。自動では更新しない。
 - 根拠：[docs/evidence/release-readiness.md](docs/evidence/release-readiness.md)。
 
+### 開発環境
+
+ソースからビルドした版（`target` の中の実行ファイル）は、`~/.inocode` ではなくリポジトリの `.inocode-dev` を使う。データベース、設定、サインイン、ポートがインストールした版と別になり、両方を同時に動かせる。ウィンドウのタイトルは「InoCode（開発環境）」になる。
+
+- サインインと API キーの保存は、開発環境で別に行う。
+- 別の場所を使うときは、環境変数 `INOCODE_HOME` にフォルダーを指定する。
+- 設計と限界：[docs/evidence/dev-environment.md](docs/evidence/dev-environment.md)。
+
 ### Windows のインストーラー
 
-`v*` のタグを push すると、GitHub Actions（`.github/workflows/release.yml`）が MSI を作り、そのリリースに置く。コード署名の証明書はまだ無いので、MSI は署名されていない（Windows が警告を出す）。リポジトリに `WINDOWS_CERT_PFX`（.pfx を base64 にしたもの）と `WINDOWS_CERT_PASSWORD` の secrets を置くと、署名して作る。
+`v*` のタグを push すると、GitHub Actions（`.github/workflows/release.yml`）が MSI を作り、インストール・上書き・アンインストールを確かめてから、そのリリースに置く。タグなしで手動で動かすと、リリースはせずに MSI だけを作る（実行結果の Artifacts から取れる）。コード署名の証明書はまだ無いので、MSI は署名されていない（Windows が警告を出す）。リポジトリに `WINDOWS_CERT_PFX`（.pfx を base64 にしたもの）と `WINDOWS_CERT_PASSWORD` の secrets を置くと、署名して作る。
 
 ### ほかの機械の inocode を操作する
 

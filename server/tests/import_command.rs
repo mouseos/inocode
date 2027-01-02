@@ -28,6 +28,7 @@ fn import(home: &Path, args: &[&str], answers: &str) -> String {
         .args(args)
         .env("USERPROFILE", home)
         .env("HOME", home)
+        .env("INOCODE_HOME", home.join(".inocode"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

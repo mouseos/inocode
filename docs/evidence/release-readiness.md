@@ -63,6 +63,14 @@
 - GUI：サーバーにつながったときに 1 回確かめ、新しい版があればステータスの行で 1 回知らせる。「このアプリについて」で確かめ直せ、配布ページを開ける。CUI：`inocode-server version`。要求：`app/update`。
 - 落としたり入れ替えたりはしない。
 
+## インストーラー (MSI)
+
+- `gui/wix/inocode.wxs` と `.github/workflows/release.yml`。全ユーザー向けに `Program Files\InoCode` へ入れ（管理者の許可が要る）、スタートメニューに置く。データ（`~/.inocode`）には触らず、アンインストールしても残す。
+- C ランタイムは実行ファイルに組み込む（`+crt-static`）。組み込まないと `VCRUNTIME140.dll` の無い PC で起動しない。
+- 同じ版の番号で作り直した MSI も、入っているものと置き換わる。
+- 作るたびに GitHub Actions の Windows で、MSI の検査（`wix msi validate`）、インストール、入れたサーバーが `~/.inocode` を使うこと、入れた GUI が隣のサーバーを起動すること、上書き、アンインストールでデータが残ることを確かめる。
+- ユーザーの依頼（2027-01-02）：「あとインストーラーもいるんだった。」
+
 ## 読み上げ（アクセシビリティ）
 
 - 共通の部品に、読み上げソフトに渡る役割と名前を付けた（Slint の `accessible-role`・`accessible-label` など）：`IconButton`（ボタン、名前は新しい `label`）、`NavRow`（一覧の項目、選択中か）、`Chip`（2 つ）、`SelectChip`（コンボボックス、今の値）、`Switch`（スイッチ、オンかオフか）、設定の `Row` と `ActionButton`（ボタン、押せないときは使えないと伝える）、承認のボタン、送信のボタン。既定の操作（`accessible-action-default`）で押せる。

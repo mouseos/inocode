@@ -825,10 +825,8 @@ fn secrets_file(plugins: &Path) -> PathBuf {
 }
 
 fn vault(plugins: &Path) -> crate::secrets::Vault {
-    let default_location = crate::oauth::Store::default_path().is_ok_and(|auth| {
-        auth.parent()
-            .is_some_and(|home| crate::secrets::same_location(&home.join("plugins"), plugins))
-    });
+    let default_location = crate::home::installed()
+        .is_some_and(|folder| crate::secrets::same_location(&folder.join("plugins"), plugins));
     crate::secrets::Vault::new(
         secrets_file(plugins),
         crate::secrets::mode(),

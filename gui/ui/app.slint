@@ -88,7 +88,9 @@ export { MockData, MockItem, MockMsg, MockMember, MockStep } from "mock_data.sli
 export { KbState, KbRow, KbKv, KbHist, KbQuote, KbAct, KbSection, KbCheck, KbPlanStep } from "tabs/kb.slint";
 
 export component AppWindow inherits Window {
-    title: "InoCode";
+    // The data is not that of the installed app.
+    in property <bool> development;
+    title: root.development ? "InoCode（" + @tr("開発環境") + "）" : "InoCode";
     icon: @image-url("../assets/app/icon.png");
     preferred-width: 1280px;
     preferred-height: 760px;

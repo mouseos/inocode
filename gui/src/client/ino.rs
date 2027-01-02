@@ -28,18 +28,22 @@ const HEADER: usize = 16;
 const MAX_FRAME: usize = 16 * 1024 * 1024;
 const SERVER_START: Duration = Duration::from_secs(30);
 
+/// The data folder of the server this window starts and connects to.
 pub(crate) fn home() -> PathBuf {
-    crate::platform::home().join(".inocode")
+    #[cfg(target_os = "android")]
+    return crate::platform::home().join(".inocode");
+    #[cfg(not(target_os = "android"))]
+    crate::home::folder().unwrap_or_default()
 }
 
-/// The port of `settings.json` (`server.port`), 8787 when it names none.
+/// The port of `settings.json` (`server.port`), else the data folder's.
 pub(crate) fn port() -> u16 {
     std::fs::read_to_string(home().join("settings.json"))
         .ok()
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
         .and_then(|v| v.pointer("/server/port").and_then(Value::as_u64))
         .and_then(|p| u16::try_from(p).ok())
-        .unwrap_or(8787)
+        .unwrap_or_else(crate::home::default_port)
 }
 
 /// `inocode-server` to start: `INOCODE_SERVER`, next to this executable, the build folders of
@@ -144,6 +148,7 @@ fn start_server() -> Result<Child, String> {
     let binary = server_binary()?;
     let mut command = Proc::new(&binary);
     command
+        .env(crate::home::VARIABLE, home())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());

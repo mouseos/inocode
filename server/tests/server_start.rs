@@ -27,6 +27,7 @@ fn server(home: &Path, port: u16) -> Command {
         .args(["serve", "--port", &port.to_string()])
         .env("USERPROFILE", home)
         .env("HOME", home)
+        .env("INOCODE_HOME", home.join(".inocode"))
         .env_remove("HTTPS_PROXY")
         .env_remove("HTTP_PROXY")
         .stdin(Stdio::null())

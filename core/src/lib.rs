@@ -42,6 +42,7 @@ mod gui_requests;
 mod gui_thread;
 pub mod hidden_input;
 pub mod history_lessons;
+pub mod home;
 mod hooks;
 pub mod import;
 pub mod import_history;
@@ -2598,7 +2599,7 @@ impl Core {
         let file = &settings.server;
         let mut waiting = Vec::new();
         if let Some(port) = self.started.port {
-            if file.port.unwrap_or(settings::DEFAULT_PORT) != port {
+            if file.port.unwrap_or_else(home::default_port) != port {
                 waiting.push("port");
             }
             let remote_port = file.remote_address().map(|address| address.port());

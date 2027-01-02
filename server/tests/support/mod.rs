@@ -86,6 +86,7 @@ pub fn isolate_home() {
         std::fs::create_dir_all(&home).expect("home folder");
         std::env::set_var("USERPROFILE", &home);
         std::env::set_var("HOME", &home);
+        std::env::set_var("INOCODE_HOME", home.join(".inocode"));
     });
 }
 

@@ -4595,6 +4595,9 @@ msgstr "Starting…"
 msgid "開発"
 msgstr "Development"
 
+msgid "開発環境"
+msgstr "development"
+
 msgid "開発者"
 msgstr "Developer"
 

@@ -151,12 +151,11 @@ impl fmt::Debug for Store {
 }
 
 impl Store {
-    /// Opens (or creates) the default store at `~/.inocode/auth.json`.
+    /// The default store, `auth.json` in [`crate::home::folder`].
     pub fn default_path() -> Result<PathBuf, String> {
-        let home = std::env::var("USERPROFILE")
-            .or_else(|_| std::env::var("HOME"))
-            .map_err(|_| "neither USERPROFILE nor HOME is set".to_string())?;
-        Ok(PathBuf::from(home).join(".inocode").join("auth.json"))
+        crate::home::folder()
+            .map(|folder| folder.join("auth.json"))
+            .ok_or_else(|| "neither USERPROFILE nor HOME is set".to_string())
     }
 
     /// Opens the store at `path` with [`crate::secrets::mode`].
@@ -170,8 +169,10 @@ impl Store {
     /// is an error, because treating it as empty would make the next save
     /// discard every other provider's credential.
     pub fn open(path: PathBuf, mode: crate::secrets::StoreMode) -> Result<Self, String> {
-        let default_location = Self::default_path()
-            .is_ok_and(|default| crate::secrets::same_location(&default, &path));
+        // Only the installed inocode's: entries of the OS credential store
+        // in auto mode have the same names for every default location.
+        let default_location = crate::home::installed()
+            .is_some_and(|folder| crate::secrets::same_location(&folder.join("auth.json"), &path));
         let vault = crate::secrets::Vault::new(path.clone(), mode, default_location);
         let contents = vault.load_contents()?;
         let entries = credentials(&contents.accounts, &path)?;
