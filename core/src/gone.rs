@@ -733,6 +733,23 @@ mod tests {
     }
 
     #[test]
+    fn a_read_only_file_stays_as_it_is_when_its_link_goes() {
+        let base = crate::test_output::tempdir().unwrap();
+        let root = base.path().join("project");
+        write(&root, "sub/fixed.txt", "x");
+        let file = root.join("sub/fixed.txt");
+        let was = std::fs::metadata(&file).unwrap().permissions();
+        let mut fixed = was.clone();
+        fixed.set_readonly(true);
+        std::fs::set_permissions(&file, fixed).unwrap();
+        let kept = Kept::take(&base.path().join("store"), &root, "1-1", &HashSet::new()).unwrap();
+        kept.settle(&[]);
+        assert!(!kept.folder.exists());
+        assert!(std::fs::metadata(&file).unwrap().permissions().readonly());
+        std::fs::set_permissions(&file, was).unwrap();
+    }
+
+    #[test]
     fn the_links_are_never_inside_the_project() {
         let root = Path::new(if cfg!(windows) { "D:\\work" } else { "/work" });
         assert!(!bases(&root.join("home"), root)

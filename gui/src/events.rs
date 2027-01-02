@@ -278,6 +278,7 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
                             Default::default()
                         };
                         let mut m = Message {
+                            gone: id.starts_with(client::GONE),
                             id: id.into(),
                             role: role.into(),
                             text: text.into(),
