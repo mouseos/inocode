@@ -26,8 +26,11 @@ jobs:
           rustup toolchain install stable --profile minimal --no-self-update
           rustup default stable
 
+      # The C runtime is linked in: a PC without the Visual C++ runtime could not start the programs.
       - name: Build the GUI and the server
         shell: bash
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
         run: cargo build --release --locked -p inocode-desktop -p inocode-server
 
       # Signing needs a code-signing certificate, which the project does not have yet. When the
@@ -50,6 +53,9 @@ jobs:
           dotnet tool install --global wix --version 5.0.2
           $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages | Where-Object name -eq 'inocode-desktop' | Select-Object -ExpandProperty version
           wix build gui\wix\inocode.wxs -arch x64 -d Version=$version -d BinDir=target\release -o "inocode-$version-x64.msi"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          wix msi validate "inocode-$version-x64.msi"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "MSI=inocode-$version-x64.msi" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Sign the MSI
@@ -61,6 +67,47 @@ jobs:
         run: |
           $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Select-Object -Last 1
           & $signtool.FullName sign /f "$env:RUNNER_TEMP\cert.pfx" /p $env:CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $env:MSI
+
+      - name: Install, replace and remove it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Invoke-Msi([string]$action, [string]$log) {
+            $done = Start-Process msiexec.exe -ArgumentList "$action `"$env:MSI`" /qn /norestart /l*v $log" -Wait -PassThru
+            if ($done.ExitCode -ne 0) { Get-Content $log -Tail 60; throw "msiexec $action ended with $($done.ExitCode)" }
+          }
+          function Get-Installed {
+            @(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -eq 'InoCode' })
+          }
+          $folder = "$env:ProgramFiles\InoCode"
+          $shortcut = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\InoCode.lnk"
+          Invoke-Msi '/i' install.log
+          foreach ($file in "$folder\inocode-desktop.exe", "$folder\inocode-server.exe", "$folder\LICENSE.txt", "$folder\THIRD_PARTY_NOTICES.md", $shortcut) {
+            if (-not (Test-Path $file)) { throw "$file is not installed" }
+          }
+          foreach ($program in 'inocode-desktop', 'inocode-server') {
+            if ([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$folder\$program.exe")) -match 'VCRUNTIME140') { throw "$program needs the Visual C++ runtime" }
+          }
+          $said = & "$folder\inocode-server.exe" version
+          $said
+          if ($said -notcontains "data: $env:USERPROFILE\.inocode") { throw 'the installed server does not use ~/.inocode' }
+
+          # The window starts the server installed beside it.
+          $window = Start-Process "$folder\inocode-desktop.exe" -PassThru
+          $token = "$env:USERPROFILE\.inocode\server-token"
+          for ($i = 0; $i -lt 60 -and -not (Test-Path $token); $i++) { Start-Sleep 1 }
+          if (-not (Test-Path $token)) { throw 'the window did not start the server' }
+          $server = Get-Process inocode-server
+          if ($server.Path -ne "$folder\inocode-server.exe") { throw "another server runs: $($server.Path)" }
+          Stop-Process -Id $window.Id, $server.Id -Force
+          Wait-Process -Id $window.Id, $server.Id -ErrorAction SilentlyContinue
+
+          Invoke-Msi '/i' again.log
+          if ((Get-Installed).Count -ne 1) { throw "InoCode is listed $((Get-Installed).Count) times" }
+          Invoke-Msi '/x' remove.log
+          if (Test-Path $folder) { throw 'the program folder is left' }
+          if (Test-Path $shortcut) { throw 'the shortcut is left' }
+          if (-not (Test-Path "$env:USERPROFILE\.inocode\inocode.db")) { throw 'the data went with the program' }
 
       - uses: actions/upload-artifact@v4
         with:
