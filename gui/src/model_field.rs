@@ -1,6 +1,6 @@
 //! The fields that choose one model with the chat's model picker: the translation's, the roles',
-//! a new member's, a combo's, a schedule's and the one that draws from an imported conversation. One picker is open at a time, so they
-//! share its contents. ui/model_field.slint.
+//! a new member's, a combo's, a schedule's, the one that draws from an imported conversation and the one that
+//! answers a message again. One picker is open at a time, so they share its contents. ui/model_field.slint.
 
 use crate::state::{current_rail, shown_models, visible_models, Item, State, FAVORITES, STATE};
 use crate::{AppWindow, ModelFieldState};
@@ -77,7 +77,8 @@ pub(crate) fn install(app: &AppWindow) {
             ("member", Some(model)) => crate::mock_data::choose(&app, model),
             ("schedule", model) => crate::schedule_page::choose_model(&app, model),
             ("combo", Some(model)) => crate::combos_page::add(&app, model),
-            ("translate" | "import" | "member" | "combo", None) => {}
+            ("retry", Some(model)) => crate::chat_actions::retry(&app, &model),
+            ("translate" | "import" | "member" | "combo" | "retry", None) => {}
             (role, model) => crate::settings_roles::choose(role, model),
         }
     });

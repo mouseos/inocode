@@ -84,7 +84,7 @@ Answer with exactly one line and nothing before it:
 or
 <block>yes</block><reason>one short sentence</reason>";
 
-fn cut_end(text: &str, chars: usize) -> String {
+pub(crate) fn cut_end(text: &str, chars: usize) -> String {
     let count = text.chars().count();
     if count <= chars {
         return text.to_string();
@@ -126,7 +126,7 @@ fn split_command_file(text: &str) -> (&str, Option<&str>) {
 }
 
 /// What the person wrote, oldest first.
-fn person_messages(conversation: &Conversation) -> Vec<String> {
+pub(crate) fn person_messages(conversation: &Conversation) -> Vec<String> {
     conversation
         .messages
         .iter()

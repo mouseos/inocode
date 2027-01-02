@@ -20,6 +20,8 @@ struct Data {
     last_prompt: String,
     /// (queued submission id, text) of the active thread.
     queue: Vec<(String, String)>,
+    /// The text of the queued message asked to start.
+    starting: String,
     /// Messages sent while a turn runs that the server has not taken yet, or did not take. They
     /// stay on the screen (with a retry) until they are taken, edited or removed.
     outbox: Vec<Out>,
@@ -177,9 +179,14 @@ pub(crate) fn set_follow_steer(on: bool) {
     FOLLOW_STEER.with(|f| f.set(on));
 }
 
+/// What the error banner's button sends again.
+pub(crate) fn note_prompt(text: &str) {
+    DATA.with(|d| d.borrow_mut().last_prompt = text.to_string());
+}
+
 /// Called by the composer: send now, or hand to the running turn (steer or queue).
 pub(crate) fn submit(app: &AppWindow, h: &client::Handle, text: String) {
-    DATA.with(|d| d.borrow_mut().last_prompt = text.clone());
+    note_prompt(&text);
     let extra = crate::attach::take_inputs(app);
     if app.global::<AppState>().get_busy() {
         let id = DATA.with(|d| {
@@ -467,6 +474,11 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
                 set_queue_model(app);
             }
         }
+        // The other server does not tell which message it sent (`thread/queue/sent`).
+        "prompt.queue.start" if client::legacy() && result.is_ok() => {
+            let text = DATA.with(|d| std::mem::take(&mut d.borrow_mut().starting));
+            show_sent(app, &text);
+        }
         "prompt.queue.delete" => match result {
             Ok(_) => list_queue(),
             Err(e) => show_banner(
@@ -485,17 +497,28 @@ pub(crate) fn on_rpc(app: &AppWindow, tag: &str, result: &Result<Value, String>)
     }
 }
 
-pub(crate) fn on_notify(method: &str) {
-    if method == "thread/queue/changed" {
-        list_queue();
+pub(crate) fn on_notify(app: &AppWindow, method: &str, params: &Value) {
+    match method {
+        "thread/queue/changed" => list_queue(),
+        "thread/queue/sent" => {
+            let text = params.get("text").and_then(Value::as_str).unwrap_or("");
+            show_sent(app, text);
+        }
+        _ => {}
     }
 }
 
-/// The turn ended: start the next queued message (a stopped turn leaves the queue alone).
-pub(crate) fn on_turn_done(app: &AppWindow, thread: &str, interrupted: bool) {
+fn show_sent(app: &AppWindow, text: &str) {
+    crate::view::messages_with(app, |m| crate::view::push(m, "", "user", text));
+    app.invoke_scroll_bottom(true);
+}
+
+/// The turn ended: start the next queued message (a stopped turn leaves the queue alone). It shows
+/// in the chat once it is sent.
+pub(crate) fn on_turn_done(thread: &str, interrupted: bool) {
     let first = DATA.with(|d| d.borrow().queue.first().cloned());
     if let Some((_, text)) = first.filter(|_| !interrupted && !thread.is_empty()) {
-        crate::view::messages_with(app, |m| crate::view::push(m, "", "user", &text));
+        DATA.with(|d| d.borrow_mut().starting = text);
         rpc(
             "prompt.queue.start",
             "thread/queue/start",

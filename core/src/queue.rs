@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use tokio::sync::{mpsc, watch};
+use tokio::task::JoinHandle;
 
 use crate::store::{Queued, SessionId};
 use crate::{turn, unknown_thread, Activity, Claim, Core, ErrorInfo};
@@ -27,12 +28,14 @@ impl Core {
     }
 
     /// `thread/queue/add`: lines `prompt` up as the last queued message of
-    /// `thread`, and sends the first one at once when no turn runs. Its id
-    /// and the queue as it then is.
+    /// `thread`, and sends the first one at once when no turn runs. `files`
+    /// holds the `attachments` and `mentions` sent with it, read when its
+    /// turn begins. Its id and the queue as it then is.
     pub async fn add_to_queue(
         self: &Arc<Self>,
         thread: SessionId,
         prompt: String,
+        files: Option<serde_json::Value>,
     ) -> Result<(i64, Vec<Queued>), ErrorInfo> {
         let store = self.store()?;
         if !store.session_exists(thread).await? {
@@ -41,14 +44,14 @@ impl Core {
         if store.is_archived(thread).await? {
             return Err(crate::archived_thread());
         }
+        crate::attach::Requested::parse(files.as_ref())?;
+        let files = files.map(|files| files.to_string());
         let (id, queue) = {
             let _held = self.queue_lock.lock().await;
-            let id = store.add_to_queue(thread, prompt).await?;
+            let id = store.add_to_queue(thread, prompt, files).await?;
             (id, self.announce_queue(thread).await?)
         };
-        // The message stays queued when it cannot be sent now; the next
-        // `thread/queue/start` reports why.
-        let _ = self.send_queued(thread).await;
+        self.send_unasked(thread).await;
         Ok((id, queue))
     }
 
@@ -121,14 +124,32 @@ impl Core {
     /// released it: a turn that completed or stopped at the length limit
     /// is followed by the first queued message. After an interrupted or
     /// failed turn the queue waits for `thread/queue/start` or the next
-    /// `thread/queue/add`.
-    pub fn after_turn(self: &Arc<Self>, thread: SessionId, ending: &turn::Ending) {
-        if matches!(ending, turn::Ending::Completed | turn::Ending::Length) {
-            let core = Arc::clone(self);
-            tokio::spawn(async move {
-                let _ = core.send_queued(thread).await;
-            });
-        }
+    /// `thread/queue/add`. The task gives why the message could not be
+    /// sent, for a connection that does not watch the thread.
+    pub fn after_turn(
+        self: &Arc<Self>,
+        thread: SessionId,
+        ending: &turn::Ending,
+    ) -> JoinHandle<Option<ErrorInfo>> {
+        let sends = matches!(ending, turn::Ending::Completed | turn::Ending::Length);
+        let core = Arc::clone(self);
+        tokio::spawn(async move {
+            match sends {
+                true => core.send_unasked(thread).await,
+                false => None,
+            }
+        })
+    }
+
+    /// Sends the first queued message with no request to answer: a failure
+    /// leaves it queued, and is told to those watching the thread and
+    /// returned.
+    async fn send_unasked(self: &Arc<Self>, thread: SessionId) -> Option<ErrorInfo> {
+        let error = self.send_queued(thread).await.err()?;
+        let _ = self
+            .activity
+            .send((thread, Activity::QueueFailed(error.clone())));
+        Some(error)
     }
 
     /// The queue of `thread`, sent to those watching it.
@@ -151,6 +172,15 @@ impl Core {
         if self.turn_running(thread) {
             return Ok(false);
         }
+        let files = store.queued_files(first.queue_id).await?;
+        let files: Option<serde_json::Value> = files
+            .map(|files| serde_json::from_str(&files))
+            .transpose()
+            .map_err(|error| ErrorInfo::new("store", error.to_string()))?;
+        let requested = crate::attach::Requested::parse(files.as_ref())?;
+        let prompt = self
+            .turn_prompt(thread, first.prompt, None, requested)
+            .await?;
         let claim = match self.begin_turn(thread).await {
             Ok(claim) => claim,
             Err(error) if error.code == "turn_running" => return Ok(false),
@@ -174,7 +204,7 @@ impl Core {
             self.end_turn(thread);
             return Err(error);
         }
-        self.run_queued(thread, first.prompt, approvals, claim);
+        self.run_queued(thread, prompt, approvals, claim);
         Ok(true)
     }
 
@@ -183,7 +213,7 @@ impl Core {
     fn run_queued(
         self: &Arc<Self>,
         thread: SessionId,
-        prompt: String,
+        prompt: turn::Prompt,
         approvals: turn::Approvals,
         claim: Claim,
     ) {
@@ -195,17 +225,7 @@ impl Core {
             let (_, cancel) = watch::channel(false);
             let (events, _) = mpsc::channel(1);
             let outcome = core
-                .run_turn(
-                    thread,
-                    crate::turn::Prompt {
-                        text: prompt,
-                        ..Default::default()
-                    },
-                    approvals,
-                    claim,
-                    cancel,
-                    events,
-                )
+                .run_turn(thread, prompt, approvals, claim, cancel, events)
                 .await;
             core.end_turn(thread);
             core.after_turn(thread, &outcome.ending);

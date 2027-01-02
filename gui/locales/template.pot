@@ -20,6 +20,9 @@ msgstr ""
 msgid "\n使用する環境変数: {}(mcp.json の pluginVariables に指定した場合のみ渡す)"
 msgstr ""
 
+msgid "\n（ほか {} 件）"
+msgstr ""
+
 msgid "\n（長いため省略）"
 msgstr ""
 
@@ -291,6 +294,9 @@ msgid "GitHub で許可"
 msgstr ""
 
 msgid "GitHub で非公開に変更してから確認してください。公開の間は何も送りません。"
+msgstr ""
+
+msgid "GitHub にサインインしてください"
 msgstr ""
 
 msgid "GitHub に接続できませんでした"
@@ -668,6 +674,18 @@ msgstr ""
 msgid "{} 件{}"
 msgstr ""
 
+msgid "{} 件のファイルがフォルダからなくなりました（バックアップ {} MB）"
+msgstr ""
+
+msgid "{} 件のファイルのバックアップを削除しました"
+msgstr ""
+
+msgid "{} 件のファイルを元に戻しました"
+msgstr ""
+
+msgid "{} 件のファイルを処理できませんでした"
+msgstr ""
+
 msgid "{} 件のファイルを編集しました"
 msgstr ""
 
@@ -852,6 +870,9 @@ msgid "あと {} 秒"
 msgstr ""
 
 msgid "あとで"
+msgstr ""
+
+msgid "あとで自動で実行される作業を登録します。"
 msgstr ""
 
 msgid "あなた"
@@ -1047,6 +1068,12 @@ msgid "このモデルは追加済みです"
 msgstr ""
 
 msgid "このモデルを使う"
+msgstr ""
+
+msgid "このモードでは、変更のたびに確認します。"
+msgstr ""
+
+msgid "このモードでは、外部への送信のたびに確認します。"
 msgstr ""
 
 msgid "このリセットはすでに使用済みです"
@@ -1415,7 +1442,7 @@ msgstr ""
 msgid "キューに追加"
 msgstr ""
 
-msgid "キューに追加できるのはテキストのみです"
+msgid "キューのメッセージを送信できませんでした: {}"
 msgstr ""
 
 msgid "キューの項目"
@@ -1602,6 +1629,9 @@ msgid "サブスク内"
 msgstr ""
 
 msgid "サンドボックス"
+msgstr ""
+
+msgid "サンドボックスの外で実行します。"
 msgstr ""
 
 msgid "サーバー"
@@ -1889,6 +1919,9 @@ msgstr ""
 msgid "バックアップできませんでした: {}"
 msgstr ""
 
+msgid "バックアップを削除"
+msgstr ""
+
 msgid "バックグラウンドのターミナルをすべて停止"
 msgstr ""
 
@@ -1971,6 +2004,9 @@ msgid "ファイルの読み取り"
 msgstr ""
 
 msgid "ファイルまたは写真を追加"
+msgstr ""
+
+msgid "ファイルや履歴を削除または破棄します。元に戻せません。"
 msgstr ""
 
 msgid "ファイルを @ で指定する"
@@ -2087,6 +2123,9 @@ msgstr ""
 msgid "プラグインが見つかりません"
 msgstr ""
 
+msgid "プラグインのインストールには、許可が必要です。"
+msgstr ""
+
 msgid "プラグインのバッファの形式を読み取れません"
 msgstr ""
 
@@ -2142,6 +2181,18 @@ msgid "プロジェクトが見つかりません"
 msgstr ""
 
 msgid "プロジェクトのフォルダーが見つかりません"
+msgstr ""
+
+msgid "プロジェクトのルールで、先に確認することになっています。"
+msgstr ""
+
+msgid "プロジェクトの外に書き込みます: {}"
+msgstr ""
+
+msgid "プロジェクトの外の、秘密の情報がある場所を読み取ります: {}"
+msgstr ""
+
+msgid "プロジェクトの外を読み取ります: {}"
 msgstr ""
 
 msgid "プロジェクトを選択"
@@ -2798,6 +2849,18 @@ msgstr ""
 msgid "依頼: {}"
 msgstr ""
 
+msgid "依頼と違う点があるため、直します"
+msgstr ""
+
+msgid "依頼と違う点が残っています"
+msgstr ""
+
+msgid "依頼どおりかを別のモデルで確認"
+msgstr ""
+
+msgid "依頼どおりかを確認できませんでした"
+msgstr ""
+
 msgid "依頼への回答"
 msgstr ""
 
@@ -2978,6 +3041,9 @@ msgstr ""
 msgid "再開する"
 msgstr ""
 
+msgid "写真や動画の撮影には、許可が必要です。"
+msgstr ""
+
 msgid "処理中…"
 msgstr ""
 
@@ -3002,6 +3068,9 @@ msgstr ""
 msgid "分割の所要時間(秒)"
 msgstr ""
 
+msgid "分岐"
+msgstr ""
+
 msgid "分析"
 msgstr ""
 
@@ -3024,6 +3093,12 @@ msgid "初期案"
 msgstr ""
 
 msgid "判断"
+msgstr ""
+
+msgid "別の PC のサンドボックスの外で実行します。"
+msgstr ""
+
+msgid "別のモデルで"
 msgstr ""
 
 msgid "別の場所で更新されています。再読み込みしてください"
@@ -3422,6 +3497,9 @@ msgstr ""
 msgid "履歴を取得できませんでした: {}"
 msgstr ""
 
+msgid "巻き戻す"
+msgstr ""
+
 msgid "常に許可"
 msgstr ""
 
@@ -3702,6 +3780,9 @@ msgid "文書の検証"
 msgstr ""
 
 msgid "文書を根拠と照合しました"
+msgstr ""
+
+msgid "文章を選択"
 msgstr ""
 
 msgid "文脈長"
@@ -4043,6 +4124,9 @@ msgstr ""
 msgid "混在"
 msgstr ""
 
+msgid "添付: {}"
+msgstr ""
+
 msgid "添付できるファイルは {} 個までです"
 msgstr ""
 
@@ -4128,6 +4212,9 @@ msgid "画面"
 msgstr ""
 
 msgid "画面を開いてから実行してください"
+msgstr ""
+
+msgid "番号をコピー（{}）"
 msgstr ""
 
 msgid "番号を取得しています…"
@@ -4385,10 +4472,19 @@ msgstr ""
 msgid "自動圧縮を停止する連続失敗回数"
 msgstr ""
 
+msgid "自動審査が、このターンで何度も拒否しました。"
+msgstr ""
+
+msgid "自動審査が判断できませんでした: {}"
+msgstr ""
+
 msgid "自動審査が拒否"
 msgstr ""
 
 msgid "自動審査が許可"
+msgstr ""
+
+msgid "自動審査は拒否しましたが、あなたが決められます: {}"
 msgstr ""
 
 msgid "自動承認レビュー: 拒否されました(/approve で承認)"
@@ -4751,9 +4847,6 @@ msgstr ""
 msgid "選び方"
 msgstr ""
 
-msgid "選ぶ"
-msgstr ""
-
 msgid "選択"
 msgstr ""
 
@@ -4761,6 +4854,9 @@ msgid "選択した {} 件をインポート"
 msgstr ""
 
 msgid "選択した {} 件を分析"
+msgstr ""
+
+msgid "選択を終える"
 msgstr ""
 
 msgid "選択範囲を引用"
@@ -4776,6 +4872,9 @@ msgid "金曜"
 msgstr ""
 
 msgid "金融"
+msgstr ""
+
+msgid "録音には、許可が必要です。"
 msgstr ""
 
 msgid "閉じる"

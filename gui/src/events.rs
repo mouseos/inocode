@@ -278,6 +278,7 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
                             Default::default()
                         };
                         let mut m = Message {
+                            gone: id.starts_with(client::GONE),
                             id: id.into(),
                             role: role.into(),
                             text: text.into(),
@@ -294,13 +295,18 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
                 )
                 .collect();
             crate::chat_md::reset();
+            app.global::<MessageActions>().set_selecting(-1);
             app.global::<AppState>()
                 .set_messages(ModelRc::from(Rc::new(VecModel::from(rows))));
             app.invoke_scroll_bottom(true);
-            crate::chat_actions::after_history(app);
             crate::reply::number_all(app);
             crate::thread_stats::refresh(app);
             crate::connector_icons::apply(app);
+        }
+        Event::AnswerTakenBack => {
+            crate::stream::flush(app);
+            crate::chat_md::reset();
+            crate::chat_actions::answer_taken_back(app);
         }
         Event::AnswerStats(label) => {
             crate::stream::flush(app);
@@ -412,7 +418,7 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             app.global::<AppState>().set_busy(false);
             rebuild_projects(app, &st);
             crate::panel_data::refresh_terminals(&st.active);
-            crate::prompts::on_turn_done(app, &st.active, interrupted);
+            crate::prompts::on_turn_done(&st.active, interrupted);
             if !interrupted {
                 crate::os_notify::notify(
                     "InoCode",
@@ -537,7 +543,7 @@ pub(crate) fn apply(app: &AppWindow, state: &RefCell<State>, event: Event) {
             crate::coding::on_notify(app, &method, &params);
             crate::cards::on_notify(app, &method, &params);
             crate::sidebar::on_notify(&method);
-            crate::prompts::on_notify(&method);
+            crate::prompts::on_notify(app, &method, &params);
         }
         Event::Error(e) => {
             // A model found only through version discovery is not verified with InoCode:

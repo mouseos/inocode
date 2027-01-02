@@ -100,9 +100,21 @@ pub fn confine_with_the_server() {
 /// The token the test servers are started with.
 pub const TEST_TOKEN: &str = "test-token-0123456789abcdef";
 
+/// [`start_checked_server`] with the comparison with the person's request off:
+/// it is one more model request at the end of each turn.
+pub async fn start_server(
+    core: Arc<Core>,
+) -> (SocketAddr, oneshot::Sender<()>, JoinHandle<io::Result<()>>) {
+    // Not in a core without a store, nor with settings that are invalid.
+    let _ = core
+        .flags_write(&json!({"key": "request.check", "value": false}))
+        .await;
+    start_checked_server(core).await
+}
+
 /// Starts the server on an ephemeral loopback port. The sender in the returned
 /// tuple triggers a clean shutdown when used or dropped.
-pub async fn start_server(
+pub async fn start_checked_server(
     core: Arc<Core>,
 ) -> (SocketAddr, oneshot::Sender<()>, JoinHandle<io::Result<()>>) {
     // A live run signs in with the person's own stored credentials.

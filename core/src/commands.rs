@@ -293,6 +293,26 @@ pub const BUILTINS: &[Builtin] = &[
         None,
     ),
     builtin(
+        "gone",
+        "The project's files that went missing during this thread's turns, which inocode kept.",
+        &[
+            form("Lists them by turn.", &[], Now),
+            sub(
+                "back",
+                "Put them back: of the turn with this number, or of every turn.",
+                &[optional("seq", Number)],
+                Now,
+            ),
+            sub(
+                "drop",
+                "Delete what is kept of them, which frees their disk space and cannot be undone.",
+                &[optional("seq", Number)],
+                Now,
+            ),
+        ],
+        None,
+    ),
+    builtin(
         "history",
         "Search every thread's messages.",
         &[form("Messages matching the words.", &[arg("query", Text)], Now)],
@@ -664,6 +684,16 @@ pub const BUILTINS: &[Builtin] = &[
             "The model, or provider/model, model, or default.",
             &[optional("model", Text)],
             NextRequest,
+        )],
+        None,
+    ),
+    builtin(
+        "retry",
+        "Take the last answer back and answer the same message again; a model given answers it once.",
+        &[turn_form(
+            "The model that answers: provider/model, or a model of this thread's provider; \
+             the thread's own when none is given.",
+            &[optional("model", Text)],
         )],
         None,
     ),
@@ -2275,6 +2305,9 @@ fn unavailable(reason: &str) -> CommandError {
 pub struct TurnStart {
     pub prompt: String,
     pub reply_to: Option<i64>,
+    /// The model that answers the thread's last turn again, in place of
+    /// `prompt`.
+    pub again: Option<crate::settings::Role>,
     /// What the command did before the turn.
     pub result: Value,
 }
@@ -2761,6 +2794,7 @@ impl Core {
                 Ok(Ran::Turn(TurnStart {
                     prompt: text,
                     reply_to: None,
+                    again: None,
                     result: json!({ "command": prompt.name, "server": prompt.server }),
                 }))
             }
@@ -2780,6 +2814,7 @@ impl Core {
                 Ok(Ran::Turn(TurnStart {
                     prompt,
                     reply_to: None,
+                    again: None,
                     result: json!({ "command": custom.full() }),
                 }))
             }
@@ -2969,6 +3004,21 @@ impl Core {
             ("delete", _) => self.delete_thread(thread).await?,
             ("compact", _) => self.compact(thread, value(0)).await?,
             ("stop", _) => json!({ "interrupted": self.interrupt(thread) }),
+            ("gone", Some(action)) => {
+                let seq = match value(0) {
+                    Some(seq) => Some(
+                        seq.parse()
+                            .map_err(|_| invalid("give the number of a turn"))?,
+                    ),
+                    None => None,
+                };
+                let action = match action {
+                    "back" => crate::GoneAction::PutBack,
+                    _ => crate::GoneAction::LetGo,
+                };
+                self.gone_files_act(thread, seq, action).await?
+            }
+            ("gone", None) => json!({ "gone": self.gone_files(thread).await? }),
             ("export", _) => self.export(thread, value(0), value(1)).await?,
             ("history", _) => {
                 self.search_threads(value(0).unwrap_or_default(), 20)
@@ -2989,6 +3039,7 @@ impl Core {
                 return Ok(Ran::Turn(TurnStart {
                     prompt: objective.to_string(),
                     reply_to: None,
+                    again: None,
                     result: json!({ "goal": goal }),
                 }));
             }
@@ -3118,6 +3169,7 @@ impl Core {
                     store
                         .files_folder()
                         .join("logs")
+                        .join(format!("thread-{}", thread.0))
                         .join("tmp")
                         .display()
                         .to_string(),
@@ -3138,6 +3190,23 @@ impl Core {
                     settings
                 }
             },
+            ("retry", _) => {
+                let patch = match value(0) {
+                    Some(model) => model_patch(&self.settings().await?, model),
+                    None => json!({}),
+                };
+                let text = |name: &str| patch[name].as_str().map(str::to_string);
+                return Ok(Ran::Turn(TurnStart {
+                    prompt: String::new(),
+                    reply_to: None,
+                    again: Some(crate::settings::Role {
+                        provider: text("provider"),
+                        model: text("model"),
+                        effort: None,
+                    }),
+                    result: json!({ "retry": patch }),
+                }));
+            }
             ("effort", _) => match value(0) {
                 None => json!({ "effort": self.thread_settings(thread).await?["effort"] }),
                 Some(effort) => {
@@ -3633,6 +3702,7 @@ impl Core {
                 return Ok(Ran::Turn(TurnStart {
                     prompt: INIT_PROMPT.to_string(),
                     reply_to: None,
+                    again: None,
                     result: json!({}),
                 }));
             }
@@ -3645,6 +3715,7 @@ impl Core {
                 return Ok(Ran::Turn(TurnStart {
                     prompt,
                     reply_to: None,
+                    again: None,
                     result: json!({}),
                 }));
             }
@@ -3657,6 +3728,7 @@ impl Core {
                 return Ok(Ran::Turn(TurnStart {
                     prompt,
                     reply_to: None,
+                    again: None,
                     result: json!({}),
                 }));
             }
@@ -4202,6 +4274,7 @@ impl Core {
             return Ok(Ran::Turn(TurnStart {
                 prompt: answer.to_string(),
                 reply_to: Some(seq),
+                again: None,
                 result: json!({ "command": "answer", "reply_to": seq }),
             }));
         }
@@ -4718,6 +4791,7 @@ mod tests {
             ("compact", ""),
             ("delete", "confirm"),
             ("goal", "fix it"),
+            ("retry", "x"),
         ] {
             assert_eq!(when(name, text), When::AfterTurn, "/{name} {text}");
         }

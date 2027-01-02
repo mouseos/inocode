@@ -265,6 +265,36 @@ impl Intro {
     }
 }
 
+fn file_name(path: &str) -> String {
+    let name = Path::new(path).file_name().unwrap_or(path.as_ref());
+    name.to_string_lossy().into_owned()
+}
+
+/// The attachments that name an image the thread already keeps in `images`,
+/// as an edited message sends it again, with its data: it is outside the
+/// project.
+pub(crate) fn read_kept(requested: &mut Requested, images: &Path) {
+    let Ok(images) = images.canonicalize() else {
+        return;
+    };
+    for attachment in &mut requested.attachments {
+        let Attachment::Path(given) = attachment else {
+            continue;
+        };
+        let kept = Path::new(given)
+            .canonicalize()
+            .ok()
+            .filter(|path| Path::new(given).is_absolute() && path.starts_with(&images));
+        if let Some(data) = kept.as_ref().and_then(|path| std::fs::read(path).ok()) {
+            *attachment = Attachment::Data {
+                name: file_name(given),
+                media_type: None,
+                data,
+            };
+        }
+    }
+}
+
 /// `given` (relative to `folder`, or absolute) as a path that exists inside
 /// the project folder.
 fn inside(folder: Option<&Path>, given: &str) -> Result<PathBuf, ErrorInfo> {

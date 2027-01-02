@@ -480,6 +480,13 @@ async fn a_limited_thread_sends_nothing_to_other_models() {
             assert_eq!(refused["error"]["code"], "model_not_allowed", "{refused}");
         }
 
+        let retry = json!({"thread_id": thread, "text": "/retry two/m"});
+        let started = request(&mut client, 34, "command/run", retry).await;
+        assert_eq!(started["event"], "command", "{started}");
+        let refused = next_message(&mut client, 34).await;
+        assert_eq!(refused["error"]["code"], "model_not_allowed", "{refused}");
+        assert_eq!(asked(&two), 0);
+
         // Off again, the thread goes where it is told.
         let off = request(&mut client, 40, "thread/settings", limit(Value::Null)).await;
         assert_eq!(off["result"]["allowed_models"], Value::Null, "{off}");

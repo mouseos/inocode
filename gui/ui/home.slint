@@ -2,6 +2,7 @@ import { Theme, PopupLimit } from "theme.slint";
 import { Icon, Glyph } from "icons.slint";
 import { IconButton, Chip, HoldArea, WrapRow } from "widgets.slint";
 import { TriggerChip, IntelligenceMenu, PermMenu, LocationRow, IntelligenceState, PermState, ProjectState } from "pickers.slint";
+import { RetryButton } from "model_field.slint";
 import { AppState, Message, Approval } from "state.slint";
 import { MessageActions } from "chat_actions.slint";
 import { ToolRow, Pulse } from "chat_items.slint";
@@ -402,63 +403,42 @@ component Composer inherits VerticalLayout {
     }
 }
 
-component ActionRow inherits HorizontalLayout {
+component ActionRow inherits WrapRow {
     in property <bool> user;
     in property <int> index;
     // The answer is shown as plain text that can be selected.
     in property <bool> selecting;
     // The last message of the conversation: only its answer can be made again.
     in property <bool> last;
-    // The number of the message (#<turn>.<item>); clicking it copies it.
-    in property <string> ref-id;
-    callback toggle-select;
     // Copy shows a check mark for 1.2 s, as in Claude Desktop.
     property <bool> copied: false;
-    property <bool> link-copied: false;
-    Timer {
-        interval: 1200ms;
-        running: root.link-copied;
-        triggered => { root.link-copied = false; }
-    }
     spacing: 2px;
-    alignment: user ? LayoutAlignment.end : LayoutAlignment.start;
-    height: max(24px, Theme.press-size);
+    alignment: root.user ? LayoutAlignment.end : LayoutAlignment.start;
     Timer {
         interval: 1200ms;
         running: root.copied;
         triggered => { root.copied = false; }
     }
-    IconButton {
+    Chip {
         glyph: root.copied ? "\u{e5ca}" : Glyph.copy;
-        box-size: 24px;
-        icon-size: 14px;
+        label: @tr("コピー");
         clicked => {
             root.copied = true;
             MessageActions.act("copy", root.index);
         }
     }
-    IconButton { glyph: "\u{e15e}"; label: @tr("返信"); box-size: 24px; icon-size: 14px; clicked => { MessageActions.act("reply", root.index); } }
-    IconButton {
-        glyph: root.link-copied ? "\u{e5ca}" : Glyph.link;
-        box-size: 24px;
-        icon-size: 14px;
-        clicked => {
-            root.link-copied = true;
-            MessageActions.act("copy-link", root.index);
-        }
+    Chip { glyph: "\u{e15e}"; label: @tr("返信"); clicked => { MessageActions.act("reply", root.index); } }
+    if root.user: Chip { glyph: Glyph.edit-note; label: @tr("編集"); clicked => { MessageActions.act("edit", root.index); } }
+    if root.user: Chip { glyph: Glyph.replay; label: @tr("巻き戻す"); clicked => { MessageActions.act("rewind", root.index); } }
+    if root.last && !root.user: Chip { glyph: "\u{e5d5}"; label: @tr("再生成"); clicked => { MessageActions.act("regenerate", root.index); } }
+    if root.last && !root.user: RetryButton { }
+    if !root.user: Chip { glyph: Glyph.branch; label: @tr("分岐"); clicked => { MessageActions.act("fork", root.index); } }
+    if root.selecting: Chip { glyph: Glyph.close; label: @tr("選択を終える"); clicked => { MessageActions.selecting = -1; } }
+    more := Chip {
+        label: @tr("その他");
+        expandable: true;
+        clicked => { MessageActions.more(root.index, more.absolute-position.x, more.absolute-position.y + more.height); }
     }
-    if root.ref-id != "": Text {
-        text: root.ref-id;
-        color: Theme.fg-tertiary;
-        font-size: 11px;
-        vertical-alignment: center;
-        TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { MessageActions.act("copy-id", root.index); } }
-    }
-    if root.user: IconButton { glyph: Glyph.edit-note; box-size: 24px; icon-size: 14px; clicked => { MessageActions.act("edit", root.index); } }
-    if root.user: IconButton { glyph: Glyph.replay; box-size: 24px; icon-size: 14px; clicked => { MessageActions.act("rewind", root.index); } }
-    if root.last && !root.user: IconButton { glyph: "\u{e5d5}"; label: @tr("再生成"); box-size: 24px; icon-size: 14px; clicked => { MessageActions.act("regenerate", root.index); } }
-    if !root.user: IconButton { glyph: Glyph.branch; label: @tr("ここから分岐"); box-size: 24px; icon-size: 14px; clicked => { MessageActions.act("fork", root.index); } }
-    if !root.user: IconButton { glyph: "\u{e162}"; label: @tr("選ぶ"); selected: root.selecting; box-size: 24px; icon-size: 14px; clicked => { root.toggle-select(); } }
 }
 
 component ChatView inherits Rectangle {
@@ -497,7 +477,7 @@ component ChatView inherits Rectangle {
             spacing: 16px;
             alignment: start;
             for m[mi] in root.messages: HorizontalLayout {
-                property <bool> select-mode: false;
+                property <bool> select-mode: MessageActions.selecting == mi;
                 property <bool> target: root.goto == mi;
                 changed target => {
                     if (self.target) {
@@ -606,13 +586,17 @@ component ChatView inherits Rectangle {
                         alignment: start;
                         ApprovalButton { label: @tr("この計画で実行"); primary: true; clicked => { MessageActions.act("run-plan", mi); } }
                     }
+                    if m.gone: HorizontalLayout {
+                        alignment: start;
+                        spacing: 8px;
+                        ApprovalButton { label: @tr("元に戻す"); primary: true; clicked => { MessageActions.act("gone-back", mi); } }
+                        ApprovalButton { label: @tr("バックアップを削除"); clicked => { MessageActions.act("gone-drop", mi); } }
+                    }
                     if m.role != "tool" && m.role != "card": ActionRow {
                         user: m.role == "user";
                         index: mi;
-                        ref-id: m.ref-id;
                         selecting: select-mode;
                         last: mi == root.messages.length - 1;
-                        toggle-select => { select-mode = !select-mode; }
                     }
                     // Tokens and speed of each answer, under it.
                     if m.role == "assistant" && m.stats != "": Text {

@@ -3,12 +3,34 @@
 //! `SLINT_EMIT_DEBUG_INFO=1 cargo test -p inocode-desktop -- --ignored ui_tests`.
 
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
-use slint::ComponentHandle;
+use serde_json::json;
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
-use crate::AppWindow;
+use crate::{AppState, AppWindow, Message, PromptState};
+
+#[test]
+fn a_queued_message_is_not_in_the_chat_before_it_is_sent() {
+    i_slint_backend_testing::init_no_event_loop();
+    let app = AppWindow::new().unwrap();
+    app.global::<AppState>()
+        .set_messages(ModelRc::from(Rc::new(VecModel::<Message>::default())));
+    let queue = json!({"data": [{"id": "4", "input": [{"type": "text", "text": "next"}]}]});
+    crate::prompts::on_rpc(&app, "prompt.queue.list", &Ok(queue));
+
+    crate::prompts::on_turn_done("3", false);
+    crate::prompts::on_rpc(&app, "prompt.queue.start", &Err("cannot read a.txt".into()));
+
+    assert_eq!(app.global::<AppState>().get_messages().row_count(), 0);
+    assert_eq!(app.global::<PromptState>().get_queue().row_count(), 1);
+
+    crate::prompts::on_notify(&app, "thread/queue/sent", &json!({"text": "next"}));
+    let row = app.global::<AppState>().get_messages().row_data(0).unwrap();
+    assert_eq!((row.role.as_str(), row.text.as_str()), ("user", "next"));
+}
 
 #[test]
 #[ignore = "needs SLINT_EMIT_DEBUG_INFO=1 when the GUI is built"]

@@ -35,6 +35,10 @@ impl FileHistory {
         }
     }
 
+    pub(crate) fn turn(&self) -> i64 {
+        self.turn
+    }
+
     /// Keeps `path` as it is now, or that it does not exist, unless it was
     /// kept already in this turn.
     pub(crate) async fn keep(&self, store: &Store, path: &Path) -> Result<(), String> {

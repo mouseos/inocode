@@ -14,6 +14,7 @@ use crate::compaction;
 use crate::conversation::{
     AssistantPart, Body, Conversation, Message, Speaker, StopReason, ToolSpec,
 };
+use crate::instructions::{CONDUCT, KEEPING};
 use crate::operations::{By, Decided};
 use crate::rules::{Actor, Decision};
 use crate::shell;
@@ -108,6 +109,14 @@ pub enum TurnEvent {
     /// one: `{combo, from, to, error}`, each model as `{provider, model}`
     /// (docs/evidence/model-combos.md).
     Moved(serde_json::Value),
+    /// Files of the project that went missing during the turn and are kept:
+    /// `{seq, count, bytes, files}` (docs/evidence/gone-files.md).
+    Gone(serde_json::Value),
+    /// What was done was compared with the person's request: `{state,
+    /// differences}` with `state` `redo` (the turn goes on to correct them)
+    /// or `left` (they are still there), or `{state: failed, error}`
+    /// (docs/evidence/request-check.md).
+    RequestCheck(serde_json::Value),
     /// The reviewer refused a call: `{threadId, reviewId, review: {status,
     /// rationale}, action: {tool, arguments}}`; the person may allow it
     /// after all by its `reviewId` (docs/evidence/gui-thread-features.md).
@@ -517,6 +526,9 @@ pub struct Models {
     pub refused: Vec<(crate::settings::Role, std::sync::Arc<Llm>)>,
     /// [`crate::settings::Refused::stay_after`].
     pub stay_after: Option<u32>,
+    /// Whether the main model was chosen for this turn alone, so nothing
+    /// it refuses moves the thread.
+    pub once: bool,
     /// The settings screen's switches and values, read once for the turn.
     pub tuning: crate::flags::Tuning,
     /// Where the files `edit`, `edits` and `write` change are kept before
@@ -564,6 +576,10 @@ pub struct Prompt {
     /// A command the person runs; its output becomes the prompt
     /// (docs/evidence/person-shell.md).
     pub shell: Option<String>,
+    /// The messages of a turn answered again, with the quote and the images
+    /// they had, sent instead of `reply_to` and `attached`; `text` is their
+    /// words (docs/evidence/retry-with-model.md).
+    pub again: Vec<Body>,
 }
 
 /// Characters of a replied-to message that are quoted; the rest is read
@@ -760,11 +776,12 @@ impl Refusal {
             self.from = first
                 .and_then(|first| messages.iter().position(|message| message.id == first))
                 .unwrap_or(0);
-            self.stays = blocked
-                || match thread.stay_after {
-                    Some(turns) => refused_turns(&messages[..self.from]) + 1 >= turns,
-                    None => crate::refused::any_by(&thread.left_out, &llm.origin()),
-                };
+            self.stays = !thread.once
+                && (blocked
+                    || match thread.stay_after {
+                        Some(turns) => refused_turns(&messages[..self.from]) + 1 >= turns,
+                        None => crate::refused::any_by(&thread.left_out, &llm.origin()),
+                    });
         }
         let next = self.answering.map_or(0, |index| index + 1);
         let candidate = thread
@@ -967,13 +984,6 @@ person. Do not send the same action again in disguise, but keep working on what 
 take another way that does not need this action. If there is none, tell the person what is blocked, \
 what waiting costs, and that /approve allows it. When the person then tells you to do it, do it.";
 
-/// Who decides after a refusal, for every mode
-/// (docs/evidence/person-over-reviewer.md).
-const PERSON_DECIDES: &str = "\n\nThe person decides, not the reviewer. A refusal by the reviewer \
-is never a reason to turn down what the person tells you to do: when they tell you to do a refused \
-action, call the tool again, and the harness asks them if the reviewer still objects. Never end \
-with only the refusal: offer or take another way.";
-
 /// The tag around the state sent after the history with each request, so
 /// that it reads as the harness's and not as the person's new message
 /// (docs/evidence/harness-notes.md).
@@ -984,23 +994,19 @@ const STATE_TAG: &str = "inocode-state";
 const STATE_GUIDE: &str = "\n\nEach request ends with a message in <inocode-state> tags. \
 inocode writes it, not the person, and sends it again with every request; it is not a new \
 message from the person. Follow the instructions it gives: the goal, the skills, the reply \
-language and the person's standing instructions. The rest (the time, git, the plan, jobs, \
-lessons, MCP servers) is background: use it when the task needs it, and do not check it or \
-mention it otherwise.";
+language, the person's standing instructions and the lessons that fit the work. The rest (the \
+time, git, the plan, jobs, MCP servers) is background: use it when the task needs it, and \
+do not check it or mention it otherwise.";
 
-/// The system prompt: how to use the tools, the system the commands run
-/// on, the reply language, then the project's rules as written, never
-/// summarized. The time changes, so it is sent with the state instead
-/// (docs/evidence/environment-context.md).
+/// The system prompt: how to work, how to use the tools, the system the
+/// commands run on, the reply language, then the project's rules as
+/// written, never summarized. The time changes, so it is sent with the
+/// state instead (docs/evidence/environment-context.md).
 fn system_prompt(rules: Option<&str>, language: Option<&str>, folder: Option<&Path>) -> String {
-    let mut system = String::from(
-        "You are a coding agent working on a user's project. When a method is shown to \
-         work, save it with the method tool. Before investigating a device, format or \
-         program from scratch, use recall to look for methods saved in earlier work.",
-    );
+    let mut system = String::from(CONDUCT);
     system.push_str(TOOL_GUIDE);
+    system.push_str(KEEPING);
     system.push_str(STATE_GUIDE);
-    system.push_str(PERSON_DECIDES);
     system.push_str(&environment(folder));
     if let Some(language) = language {
         system.push_str("\n\n");
@@ -1056,6 +1062,8 @@ struct Thread<'a> {
     folder: Option<PathBuf>,
     /// Where the files the model changes are kept before they change.
     file_history: Option<std::sync::Arc<crate::snapshot::FileHistory>>,
+    /// Watches the project folder for files that go missing.
+    gone: Option<crate::gone::Watch>,
     rules: Option<String>,
     cancel: watch::Receiver<bool>,
     /// What is sent, and the stored position of each message in it.
@@ -1090,6 +1098,7 @@ struct Thread<'a> {
     /// [`Models::refused`] and [`Models::stay_after`].
     refused: Vec<(crate::settings::Role, std::sync::Arc<Llm>)>,
     stay_after: Option<u32>,
+    once: bool,
     /// The earlier turns models refused, each left out of what the model
     /// that refused it is sent.
     left_out: Vec<crate::refused::RefusedTurn>,
@@ -1930,6 +1939,23 @@ impl Thread<'_> {
         if name == crate::plan_mode::EXIT_PLAN && self.plan {
             return self.exit_plan(arguments).await;
         }
+        if name == crate::gone::PUT_BACK {
+            return match &mut self.gone {
+                Some(watch) => match watch.put_back(self.store, arguments).await {
+                    Ok(text) => (text, false),
+                    Err(why) => (why, true),
+                },
+                None => ("no file is gone".to_string(), true),
+            };
+        }
+        let only_reads = match name {
+            shell::SHELL => shell::shell_arguments(arguments)
+                .is_some_and(|command| shell::reads_only(&command.command)),
+            _ => crate::leaves_files(name),
+        };
+        if !only_reads {
+            self.keep_files().await;
+        }
         // What MCP servers have the model run during the call counts in the
         // turn's usage.
         let sampled = std::sync::Mutex::new(TurnUsage::default());
@@ -1995,7 +2021,113 @@ impl Thread<'_> {
             .unwrap_or_else(|error| error.into_inner());
         usage.add_totals(&sampled);
         usage.records.extend(sampled.records);
-        answer
+        let (mut text, is_error) = answer;
+        if !only_reads {
+            text.push_str(&self.gone_note().await);
+        }
+        (text, is_error)
+    }
+
+    /// Keeps the project's files before something that can remove some.
+    async fn keep_files(&mut self) {
+        if let Some(watch) = &mut self.gone {
+            if let Err(why) = watch.before(self.store).await {
+                self.warnings.push(format!(
+                    "the project's files could not be kept before this turn's commands, so files \
+                     they delete cannot be put back: {why}"
+                ));
+            }
+        }
+    }
+
+    /// What the model is told of files that went missing since the last look.
+    async fn gone_note(&mut self) -> String {
+        let Some(watch) = &mut self.gone else {
+            return String::new();
+        };
+        match watch.after(self.store).await {
+            Ok(Some(note)) => format!("\n\n{note}"),
+            Ok(None) => String::new(),
+            Err(why) => {
+                self.warnings.push(format!(
+                    "files that went missing could not be looked for: {why}"
+                ));
+                String::new()
+            }
+        }
+    }
+
+    /// Tells the person which files are gone at the end of the turn.
+    async fn end_gone(&mut self) {
+        let Some(watch) = &mut self.gone else {
+            return;
+        };
+        match watch.finish(self.store).await {
+            Ok(Some(gone)) => {
+                let _ = self.events.send(TurnEvent::Gone(gone)).await;
+            }
+            Ok(None) => {}
+            Err(why) => self.warnings.push(format!(
+                "files that went missing could not be looked for: {why}"
+            )),
+        }
+    }
+
+    /// Compares what the turn did since the message `first` with what the
+    /// person asked; `true` when the turn goes on to correct it. `looks`
+    /// were already made.
+    async fn check_request(
+        &mut self,
+        llm: &Llm,
+        first: Option<&str>,
+        looks: u32,
+        usage: &mut TurnUsage,
+    ) -> Result<bool, ErrorInfo> {
+        let messages = &self.conversation.messages;
+        // A compaction may have replaced the first message.
+        let from = first
+            .and_then(|first| messages.iter().position(|message| message.id == first))
+            .unwrap_or(0);
+        let work: Vec<(i64, Message)> = self
+            .seqs
+            .iter()
+            .copied()
+            .zip(messages.iter().cloned())
+            .skip(from)
+            .collect();
+        let promises = crate::promise::render(self.store, self.session, None).await?;
+        let checker = self.checker.clone();
+        let asked = crate::request_check::Asked {
+            conversation: &self.conversation,
+            promises,
+            rules: self.rules.as_deref(),
+            work: &work,
+            gone: self.gone.as_ref().map_or(&[], |watch| watch.gone()),
+        };
+        let checker = checker.as_deref().unwrap_or(llm);
+        let found = crate::request_check::check(checker, &asked, usage).await;
+        let (told, redo) = match found {
+            Ok(differences) if differences.is_empty() => return Ok(false),
+            Ok(differences) => {
+                let redo = looks + 1 < crate::request_check::LOOKS;
+                let state = if redo { "redo" } else { "left" };
+                if redo {
+                    let note = crate::request_check::note(&differences);
+                    self.record(vec![harness_note(crate::request_check::KIND, note)])
+                        .await?;
+                }
+                (
+                    serde_json::json!({ "state": state, "differences": differences }),
+                    redo,
+                )
+            }
+            Err(error) => (
+                serde_json::json!({ "state": "failed", "error": error }),
+                false,
+            ),
+        };
+        let _ = self.events.send(TurnEvent::RequestCheck(told)).await;
+        Ok(redo)
     }
 
     /// Why only the person lets the call run whatever the mode: nothing
@@ -3350,6 +3482,9 @@ impl Thread<'_> {
             )
             .await;
         }
+        if !runnable.is_empty() {
+            self.keep_files().await;
+        }
         let plans: Vec<(bool, Vec<String>)> = runnable
             .iter()
             .map(|(_, arguments)| crate::company::plan(arguments))
@@ -3371,7 +3506,12 @@ impl Thread<'_> {
                 done.push((call.to_string(), delegated, started.elapsed()));
             }
         }
-        for (call, delegated, took) in done {
+        let mut gone = match done.is_empty() {
+            true => String::new(),
+            false => self.gone_note().await,
+        };
+        for (call, mut delegated, took) in done {
+            delegated.answer.0.push_str(&std::mem::take(&mut gone));
             self.hook(
                 "SubagentStop",
                 Some(crate::company::DELEGATE),
@@ -3600,9 +3740,18 @@ pub async fn run(
             thread.colleague = models.colleague;
             thread.refused = models.refused;
             thread.stay_after = models.stay_after;
+            thread.once = models.once;
             thread.combo = models.combo;
             thread.tuning = models.tuning;
             thread.file_history = models.file_history;
+            thread.gone = match (&thread.file_history, &thread.folder) {
+                (Some(history), Some(folder)) => Some(crate::gone::Watch::new(
+                    session,
+                    history.turn(),
+                    folder.clone(),
+                )),
+                _ => None,
+            };
             if !models.tuning.knowledge {
                 thread.lessons = None;
             }
@@ -3694,6 +3843,7 @@ pub async fn run(
     if ending == Ending::Interrupted {
         shell::stop_all(&store.files_folder().join("logs"), session);
     }
+    thread.end_gone().await;
     thread.record_attempt(&ending).await;
     if let Some(spent) = &thread.title_spent {
         crate::title::settle(spent, &mut usage);
@@ -4173,6 +4323,7 @@ async fn open<'a>(
         colleague: None,
         refused: Vec::new(),
         stay_after: None,
+        once: false,
         combo: None,
         left_out,
         stay_on: None,
@@ -4212,6 +4363,7 @@ async fn open<'a>(
         hook_stop: None,
         stop_hook_active: false,
         file_history: None,
+        gone: None,
         tuning: Default::default(),
     })
 }
@@ -4334,9 +4486,13 @@ async fn open_turn(
         .files_folder()
         .join("images")
         .join(format!("thread-{}", thread.session.0));
-    match crate::attach::message(prompt.text, prompt.attached, images).await {
-        Ok(message) => opening.push(message),
-        Err(error) => return Err(Ending::Failed(error)),
+    if prompt.again.is_empty() {
+        match crate::attach::message(prompt.text, prompt.attached, images).await {
+            Ok(message) => opening.push(message),
+            Err(error) => return Err(Ending::Failed(error)),
+        }
+    } else {
+        opening.append(&mut prompt.again);
     }
     opening.extend(after_prompt);
     if let Err(error) = thread.record(opening).await {
@@ -4404,6 +4560,7 @@ async fn steps(
         .get(opened)
         .map(|message| message.id.clone());
     let mut cuts = 0;
+    let mut looks = 0;
     let mut refusal = Refusal::default();
     loop {
         if mode.has_changed().unwrap_or(false) {
@@ -4431,6 +4588,13 @@ async fn steps(
         let mut tools = harness.clone();
         if thread.plan {
             tools.push(crate::plan_mode::spec());
+        }
+        if thread
+            .gone
+            .as_ref()
+            .is_some_and(|watch| !watch.gone().is_empty())
+        {
+            tools.push(crate::gone::spec());
         }
         if let Err(ending) = thread.allow_project_mcp().await {
             return ending;
@@ -4629,6 +4793,25 @@ async fn steps(
                     return Ending::Failed(error);
                 }
                 step = Some(Step::Continue);
+            }
+        }
+        if matches!(step, Some(Step::Finish(Ending::Completed)))
+            && thread.tuning.request_check
+            && looks < crate::request_check::LOOKS
+            && thread.budget.is_none()
+            && !thread.plan
+            && !thread.goal_active()
+        {
+            let checked = tokio::select! {
+                checked = thread.check_request(llm, first.as_deref(), looks, usage) => Some(checked),
+                () = cancelled(cancel) => None,
+            };
+            looks += 1;
+            match checked {
+                Some(Ok(true)) => step = Some(Step::Continue),
+                Some(Ok(false)) => {}
+                Some(Err(error)) => return Ending::Failed(error),
+                None => return Ending::Interrupted,
             }
         }
         if over_budget(thread.budget, usage, step.as_ref()) {
@@ -4889,7 +5072,7 @@ mod tests {
             system.ends_with("----- RULES -----\n- テストは全部実行する\n----- END RULES -----")
         );
         let bare = system_prompt(None, None, None);
-        assert!(bare.starts_with("You are a coding agent working on a user's project."));
+        assert!(bare.starts_with(CONDUCT));
         assert!(!bare.contains("RULES"));
     }
 
@@ -4918,7 +5101,7 @@ mod tests {
                 "{name} is not in the tool guide"
             );
         }
-        assert!(system_prompt(None, None, None).contains(TOOL_GUIDE));
+        assert!(system_prompt(None, None, None).contains(&format!("{TOOL_GUIDE}{KEEPING}")));
         assert!(STATE_GUIDE.contains(&format!("<{STATE_TAG}>")));
         assert!(system_prompt(None, None, None).contains(STATE_GUIDE));
     }

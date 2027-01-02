@@ -391,7 +391,9 @@ async fn a_thread_runs_on_its_choice_and_a_change_applies_from_the_next_request(
             let events = turn(&mut client, 3, json!({"thread_id": thread, "prompt": "hi"})).await;
             (client, events)
         });
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        while models_sent(&mock).is_empty() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
         let changed = request(
             &mut other,
             4,

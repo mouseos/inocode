@@ -340,7 +340,7 @@ fn cut(text: &str) -> String {
 /// The work as labeled lines: tool results as run by the harness, what the
 /// agent and the person wrote as theirs. The latest is kept within
 /// `EVIDENCE_CHARS`.
-fn evidence(work: &[(i64, Message)]) -> String {
+pub(crate) fn evidence(work: &[(i64, Message)]) -> String {
     let mut items: Vec<String> = Vec::new();
     for (_, message) in work {
         let item = match &message.body {

@@ -7,4 +7,8 @@ export global MessageActions {
     callback reply-selection(int, int, int);
     // A right click on a message: the row and where (window coordinates).
     callback context(int, length, length);
+    // The 「その他」 button under a message: the row and where its menu opens.
+    callback more(int, length, length);
+    // The row whose answer is shown as plain text to select from (-1: none)
+    in-out property <int> selecting: -1;
 }

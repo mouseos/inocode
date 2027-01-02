@@ -1753,6 +1753,8 @@ pub(crate) fn start_terminal(
                 terminals.remove(&key);
             }
         }
+        // Its screen has shown the output, and nothing else reads the log.
+        let _ = tokio::fs::remove_file(&job.log).await;
         let _ = activity.send((
             SessionId(0),
             crate::Activity::Notify {

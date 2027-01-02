@@ -1151,6 +1151,7 @@ async fn run_delegated(lead: &Lead<'_>, call_id: &str, arguments: &str) -> Deleg
         combo: None,
         refused: Vec::new(),
         stay_after: None,
+        once: false,
         tuning: lead.tuning,
         file_history: None,
     };

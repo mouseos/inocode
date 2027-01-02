@@ -36,6 +36,8 @@ pub mod github;
 mod github_history;
 mod github_sync;
 pub mod goal;
+mod gone;
+pub use gone::GoneAction;
 mod gui_requests;
 mod gui_thread;
 pub mod hidden_input;
@@ -43,6 +45,7 @@ pub mod history_lessons;
 mod hooks;
 pub mod import;
 pub mod import_history;
+mod instructions;
 mod kb;
 mod language;
 mod llm;
@@ -66,6 +69,7 @@ pub mod reasoning;
 mod refused;
 pub mod remote_client;
 pub mod remote_password;
+mod request_check;
 mod reset_credit;
 mod review;
 pub mod rules;
@@ -593,6 +597,15 @@ impl EventPayload {
         }
     }
 
+    /// The first queued message could not be sent on its own and stays
+    /// queued (`queue_failed`); `error` tells why.
+    pub fn queue_failed(id: u64, error: ErrorInfo) -> Self {
+        Self {
+            error: Some(error),
+            ..Self::new(id, "queue_failed")
+        }
+    }
+
     /// The messages of the watched thread from `from` on were deleted
     /// (`rewound`).
     pub fn rewound(id: u64, from: i64) -> Self {
@@ -807,6 +820,9 @@ pub enum Activity {
     Status(ThreadStatus),
     /// The messages queued for the next turns, as they now are.
     Queue(Vec<store::Queued>),
+    /// The first queued message could not be sent on its own; it stays
+    /// queued.
+    QueueFailed(ErrorInfo),
     /// The thread was created, deleted, archived or unarchived.
     Changed(ThreadChange),
     /// The thread's commands, as they now are: sent when one starts or ends.
@@ -889,6 +905,8 @@ pub struct Claim {
     model: watch::Receiver<Arc<Llm>>,
     mode: watch::Receiver<Option<turn::Mode>>,
     cancel: watch::Receiver<bool>,
+    /// The model of this turn alone, when it is not the thread's.
+    once: Option<settings::Role>,
 }
 
 /// What the latest turn of a thread left for the person: the questions
@@ -1498,6 +1516,7 @@ impl Core {
                 .refused
                 .as_ref()
                 .and_then(|refused| refused.stay_after),
+            once: false,
             tuning,
             file_history: None,
         })
@@ -1703,6 +1722,95 @@ impl Core {
         thread: SessionId,
         asked: u64,
     ) -> Result<Claim, ErrorInfo> {
+        self.claim(thread, asked, None).await
+    }
+
+    /// Claims `thread` to answer its last turn again with `model`, for that
+    /// turn alone (the thread's own model when it names none), and takes
+    /// the turn out of the thread: its messages are the prompt returned.
+    /// Nothing is taken out when the model cannot be used or a turn runs (docs/evidence/retry-with-model.md).
+    pub async fn begin_again(
+        &self,
+        thread: SessionId,
+        asked: u64,
+        model: settings::Role,
+    ) -> Result<(Claim, turn::Prompt), ErrorInfo> {
+        let once = (model != settings::Role::default()).then_some(model);
+        let claim = self.claim(thread, asked, once).await?;
+        let taken = self.take_last_turn(thread, claim.model.borrow().clone());
+        match taken.await {
+            Ok(prompt) => Ok((claim, prompt)),
+            Err(error) => {
+                self.end_turn(thread);
+                Err(error)
+            }
+        }
+    }
+
+    async fn take_last_turn(
+        &self,
+        thread: SessionId,
+        model: Arc<Llm>,
+    ) -> Result<turn::Prompt, ErrorInfo> {
+        use conversation::{Body, Speaker};
+        let store = self.store()?;
+        let stored = store.since(thread, i64::MIN, usize::MAX >> 1).await?;
+        let Some(&start) = refused::starts(&stored).last() else {
+            return Err(ErrorInfo::new(
+                "nothing_to_retry",
+                "this thread has no message of yours to answer again",
+            ));
+        };
+        let mut prompt = turn::Prompt::default();
+        let mut words = Vec::new();
+        let mut pictured = false;
+        for item in &stored[start..] {
+            match &item.message.body {
+                Body::User {
+                    from: Speaker::Person,
+                    parts,
+                    images,
+                } => {
+                    words.push(parts.join("\n"));
+                    pictured |= !images.is_empty();
+                }
+                Body::User {
+                    from: Speaker::Harness(kind),
+                    ..
+                } if kind == turn::REPLY_KIND => {}
+                _ => break,
+            }
+            prompt.again.push(item.message.body.clone());
+        }
+        prompt.text = words.join("\n\n");
+        if pictured && !self.may_take_images(store, &model) {
+            return Err(ErrorInfo::new(
+                "invalid_params",
+                format!(
+                    "the model {} does not take images, and the message has one; choose a \
+                     model that reads images",
+                    model.model()
+                ),
+            ));
+        }
+        let from = stored[start].seq;
+        store.rewind_session(thread, from).await?;
+        let _ = self.activity.send((thread, Activity::Rewound(from)));
+        Ok(prompt)
+    }
+
+    /// Whether `model` is not known to refuse images.
+    fn may_take_images(&self, store: &store::Store, model: &Llm) -> bool {
+        let listed = catalog::kept(&store.files_folder().join("catalog"), "models-dev");
+        listed.and_then(|listed| catalog::takes_images(&listed, model.model())) != Some(false)
+    }
+
+    async fn claim(
+        &self,
+        thread: SessionId,
+        asked: u64,
+        once: Option<settings::Role>,
+    ) -> Result<Claim, ErrorInfo> {
         if !self.store()?.session_exists(thread).await? {
             return Err(unknown_thread());
         }
@@ -1710,7 +1818,14 @@ impl Core {
             return Err(archived_thread());
         }
         self.place_thread(thread).await?;
-        let model = self.thread_client(thread).await?;
+        let model = match &once {
+            Some(role) => {
+                let settings = self.settings().await?;
+                let choice = Choice::of(&self.thread_choice(thread).await?, &settings.default);
+                self.client(&settings, &choice.role(role))?
+            }
+            None => self.thread_client(thread).await?,
+        };
         let waiting = self
             .waiting(thread)
             .await
@@ -1758,7 +1873,7 @@ impl Core {
             let mode = self.thread_mode(thread).await;
             if let Ok(turns) = self.turns.lock() {
                 if let Some(running) = turns.get(&thread) {
-                    if let Ok(client) = client {
+                    if let (Ok(client), None) = (client, &once) {
                         running.model.send_replace(client);
                     }
                     if let Ok(mode) = mode {
@@ -1772,6 +1887,7 @@ impl Core {
             model,
             mode,
             cancel,
+            once,
         })
     }
 
@@ -1875,6 +1991,11 @@ impl Core {
         }))
     }
 
+    /// The files each turn of `thread` changed, as they were when it ended.
+    pub async fn turn_diffs(&self, thread: SessionId) -> Result<Vec<Value>, ErrorInfo> {
+        self.store()?.turn_diffs(thread).await
+    }
+
     /// `thread/diff`: what changed in the project's files during the turn
     /// the message numbered `seq` came in (the latest turn when `None`):
     /// from the copy taken before it to the copy taken before the next
@@ -1921,7 +2042,36 @@ impl Core {
             .snapshot_before(thread, seq)
             .await?
             .ok_or_else(no_copy)?;
+        // First, so that a file that was also edited gets its earliest contents.
+        gone::act(store, thread, turn..=i64::MAX, GoneAction::PutBack).await?;
         snapshot::restore(store, thread, turn).await
+    }
+
+    /// The project's files that went missing during the turns of `thread`
+    /// and are still kept: `[{seq, until, count, bytes, files}]`
+    /// (docs/evidence/gone-files.md).
+    pub async fn gone_files(&self, thread: SessionId) -> Result<Vec<Value>, ErrorInfo> {
+        let store = self.store()?;
+        match store.session_project(thread).await? {
+            Some((_, folder)) => gone::list(store, thread, std::path::Path::new(&folder)).await,
+            None => Ok(Vec::new()),
+        }
+    }
+
+    /// `thread/gone {thread_id, seq?, action}`: puts the files gone in the
+    /// turn `seq`, or in every turn, back or deletes what is kept of them.
+    pub async fn gone_files_act(
+        &self,
+        thread: SessionId,
+        seq: Option<i64>,
+        action: GoneAction,
+    ) -> Result<Value, ErrorInfo> {
+        let store = self.store()?;
+        if !store.session_exists(thread).await? {
+            return Err(unknown_thread());
+        }
+        let turns = seq.map_or(i64::MIN..=i64::MAX, |seq| seq..=seq);
+        gone::act(store, thread, turns, action).await
     }
 
     /// `thread/rewind`: deletes the person's message numbered `seq` and
@@ -1954,21 +2104,31 @@ impl Core {
             .map(|stored| stored.seq)
             .find(|&stored| stored > kept)
             .unwrap_or(seq);
-        let text = messages
+        let (text, images) = messages
             .iter()
             .find(|stored| stored.seq == seq)
             .and_then(|stored| match &stored.message.body {
-                conversation::Body::User { parts, .. } => Some(parts.join("\n")),
+                conversation::Body::User { parts, images, .. } => {
+                    // The last parts are the lines that tell of the images (attach.rs).
+                    let said = &parts[..parts
+                        .len()
+                        .saturating_sub(images.len())
+                        .max(1)
+                        .min(parts.len())];
+                    let images: Vec<&str> = images.iter().map(|i| i.path.as_str()).collect();
+                    Some((said.join("\n"), json!(images)))
+                }
                 _ => None,
             })
-            .unwrap_or_default();
+            .unwrap_or_else(|| (String::new(), json!([])));
         let deleted_files = match restore {
             Restore::Conversation => None,
             Restore::Files | Restore::Both => Some(self.restore_files(thread, seq).await?),
         };
         if restore == Restore::Files {
             return Ok(json!({ "thread_id": thread.0, "files_restored": true,
-                              "files_deleted": deleted_files, "removed": 0, "text": text }));
+                              "files_deleted": deleted_files, "removed": 0, "text": text,
+                              "images": images }));
         }
         let removed = store.rewind_session(thread, from).await?;
         if let Ok(turns) = self.turns.lock() {
@@ -1979,8 +2139,8 @@ impl Core {
                     .send((thread, Activity::Status(ThreadStatus::Idle)));
             }
         }
-        let mut result =
-            json!({ "thread_id": thread.0, "from": from, "removed": removed, "text": text });
+        let mut result = json!({ "thread_id": thread.0, "from": from, "removed": removed,
+                                 "text": text, "images": images });
         if let Some(deleted) = deleted_files {
             result["files_restored"] = json!(true);
             result["files_deleted"] = json!(deleted);
@@ -2768,13 +2928,12 @@ impl Core {
         thread: SessionId,
         text: String,
         reply_to: Option<i64>,
-        requested: attach::Requested,
+        mut requested: attach::Requested,
     ) -> Result<turn::Prompt, ErrorInfo> {
         let mut prompt = turn::Prompt {
             text,
             reply_to,
-            attached: Default::default(),
-            shell: None,
+            ..Default::default()
         };
         if requested.is_empty() {
             return Ok(prompt);
@@ -2787,13 +2946,12 @@ impl Core {
             .session_project(thread)
             .await?
             .map(|(_, key)| std::path::PathBuf::from(key));
+        let images = store.files_folder().join("images");
+        attach::read_kept(&mut requested, &images.join(format!("thread-{}", thread.0)));
         let attached = attach::gather(requested, folder).await?;
         if let Some(image) = attached.first_image() {
             let model = self.thread_client(thread).await?;
-            let listed = catalog::kept(&store.files_folder().join("catalog"), "models-dev");
-            if listed.and_then(|listed| catalog::takes_images(&listed, model.model()))
-                == Some(false)
-            {
+            if !self.may_take_images(store, &model) {
                 return Err(ErrorInfo::new(
                     "invalid_params",
                     format!(
@@ -3638,6 +3796,10 @@ impl Core {
             (Err(error), _) | (_, Err(error)) => return failed(error),
         };
         let choice = Choice::of(&chosen, &settings.default);
+        let choice = match &claim.once {
+            Some(role) => choice.role(role),
+            None => choice,
+        };
         let refused = chosen.refused;
         let main = claim.model.borrow().clone();
         let combo = match self.combo_run(&settings, &choice, &main).await {
@@ -3666,6 +3828,7 @@ impl Core {
             Err(error) => return failed(error),
         };
         models.combo = combo;
+        models.once = claim.once.is_some();
         models.title = match self.settings().await {
             Ok(settings) => Some(title::Titling {
                 listed: conversation
@@ -4180,6 +4343,13 @@ async fn send_diffs(
             }
         }
         if last {
+            if let Some(diff) = sent.filter(|diff| !diff.files.is_empty()) {
+                let files = json!(diff.files).to_string();
+                let _ = copy
+                    .store
+                    .keep_turn_diff(copy.thread, copy.seq, files)
+                    .await;
+            }
             return;
         }
     }

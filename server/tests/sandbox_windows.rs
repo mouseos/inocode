@@ -102,7 +102,15 @@ fn system_whoami() -> std::path::PathBuf {
 }
 
 fn run_confined(workspace: &Path, temp: &Path, script: &str) -> Option<i32> {
-    Command::new(env!("CARGO_BIN_EXE_inocode-server"))
+    confined(workspace, temp, script)
+        .status()
+        .expect("runner")
+        .code()
+}
+
+fn confined(workspace: &Path, temp: &Path, script: &str) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_inocode-server"));
+    command
         .args(["sandbox-run", "--workspace"])
         .arg(workspace)
         .arg("--temp")
@@ -115,10 +123,8 @@ fn run_confined(workspace: &Path, temp: &Path, script: &str) -> Option<i32> {
             "-Command",
             script,
         ])
-        .current_dir(workspace)
-        .status()
-        .expect("runner")
-        .code()
+        .current_dir(workspace);
+    command
 }
 
 #[test]
@@ -164,6 +170,256 @@ fn a_program_a_confined_command_builds_starts_at_the_users_integrity_level() {
     assert_eq!(run_confined(&workspace, &temp, &script), Some(0));
 
     assert_eq!(integrity_of(&built), integrity_of(&system_whoami()));
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// Whether a confined command can open the null device, which git and cargo
+/// need. Windows Server 2025, which CI runs on, does not let app containers
+/// open it.
+fn null_device_opens(workspace: &Path, temp: &Path) -> bool {
+    let opens = run_confined(
+        workspace,
+        temp,
+        "cmd.exe /c 'echo x > NUL'; exit $LASTEXITCODE",
+    ) == Some(0);
+    assert!(
+        opens || std::env::var_os("CI").is_some(),
+        "a confined command cannot open the null device"
+    );
+    if !opens {
+        eprintln!("the null device cannot be opened: programs that need it are not run");
+    }
+    opens
+}
+
+/// Runs `program` in `folder` as the user, outside the sandbox.
+fn run_as_user(folder: &Path, program: &str, args: &[&str], env: &[(&str, &Path)]) {
+    let output = Command::new(program)
+        .args(args)
+        .envs(env.iter().copied())
+        .current_dir(folder)
+        .output()
+        .expect(program);
+    assert!(output.status.success(), "{program} {args:?}: {output:?}");
+}
+
+/// A repository in `folder` with everything in it committed.
+fn commit_all(folder: &Path) {
+    run_as_user(folder, "git", &["init", "--quiet"], &[]);
+    run_as_user(folder, "git", &["add", "."], &[]);
+    run_as_user(
+        folder,
+        "git",
+        &[
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "--quiet",
+            "-m",
+            "first",
+        ],
+        &[],
+    );
+}
+
+#[test]
+fn a_confined_build_uses_the_fetched_git_dependencies_and_cannot_change_them() {
+    let base = crate::support::output().join(format!("inocode-cargo-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let workspace = base.join("work");
+    let temp = base.join("temp");
+    let dependency = base.join("dependency");
+    // The folder above the Cargo home is above neither of the writable ones.
+    let cargo_home = base.join("rust").join("cargo");
+    for folder in [
+        &workspace.join("src"),
+        &temp,
+        &dependency.join("src"),
+        &cargo_home,
+    ] {
+        std::fs::create_dir_all(folder).expect("folder");
+    }
+    let write = |path: std::path::PathBuf, text: &str| std::fs::write(path, text).expect("file");
+    write(
+        dependency.join("Cargo.toml"),
+        "[package]\nname = \"dependency\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+    );
+    write(
+        dependency.join("src").join("lib.rs"),
+        "pub fn seven() -> i32 { 7 }\n",
+    );
+    commit_all(&dependency);
+    write(
+        workspace.join("Cargo.toml"),
+        &format!(
+            "[package]\nname = \"work\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\
+             [dependencies]\ndependency = {{ git = \"file:///{}\" }}\n[workspace]\n",
+            dependency.display().to_string().replace('\\', "/")
+        ),
+    );
+    write(
+        workspace.join("src").join("main.rs"),
+        "fn main() { std::process::exit(dependency::seven()) }\n",
+    );
+    run_as_user(
+        &workspace,
+        "cargo",
+        &["fetch"],
+        &[("CARGO_HOME", &cargo_home)],
+    );
+
+    let build = "cargo build --offline; if ($LASTEXITCODE -ne 0) { exit 1 }; \
+                 .\\target\\debug\\work.exe; if ($LASTEXITCODE -ne 7) { exit 2 }; ";
+    let refused = "try { Set-Content -Path \"$env:CARGO_HOME\\config.toml\" -Value bad -ErrorAction Stop; exit 3 } catch { }; \
+                  try { Set-Content -Path \"$env:CARGO_HOME\\..\\new.txt\" -Value bad -ErrorAction Stop; exit 4 } catch { }; \
+                  exit 0";
+    let script = match null_device_opens(&workspace, &temp) {
+        true => format!("{build}{refused}"),
+        false => refused.to_string(),
+    };
+    let output = confined(&workspace, &temp, &script)
+        .env("CARGO_HOME", &cargo_home)
+        .env("CARGO_TARGET_DIR", workspace.join("target"))
+        .output()
+        .expect("runner");
+    assert_eq!(output.status.code(), Some(0), "{}", shown(&output));
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+fn shown(output: &std::process::Output) -> String {
+    format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    )
+}
+
+#[test]
+fn powershell_reads_the_utf8_output_of_a_confined_program() {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    let base = crate::support::output().join(format!("inocode-utf8-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let workspace = base.join("work");
+    let temp = base.join("temp");
+    for folder in [&workspace, &temp] {
+        std::fs::create_dir_all(folder).expect("folder");
+    }
+    let text = "アクセスが拒否されました。";
+    std::fs::write(workspace.join("text.txt"), format!("{text}\r\n")).expect("text");
+    // findstr passes the bytes of the file on as they are.
+    let script = "$read = findstr.exe /r . text.txt; \
+                  [IO.File]::WriteAllText((Join-Path $PWD 'read.txt'), $read)";
+    // A console of its own starts with the system's code page.
+    let output = confined(&workspace, &temp, script)
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .expect("runner");
+    assert_eq!(output.status.code(), Some(0), "{}", shown(&output));
+    assert_eq!(
+        std::fs::read_to_string(workspace.join("read.txt")).expect("read"),
+        text
+    );
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn git_reads_a_confined_worktree_and_cannot_change_its_repository() {
+    let base = crate::support::output().join(format!("inocode-worktree-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let repository = base.join("repository");
+    let workspace = base.join("work");
+    let temp = base.join("temp");
+    for folder in [&repository, &temp] {
+        std::fs::create_dir_all(folder).expect("folder");
+    }
+    std::fs::write(repository.join("a.txt"), "a\n").expect("file");
+    commit_all(&repository);
+    let place = workspace.display().to_string();
+    run_as_user(
+        &repository,
+        "git",
+        &["worktree", "add", "--quiet", "-b", "side", &place],
+        &[],
+    );
+    std::fs::write(workspace.join("a.txt"), "changed \n").expect("file");
+
+    let read = match null_device_opens(&workspace, &temp) {
+        true => {
+            "$status = git status --porcelain; if ($LASTEXITCODE -ne 0) { exit 1 }; \
+             if ($status -ne ' M a.txt') { exit 2 }; \
+             git diff --check | Out-Null; if ($LASTEXITCODE -ne 2) { exit 3 }; "
+        }
+        false => "",
+    };
+    let script = format!(
+        "{read}foreach ($file in 'config', 'hooks\\pre-commit', 'worktrees\\work\\commondir') {{ \
+           try {{ Add-Content -Path (Join-Path '{}' $file) -Value bad -ErrorAction Stop; exit 4 }} catch {{ }} }}; \
+         exit 0",
+        repository.join(".git").display()
+    );
+    let output = confined(&workspace, &temp, &script)
+        .output()
+        .expect("runner");
+    assert_eq!(output.status.code(), Some(0), "{}", shown(&output));
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// The project's `.git` can be written by a confined command, so what it
+/// names is not made readable unless the repository there knows the project.
+#[test]
+fn a_git_file_a_confined_command_wrote_opens_no_other_folder() {
+    let base = crate::support::output().join(format!("inocode-forged-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let workspace = base.join("worktrees").join("work");
+    let temp = base.join("temp");
+    let private = base.join("private");
+    let repository = base.join("repository");
+    let forged = workspace.join("worktrees").join("work");
+    let other = repository.join("worktrees").join("other");
+    for folder in [
+        &temp,
+        &forged,
+        &other,
+        &private.join("objects"),
+        &repository.join("objects"),
+    ] {
+        std::fs::create_dir_all(folder).expect("folder");
+    }
+    let own = workspace.join(".git");
+    std::fs::write(private.join("secret.txt"), "secret").expect("secret");
+    std::fs::write(repository.join("secret.txt"), "secret").expect("secret");
+    std::fs::write(
+        other.join("gitdir"),
+        base.join("else").display().to_string(),
+    )
+    .expect("back");
+    std::fs::write(forged.join("gitdir"), own.display().to_string()).expect("back");
+    std::fs::write(forged.join("commondir"), private.display().to_string()).expect("common");
+    // Taken for a worktree's folder, the workspace would open `base`.
+    std::fs::write(workspace.join("gitdir"), own.display().to_string()).expect("back");
+
+    for (named, secret) in [
+        (&private, &private),
+        (&forged, &private),
+        (&workspace, &private),
+        (&other, &repository),
+    ] {
+        std::fs::write(&own, format!("gitdir: {}\n", named.display())).expect(".git");
+        let script = format!(
+            "try {{ Get-Content -Path '{}' -ErrorAction Stop | Out-Null; exit 3 }} catch {{ exit 7 }}",
+            secret.join("secret.txt").display()
+        );
+        assert_eq!(
+            run_confined(&workspace, &temp, &script),
+            Some(7),
+            "{} was readable",
+            secret.display()
+        );
+    }
     let _ = std::fs::remove_dir_all(&base);
 }
 

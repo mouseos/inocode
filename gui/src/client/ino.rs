@@ -345,6 +345,34 @@ fn text_of_parts(parts: Option<&Value>) -> String {
         .join("\n")
 }
 
+/// A message of the person as they wrote it: what the server added for the files that went with it
+/// (attach.rs of core) is told by their names.
+fn person_text(parts: Option<&Value>) -> String {
+    let mut parts = parts.and_then(Value::as_array).into_iter().flatten();
+    let written = text_of_parts(parts.next().map(|p| json!([p])).as_ref());
+    parts.filter_map(Value::as_str).fold(written, |text, part| {
+        let part = match attached_name(part) {
+            Some(name) => crate::i18n::trf("添付: {}", &[&name]),
+            None => part.to_string(),
+        };
+        format!("{text}\n{part}")
+    })
+}
+
+fn attached_name(part: &str) -> Option<&str> {
+    let line = part.lines().next()?;
+    let of = line
+        .strip_prefix("The person attached ")
+        .or_else(|| line.strip_prefix("The person mentioned "))?;
+    if let Some(image) = of.strip_prefix("an image. Image ") {
+        image.split_once(": ").map(|(name, _)| name)
+    } else if let Some(folder) = of.strip_prefix("the folder ") {
+        folder.split_once(". Its entries").map(|(name, _)| name)
+    } else {
+        of.strip_suffix(':')
+    }
+}
+
 fn argument(args: &str, keys: &[&str]) -> String {
     let v: Value = serde_json::from_str(args).unwrap_or(Value::Null);
     keys.iter()
@@ -365,7 +393,22 @@ fn tool_line(name: &str, args: &str, ended: Option<bool>) -> String {
 
 /// What a tool call does: its verb and its main argument.
 fn tool_head(name: &str, args: &str) -> String {
-    let (verb, keys): (String, &[&str]) = match name {
+    let (verb, keys) = tool_words(name);
+    let what = argument(args, keys);
+    let what: String = what.chars().take(HEAD_CHARS).collect();
+    if what.is_empty() {
+        verb
+    } else {
+        format!("{verb}: {what}")
+    }
+}
+
+/// Characters of the main argument shown in a tool's line.
+const HEAD_CHARS: usize = 120;
+
+/// The verb of a tool, and the arguments one of which is its main one.
+fn tool_words(name: &str) -> (String, &'static [&'static str]) {
+    match name {
         "shell" => (crate::i18n::tr("実行"), &["command"]),
         "job" => (crate::i18n::tr("ジョブ"), &["action", "id"]),
         "read" => (crate::i18n::tr("読み込み"), &["path"]),
@@ -381,13 +424,106 @@ fn tool_head(name: &str, args: &str) -> String {
         "review" => (crate::i18n::tr("レビューを依頼"), &["member", "what"]),
         "debate" => (crate::i18n::tr("議論"), &["member", "question"]),
         _ => (name.to_string(), &[]),
+    }
+}
+
+/// The text of a question whether a call may run: the arguments its title does not show whole, and
+/// why it is asked.
+fn approval_text(tool: &str, args: &str, reason: &str) -> String {
+    let mut rest: Value = serde_json::from_str(args).unwrap_or(Value::Null);
+    if let Some(rest) = rest.as_object_mut() {
+        let (_, keys) = tool_words(tool);
+        let main = keys
+            .iter()
+            .find(|k| rest.get(**k).is_some_and(Value::is_string));
+        if let Some(main) = main {
+            let whole = rest[*main]
+                .as_str()
+                .is_some_and(|v| v.lines().count() < 2 && v.chars().count() <= HEAD_CHARS);
+            if whole {
+                rest.remove(*main);
+            }
+        }
+    }
+    let shown = match &rest {
+        Value::Object(rest) if rest.is_empty() => String::new(),
+        Value::Null => args.to_string(),
+        rest => serde_json::to_string_pretty(rest).unwrap_or_default(),
     };
-    let what = argument(args, keys);
-    let what: String = what.chars().take(120).collect();
-    if what.is_empty() {
-        verb
+    let reason = reason_text(reason);
+    [shown, reason]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+/// Why the server asks, in the language of the screen; words it does not know stay as they are.
+fn reason_text(reason: &str) -> String {
+    use crate::i18n::{tr, trf};
+    match reason {
+        "it falls under a project rule that asks first" => {
+            return tr("プロジェクトのルールで、先に確認することになっています。")
+        }
+        "it asks to run outside the sandbox" => return tr("サンドボックスの外で実行します。"),
+        "it asks to run outside the other machine's sandbox" => {
+            return tr("別の PC のサンドボックスの外で実行します。")
+        }
+        "it sets up work that later runs by itself" => {
+            return tr("あとで自動で実行される作業を登録します。")
+        }
+        "it deletes or discards files or history, which cannot be undone" => {
+            return tr("ファイルや履歴を削除または破棄します。元に戻せません。")
+        }
+        "every change waits for the person in this mode" => {
+            return tr("このモードでは、変更のたびに確認します。")
+        }
+        "what is sent out waits for the person in this mode" => {
+            return tr("このモードでは、外部への送信のたびに確認します。")
+        }
+        "photos and videos are taken only with the person's approval" => {
+            return tr("写真や動画の撮影には、許可が必要です。")
+        }
+        "sound is recorded only with the person's approval" => {
+            return tr("録音には、許可が必要です。")
+        }
+        "the reviewer refused too many calls in this turn" => {
+            return tr("自動審査が、このターンで何度も拒否しました。")
+        }
+        _ => {}
+    }
+    let inside = |start: &str, end: &str| reason.strip_prefix(start)?.strip_suffix(end);
+    if let Some(paths) = inside("it writes outside the project folder (", ")") {
+        trf("プロジェクトの外に書き込みます: {}", &[&paths])
+    } else if let Some(paths) = inside("it reads outside the project folder (", ")") {
+        trf("プロジェクトの外を読み取ります: {}", &[&paths])
+    } else if let Some(paths) = inside(
+        "it reads a place outside the project that holds secrets (",
+        ")",
+    ) {
+        trf(
+            "プロジェクトの外の、秘密の情報がある場所を読み取ります: {}",
+            &[&paths],
+        )
+    } else if let Some(why) = inside(
+        "the reviewer refused it (",
+        "); you wrote after its last refusal, so you decide",
+    ) {
+        trf(
+            "自動審査は拒否しましたが、あなたが決められます: {}",
+            &[&why],
+        )
+    } else if let Some(why) = inside("the reviewer could not decide (", ")") {
+        trf("自動審査が判断できませんでした: {}", &[&why])
+    } else if let Some(rest) =
+        reason.strip_prefix("plugins are installed only with the person's approval")
+    {
+        format!(
+            "{}{rest}",
+            tr("プラグインのインストールには、許可が必要です。")
+        )
     } else {
-        format!("{verb}: {what}")
+        reason.to_string()
     }
 }
 
@@ -467,7 +603,7 @@ pub(super) fn history(messages: &Value) -> Vec<Msg> {
                 out.push(row(
                     format!("m{seq}"),
                     "user",
-                    text_of_parts(body.get("parts")),
+                    person_text(body.get("parts")),
                     String::new(),
                 ));
             }
@@ -594,7 +730,114 @@ pub(super) fn history(messages: &Value) -> Vec<Msg> {
             _ => {}
         }
     }
+    edited_files(&mut out, messages);
+    for gone in messages["gone"].as_array().into_iter().flatten() {
+        let until = gone["until"].as_i64().unwrap_or(i64::MAX);
+        let (id, text, detail) = gone_note(gone);
+        let row = Msg {
+            id,
+            role: "tool".into(),
+            text,
+            detail,
+            turn_id: until.to_string(),
+            item_index: 0,
+            stats: String::new(),
+        };
+        under_turn(&mut out, until, row);
+    }
     out
+}
+
+/// Puts `row` under the turn that ends with the message `until`; not when
+/// that turn is not among the messages read.
+fn under_turn(out: &mut Vec<Msg>, until: i64, row: Msg) {
+    let seq = |m: &Msg| m.turn_id.parse::<i64>().unwrap_or(0);
+    if until < out.first().map_or(i64::MAX, seq) {
+        return;
+    }
+    let at = out
+        .iter()
+        .rposition(|m| seq(m) <= until)
+        .map_or(0, |i| i + 1);
+    out.insert(at, row);
+}
+
+/// The row of the files that went missing in a turn: its id, which carries
+/// the turn's number, its text and the files.
+fn gone_note(gone: &Value) -> (String, String, String) {
+    let files: Vec<&str> = gone["files"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|file| file["path"].as_str())
+        .collect();
+    let count = gone["count"].as_u64().unwrap_or(0);
+    let mut detail = files.join("\n");
+    let more = count.saturating_sub(files.len() as u64);
+    if more > 0 {
+        detail.push_str(&crate::i18n::trf("\n（ほか {} 件）", &[&more]));
+    }
+    let megabytes = gone["bytes"].as_u64().unwrap_or(0) as f64 / (1024.0 * 1024.0);
+    let text = crate::i18n::trf(
+        "{} 件のファイルがフォルダからなくなりました（バックアップ {} MB）",
+        &[&count, &format!("{megabytes:.1}")],
+    );
+    (format!("{GONE}{}", gone["seq"]), text, detail)
+}
+
+/// What the comparison with the person's request found, as a row.
+fn request_check_note(checked: &Value) -> (String, String) {
+    let text = match checked["state"].as_str() {
+        Some("redo") => crate::i18n::tr("依頼と違う点があるため、直します"),
+        Some("left") => crate::i18n::tr("依頼と違う点が残っています"),
+        _ => {
+            return (
+                crate::i18n::tr("依頼どおりかを確認できませんでした"),
+                checked["error"].as_str().unwrap_or("").to_string(),
+            )
+        }
+    };
+    let found = checked["differences"].as_array().into_iter().flatten();
+    let found: Vec<&str> = found.filter_map(Value::as_str).collect();
+    (text, found.join("\n"))
+}
+
+/// Puts what each turn edited under it, as it was told while the turn ran.
+fn edited_files(out: &mut Vec<Msg>, read: &Value) {
+    for turn in read["diffs"].as_array().into_iter().flatten() {
+        let until = turn["until"].as_i64().unwrap_or(0);
+        let files = changed_files(&turn["files"]);
+        if files.is_empty() {
+            continue;
+        }
+        under_turn(
+            out,
+            until,
+            Msg {
+                id: format!("turn-diff-{}", turn["seq"]),
+                role: "tool".into(),
+                text: crate::i18n::trf("{} 件のファイルを編集しました", &[&files.len()]),
+                detail: files.join("\n"),
+                turn_id: until.to_string(),
+                item_index: 0,
+                stats: String::new(),
+            },
+        );
+    }
+}
+
+/// The files of a diff, each with how many lines came and went.
+fn changed_files(files: &Value) -> Vec<String> {
+    files
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|f| {
+            let n = |k: &str| f[k].as_i64().unwrap_or(0);
+            let path = f["path"].as_str().unwrap_or("");
+            format!("{path} (+{} -{})", n("added"), n("removed"))
+        })
+        .collect()
 }
 
 #[derive(Clone)]
@@ -708,6 +951,17 @@ type Told = (
     bool,
 );
 
+/// The queue of the active thread, followed to tell which message the server took out to send.
+#[derive(Default)]
+struct Queue {
+    messages: Vec<(i64, String)>,
+    /// The last status told was idle.
+    idle: bool,
+    /// A turn this client did not ask for was claimed and has not started: the server takes a
+    /// queued message out in between, and at no other time.
+    starting: bool,
+}
+
 struct Session<'a, F: Fn(Event)> {
     frames: Frames,
     /// The server is another machine's: its folders and files are not this one's.
@@ -732,6 +986,9 @@ struct Session<'a, F: Fn(Event)> {
     live: bool,
     /// The request id of this client's own turn/start, until its turn is seen starting.
     own: Option<u64>,
+    queue: Queue,
+    /// The /retry sent from here, until it takes the last answer out.
+    retrying: Option<u64>,
     sent: &'a mut Option<Sent>,
     /// `sent` waits until the thread for it is found: on another machine that takes a while.
     held: bool,
@@ -810,10 +1067,19 @@ fn attachments(text: String, items: &[Value]) -> (String, Value, Value) {
 const ATTACHED_FILES: usize = 10;
 const ATTACHED_BYTES: u64 = 10 * 1024 * 1024;
 
-/// The files of this machine among `items` with their contents, for a server that cannot read
-/// them; the other items name something of the server's machine and stay.
-fn with_contents(items: &[Value]) -> Result<(Vec<Value>, Vec<Value>), String> {
-    let local = |i: &&Value| i.get("local").and_then(Value::as_bool) == Some(true);
+/// The files of this machine among `items` with their contents, for a server that does not read
+/// them: one on another machine, or this machine's (`project` is its folder then) for a file
+/// outside the project. The other items stay.
+fn with_contents(
+    items: &[Value],
+    project: Option<&str>,
+) -> Result<(Vec<Value>, Vec<Value>), String> {
+    let project = project.and_then(|p| std::path::Path::new(p).canonicalize().ok());
+    let read_there = |i: &Value| {
+        let path = std::path::Path::new(i["path"].as_str().unwrap_or("")).canonicalize();
+        matches!((&project, path), (Some(project), Ok(path)) if path.starts_with(project))
+    };
+    let local = |i: &&Value| i["local"] == true && !read_there(i);
     let (files, others): (Vec<&Value>, Vec<&Value>) = items.iter().partition(local);
     if files.len() > ATTACHED_FILES {
         return Err(crate::i18n::trf(
@@ -957,6 +1223,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             Pending::Ignore,
         )?;
         self.sub = Some((id, thread));
+        self.queue = Queue::default();
         Ok(())
     }
 
@@ -1144,9 +1411,10 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
         let id = self.request(
             "command/run",
             json!({ "thread_id": thread, "text": text }),
-            Pending::Command(name),
+            Pending::Command(name.clone()),
         )?;
         self.own = Some(id);
+        self.retrying = (name == "/retry").then_some(id);
         self.on_the_way(id, String::new());
         Ok(())
     }
@@ -1189,24 +1457,10 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
         Some(p)
     }
 
-    fn turn_start(
-        &mut self,
-        thread: i64,
-        text: String,
-        items: Vec<Value>,
-        reply_to: Option<i64>,
-    ) -> Result<(), String> {
-        let (mut contents, items) = match self.remote {
-            true => match with_contents(&items) {
-                Ok(split) => split,
-                Err(e) => {
-                    self.give_back(e);
-                    self.emit(Event::TurnDone { interrupted: false });
-                    return Ok(());
-                }
-            },
-            false => (Vec::new(), items),
-        };
+    /// A message with its files, as `turn/start` and `thread/queue/add` take it.
+    fn message(&self, thread: i64, text: String, items: Vec<Value>) -> Result<Value, String> {
+        let project = (!self.remote).then(|| self.project());
+        let (mut contents, items) = with_contents(&items, project.as_deref())?;
         let (text, mut files, mentions) = attachments(text, &items);
         if let Some(files) = files.as_array_mut() {
             files.append(&mut contents);
@@ -1218,16 +1472,63 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
         if mentions.as_array().is_some_and(|a| !a.is_empty()) {
             p["mentions"] = mentions;
         }
+        // Room for what a turn adds to it: its mode and the message it replies to.
+        if p.to_string().len() > MAX_FRAME - 2048 {
+            return Err(crate::i18n::tr("添付ファイルの合計が大きすぎます"));
+        }
+        Ok(p)
+    }
+
+    /// `thread/queue/add` of the screens: a message for after the running turn.
+    fn queue_add(&mut self, tag: String, params: &Value) -> Result<(), String> {
+        let (texts, items): (Vec<Value>, Vec<Value>) = params["input"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .into_iter()
+            .partition(|i| i["type"] == "text");
+        let text = texts
+            .iter()
+            .filter_map(|i| i["text"].as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let thread = params["threadId"].as_str().and_then(|t| t.parse().ok());
+        let message = match thread {
+            Some(thread) => self.message(thread, text, items),
+            None => Err(crate::i18n::tr("スレッドが開かれていません")),
+        };
+        match message {
+            Ok(p) => {
+                self.request("thread/queue/add", p, Pending::Rpc(tag, Conv::Done))?;
+            }
+            Err(e) => self.emit(Event::Rpc {
+                tag,
+                result: Err(e),
+            }),
+        }
+        Ok(())
+    }
+
+    fn turn_start(
+        &mut self,
+        thread: i64,
+        text: String,
+        items: Vec<Value>,
+        reply_to: Option<i64>,
+    ) -> Result<(), String> {
+        let mut p = match self.message(thread, text, items) {
+            Ok(p) => p,
+            Err(e) => {
+                self.give_back(e);
+                self.emit(Event::TurnDone { interrupted: false });
+                return Ok(());
+            }
+        };
         if let Some(mode) = self.mode() {
             p["mode"] = json!(mode);
         }
         if let Some(seq) = reply_to {
             p["reply_to"] = json!(seq);
-        }
-        if self.remote && p.to_string().len() > MAX_FRAME - 1024 {
-            self.give_back(crate::i18n::tr("添付ファイルの合計が大きすぎます"));
-            self.emit(Event::TurnDone { interrupted: false });
-            return Ok(());
         }
         let wire = p["prompt"].as_str().unwrap_or("").to_string();
         let id = self.request("turn/start", p, Pending::Ignore)?;
@@ -1239,6 +1540,9 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
     fn rpc(&mut self, tag: String, method: &str, params: &Value) -> Result<(), String> {
         if mock_rpc(self.on_event, &tag, method, params) {
             return Ok(());
+        }
+        if method == "thread/queue/add" {
+            return self.queue_add(tag, params);
         }
         match translate(method, params, &self.ctx) {
             Translation::Send(name, p, Conv::StopJobs) => {
@@ -1439,9 +1743,10 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 self.thread_event(thread, event, &v)?;
             } else if self.status_sub == Some(id) {
                 self.list_event(event, &v);
-            } else if self.own == Some(id) && event == "failed" {
+            } else if (self.own == Some(id) || self.retrying == Some(id)) && event == "failed" {
                 // The turn could not start: its thread's stream has nothing of it.
                 self.own = None;
+                self.retrying = None;
                 let message = v
                     .pointer("/error/message")
                     .and_then(Value::as_str)
@@ -1864,6 +2169,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             }
             Pending::Command(name) => {
                 self.own = None;
+                self.retrying = None;
                 match result {
                     Ok(mut shown) => {
                         if let Some(fields) = shown.as_object_mut() {
@@ -1993,11 +2299,17 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
         match event {
             "status" => {
                 let status = v.get("status").and_then(Value::as_str).unwrap_or("idle");
+                let idle = status == "idle";
+                self.queue.starting = self.queue.idle && !idle && self.own.is_none();
+                self.queue.idle = idle;
                 if status != "idle" && !self.live {
                     self.begin_turn();
                 }
             }
-            "turn_started" => self.begin_turn(),
+            "turn_started" => {
+                self.queue.starting = false;
+                self.begin_turn();
+            }
             "delta" => {
                 self.end_thinking();
                 if !self.assistant_open {
@@ -2195,21 +2507,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
             }),
             "diff" => {
                 let d = v.get("diff").unwrap_or(&Value::Null);
-                let files: Vec<String> = d
-                    .get("files")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .map(|f| {
-                        let n = |k: &str| f.get(k).and_then(Value::as_i64).unwrap_or(0);
-                        format!(
-                            "{} (+{} -{})",
-                            f.get("path").and_then(Value::as_str).unwrap_or(""),
-                            n("added"),
-                            n("removed")
-                        )
-                    })
-                    .collect();
+                let files = changed_files(&d["files"]);
                 if !files.is_empty() {
                     let mut detail = files.join("\n");
                     if let Some(text) = d.get("text").and_then(Value::as_str) {
@@ -2238,6 +2536,18 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                         detail,
                     });
                 }
+            }
+            "gone" => {
+                let (id, text, detail) = gone_note(v.get("result").unwrap_or(&Value::Null));
+                self.emit(Event::Note { id, text, detail });
+            }
+            "request_check" => {
+                let (text, detail) = request_check_note(v.get("result").unwrap_or(&Value::Null));
+                self.emit(Event::Note {
+                    id: format!("request-check-{thread}-{}", self.next_id),
+                    text,
+                    detail,
+                });
             }
             "moved" => {
                 if let Some((text, detail)) = moved_note(v.get("result").unwrap_or(&Value::Null)) {
@@ -2299,14 +2609,55 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                     detail: serde_json::to_string_pretty(r).unwrap_or_default(),
                 });
             }
-            "queue" => self.emit(Event::Notify {
-                method: "thread/queue/changed".into(),
-                params: json!({ "threadId": thread.to_string() }),
-            }),
+            "queue" => {
+                let messages: Vec<(i64, String)> = v
+                    .get("queue")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|q| {
+                        let id = q.get("queue_id")?.as_i64()?;
+                        Some((id, q.get("prompt")?.as_str()?.to_string()))
+                    })
+                    .collect();
+                let before = std::mem::replace(&mut self.queue.messages, messages);
+                let sent = before.into_iter().next().filter(|(first, _)| {
+                    self.queue.starting && self.queue.messages.iter().all(|(id, _)| id != first)
+                });
+                if let Some((_, text)) = sent {
+                    self.queue.starting = false;
+                    self.emit(Event::Notify {
+                        method: "thread/queue/sent".into(),
+                        params: json!({ "threadId": thread.to_string(), "text": text }),
+                    });
+                }
+                self.emit(Event::Notify {
+                    method: "thread/queue/changed".into(),
+                    params: json!({ "threadId": thread.to_string() }),
+                });
+            }
+            "queue_failed" => {
+                let why = v
+                    .get("error")
+                    .and_then(error_text)
+                    .unwrap_or_else(|| crate::i18n::tr("失敗しました"));
+                self.emit(Event::Note {
+                    id: format!("queue-failed-{thread}-{}", self.next_id),
+                    text: crate::i18n::trf("キューのメッセージを送信できませんでした: {}", &[&why]),
+                    detail: why,
+                });
+            }
             "jobs" => self.emit(Event::Notify {
                 method: "thread/backgroundTerminals/changed".into(),
                 params: json!({ "threadId": thread.to_string() }),
             }),
+            // The message answered again is on the screen already, and a history read now may lack
+            // it: the turn stores it a moment later.
+            // Taken back while the turn already runs: the message is answered again, here or in
+            // another window, and stays.
+            "rewound" if self.retrying.take().is_some() || self.live => {
+                self.emit(Event::AnswerTakenBack)
+            }
             "rewound" | "lagged" => {
                 self.request(
                     "thread/read",
@@ -2407,7 +2758,7 @@ impl<'a, F: Fn(Event)> Session<'a, F> {
                 let reason = q.get("reason").and_then(Value::as_str).unwrap_or("");
                 (
                     crate::i18n::trf("{} を許可しますか", &[&tool_head(tool, args)]),
-                    format!("{}\n\n{reason}", pretty(args)),
+                    approval_text(tool, args, reason),
                 )
             }
             "plan" => (
@@ -2863,6 +3214,8 @@ pub(super) fn supervise(
                     status_sub: None,
                     live: false,
                     own: None,
+                    queue: Queue::default(),
+                    retrying: None,
                     sent: &mut kept.sent,
                     held: false,
                     last_seq: None,
@@ -3065,6 +3418,72 @@ mod tests {
     }
 
     #[test]
+    fn a_question_does_not_repeat_its_title_and_says_why_in_the_screens_language() {
+        let deletes = "it deletes or discards files or history, which cannot be undone";
+        let said = "ファイルや履歴を削除または破棄します。元に戻せません。";
+        let text = |args: Value| approval_text("shell", &args.to_string(), deletes);
+        assert_eq!(text(json!({"command": "rm a"})), said);
+        let long = "rm ".repeat(60);
+        assert!(text(json!({ "command": long })).contains(long.trim_end()));
+        let more = text(json!({"command": "rm a", "wait_seconds": 5}));
+        assert_eq!(more, format!("{{\n  \"wait_seconds\": 5\n}}\n\n{said}"));
+        assert_eq!(
+            reason_text("it writes outside the project folder (../a)"),
+            "プロジェクトの外に書き込みます: ../a"
+        );
+        assert_eq!(reason_text("something new"), "something new");
+    }
+
+    #[test]
+    fn the_history_names_the_files_of_a_message_without_their_text() {
+        let parts = json!([
+            "look\nhere",
+            "The person attached a.txt:\n1: x",
+            "The person mentioned the folder src. Its entries (1):\nmain.rs",
+            "The person attached an image. Image shot.png: 1×1 pixels; shown at 1×1."
+        ]);
+        assert_eq!(
+            person_text(Some(&parts)),
+            "look\nhere\n添付: a.txt\n添付: src\n添付: shot.png"
+        );
+    }
+
+    #[test]
+    fn a_file_outside_the_project_goes_with_its_contents() {
+        let dir = std::env::temp_dir().join(format!("inocode-attach-{}", std::process::id()));
+        let project = dir.join("project");
+        std::fs::create_dir_all(&project).unwrap();
+        let item = |path: std::path::PathBuf| {
+            std::fs::write(&path, "x").unwrap();
+            json!({"type": "mention", "path": path, "local": true})
+        };
+        let items = [item(project.join("in.txt")), item(dir.join("out.txt"))];
+        let (sent, kept) = with_contents(&items, project.to_str()).unwrap();
+        assert_eq!(sent, [json!({"name": "out.txt", "data": "eA=="})]);
+        assert_eq!(kept, items[..1]);
+        // Another machine reads neither.
+        assert_eq!(with_contents(&items, None).unwrap().0.len(), 2);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_history_tells_what_each_turn_edited_under_it() {
+        let message = |seq: i64, body: Value| json!({"seq": seq, "message": {"body": body}});
+        let person = |text: &str| json!({"role": "user", "from": "person", "parts": [text]});
+        let answer =
+            |text: &str| json!({"role": "assistant", "parts": [{"type": "text", "text": text}]});
+        let rows = history(&json!({
+            "messages": [message(1, person("a")), message(2, answer("b")),
+                         message(3, person("c")), message(4, answer("d"))],
+            "diffs": [{"seq": 1, "until": 2,
+                       "files": [{"path": "x.rs", "added": 2, "removed": 1}]}],
+        }));
+        let texts: Vec<&str> = rows.iter().map(|m| m.text.as_str()).collect();
+        assert_eq!(texts, ["a", "b", "1 件のファイルを編集しました", "c", "d"]);
+        assert_eq!(rows[2].detail, "x.rs (+2 -1)");
+    }
+
+    #[test]
     fn a_refused_turn_tells_who_answered_and_whether_the_thread_moved() {
         let note = |refused: Value| refused_note(&refused);
         assert_eq!(
@@ -3165,6 +3584,31 @@ mod tests {
     }
 
     #[test]
+    fn files_gone_in_a_turn_are_a_row_under_it() {
+        let read = json!({
+            "messages": [
+                {"seq": 1, "message": {"body": {"role": "user", "from": "person", "parts": ["a"]}}},
+                {"seq": 2, "message": {"body": {"role": "assistant", "parts": [{"type": "text", "text": "b"}]}}},
+                {"seq": 3, "message": {"body": {"role": "user", "from": "person", "parts": ["c"]}}}
+            ],
+            "gone": [
+                {"seq": 1, "until": 2, "count": 3, "bytes": 1572864, "files": [{"path": "x.png"}, {"path": "y.png"}]},
+                {"seq": 3, "until": null, "count": 1, "bytes": 0, "files": [{"path": "z.png"}]}
+            ]
+        });
+        let rows = history(&read);
+        let ids: Vec<&str> = rows
+            .iter()
+            .filter(|m| m.role == "tool")
+            .map(|m| m.id.as_str())
+            .collect();
+        assert_eq!(ids, ["gone-1", "gone-3"]);
+        assert_eq!((rows[2].id.as_str(), rows.len()), ("gone-1", 5));
+        assert!(rows[2].text.contains("1.5 MB"), "{}", rows[2].text);
+        assert!(rows[2].detail.starts_with("x.png\ny.png\n"));
+    }
+
+    #[test]
     fn threads_and_models_are_given_in_the_shape_the_screens_read() {
         let list = json!({"threads": [{"thread_id": 3, "project": "D:\\w", "title": "改名", "created": 5000, "last_activity": 9000, "status": "running"}]});
         let mut ctx = Ctx::default();
@@ -3190,10 +3634,11 @@ mod tests {
     fn a_reused_empty_thread_is_told_as_new_and_an_opened_one_is_not() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let titles = RefCell::new(Vec::new());
-        let on_event = |e: Event| {
-            if let Event::ThreadActive { title, .. } = e {
-                titles.borrow_mut().push(title);
-            }
+        let taken_back = std::cell::Cell::new(0);
+        let on_event = |e: Event| match e {
+            Event::ThreadActive { title, .. } => titles.borrow_mut().push(title),
+            Event::AnswerTakenBack => taken_back.set(taken_back.get() + 1),
+            _ => {}
         };
         let (mut active, mut cwd, mut settings) = (None, None, Settings::default());
         let mut sent = None;
@@ -3213,6 +3658,8 @@ mod tests {
             status_sub: None,
             live: false,
             own: None,
+            queue: Queue::default(),
+            retrying: None,
             sent: &mut sent,
             held: false,
             last_seq: None,
@@ -3248,6 +3695,101 @@ mod tests {
             .thread_event(3, "thread_renamed", &json!({"title": "x"}))
             .unwrap();
         assert_eq!(*titles.borrow(), ["", "(無題)"]);
+
+        // An answer redone from here leaves the screen's messages; another rewind reads them again.
+        let reads = |session: &Session<_>| {
+            let pending = session.pending.values();
+            pending
+                .filter(|p| matches!(p, Pending::ThreadRead(..)))
+                .count()
+        };
+        session.slash(3, "/retry two/m".into()).unwrap();
+        session
+            .thread_event(3, "rewound", &json!({"from": 1}))
+            .unwrap();
+        assert_eq!((taken_back.get(), reads(&session)), (1, 0));
+        session
+            .thread_event(3, "rewound", &json!({"from": 1}))
+            .unwrap();
+        assert_eq!((taken_back.get(), reads(&session)), (1, 1));
+        // One redone from another window.
+        session.live = true;
+        session
+            .thread_event(3, "rewound", &json!({"from": 1}))
+            .unwrap();
+        assert_eq!((taken_back.get(), reads(&session)), (2, 1));
+    }
+
+    #[test]
+    fn a_queued_message_that_cannot_be_sent_is_told_in_the_chat() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let notes = RefCell::new(Vec::new());
+        let sent = RefCell::new(Vec::new());
+        let on_event = |e: Event| match e {
+            Event::Note { text, detail, .. } => notes.borrow_mut().push((text, detail)),
+            Event::Notify { method, params } if method == "thread/queue/sent" => {
+                sent.borrow_mut().push(params["text"].clone())
+            }
+            _ => {}
+        };
+        let mut kept = Kept::default();
+        let mut session = Session {
+            frames: Frames::connect(listener.local_addr().unwrap().port()).unwrap(),
+            remote: false,
+            on_event: &on_event,
+            next_id: 0,
+            pending: HashMap::new(),
+            active: &mut kept.active,
+            cwd: &mut kept.cwd,
+            settings: &mut kept.settings,
+            ctx: Ctx::default(),
+            told: None,
+            moved: None,
+            sub: Some((5, 3)),
+            status_sub: None,
+            live: false,
+            own: None,
+            queue: Queue::default(),
+            retrying: None,
+            sent: &mut kept.sent,
+            held: false,
+            last_seq: None,
+            assistant_open: false,
+            pending_answer: None,
+            thinking: None,
+            think_count: 0,
+            calls: HashMap::new(),
+            gathers: HashMap::new(),
+            forms: HashMap::new(),
+            asked: HashMap::new(),
+            logins: Vec::new(),
+        };
+        let status = |status: &str| json!({"id": 5, "event": "status", "status": status});
+        let queue = |queued: Value| json!({"id": 5, "event": "queue", "queue": queued});
+        for event in [
+            status("idle"),
+            queue(json!([{"queue_id": 1, "prompt": "first"}])),
+            json!({"id": 5, "event": "queue_failed",
+                "error": {"code": "invalid_params", "message": "cannot read a.txt"}}),
+        ] {
+            session.handle(event).unwrap();
+        }
+        assert!(sent.borrow().is_empty());
+        // Sent later; the one behind it is then removed by the person while the turn runs.
+        for event in [
+            queue(json!([{"queue_id": 1, "prompt": "first"}, {"queue_id": 2, "prompt": "second"}])),
+            status("running"),
+            queue(json!([{"queue_id": 2, "prompt": "second"}])),
+            json!({"id": 5, "event": "turn_started"}),
+            queue(json!([])),
+        ] {
+            session.handle(event).unwrap();
+        }
+        assert_eq!(*sent.borrow(), ["first"]);
+        let notes = notes.borrow();
+        assert_eq!(notes.len(), 1);
+        assert!(notes[0].0.contains("cannot read a.txt"), "{notes:?}");
+        assert_eq!(notes[0].1, "cannot read a.txt");
     }
 
     #[test]
@@ -3302,6 +3844,8 @@ mod tests {
             status_sub: None,
             live: false,
             own: None,
+            queue: Queue::default(),
+            retrying: None,
             sent: &mut kept.sent,
             held: false,
             last_seq: None,

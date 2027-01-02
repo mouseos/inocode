@@ -20,7 +20,7 @@
   - 範囲外・限界：
     - ジョブの一覧はサーバーのプロセスの中にだけあり、サーバーを止めると消える（今までどおり）。ログのファイルは残る。
     - 端末の大きさは 40 行 × 120 桁のままで、画面からは変えられない。
-    - Windows で止めるとき：portable-pty 0.9.0 は、止めるのに成功すると失敗と返し、失敗すると成功と返すので、Windows では結果を見ずに `true` を返す。モデルの `job` の道具の `stop` はこの扱いをしていないので、Windows では止まってもエラーが返る（別の不具合として報告。直していない）。
+    - Windows で止めるとき：portable-pty 0.9.0 は、止めるのに成功すると失敗と返し、失敗すると成功と返すので、Windows では結果を見ずに `true` を返す。モデルの `job` の道具の `stop` も同じ扱い。
 - **関連ソースコード：**
   - `core/src/shell.rs`：`JobInfo`、`JobLog`、`JobWatch`、`list`、`read_log`、`complete_utf8`、`write_to`、`typed`、`stop_job`、`watch_job`、`announce`、`Job::output`。
   - `core/src/lib.rs`：`Activity::Jobs`、`Core::jobs`・`job_log`・`write_job`・`stop_job`・`watch_job`、`EventPayload::jobs`。

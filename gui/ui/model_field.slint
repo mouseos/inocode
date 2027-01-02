@@ -13,6 +13,21 @@ export global ModelFieldState {
     callback pick(string, int);
 }
 
+// The button under the last answer that has another model answer the same message.
+export component RetryButton inherits IntelligenceMenu {
+    glyph: "\u{e8d4}";
+    model-only: true;
+    model-label: @tr("別のモデルで");
+    from-left: true;
+    state: ModelFieldState.picker;
+    opened => { ModelFieldState.opened("retry"); }
+    search(q) => { AppState.search-model(q); }
+    pick-rail(i) => { AppState.pick-rail(i); }
+    pick-sort(i) => { AppState.pick-sort(i); }
+    toggle-favorite(i) => { AppState.toggle-favorite(i); }
+    pick-model(i) => { ModelFieldState.pick("retry", i); }
+}
+
 export component ModelField inherits Rectangle {
     in property <string> field;
     // The chosen model's name; "" when none is chosen

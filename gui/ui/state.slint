@@ -65,6 +65,8 @@ export struct Message {
     diff: [DiffRow],
     // A tool row of something that is still going on (it moves)
     running: bool,
+    // A tool row that names files gone from the project: they can be put back
+    gone: bool,
     // A card of the chat (role "card"): a guard that stopped an operation, something registered
     card: ChatCard,
     // A debate between two models (role "debate"): their speeches in turn

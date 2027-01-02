@@ -308,24 +308,12 @@ pub(super) fn translate(method: &str, params: &Value, ctx: &Ctx) -> Translation 
             Some(seq) => with_thread("thread/rewind", json!({ "seq": seq }), Conv::Raw),
             None => missing(&crate::i18n::tr("戻す位置")),
         },
+        "thread/gone" => with_thread(
+            "thread/gone",
+            json!({ "seq": params["seq"], "action": params["action"] }),
+            Conv::Raw,
+        ),
         "thread/queue/list" => with_thread("thread/queue/list", json!({}), Conv::Queue),
-        "thread/queue/add" => {
-            let prompt = params
-                .get("input")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter(|i| i.get("type").and_then(Value::as_str) == Some("text"))
-                .filter_map(|i| i.get("text").and_then(Value::as_str))
-                .collect::<Vec<_>>()
-                .join("\n");
-            if prompt.trim().is_empty() {
-                return Local(Err(crate::i18n::tr(
-                    "キューに追加できるのはテキストのみです",
-                )));
-            }
-            with_thread("thread/queue/add", json!({ "prompt": prompt }), Conv::Done)
-        }
         "thread/queue/delete" => {
             match text(params, "queuedSubmissionId").and_then(|s| s.parse::<i64>().ok()) {
                 Some(q) => with_thread("thread/queue/delete", json!({ "queue_id": q }), Conv::Done),

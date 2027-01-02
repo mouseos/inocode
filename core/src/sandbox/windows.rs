@@ -14,7 +14,9 @@
 //!   the command holds only the capabilities of its own two folders.
 //! - Reads: system folders already grant ALL APPLICATION PACKAGES. The
 //!   toolchain and configuration folders that commands read ([`read_roots`])
-//!   grant the package SID read and execute.
+//!   grant the package SID read and execute. The folders above the project
+//!   and above the Cargo home let it list them. The repository a worktree
+//!   belongs to grants read to the project's capability only.
 //! - The folder [`hide`] is given denies the package SID everything.
 //! - The network capabilities internetClient, internetClientServer and
 //!   privateNetworkClientServer are granted.
@@ -36,6 +38,7 @@ use windows_sys::Win32::Foundation::{
     CloseHandle, LocalFree, SetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT,
     INVALID_HANDLE_VALUE, WAIT_OBJECT_0,
 };
+use windows_sys::Win32::Globalization::CP_UTF8;
 use windows_sys::Win32::Security::Authorization::{
     GetNamedSecurityInfoW, SetEntriesInAclW, SetNamedSecurityInfoW, DENY_ACCESS, EXPLICIT_ACCESS_W,
     GRANT_ACCESS, NO_MULTIPLE_TRUSTEE, SE_FILE_OBJECT, TRUSTEE_IS_SID, TRUSTEE_IS_UNKNOWN,
@@ -64,7 +67,8 @@ use windows_sys::Win32::Storage::FileSystem::{
     FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING, SYNCHRONIZE, WRITE_DAC, WRITE_OWNER,
 };
 use windows_sys::Win32::System::Console::{
-    GetStdHandle, SetConsoleCtrlHandler, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
+    GetStdHandle, SetConsoleCtrlHandler, SetConsoleOutputCP, STD_ERROR_HANDLE, STD_INPUT_HANDLE,
+    STD_OUTPUT_HANDLE,
 };
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
@@ -168,6 +172,37 @@ pub(super) fn run(args: &[String]) -> Result<i32, String> {
         // the command, which then fails on its own when it needs it.
         let _ = grant_read(&root, container.ptr(), any_package.ptr(), &known);
     }
+    // Cargo opens a fetched git dependency only when every folder on the way
+    // to it can be listed; otherwise it takes the repository for a broken
+    // one and tries to delete it and fetch it again.
+    if let Some(home) = cargo_home()
+        .and_then(|home| std::fs::canonicalize(home).ok())
+        .filter(|home| home.join("git").is_dir())
+    {
+        for ancestor in home.ancestors().skip(1) {
+            let _ = grant_listing(ancestor, container.ptr(), any_package.ptr());
+        }
+    }
+    if std::env::var_os("VCINSTALLDIR").is_none() && cargo_home().is_some_and(|home| home.is_dir())
+    {
+        if let Some(studio) = visual_studio() {
+            std::env::set_var("VCINSTALLDIR", format!("{studio}\\VC\\"));
+            std::env::set_var("VSINSTALLDIR", format!("{studio}\\"));
+            // Rust takes the linker from PATH when this names its target,
+            // and works it out from VSINSTALLDIR when it names another.
+            std::env::set_var("VSCMD_ARG_TGT_ARCH", "none");
+        }
+    }
+    // Granted to this project's capability, so that commands in other
+    // projects cannot read the repository.
+    if let Some(repository) = worktree_repository(&workspace) {
+        let _ = grant_read(
+            &repository,
+            workspace_capability.ptr(),
+            any_package.ptr(),
+            &known,
+        );
+    }
 
     let mut capabilities = Vec::new();
     for kind in [
@@ -232,6 +267,14 @@ fn inside(args: &[String]) -> Result<i32, String> {
     }
     std::env::set_var("TMP", temp);
     std::env::set_var("TEMP", temp);
+    // PowerShell decodes what a program writes to it with the console's
+    // output code page, and most development tools write UTF-8. Without a
+    // console there is no code page to set.
+    unsafe { SetConsoleOutputCP(CP_UTF8) };
+    // Python writes to a pipe in the system's code page unless told.
+    if std::env::var_os("PYTHONIOENCODING").is_none() {
+        std::env::set_var("PYTHONIOENCODING", "utf-8");
+    }
     spawn_and_wait(None, command)
 }
 
@@ -294,6 +337,59 @@ fn write_capability(folder: &Path, temp: bool) -> String {
     format!("{CONTAINER}.write.{hex}")
 }
 
+fn cargo_home() -> Option<PathBuf> {
+    match std::env::var_os("CARGO_HOME").filter(|value| !value.is_empty()) {
+        Some(home) => Some(home.into()),
+        None => std::env::var_os("USERPROFILE").map(|home| PathBuf::from(home).join(".cargo")),
+    }
+}
+
+/// The folder of the newest Visual Studio with the C++ tools. Its list of
+/// installations is not readable in the container, so the runner asks for it
+/// outside.
+fn visual_studio() -> Option<String> {
+    let programs = PathBuf::from(std::env::var_os("ProgramFiles(x86)")?);
+    let output =
+        std::process::Command::new(programs.join(r"Microsoft Visual Studio\Installer\vswhere.exe"))
+            .args(["-latest", "-products", "*", "-requiresAny", "-requires"])
+            .arg("Microsoft.VisualStudio.Component.VC.Tools.x86.x64")
+            .arg("Microsoft.VisualStudio.Component.VC.Tools.ARM64")
+            .args(["-property", "installationPath", "-utf8", "-nologo"])
+            .stdin(std::process::Stdio::null())
+            .output()
+            .ok()?;
+    let folder = String::from_utf8(output.stdout).ok()?;
+    let folder = folder.trim().trim_end_matches('\\');
+    (!folder.is_empty()).then(|| folder.to_string())
+}
+
+/// The `.git` folder of the repository that `workspace` is a worktree of. A
+/// confined command can write the workspace's `.git` file, so the folder it
+/// names counts only when it is `<repository>/worktrees/<name>` outside the
+/// workspace and its own `gitdir` file, which the command cannot write there,
+/// names the workspace back.
+fn worktree_repository(workspace: &Path) -> Option<PathBuf> {
+    let own = workspace.join(".git");
+    let text = std::fs::read_to_string(&own).ok()?;
+    let named = text.strip_prefix("gitdir:")?.trim();
+    let entry = std::fs::canonicalize(workspace.join(named)).ok()?;
+    if entry.starts_with(workspace) {
+        return None;
+    }
+    let back = std::fs::read_to_string(entry.join("gitdir")).ok()?;
+    let back = std::fs::canonicalize(entry.join(back.trim())).ok()?;
+    // `workspace` is canonical, so this also refuses a `.git` that is a link
+    // to the one of another worktree.
+    if back != own {
+        return None;
+    }
+    let worktrees = entry.parent()?;
+    if worktrees.file_name()? != "worktrees" {
+        return None;
+    }
+    worktrees.parent().map(PathBuf::from)
+}
+
 /// The folders, besides the system ones, that commands commonly read:
 /// every folder on `PATH`, the Cargo and rustup homes, Git's global
 /// configuration, Windows PowerShell's module folders and the folder of its
@@ -311,11 +407,10 @@ fn read_roots() -> Vec<PathBuf> {
     if let Some(path) = var("PATH") {
         candidates.extend(std::env::split_paths(&path));
     }
-    for (name, default) in [("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")] {
-        match var(name) {
-            Some(value) => candidates.push(value.into()),
-            None => candidates.extend(profile.as_ref().map(|home| home.join(default))),
-        }
+    candidates.extend(cargo_home());
+    match var("RUSTUP_HOME") {
+        Some(value) => candidates.push(value.into()),
+        None => candidates.extend(profile.as_ref().map(|home| home.join(".rustup"))),
     }
     candidates.extend(var("GIT_CONFIG_GLOBAL").map(PathBuf::from));
     match var("XDG_CONFIG_HOME") {

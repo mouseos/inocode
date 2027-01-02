@@ -159,16 +159,23 @@ pub(super) async fn run(
                     })?)
                 }
             };
-            let answer = call(
-                &mut connection,
-                1,
-                json!({"id": 1, "method": "thread/start",
-                       "params": {"project": project.to_string_lossy()}}),
-            )
-            .await?;
-            result(answer, "thread/start")?["thread_id"]
-                .as_i64()
-                .ok_or_else(|| io::Error::other("thread/start gave no thread"))?
+            let project = project.to_string_lossy();
+            // Most commands leave their thread without a message: they share one.
+            let empty = match request.prompt.starts_with('/') {
+                true => empty_thread(&mut connection, &project).await?,
+                false => None,
+            };
+            match empty {
+                Some(thread) => thread,
+                None => {
+                    let start = json!({"id": 1, "method": "thread/start",
+                                       "params": {"project": project}});
+                    let answer = call(&mut connection, 1, start).await?;
+                    result(answer, "thread/start")?["thread_id"]
+                        .as_i64()
+                        .ok_or_else(|| io::Error::other("thread/start gave no thread"))?
+                }
+            }
         }
     };
     let host = request.host.as_deref();
@@ -216,6 +223,19 @@ pub(super) async fn run(
         Ended::Completed => Ok(()),
         Ended::Stopped(why) => Err(io::Error::other(why)),
     }
+}
+
+/// A thread of `project` that has no message yet.
+async fn empty_thread(connection: &mut Connection, project: &str) -> io::Result<Option<i64>> {
+    const LIST: u64 = 6;
+    let list = json!({"id": LIST, "method": "thread/list", "params": {}});
+    let list = result(call(connection, LIST, list).await?, "thread/list")?;
+    Ok(list["threads"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|thread| thread["messages"] == 0 && thread["project"] == project)
+        .and_then(|thread| thread["thread_id"].as_i64()))
 }
 
 /// The folder of the latest thread, for a machine whose folders are not here to be in.
@@ -562,6 +582,16 @@ async fn turn(connection: &mut Connection, thread: i64, request: &Request) -> io
                     eprintln!("{line}");
                 }
             }
+            "gone" => eprintln!("{}", gone_line(&event["result"])),
+            "request_check" => eprintln!("{}", request_check_line(&event["result"])),
+            "queue_failed" => {
+                eprintln!(
+                    "キューのメッセージを送信できませんでした: {}",
+                    event["error"]["message"]
+                        .as_str()
+                        .unwrap_or("unknown error")
+                );
+            }
             "completed" => {
                 if !request.json {
                     writeln!(stdout, "{last_answer}")?;
@@ -597,6 +627,35 @@ fn drawing_line(event: &Value) -> Option<String> {
         && result["kind"] == "extraction"
         && result["state"] == "running")
         .then(|| format!("reading part {} of {}", result["part"], result["parts"]))
+}
+
+/// The lines for files that went missing during the turn.
+fn gone_line(gone: &Value) -> String {
+    let files = gone["files"].as_array().into_iter().flatten();
+    let names: Vec<&str> = files.filter_map(|file| file["path"].as_str()).collect();
+    format!(
+        "{} 件のファイルがフォルダからなくなりました（バックアップがあります）。元に戻すには /gone back {seq}、バックアップを削除するには /gone drop {seq}\n  {}",
+        gone["count"],
+        names.join("\n  "),
+        seq = gone["seq"],
+    )
+}
+
+/// The lines for a comparison with the person's request.
+fn request_check_line(checked: &Value) -> String {
+    let head = match checked["state"].as_str() {
+        Some("redo") => "依頼と違う点があるため、直します",
+        Some("left") => "依頼と違う点が残っています",
+        _ => {
+            return format!(
+                "依頼どおりかを確認できませんでした: {}",
+                checked["error"].as_str().unwrap_or_default()
+            )
+        }
+    };
+    let found = checked["differences"].as_array().into_iter().flatten();
+    let found: Vec<&str> = found.filter_map(Value::as_str).collect();
+    format!("{head}\n  {}", found.join("\n  "))
 }
 
 /// The line for a turn the model refused and another answers, as the GUI

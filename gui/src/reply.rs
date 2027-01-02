@@ -828,6 +828,31 @@ pub(crate) fn context_menu(app: &AppWindow, index: usize, x: f32, y: f32) {
     crate::sidebar::open_menu(app, items, x, y);
 }
 
+/// The menu of 「その他」 under a message: what is not on a button beside it.
+pub(crate) fn more_menu(app: &AppWindow, index: usize, x: f32, y: f32) {
+    let model = app.global::<AppState>().get_messages();
+    let Some(m) = model.row_data(index) else {
+        return;
+    };
+    let it = |kind: &str, label: &str, glyph: &str| {
+        crate::sidebar::simple_item(&format!("msg:{kind}:{index}"), label, glyph)
+    };
+    let mut items = Vec::new();
+    if m.role == "assistant" {
+        items.push(it("select", &crate::i18n::tr("文章を選択"), "\u{e162}"));
+    }
+    items.push(it(
+        "copy-link",
+        &crate::i18n::tr("リンクをコピー"),
+        "\u{e157}",
+    ));
+    if !m.ref_id.is_empty() {
+        let label = crate::i18n::trf("番号をコピー（{}）", &[&m.ref_id]);
+        items.push(it("copy-id", &label, "\u{e14d}"));
+    }
+    crate::sidebar::open_menu(app, items, x, y);
+}
+
 /// A pick of the menu of a message: "msg:<what>:<row>".
 pub(crate) fn menu_pick(app: &AppWindow, action: &str) -> bool {
     let Some(rest) = action.strip_prefix("msg:") else {
@@ -837,7 +862,11 @@ pub(crate) fn menu_pick(app: &AppWindow, action: &str) -> bool {
         return true;
     };
     if let Ok(i) = index.parse::<i32>() {
-        app.global::<MessageActions>().invoke_act(kind.into(), i);
+        let actions = app.global::<MessageActions>();
+        match kind {
+            "select" => actions.set_selecting(i),
+            _ => actions.invoke_act(kind.into(), i),
+        }
     }
     true
 }
@@ -942,6 +971,12 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
             }
         });
     let weak = app.as_weak();
+    app.global::<MessageActions>().on_more(move |index, x, y| {
+        if let Some(app) = weak.upgrade() {
+            more_menu(&app, index.max(0) as usize, x, y);
+        }
+    });
+    let weak = app.as_weak();
     app.global::<MessageActions>()
         .on_reply_selection(move |index, start, end| {
             if let Some(app) = weak.upgrade() {
@@ -958,6 +993,31 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
 pub(crate) fn act(app: &AppWindow, kind: &str, index: usize) -> bool {
     match kind {
         "reply" => reply_to(app, index, None),
+        // Under the files that are gone: put them back, or let their backup go.
+        "gone-back" | "gone-drop" => {
+            let id = app
+                .global::<AppState>()
+                .get_messages()
+                .row_data(index)
+                .map(|m| m.id.to_string())
+                .unwrap_or_default();
+            let seq = id
+                .strip_prefix(client::GONE)
+                .and_then(|seq| seq.parse::<i64>().ok());
+            let thread = STATE.with(|s| s.borrow().active.clone());
+            if let (Some(seq), Some(h)) = (seq, HANDLE.with(|c| c.borrow().clone())) {
+                let action = if kind == "gone-back" {
+                    "put_back"
+                } else {
+                    "let_go"
+                };
+                h.send(Command::Rpc {
+                    tag: format!("gone|{id}|{action}"),
+                    method: "thread/gone".into(),
+                    params: json!({ "threadId": thread, "seq": seq, "action": action }),
+                });
+            }
+        }
         // Under a plan: leave plan mode and go on with it.
         "run-plan" => {
             app.invoke_submit("/plan off".into());

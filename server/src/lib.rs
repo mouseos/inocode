@@ -797,6 +797,7 @@ async fn dispatch(
         | "thread/export"
         | "thread/search"
         | "thread/diff"
+        | "thread/gone"
         | "goal/set"
         | "goal/read"
         | "goal/stop"
@@ -1351,7 +1352,7 @@ async fn thread_request(
         "thread/fork" => fork_thread(&request, &core).await,
         "thread/rewind" => rewind_thread(&request, &core).await,
         "thread/rename" | "thread/delete" | "thread/archive" | "thread/unarchive"
-        | "thread/export" | "thread/search" | "thread/diff" => {
+        | "thread/export" | "thread/search" | "thread/diff" | "thread/gone" => {
             thread_operation(&request, &core).await
         }
         "goal/set" => set_goal(&request, &core).await,
@@ -2305,8 +2306,12 @@ async fn queue_request(request: &Request, core: &Arc<Core>) -> Result<Value, Err
     };
     let queue = match request.method.as_str() {
         "thread/queue/add" => {
+            let given = |name: &str| params.and_then(|params| params.get(name));
+            let files = (given("attachments").is_some() || given("mentions").is_some()).then(
+                || json!({ "attachments": given("attachments"), "mentions": given("mentions") }),
+            );
             let (queue_id, queue) = core
-                .add_to_queue(thread, request.prompt()?.to_string())
+                .add_to_queue(thread, request.prompt()?.to_string(), files)
                 .await?;
             return Ok(json!({ "queue_id": queue_id, "queue": queue }));
         }
@@ -2562,6 +2567,26 @@ async fn thread_operation(request: &Request, core: &Core) -> Result<Value, Error
                 })?;
             core.rename_thread(thread, title).await
         }
+        "thread/gone" => {
+            use inocode_core::GoneAction;
+            let seq = match field("seq") {
+                None => None,
+                Some(value) => Some(value.as_i64().ok_or_else(|| {
+                    ErrorInfo::new("invalid_params", "\"seq\" must be the number of a turn")
+                })?),
+            };
+            let action = match field("action").and_then(Value::as_str) {
+                Some("put_back") => GoneAction::PutBack,
+                Some("let_go") => GoneAction::LetGo,
+                _ => {
+                    return Err(ErrorInfo::new(
+                        "invalid_params",
+                        "\"action\" is \"put_back\" or \"let_go\"",
+                    ))
+                }
+            };
+            core.gone_files_act(thread, seq, action).await
+        }
         "thread/delete" => core.delete_thread(thread).await,
         "thread/archive" => core.set_thread_archived(thread, true).await,
         "thread/unarchive" => core.set_thread_archived(thread, false).await,
@@ -2713,7 +2738,12 @@ async fn read_thread(request: &Request, core: &Core) -> Result<Value, ErrorInfo>
             message
         })
         .collect();
-    Ok(json!({ "messages": messages, "imported": core.thread_import(thread).await? }))
+    Ok(json!({
+        "messages": messages,
+        "diffs": core.turn_diffs(thread).await?,
+        "gone": core.gone_files(thread).await?,
+        "imported": core.thread_import(thread).await?,
+    }))
 }
 
 /// `thread/list`: `project`, a project's key, `archived` (`false` when
@@ -2836,6 +2866,7 @@ async fn run_command(
             (start.prompt, start.reply_to, Default::default(), None),
             (Default::default(), false, None, core.choices_seen(thread)),
         ),
+        start.again,
         stream_id,
         core,
         queue,
@@ -3294,6 +3325,9 @@ async fn relay_threads(
                             (Some(_), Activity::TurnEnded(end)) => EventPayload::turn_ended(id, end),
                             (Some(_), Activity::Rewound(from)) => EventPayload::rewound(id, from),
                             (Some(_), Activity::Queue(queue)) => EventPayload::queue(id, &queue),
+                            (Some(_), Activity::QueueFailed(error)) => {
+                                EventPayload::queue_failed(id, error)
+                            }
                             (Some(_), Activity::Jobs(jobs)) => EventPayload::jobs(id, &jobs),
                             (Some(_), Activity::Background(work)) => {
                                 EventPayload::carrying(id, "background", work)
@@ -3351,6 +3385,8 @@ fn turn_event(id: u64, event: TurnEvent) -> EventPayload {
         TurnEvent::PlanMode(on) => EventPayload::plan_mode(id, on),
         TurnEvent::Refused(refused) => EventPayload::carrying(id, "refused", refused),
         TurnEvent::Moved(moved) => EventPayload::carrying(id, "moved", moved),
+        TurnEvent::Gone(gone) => EventPayload::carrying(id, "gone", gone),
+        TurnEvent::RequestCheck(checked) => EventPayload::carrying(id, "request_check", checked),
         TurnEvent::ReviewDenied(denied) => {
             EventPayload::notify(id, "item_autoApprovalReview_completed", denied)
         }
@@ -3407,6 +3443,7 @@ async fn start_turn(
         id,
         thread,
         (prompt, (approvals, names_mode, plan, asked)),
+        None,
         stream_id,
         Arc::clone(core),
         queue.clone(),
@@ -3467,6 +3504,7 @@ async fn run_turn(
         ),
         TurnChoices,
     ),
+    again: Option<inocode_core::settings::Role>,
     stream_id: u64,
     core: Arc<Core>,
     queue: mpsc::Sender<Outgoing>,
@@ -3488,8 +3526,15 @@ async fn run_turn(
             return;
         }
     };
-    let claim = match core.begin_turn_asked(thread, asked).await {
-        Ok(claim) => claim,
+    let begun = match again {
+        Some(model) => core.begin_again(thread, asked, model).await,
+        None => core
+            .begin_turn_asked(thread, asked)
+            .await
+            .map(|claim| (claim, prompt)),
+    };
+    let (claim, prompt) = match begun {
+        Ok(begun) => begun,
         Err(error) => {
             settle(
                 id,
@@ -3589,11 +3634,15 @@ async fn run_turn(
     // another client may start the next turn without waiting for this one
     // to read, and this client as soon as it reads the terminal event.
     core.end_turn(thread);
-    core.after_turn(thread, &outcome.ending);
+    let next = core.after_turn(thread, &outcome.ending);
     for event in waiting {
         if send_event(&queue, stream_id, event).await.is_err() {
             break;
         }
+    }
+    // Before the terminal event, after which the client stops reading.
+    if let Ok(Some(error)) = next.await {
+        let _ = send_event(&queue, stream_id, EventPayload::queue_failed(id, error)).await;
     }
     let terminal = match &outcome.ending {
         Ending::Interrupted => Terminal::Cancelled,

@@ -215,16 +215,15 @@ pub(crate) fn hunk_patch(diff: &str, hunk: usize) -> Option<String> {
     let mut header = String::new();
     let mut current: i64 = -1;
     let mut body = String::new();
-    for line in diff.lines() {
+    // The lines keep their ends: a patch without the CR of its file does not apply.
+    for line in diff.split_inclusive('\n') {
         if line.starts_with("@@") {
             current += 1;
         }
         if current < 0 {
             header.push_str(line);
-            header.push('\n');
         } else if current as usize == hunk {
             body.push_str(line);
-            body.push('\n');
         }
     }
     if body.is_empty() {
@@ -232,6 +231,12 @@ pub(crate) fn hunk_patch(diff: &str, hunk: usize) -> Option<String> {
     } else {
         Some(header + &body)
     }
+}
+
+/// A path of the lists for a git command: they are from the top of the repository, wherever in
+/// it the command runs, and no character of them is a pattern.
+fn pathspec(path: &str) -> String {
+    format!(":(top,literal){path}")
 }
 
 /// A new file shown as added lines.
@@ -466,44 +471,41 @@ impl Repo {
         }
     }
 
-    /// The path of a file of the folder, as its machine writes it.
-    fn far_path(&self, path: &str) -> String {
-        format!("{}/{path}", self.cwd.trim_end_matches(['/', '\\']))
+    /// Where a path of the lists is: from the top of the repository, which the folder may be below.
+    fn place(&self, path: &str) -> Result<String, String> {
+        let up = self.git(&["rev-parse", "--show-cdup"])?;
+        let folder = self.cwd.trim_end_matches(['/', '\\']);
+        Ok(format!("{folder}/{}{path}", up.trim()))
     }
 
     fn read(&self, path: &str) -> Result<Vec<u8>, String> {
+        let path = self.place(path)?;
         let mut bytes = if self.far {
-            let v = far::rpc(
-                self.connection,
-                "fs/readFile",
-                json!({ "path": self.far_path(path) }),
-            )?;
+            let v = far::rpc(self.connection, "fs/readFile", json!({ "path": path }))?;
             crate::side_panel::b64::decode(
                 v.get("dataBase64").and_then(Value::as_str).unwrap_or(""),
             )
         } else {
-            std::fs::read(std::path::Path::new(&self.cwd).join(path)).map_err(|e| e.to_string())?
+            std::fs::read(path).map_err(|e| e.to_string())?
         };
         bytes.truncate(MAX_BYTES);
         Ok(bytes)
     }
 
     fn remove_file(&self, path: &str) -> Result<(), String> {
+        let path = self.place(path)?;
         if self.far {
-            return far::rpc(
-                self.connection,
-                "fs/remove",
-                json!({ "path": self.far_path(path) }),
-            )
-            .map(|_| ());
+            return far::rpc(self.connection, "fs/remove", json!({ "path": path })).map(|_| ());
         }
-        std::fs::remove_file(std::path::Path::new(&self.cwd).join(path)).map_err(|e| e.to_string())
+        std::fs::remove_file(path).map_err(|e| e.to_string())
     }
 
     fn revert_patch(&self, patch: &str) -> Result<(), String> {
-        let args = ["apply", "-R", "--recount"];
+        // Below the top, git apply passes over the files outside its folder.
+        let up = self.git(&["rev-parse", "--show-cdup"])?;
+        let args = |file| ["-C", up.trim(), "apply", "-R", "--recount", file];
         if !self.far {
-            return git_in(&self.cwd, &[args[0], args[1], args[2], "-"], patch).map(|_| ());
+            return git_in(&self.cwd, &args("-"), patch).map(|_| ());
         }
         // The patch goes through a file beside the repository's own.
         let folder = self.git(&["rev-parse", "--absolute-git-dir"])?;
@@ -513,7 +515,7 @@ impl Repo {
             "fs/writeFile",
             json!({ "path": file, "text": patch }),
         )?;
-        let result = self.git(&[args[0], args[1], args[2], &file]).map(|_| ());
+        let result = self.git(&args(&file)).map(|_| ());
         let _ = far::rpc(self.connection, "fs/remove", json!({ "path": file }));
         result
     }
@@ -674,8 +676,8 @@ fn base() -> String {
 fn numstat_args(base: &str) -> [Vec<&str>; 2] {
     let against = if base.is_empty() { "HEAD" } else { base };
     [
-        vec!["diff", against, "--numstat"],
-        vec!["diff", "--numstat"],
+        vec!["-c", "core.quotepath=off", "diff", against, "--numstat"],
+        vec!["-c", "core.quotepath=off", "diff", "--numstat"],
     ]
 }
 
@@ -697,7 +699,7 @@ fn read_status(repo: &Repo, base: &str) -> Status {
     let list: &[&str] = if base.is_empty() {
         &["status", "--porcelain=v1", "-z"]
     } else {
-        &["diff", "--name-status", base]
+        &["-c", "core.quotepath=off", "diff", "--name-status", base]
     };
     let [stat, stat_without_head] = numstat_args(base);
     let mut results = repo
@@ -872,8 +874,9 @@ fn read_diff(repo: &Repo, entry: &Entry, base: &str) -> (String, Stats) {
     let [stat, stat_without_head] = numstat_args(base);
     let against = if base.is_empty() { "HEAD" } else { base };
     let mut commands: Vec<&[&str]> = vec![&stat, &stat_without_head];
-    let diff = ["diff", against, "--", path];
-    let diff_without_head = ["diff", "--", path];
+    let of = pathspec(path);
+    let diff = ["diff", against, "--", &of];
+    let diff_without_head = ["diff", "--", &of];
     let untracked = entry.x == '?';
     if !untracked {
         commands.push(&diff);
@@ -1061,7 +1064,7 @@ fn confirmed(app: &AppWindow) {
                     if untracked {
                         repo.remove_file(&of)
                     } else if x == 'A' {
-                        repo.git(&["rm", "-f", "--", &of]).map(|_| ())
+                        repo.git(&["rm", "-f", "--", &pathspec(&of)]).map(|_| ())
                     } else {
                         repo.git(&[
                             "restore",
@@ -1069,7 +1072,7 @@ fn confirmed(app: &AppWindow) {
                             "--staged",
                             "--worktree",
                             "--",
-                            &of,
+                            &pathspec(&of),
                         ])
                         .map(|_| ())
                     }
@@ -1241,14 +1244,14 @@ pub(crate) fn register(app: &AppWindow, handle: &Rc<client::Handle>) {
         if can_stage(&e) {
             change(
                 &app,
-                &["add", "--", &e.path],
+                &["add", "--", &pathspec(&e.path)],
                 &crate::i18n::tr("ステージしました"),
                 |_| {},
             );
         } else {
             change(
                 &app,
-                &["restore", "--staged", "--", &e.path],
+                &["restore", "--staged", "--", &pathspec(&e.path)],
                 &crate::i18n::tr("ステージングを解除しました"),
                 |_| {},
             );
@@ -1709,6 +1712,50 @@ mod tests {
             "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n"
         );
         assert!(hunk_patch(diff, 2).is_none());
+        let crlf = "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\r\n+new\r\n";
+        assert_eq!(hunk_patch(crlf, 0).as_deref(), Some(crlf));
+    }
+
+    #[test]
+    fn a_folder_below_the_top_works_on_every_file_of_the_repository() {
+        let dir = std::env::temp_dir().join(format!("inocode-git-{}", std::process::id()));
+        let below = dir.join("below");
+        std::fs::create_dir_all(&below).unwrap();
+        let repo = Repo {
+            cwd: below.to_string_lossy().into_owned(),
+            far: false,
+            machine: 0,
+            connection: 0,
+        };
+        repo.git(&["init", "-q"]).unwrap();
+        // The top is the folder above, as when a project is a part of a repository.
+        std::fs::rename(below.join(".git"), dir.join(".git")).unwrap();
+        for (name, value) in [
+            ("user.name", "t"),
+            ("user.email", "t@example.invalid"),
+            ("core.autocrlf", "false"),
+        ] {
+            repo.git(&["config", name, value]).unwrap();
+        }
+        let (kept, new) = (dir.join("表.txt"), dir.join("new.txt"));
+        std::fs::write(&kept, "old\r\n").unwrap();
+        repo.git(&["add", "-A"]).unwrap();
+        repo.git(&["commit", "-q", "-m", "one"]).unwrap();
+        std::fs::write(&kept, "changed\r\n").unwrap();
+        std::fs::write(&new, "fresh").unwrap();
+
+        let status = read_status(&repo, "");
+        let entry = |path: &str| status.entries.iter().find(|e| e.path == path).unwrap();
+        assert_eq!(status.stats.get("表.txt"), Some(&(1, 1)));
+        assert_eq!(read_diff(&repo, entry("new.txt"), "").0, "fresh");
+        let (raw, _) = read_diff(&repo, entry("表.txt"), "");
+        repo.revert_patch(&hunk_patch(&raw, 0).unwrap()).unwrap();
+        assert_eq!(std::fs::read_to_string(&kept).unwrap(), "old\r\n");
+        repo.git(&["add", "--", &pathspec("new.txt")]).unwrap();
+        assert_eq!(read_status(&repo, "").entries[0].x, 'A');
+        repo.remove_file("new.txt").unwrap();
+        assert!(!new.exists());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

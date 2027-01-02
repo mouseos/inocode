@@ -5,6 +5,12 @@ msgstr ""
 "Language-Name: Tiếng Việt\n"
 "X-Translated-By: claude-oauth/claude-haiku-5-5\n"
 
+msgid "\n（ほか {} 件）"
+msgstr "\n(và {} mục khác)"
+
+msgid "GitHub にサインインしてください"
+msgstr "Hãy đăng nhập GitHub"
+
 msgid "\n## アシスタント\n\n{}\n"
 msgstr "\n## Trợ lý\n\n{}\n"
 
@@ -641,6 +647,18 @@ msgstr "{} mục"
 msgid "{} 件{}"
 msgstr "{} mục{}"
 
+msgid "{} 件のファイルがフォルダからなくなりました（バックアップ {} MB）"
+msgstr "{} tệp đã biến mất khỏi thư mục (bản sao lưu: {} MB)"
+
+msgid "{} 件のファイルのバックアップを削除しました"
+msgstr "Đã xóa bản sao lưu của {} tệp"
+
+msgid "{} 件のファイルを元に戻しました"
+msgstr "Đã khôi phục {} tệp"
+
+msgid "{} 件のファイルを処理できませんでした"
+msgstr "Không thể xử lý {} tệp"
+
 msgid "{} 件のファイルを編集しました"
 msgstr "Đã chỉnh sửa {} tệp"
 
@@ -814,6 +832,9 @@ msgstr "Còn {} giây"
 
 msgid "あとで"
 msgstr "Để sau"
+
+msgid "あとで自動で実行される作業を登録します。"
+msgstr "Lệnh này đăng ký công việc sẽ tự chạy sau đó."
 
 msgid "あなた"
 msgstr "Bạn"
@@ -1003,6 +1024,12 @@ msgstr "Mô hình này đã được thêm"
 
 msgid "このモデルを使う"
 msgstr "Dùng mô hình này"
+
+msgid "このモードでは、変更のたびに確認します。"
+msgstr "Ở chế độ này, mọi thay đổi đều được hỏi trước."
+
+msgid "このモードでは、外部への送信のたびに確認します。"
+msgstr "Ở chế độ này, mọi lần gửi ra ngoài đều được hỏi trước."
 
 msgid "このリセットはすでに使用済みです"
 msgstr "Đặt lại này đã được dùng"
@@ -1343,8 +1370,8 @@ msgstr "Đã hủy"
 msgid "キューに追加"
 msgstr "Thêm vào hàng đợi"
 
-msgid "キューに追加できるのはテキストのみです"
-msgstr "Chỉ có thể thêm văn bản vào hàng đợi"
+msgid "キューのメッセージを送信できませんでした: {}"
+msgstr "Không thể gửi tin nhắn trong hàng đợi: {}"
 
 msgid "キューの項目"
 msgstr "Mục trong hàng đợi"
@@ -1531,6 +1558,9 @@ msgstr "Trong gói đăng ký"
 
 msgid "サンドボックス"
 msgstr "Sandbox"
+
+msgid "サンドボックスの外で実行します。"
+msgstr "Lệnh chạy bên ngoài sandbox."
 
 msgid "サーバー"
 msgstr "Máy chủ"
@@ -1814,6 +1844,9 @@ msgstr "Đang sao lưu…"
 msgid "バックアップできませんでした: {}"
 msgstr "Không thể sao lưu: {}"
 
+msgid "バックアップを削除"
+msgstr "Xóa bản sao lưu"
+
 msgid "バックグラウンドのターミナルをすべて停止"
 msgstr "Dừng tất cả terminal nền"
 
@@ -1891,6 +1924,9 @@ msgstr "Cho phép thay đổi tệp?"
 
 msgid "ファイルまたは写真を追加"
 msgstr "Thêm tệp hoặc ảnh"
+
+msgid "ファイルや履歴を削除または破棄します。元に戻せません。"
+msgstr "Lệnh này xóa hoặc bỏ tệp hay lịch sử. Không thể hoàn tác."
 
 msgid "ファイルを @ で指定する"
 msgstr "Chỉ định tệp bằng @"
@@ -2000,6 +2036,9 @@ msgstr "Plugin"
 msgid "プラグインが見つかりません"
 msgstr "Không tìm thấy plugin"
 
+msgid "プラグインのインストールには、許可が必要です。"
+msgstr "Cài đặt plugin cần bạn cho phép."
+
 msgid "プラグインのバッファの形式を読み取れません"
 msgstr "Không đọc được định dạng bộ đệm của plugin"
 
@@ -2050,6 +2089,18 @@ msgstr "Không thể tạo pull request: {}"
 
 msgid "プロジェクトが見つかりません"
 msgstr "Không tìm thấy dự án"
+
+msgid "プロジェクトのルールで、先に確認することになっています。"
+msgstr "Quy tắc của dự án yêu cầu hỏi trước."
+
+msgid "プロジェクトの外に書き込みます: {}"
+msgstr "Ghi ra ngoài dự án: {}"
+
+msgid "プロジェクトの外の、秘密の情報がある場所を読み取ります: {}"
+msgstr "Đọc nơi chứa thông tin bí mật bên ngoài dự án: {}"
+
+msgid "プロジェクトの外を読み取ります: {}"
+msgstr "Đọc bên ngoài dự án: {}"
 
 msgid "プロジェクトを選択"
 msgstr "Chọn dự án"
@@ -2672,6 +2723,18 @@ msgstr "Ví dụ: luna-main"
 msgid "依頼: {}"
 msgstr "Yêu cầu: {}"
 
+msgid "依頼と違う点があるため、直します"
+msgstr "Có điểm khác với yêu cầu; đang sửa lại"
+
+msgid "依頼と違う点が残っています"
+msgstr "Vẫn còn điểm khác với yêu cầu"
+
+msgid "依頼どおりかを別のモデルで確認"
+msgstr "Dùng mô hình khác kiểm tra kết quả có đúng yêu cầu không"
+
+msgid "依頼どおりかを確認できませんでした"
+msgstr "Không thể kiểm tra kết quả có đúng yêu cầu không"
+
 msgid "依頼への回答"
 msgstr "Phản hồi yêu cầu"
 
@@ -2836,6 +2899,42 @@ msgstr "Số tệp khi đính kèm lại"
 
 msgid "再生成"
 msgstr "Tạo lại"
+
+msgid "写真や動画の撮影には、許可が必要です。"
+msgstr "Chụp ảnh và quay video cần bạn cho phép."
+
+msgid "別の PC のサンドボックスの外で実行します。"
+msgstr "Lệnh chạy bên ngoài sandbox của một PC khác."
+
+msgid "別のモデルで"
+msgstr "Mô hình khác"
+
+msgid "分岐"
+msgstr "Tạo nhánh"
+
+msgid "巻き戻す"
+msgstr "Quay lại"
+
+msgid "文章を選択"
+msgstr "Chọn văn bản"
+
+msgid "添付: {}"
+msgstr "Đính kèm: {}"
+
+msgid "自動審査が、このターンで何度も拒否しました。"
+msgstr "Kiểm duyệt tự động đã từ chối nhiều lần trong lượt này."
+
+msgid "自動審査が判断できませんでした: {}"
+msgstr "Kiểm duyệt tự động không thể quyết định: {}"
+
+msgid "自動審査は拒否しましたが、あなたが決められます: {}"
+msgstr "Kiểm duyệt tự động đã từ chối, nhưng bạn có thể quyết định: {}"
+
+msgid "選択を終える"
+msgstr "Kết thúc chọn"
+
+msgid "番号をコピー（{}）"
+msgstr "Sao chép số ({})"
 
 msgid "再試行"
 msgstr "Thử lại"
@@ -4457,9 +4556,6 @@ msgstr "Đã giữ"
 msgid "選び方"
 msgstr "Cách chọn"
 
-msgid "選ぶ"
-msgstr "Chọn"
-
 msgid "選択"
 msgstr "Chọn"
 
@@ -4480,6 +4576,9 @@ msgstr "Nhập trọng số từ 1 đến 100"
 
 msgid "金融"
 msgstr "Tài chính"
+
+msgid "録音には、許可が必要です。"
+msgstr "Ghi âm cần bạn cho phép."
 
 msgid "閉じる"
 msgstr "Đóng"
